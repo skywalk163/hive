@@ -1,0 +1,50 @@
+{
+  "task": "T-0544",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0544",
+  "base": "main",
+  "head": "e4b3b4bf3b7bddd2beb506020b8efc57836493a2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-28T16:01:10+08:00",
+  "finished_at": "2026-11-28T16:19:03+08:00",
+  "duration_s": 1073.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0508_可逆性分级.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 38.47s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0508_可逆性分级.py -k \"not test_真实注册表\"",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 38.34s"
+      ]
+    }
+  ],
+  "summary": "# T-0544 工作说明\n\n采用方案 A：`可逆性表` 保持 168 条内置工具静态分级不变，新增 `MCP可逆性规则表`（hive/lightmem/github → 半可逆），`工具可逆性()` 先查显式表、再查 MCP 服务器规则，未知服务器仍 fail-closed 归不可逆。\n\n新增 `MCP服务器名` / `MCP可逆性` 纯函数与 `可逆性逐名dump()`，dump 统一走 `工具可逆性()`，覆盖全部注册工具（含 MCP 规则命中与未知服务器兜底）；`是否显式分级` 对 MCP 继续为真，`未分级` 保持 0。\n\n测试改动：把「表条数 >= 注册表总数」改为「逐名 dump 覆盖全部工具 + 静态表覆盖全部非 MCP 工具」，新增「MCP 档位只能落半可逆/不可逆」；逐名钉位 `mcp__hive__hive_get_task`→半可逆、`mcp__lightmem__lightmem_save`→半可逆、未知服务器→不可逆。\n\n验证：验收两条命令均 5 passed；另用 31 工具 stdio fixture 挂载 MCP（总数 191，等价 168+31 的 199 场景）复跑 5 passed；T-0533/T-0509/T-0511 回归 27 passed。\n\n风险：本机默认无 mcp.json，未能直接复现总数 199 的原环境，31 工具挂载为等价验证；规则表档位（尤其 github 半可逆）按任务卡建议口径落，产品口径若调整需同步改表。",
+  "error": "",
+  "declared_paths": [
+    "src/工具面装配.light",
+    "tests/test_T0508_可逆性分级.py"
+  ],
+  "changed_files": [
+    "src/工具面装配.light",
+    "tests/test_T0508_可逆性分级.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "76c488f3c03641abb1292ae75d5ff201"
+}
