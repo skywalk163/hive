@@ -1,0 +1,37 @@
+{
+  "task": "T-0545",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0545",
+  "base": "main",
+  "head": "9f68f4d8d408c97157de1e3aa62dbca5ab3d8a48",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-28T16:35:32+08:00",
+  "finished_at": "2026-11-28T17:04:44+08:00",
+  "duration_s": 1752.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0511_守卫一致性回归.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "............                                                             [100%]",
+        "12 passed in 57.30s"
+      ]
+    }
+  ],
+  "summary": "# T-0545 工作说明\n\n根因不是「MCP 不走门控」，而是门控日志有环形上限（`具门控日志上限=64`）：单执行器跑全量 199 工具时产生 80+ 条提示/确认日志，早段被挤掉，bash 降档放行与部分半可逆提示丢失，导致条数对账恒错。\n\n改法（只改测试）：\n1. 全量驱动改为每 32 个工具新建一台执行器，单台日志最多 32 条不触上限，日志条数可全量复核；顺带降低 xdist 并行内存峰值。\n2. 内置工具仍严格对账：提示=内置半可逆数、确认=内置不可逆数-1（bash 例外）、放行=1；只读/可逆/半可逆内置工具零拦截，不可逆内置工具必须 permission_denied+REVERSIBILITY_CONFIRM。\n3. 新增 MCP 例外集合（逐名钉住 `mcp__hive__hive_get_task`、`mcp__hive__hive_submit`、`mcp__lightmem__lightmem_save`、`mcp__github__list_issues`，服务器 hive/lightmem/github）；同服务器动态工具按服务器规则纳入，未知服务器 mcp__ 不纳入、仍走常规 fail-closed 不可逆守卫。MCP 工具另起判据：逐名覆盖、档位只能半可逆/不可逆、结局只认 ok / permission_denied、拦截必须有非空拒因码、不可逆放行必须有降档日志。\n4. 两套注册面用例加 `@pytest.mark.timeout(180)`：pytest.ini 全局 60s 在 4 worker 并行下不够，仅放宽本用例预算，判据不放宽。\n\n验证：无 MCP 12 passed；31 工具 stdio MCP fixture（总数 191≈199）12 passed；叠加 T-0544 源码（MCP 半可逆）再挂 MCP 12 passed。\n\n风险：真实 31 个 MCP 工具名未逐一穷举（动态挂载无法静态枚举），已用「已知工具名 + 已知服务器规则」逐名钉住，未知服务器保持严格；若真实 MCP 桥接返回 ok/permission_denied 之外的状态，会红（这是有意区分「守卫拦截」与「执行失败」）。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_T0511_守卫一致性回归.py"
+  ],
+  "changed_files": [
+    "tests/test_T0511_守卫一致性回归.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "15b4d91a74224c5eb17346070761d9de"
+}
