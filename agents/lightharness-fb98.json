@@ -21,10 +21,15 @@
   ],
   "repos": {
     "hive": "/home/skywalk/dswork/hive",
-    "lightharness": "/home/skywalk/dswork/lightharness"
+    "light": "/home/skywalk/dswork/light",
+    "lightharness": "/home/skywalk/dswork/lightharness",
+    "lighthive": "/home/skywalk/dswork/lighthive",
+    "lightmem": "/home/skywalk/dswork/lightmem",
+    "lightplugin": "/home/skywalk/dswork/lightplugin",
+    "lightprism": "/home/skywalk/dswork/lightprism"
   },
   "launch": "",
   "worktrees": "/home/skywalk/.hive/wt",
   "max_concurrency": 1,
-  "created": "2026-11-28T21:14:22+08:00"
+  "created": "2026-11-28T21:14:36+08:00"
 }
