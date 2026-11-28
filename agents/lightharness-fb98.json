@@ -9,25 +9,22 @@
     "docs",
     "verify",
     "python",
-    "pytest"
+    "pytest",
+    "node"
   ],
   "capabilities": [
     "freebsd",
     "python",
     "pytest",
-    "compiler"
+    "compiler",
+    "node"
   ],
   "repos": {
     "hive": "/home/skywalk/dswork/hive",
-    "light": "/home/skywalk/dswork/light",
-    "lightharness": "/home/skywalk/dswork/lightharness",
-    "lighthive": "/home/skywalk/dswork/lighthive",
-    "lightmem": "/home/skywalk/dswork/lightmem",
-    "lightplugin": "/home/skywalk/dswork/lightplugin",
-    "lightprism": "/home/skywalk/dswork/lightprism"
+    "lightharness": "/home/skywalk/dswork/lightharness"
   },
   "launch": "",
   "worktrees": "/home/skywalk/.hive/wt",
   "max_concurrency": 1,
-  "created": "2026-11-20T17:49:57+08:00"
+  "created": "2026-11-28T21:14:22+08:00"
 }
