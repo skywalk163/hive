@@ -619,6 +619,11 @@ BANNER_OVERLAP = (
 BANNER_THROTTLED = (
     "本地协调仓落后 origin/main；将在下一次同步窗口自动更新，"
     "也可手动执行 git pull（或 hive sync-repos）后立即刷新")
+# 「脏，但没有待传入提交」：这一轮没有任何东西被跳过，措辞必须如实——
+# 以前这里复用了 BANNER_DIRTY 的「自动同步已跳过」，于是「工作区有个未跟踪
+# 文件、其实早已与 origin/main 一致」这种常态天天被看板播报成事故
+# （T-0543..T-0546 四张卡只落盘未提交时的现场）。
+DIRTY_EVEN_REASON = "工作区有未提交改动，但已与 origin/main 一致，无需同步"
 
 try:  # Windows 无窗出口，缺模块时退回空 kwargs（与 hive.py 一致）
     from hive_compat import no_window_kwargs as _no_window
@@ -942,9 +947,10 @@ def assess_sync_state(repo, *, remote_ref: str = "origin/main",
     if not clean:
         dirty_files = dirty_paths(path)
         if allow_dirty_ff and not behind:
-            # 脏，但远端没有新提交：没什么可同步的，别报「允许自动同步」
+            # 自愈入口（autoupdate）：远端没有新提交，没什么可同步的，
+            # 别报「允许自动同步」，也别把自己算成 blocked。
             state, action = UP_TO_DATE, "none"
-            reason = "工作区有未提交改动，但已与 origin/main 一致，无需同步"
+            reason = DIRTY_EVEN_REASON
             banner = ""
         elif allow_dirty_ff and ff_possible and remote_sha:
             overlap = sorted(set(dirty_files) & set(incoming_paths(path, remote_ref)))
@@ -958,6 +964,14 @@ def assess_sync_state(repo, *, remote_ref: str = "origin/main",
                 reason = ("本地未提交改动与 origin/main 传入的提交重叠（%d 个文件），"
                           "为避免覆盖手头改动，自动同步已跳过" % len(overlap))
                 banner = BANNER_OVERLAP
+        elif not behind:
+            # 保守入口（hive status / 看板）走这条：脏，但按现有 origin/main
+            # 没有任何待传入的提交 —— 这一轮**没有**被跳过的同步。
+            # 状态仍留 DIRTY_WORKTREE：L5 验收口径靠它保证「零写 + 零探测远端」，
+            # 只是原因/横幅不能再报成事故。
+            state, action = DIRTY_WORKTREE, "skip-dirty"
+            reason = DIRTY_EVEN_REASON
+            banner = ""
         else:
             state, action = DIRTY_WORKTREE, "skip-dirty"
             reason = "本地有未提交改动，自动同步已跳过"

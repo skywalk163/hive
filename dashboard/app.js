@@ -1187,6 +1187,18 @@
     return (isFinite(n) && n > 0) ? Math.round(n) : 0;
   }
 
+  /**
+   * 「已知落后数」：0 = 后端明确说没有待传入的提交；null = 后端没说（未知）。
+   * 两者必须分开——把「不知道」当 0 会瞒报，把「就是 0」当落后会虚报。
+   */
+  function syncKnownBehind(h) {
+    if (!h || typeof h !== 'object') return null;
+    var raw = h.behind;
+    if (raw === undefined || raw === null || raw === '') return null;
+    var n = Number(raw);
+    return (isFinite(n) && n >= 0) ? Math.round(n) : null;
+  }
+
   /** ISO 时刻 → 「3 分钟前」；nowMs 可注入，测试不必依赖真实时钟。 */
   function syncAgo(iso, nowMs) {
     if (!iso) return '';
@@ -1272,6 +1284,12 @@
       };
     }
     if (mode === 'dirty') {
+      // 脏，但后端明确说「没有任何待传入的提交」（behind=0），且不是「改动与
+      // 传入重叠」：这一轮压根没有「被跳过的同步」，横幅该消失。
+      // 以前这里无条件播报「自动同步已跳过」，于是「工作区有未跟踪文件、其实
+      // 早已与 origin/main 一致」这种常态天天被当成事故（T-0543..T-0546 现场）。
+      // 顶栏那颗「本地未提交」仍然保留：事实要看得见，但不该升级成告警。
+      if (syncKnownBehind(h) === 0 && h.blocked !== true) return null;
       return {
         mode: 'dirty', level: 'warn',
         text: '本地有未提交改动，自动同步已跳过；请先让改动的主人提交或保存，看板不会替你动工作区',

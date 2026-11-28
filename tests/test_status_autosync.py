@@ -235,8 +235,13 @@ def test_dirty_worktree_zero_writes(repos, capsys, monkeypatch, tmp_path):
         health = _health(row)
         assert health["state"] == hive_repos.DIRTY_WORKTREE
         assert health["action"] == "skip-dirty"
-        assert "自动同步已跳过" in health["reason"]
-        assert "自动同步已跳过" in health["banner"]
+        # 脏，但 origin/main 上没有任何待传入的提交 → 这一轮没有「被跳过的同步」。
+        # 措辞必须如实（T-0543..T-0546 现场：4 张卡只落盘未提交，看板却天天播
+        # 「自动同步已跳过」，把「其实早已一致」说成了事故）。
+        assert health["behind"] is False
+        assert "自动同步已跳过" not in health["reason"]
+        assert "已与 origin/main 一致" in health["reason"]
+        assert health["banner"] == ""
         assert health["blocked"] is False
 
     # 零写：连一次 ls-remote / fetch / merge / reset / stash 都不许有
@@ -248,6 +253,34 @@ def test_dirty_worktree_zero_writes(repos, capsys, monkeypatch, tmp_path):
     assert _head(repos.a) == head_before
     assert _git(["rev-parse", "origin/main"], repos.a).stdout.strip() == remote_before
     assert target.read_text(encoding="utf-8") == original + "\n# 别人的在途改动\n"
+
+
+def test_dirty_but_behind_still_reports_skip(repos, capsys, monkeypatch):
+    """脏 + 真的落后：这才是「被跳过的同步」，原因与横幅都必须报。
+
+    保守入口（status）不探测远端，`behind` 靠上一次 fetch 记下的 origin/main；
+    这里手工 fetch 一次，模拟「集群 / autoupdate 刚更新过远端 ref」。
+    """
+    target = repos.a / "tasks" / "T-9000.md"
+    original = target.read_text(encoding="utf-8")
+    target.write_text(original + "\n<!-- 别人的在途改动 -->\n", encoding="utf-8")
+    repos.push_card("T-9003")
+    _git(["fetch", "-q", "origin"], repos.a)      # 只动 .git，不动工作区
+
+    before = _porcelain(repos.a)
+    rows = _status_json(hive.Hive(repos.a), capsys)
+    for row in rows:
+        health = _health(row)
+        assert health["state"] == hive_repos.DIRTY_WORKTREE
+        assert health["action"] == "skip-dirty"
+        assert health["behind"] is True
+        assert "自动同步已跳过" in health["reason"]
+        assert "自动同步已跳过" in health["banner"]
+        assert health["overlap_files"] == []
+        assert health["blocked"] is False
+
+    assert _porcelain(repos.a) == before, "脏工作区必须字节级不动"
+    assert target.read_text(encoding="utf-8") == original + "\n<!-- 别人的在途改动 -->\n"
 
 
 def test_dirty_disjoint_worktree_fast_forwards(repos, capsys, monkeypatch):

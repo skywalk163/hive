@@ -108,6 +108,21 @@ function main() {
   contains(dirtyView.text, '本地有未提交改动，自动同步已跳过', '本地脏的横幅文案');
   contains(dirtyView.text, '改动的主人', '本地脏应提示联系改动主人');
 
+  // ---------------- 3b) 脏，但没有任何待传入提交：不该播报成事故 ----------------
+  // 后端 status 路径在「工作区脏、但已与 origin/main 一致」时给 behind=false，
+  // 这一轮根本没有「被跳过的同步」；以前照样弹「自动同步已跳过」。
+  eq(banner({ state: 'dirty', local_dirty: true, behind: 0,
+              reason: '工作区有未提交改动，但已与 origin/main 一致，无需同步' }),
+     null, '脏但已与 origin/main 一致时横幅必须隐藏');
+  eq(banner({ state: 'dirty', local_dirty: true, behind: false }), null,
+     'behind 为布尔 false 时同样视为「已知 0」');
+  ok(banner({ state: 'dirty', local_dirty: true }) !== null,
+     'behind 缺失（未知）时必须保守保留横幅，不能当成 0 瞒掉');
+  ok(banner({ state: 'dirty', local_dirty: true, behind: 0, blocked: true }) !== null,
+     '重叠（blocked）时即使 behind=0 也必须报');
+  contains(chip({ state: 'dirty', local_dirty: true, behind: 0 }).text, '本地未提交',
+           '脏但已一致时顶栏仍标「本地未提交」（事实保留，不升级为告警）');
+
   // ---------------- 4) 本地与 origin 分叉：需人工裁决 + 两个 sha ----------------
   var diverged = {
     lsdb_seq: 15, reason: 'diverged', diverged: true,
