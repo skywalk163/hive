@@ -4874,6 +4874,33 @@ class Hive:
             out["sync_tier"] = decision.get("tier") or "T2"
         return out
 
+    def _doctor_card_tracking(self, warns: list) -> None:
+        """卡只落在工作区、没进 git —— 这条缺口以前没有任何检查能发现。
+
+        真实事故（T-0543..T-0546）：出题脚本直接调 `write_card()` 落盘 4 张卡，
+        绕过了 `hive task new` 末尾的 `commit_and_push()`。后果是三重叠加的：
+          - git 里没有这 4 张卡（新节点 / 新 clone / 别的看板都看不到）；
+          - 协调仓工作区长期有未跟踪文件 → `hive status` 判 dirty →
+            看板自动同步被永久跳过，还挂着一条「自动同步已跳过」的横幅；
+          - store 通道照常能派单（claim 走 SQLite），所以缺口不体现在任何卡面上，
+            直到有人对着看板问「这是怎么回事」。
+        `git ls-files` 只看索引，不动工作区，符合体检只读的定位。
+        """
+        proc = git(["ls-files", "--", "tasks"], self.dir, check=False)
+        if proc.returncode != 0:
+            return                          # 不是 git 仓 / 命令失败：不猜
+        tracked = {ln.strip() for ln in (proc.stdout or "").splitlines()
+                   if ln.strip()}
+        untracked = [p.stem for p in sorted((self.dir / "tasks").glob("T-*.md"))
+                     if f"tasks/{p.name}" not in tracked]
+        if not untracked:
+            return
+        shown = ", ".join(untracked[:8]) + (" …" if len(untracked) > 8 else "")
+        warns.append(
+            f"{len(untracked)} 张卡只在工作区、没进 git：{shown}"
+            " —— 别的节点拉不到，checkout/clean 就丢；协调仓也会一直是「脏」的，"
+            "看板自动同步被永久跳过。先 git add 这些卡再按 `task: add <tid>` 提交")
+
     def _doctor_store_consistency(self, cards: dict, errors: list,
                                   warns: list) -> None:
         """store 副本一致性体检：让多机协同的不一致自己喊出来。
@@ -5149,6 +5176,9 @@ class Hive:
                                  set(a.get("capabilities") or []))
                            for a in agents.values()):
                     warns.append(f"任务 {tid} 需要能力 {n!r}，但没有 agent 声明")
+
+        # 只活在本地工作区的卡：先于 store 体检看，因为它连「卡面」都还没进账。
+        self._doctor_card_tracking(warns)
 
         # 多机协同的核心不变式：store 副本要能随时被体检，而不是等
         # 某个 agent 领卡失败、报出误导文案之后才被人发现。
