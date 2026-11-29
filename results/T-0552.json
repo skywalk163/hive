@@ -1,0 +1,43 @@
+{
+  "task": "T-0552",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0552",
+  "base": "main",
+  "head": "2c6fb8570e0abdd0ee620664950aad5365533225",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-29T14:33:55+08:00",
+  "finished_at": "2026-11-29T14:38:27+08:00",
+  "duration_s": 272.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0552_回底箭头.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 6.59s"
+      ]
+    }
+  ],
+  "summary": "# T-0552 消息区回底箭头 — 交付摘要\n\n## 结论\ndone。上翻历史后流式内容不再拽走阅读位置：只显示右下浮动 ↓ + 红点，点击平滑回底并隐藏。\n\n## 改动\n- `webui/index.html`：`#messages` 外包 `.msg-area` 定位容器，新增 `#to-bottom`（`hidden` + `aria-hidden=\"true\"`，内含 `.to-bottom-dot` 红点）。\n- `webui/style.css`：\n  - `.msg-area { position:relative; flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }`，回底箭头绝对定位在消息区右下（20px/16px），`z-index:6`；\n  - `.to-bottom[hidden]{display:none}`；红点 `.to-bottom-dot`；\n  - 640px 断点内收小到 34px、right 12px/bottom 8px，始终不压输入框；\n  - `#messages` 的 `scroll-behavior: smooth` 原样保留。\n- `webui/messages.js`：\n  - 保留 `stickToBottom()` 的 80px 粘性阈值（抽成 `nearBottom()`，`max - 80` 原值不动）；\n  - 新增 `TO_BOTTOM_SHOW_GAP = 120` 与 `updateToBottomBtn()`：离底 >120px 显示，否则隐藏；\n  - `stickToBottom()` 不跟随时调 `markUnreadWhileUp()` 打红点，不抢滚动；\n  - `#messages` 绑定 `scroll`（`{passive:true}`）同步显示/隐藏；手动回到底部（≤8px）清红点；\n  - 点击 `scrollTo({top:scrollHeight, behavior:\"smooth\"})`，清红点并隐藏；\n  - `clear()`/切会话渲染时 `resetScrollHint()` 重置，避免串会话残留；导出 `Messages.resetScrollHint`。\n\n## 验证\n- `python -m pytest -q tests/test_T0552_回底箭头.py` → `3 passed`\n- `node --check webui/messages.js` → rc 0\n\n## 行为说明\n- 未改 80px 阈值，未改平滑滚动，未改成强制回底；隐藏态真 `display:none`。\n- 纯前端改动，未碰 `src/`，未引入 npm 依赖。",
+  "error": "",
+  "declared_paths": [
+    "webui/index.html",
+    "webui/messages.js",
+    "webui/style.css",
+    "tests/test_T0552_回底箭头.py"
+  ],
+  "changed_files": [
+    "tests/test_T0552_回底箭头.py",
+    "webui/index.html",
+    "webui/messages.js",
+    "webui/style.css"
+  ],
+  "out_of_paths": [],
+  "lease_id": "9ccee86ca0104c8fb8a3d35980338af9"
+}
