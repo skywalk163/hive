@@ -1,0 +1,57 @@
+{
+  "task": "T-0549",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0549",
+  "base": "main",
+  "head": "d13f1e80760ebd91d747800dd600574a5f0c0b70",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-29T10:10:49+08:00",
+  "finished_at": "2026-11-29T10:41:57+08:00",
+  "duration_s": 1869.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0549_windows_acl后端.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..............................                                           [100%]",
+        "30 passed in 46.51s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/unit/test_沙箱策略.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...............                                                          [100%]",
+        "15 passed in 21.20s"
+      ]
+    }
+  ],
+  "summary": "# T-0549 工作摘要（windows-acl 受限 token runner）\n\n1. **做了什么**：新建 `src/沙箱_windows.light`（windows-acl 封装层）：运行器解析（测试钩子 → `DSH_WIN_ACL_RUNNER` → 内嵌包装代码）、访问掩码表（具体位非 GENERIC_* 位）、ACL 规格三档、约束 argv 构造、运行器失败分类与 Access Denied 拒绝签名。**argv 里真的带 ACL 规格 JSON**（`--workspace/--mode/--acl <json>`），包装代码真调 `CreateRestrictedToken`(DISABLE_MAX_PRIVILEGE + Administrators deny-only)、回读特权表自检高危特权、`GetNamedSecurityInfo`→`InitializeAcl/AddAccess*`→`SetNamedSecurityInfoW` 落 DACL、`CreateProcessAsUserW`(CREATE_SUSPENDED)+job object+透传退出码，运行结束复原原 DACL。\n2. **改了哪些文件**：`src/沙箱_windows.light`（新增）、`src/沙箱统一.light`（windows-acl 分支 + 已实现后端 6/6 + 归类运行器失败/匹配拒绝签名按方言分派 + fallback 标注防御性死路）、`tests/test_T0549_windows_acl后端.py`（新增 30 用例：纯逻辑 26 + win32 真机 4）。\n3. **验证（两条验收命令全绿）**：`python -m pytest -q tests/test_T0549_windows_acl后端.py` → **30 passed (91.75s)**；`python -m pytest -q tests/unit/test_沙箱策略.py` → **15 passed (55.05s)**。\n4. **真机 e2e（本机 WIN10，证据 .hive/e2e_t0549.txt，脚本 .hive/t0549_e2e.light）**：平台 win32 → 后端 windows-acl / 已实现=True / 强度 partial / 无网络=False；workspace-write 写 workspace `success`（WROTE-IN-WS）；read-only 写 workspace `denial`（`PermissionError: [Errno 13] Permission denied: 'deny.txt'`，文件确未生成）；workspace-write 写 `C:/Windows/System32/t0549_probe.txt`（仅管理员组可写）`denial`；`whoami /priv` 只剩 `SeChangeNotifyPrivilege`（runner 自报 `privs=SeChangeNotifyPrivilege`）；运行后父进程仍可写 workspace（DACL 已复原）。\n5. **partial 的诚实边界（已写进模块头）**：(a) workspace 外只按受限 token 下的用户 DACL 判定，用户本身可写的位置（如 `%TEMP%`、本机 `C:\\Windows\\Temp` 还被显式授予该用户）仍可写，只有「仅管理员/特权可写」的位置被拒；(b) DACL 是持久对象、目录所有者有隐式 `WRITE_DAC`，同用户 SID 且为所有者的恶意子进程理论上可改写 DACL 再写——这是本后端只能算 partial 的关键原因。无网络=假（不封网络，不虚报）。\n6. **遗留/冲突（本卡无权改，需后续卡收口）**：\n   - `tests/test_T0548_seatbelt后端.py::test_沙箱统一_windows_acL仍fail_closed` 断言「win32 上 windows-acl 必须 已实现=假」，本卡落地后必然过期（该测试自身的注释就是「T-0549 未落地前」）。实测：T-0547+T-0548 共 43 例 → 42 passed / **1 failed 就是这个**。\n   - `examples/test_沙箱统一.light` 第 59 行 `已实现集合 = [\"freebsd-jail\", \"landlock\", \"rlimits\"]` 未含 windows-acl/seatbelt/bwrap，win32 上落入 fail-closed 分支 → 断言失败（该 example 属 523 例门禁）。\n   - 建议补丁（两处都是「把 windows-acl 加进已实现集合/去掉过期 fail-closed 断言」）：T-0548 用例改为「win32 上 已实现=True 且 argv 含 `--mode`」；example 的 `已实现集合` 补 `\"windows-acl\"`（并补 seatbelt/bwrap），fail-closed 分支只留给「已知未实现后端」。\n7. **未改权威表/未动他分支**：`沙箱策略.light`、`沙箱探测.light` 未改；freebsd-jail / landlock / rlimits / bwrap / seatbelt 分支逐行未动（T-0547 用例 27 例全过）。与 T-0547/T-0548 的 `沙箱统一.light` 串行落地：本次以 T-0548 合入后的最终结构为准追加分支。",
+  "error": "",
+  "declared_paths": [
+    "src/沙箱_windows.light",
+    "src/沙箱统一.light",
+    "tests/test_T0549_windows_acl后端.py"
+  ],
+  "changed_files": [
+    "src/沙箱统一.light",
+    "after.txt",
+    "in_ws.txt",
+    "src/沙箱_windows.light",
+    "tests/test_T0549_windows_acl后端.py"
+  ],
+  "out_of_paths": [
+    "after.txt",
+    "in_ws.txt"
+  ],
+  "lease_id": "3efd87ec9aef4633b06e2cbda474b134"
+}
