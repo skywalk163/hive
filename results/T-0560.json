@@ -1,0 +1,52 @@
+{
+  "task": "T-0560",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0560",
+  "base": "main",
+  "head": "471ff6ca5fe5ea9ca362db2d3347907a4576dd37",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-29T22:07:51+08:00",
+  "finished_at": "2026-11-29T23:24:35+08:00",
+  "duration_s": 4604.7,
+  "verify": [
+    {
+      "cmd": "PYTHONPATH=src python -m pytest -q tests/test_real_tasks.py",
+      "code": 0,
+      "tail": [
+        ".........................                                                [100%]"
+      ]
+    },
+    {
+      "cmd": "PYTHONPATH=src python scripts/build_real_tasks.py --validate data/sft/real_tasks.jsonl",
+      "code": 0,
+      "tail": [
+        "[PASS] 每条带 light ai check 现跑证据：缺证据 0 条，如 []",
+        "[PASS] 与既有 363 条 SFT 重复率 ≤ 10%：0/143 = 0.00%",
+        "[PASS] 原 363 条 SFT 文件未被改动：sha 与 manifest 一致",
+        "",
+        "合计 143 条：文件排序 1、读 JSON 字段 24、文本计数/替换 7、列表统计 7、简单算术函数 26、阈值诊断 18、通用真实程序 60"
+      ]
+    }
+  ],
+  "summary": "# T-0560 完成说明\n\n- 新增 `scripts/build_real_tasks.py`：扫 light 仓（G:\\github\\light，470 个候选 `.light`）→ 体检 → 用 `python -X utf8 -m cli.light ai check --json --no-corpus --run --timeout 30` 逐条真跑 → 只收 `ok=true` 的；任务描述由头注释/段落名/导出符号/首个打印字面量反推，两两不同；支持 `--validate` 与 `--jobs` 并发、sha 缓存（复跑幂等，sha 稳定）。\n- 新增 `data/sft/real_tasks.jsonl`：**143 条**（≥120），`source=human_edit` + `meta.source_kind=real_task`，每条带 `meta.light_ai_check`（command/ok/rc/耗时/诊断）与 `meta.category_evidence`。分布：文件排序 1、读 JSON 字段 24、文本计数/替换 7、列表统计 7、简单算术函数 26、阈值诊断 18、通用真实程序 60。\n- 与既有 363 条 SFT 的 code sha256 重复率 **0.00%**（0/143，门禁 ≤10%）；新样本内部 0 重复；撞既有 SFT 的 21 个候选已剔除。\n- 六类未达 20 的 4 类（文件排序 1、文本/替换 7、列表统计 7、阈值诊断 18）已在 `manifest.json` 的 `real_tasks.shortfalls` 逐类写明 evidence_candidates / check_failed / duplicate / 中文原因，**未用模板或生成代码凑数**；其余真实程序进「通用真实程序」桶，只补总量不冒充六类。\n- 更新 `data/sft/manifest.json`：只新增 `counts.real_tasks=143`、`counts.all_total=506`、`real_tasks` 块、`files[\"real_tasks.jsonl\"]`；`counts.total/sequences/by_category` 保持原值，原三文件 sha 未变（json_tasks/code_tasks 原始字节口径、train_sequences CRLF→LF 口径，双口径都校验）。\n- 新增 `tests/test_real_tasks.py`（25 个测试）与 `reports/真实任务数据报告.md`（各类条数/来源、真跑通过率、剔除原因、与模板数据区别、复现命令，并明确「新增数据不替代原 363 条 SFT」）。\n- 验证（Windows 上先 `$env:PYTHONPATH=\"src\"`，POSIX 写法会 exit 255 假失败）：\n  - `python -m pytest -q tests/test_real_tasks.py` → **25 passed, rc=0**\n  - `python scripts/build_real_tasks.py --validate data/sft/real_tasks.jsonl` → **全项 PASS, rc=0**\n  - 顺带跑 `tests/test_sft_data.py` → 20 passed（manifest 只加字段，未动既有断言口径）\n- 遗留风险：六类覆盖薄（4 类不足 20），根因是 light 仓里该类真实程序数量有限且 check 通过率仅 51%，后续若补数据建议先扩 `light` 语料；`general_real_task` 桶 60 条描述偏结构（段落/目录），信息量低于六类样本。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_real_tasks.py",
+    "tests/test_real_tasks.py",
+    "data/sft/real_tasks.jsonl",
+    "data/sft/manifest.json",
+    "reports/真实任务数据报告.md"
+  ],
+  "changed_files": [
+    "data/sft/manifest.json",
+    "data/sft/real_tasks.jsonl",
+    "reports/真实任务数据报告.md",
+    "scripts/build_real_tasks.py",
+    "tests/test_real_tasks.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "dccadd9999614fa585cf1c3de1995ab2"
+}
