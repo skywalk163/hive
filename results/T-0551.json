@@ -1,0 +1,48 @@
+{
+  "task": "T-0551",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0551",
+  "base": "main",
+  "head": "110d22cd6d33abc2027beec1964fb5968f78678c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-29T12:54:48+08:00",
+  "finished_at": "2026-11-29T13:13:25+08:00",
+  "duration_s": 1117.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0551_沙箱前端.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 35.79s"
+      ]
+    }
+  ],
+  "summary": "# T-0551 沙箱前端三档接线 — 交付摘要\n\n## 结论\ndone。顶栏新增沙箱三档下拉，会话级落库/回填/请求体/工具层消费全链路打通；fail-closed 语义未改。\n\n## 改动\n- `webui/index.html`：`#perm-preset` 后新增 `#sandbox-mode`（`.perm-select`），四 option：`\"\"` 跟随默认 / `read-only` 只读 / `workspace-write` 工作区可写 / `danger-full-access` 无限制；hover 文案明确「权限=是否需审批，沙箱=系统级约束强度」。\n- `webui/style.css`：新增 `.perm-select.danger`（红字 + 淡红底）。\n- `webui/app.js`：\n  - `applySessionMode(mode, perm, sandbox)` 第三参回填；未知值回落空串；\n  - `saveSandboxMode()` POST `{\"沙箱模式\": value}` 到 `/api/sessions/<id>/模式权限`；无限制档 `addSystem(\"⚠ 沙箱已关闭，命令将不受系统级约束\", true)`；\n  - 发消息 body 增 `沙箱模式`（空串不发，无会话默认行为不变）；\n  - 空会话选择写 `localStorage[\"lh.sandbox\"]`，新对话/启动时回填；\n  - 切会话/持久化回包均带第三参恢复。\n- `src/web服务器.light`：\n  - `取会话模式设置` 增 `沙箱模式` 键（旧数据空串）；\n  - `设会话模式设置` 增第三参，沿用「空哨兵=未传不写、显式空串=回默认」；\n  - POST `/模式权限` 校验 `沙箱策略.是有效模式`，非法 400 `未知沙箱模式: <值>（应是 read-only/workspace-write/danger-full-access 之一）`；只写请求中出现的键，三键互不串写；\n  - 新建会话/每轮消息体接受合法 `沙箱模式` 并写回；\n  - 详情与 `/current` 回填 `沙箱模式`；\n  - 模块单例处安装 `工具_bash.设会话沙箱读取器`，并在写会话时同步 `设会话沙箱模式` 进程内缓存。重启后读磁盘表，两条路径都 fail-closed。\n- `tests/test_T0551_沙箱前端.py`：3 用例（前端控件/样式/接线静态契约；真起服务验证 POST→GET 一致、非法 400、单项更新不串写、消息体写回、`取会话沙箱策略` 读到）。\n\n## 验证\n- `python -m pytest -q tests/test_T0551_沙箱前端.py` → `3 passed`\n- 回归 `tests/test_T0397_会话模式权限.py tests/test_T0550_沙箱接线.py` → `13 passed`\n- `node --check webui/app.js` → rc 0\n\n## out_of_paths\n- `tests/test_T0397_会话模式权限.py`：其静态断言要求 `applySessionMode(data[\"模式\"], data[\"权限预设\"])` 两参精确子串。本卡按契约必须增第三参并回填沙箱，故把该断言同步为三参（仅此 1 行，无行为改动）。不属本卡白名单，如实登记。\n\n## 行为说明\n- 无会话级沙箱设置时：UI 显示「跟随默认」，服务端空串，bash 仍按 T-0550 的全局 `HARNESS_SANDBOX_MODE`/`设全局沙箱模式` 回落 `read-only`；旧行为不变。\n- 未引入第四档，未改三档词汇语义，未降级直跑。",
+  "error": "",
+  "declared_paths": [
+    "webui/index.html",
+    "webui/app.js",
+    "webui/style.css",
+    "src/web服务器.light",
+    "tests/test_T0551_沙箱前端.py"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "tests/test_T0397_会话模式权限.py",
+    "tests/test_T0551_沙箱前端.py",
+    "webui/app.js",
+    "webui/index.html",
+    "webui/style.css"
+  ],
+  "out_of_paths": [
+    "tests/test_T0397_会话模式权限.py"
+  ],
+  "lease_id": "5bbcbe77edea40bfaf52407f90a1f9cf"
+}
