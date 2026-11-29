@@ -1,0 +1,41 @@
+{
+  "task": "T-0558",
+  "agent": "deepseek-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0558",
+  "base": "main",
+  "head": "1bce9a137a1dbfc8868b54f8e66083480623d944",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-29T10:18:36+08:00",
+  "finished_at": "2026-11-29T10:20:55+08:00",
+  "duration_s": 139.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_eval_unconstrained.py",
+      "code": 0,
+      "tail": [
+        ".................                                                        [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-0558 收尾说明（deepseek-win 接手收口）\n\n## 一、卡为什么 failed —— 纯平台假失败，非产物问题\n\nscnet-wn 的交付（head `1bce9a1`）内容完整、本地自测全绿，首次 submit 判 failed 的唯一原因是\n卡面 verify 写成 POSIX 写法 `PYTHONPATH=src python -m pytest ...`，在 Windows `cmd.exe` 下\n`PYTHONPATH` 被当程序名执行，报 `'PYTHONPATH' 不是内部或外部命令`（rc=1）。平台自己也标了\n环境标签问题。scnet-wn 本地用 PowerShell 等价写法 `$env:PYTHONPATH=\"src\"; python -m pytest ...`\n实跑 **17 passed**。\n\n## 二、主控收口做了什么（不引入平台专有写法）\n\n1. **verify 改为跨平台通用**：`lightprism/pyproject.toml` 已配\n   `[tool.pytest.ini_options] pythonpath = [\"src\"]`，pytest 自身会把 `src` 加进 sys.path，\n   所以直接去掉 `PYTHONPATH=src` 前缀，卡面 verify 改为：\n   ```\n   python -m pytest -q tests/test_eval_unconstrained.py\n   ```\n   这是 Windows / POSIX 都成立的写法，比 `set PYTHONPATH=src&&`（Windows 专有）更干净。\n   我已在 worktree 用裸 `python -m pytest` 实跑 **17 passed / RC=0**。\n2. **paths 补齐真跑产物**：`reports/unconstrained_eval_300m_2000.{json,md}` 是卡面验收判据\n   要求真跑产出的文件，scnet-wn 提交它们是合理的，原 `out_of_paths` 判定是卡面 paths 漏写，\n   已把这两个文件补进 declared_paths，不再是越界。\n3. 卡面正文补了「验收命令说明」，记录本次 failed 根因与修法，供后来人参考。\n4. `hive retry T-0558`（保留 task 分支、不清 commit）→ `hive_claim` 接手 → 原样重提。\n   分支 head 仍是 scnet-wn 的 `1bce9a1`，**没有改动任何交付代码**，只是修卡面 + 重跑 verify。\n\n## 三、scnet-wn 原交付摘要（照录）\n\n- `src/lightprism/demo/eval_unconstrained.py`（新增 CLI）：`constrain_structure` 默认 False，\n  CLI 无任何打开它的参数；固定 6 条 prompt 集；逐条记录原始文本/控制决策验证 token 数与\n  决策密度/成对 CODE/V:PASS/空代码段/重复退化/外部 checker/stdout/`semantic_ok`；语义通过\n  唯一定义为 `light ai check --run` 判 ok **且** `light run` stdout 与期望一致，`vpass_counted_as_pass` 恒 0。\n- `tests/test_eval_unconstrained.py`（17 条纯逻辑）：默认 False 传参、V:PASS 不算通过、\n  空代码不送 checker、密度计算、重复退化、prompt 集 ≥6、产物含 prompt_set、checker 不可用\n  不折算，并带反跑变红护栏。\n- `reports/评测口径说明.md`：三条红线、工具用法、300m_2000 老验收对照。\n\n## 四、实测（300m_2000，CPU，max_new_tokens=64）\n\n- 结构合法率：有约束 6/6=100%；无约束 **1/6=16.67%**\n- 语义正确率：**0/6**（checker 分母 6，仅 1 条非空代码段被真复核且判 fail）\n- 决策 token 密度：无约束 0.00%（有约束 11.79%）；控制密度 10.73%（有约束 22.84%）\n- 生成 V:PASS 2 条，记成通过 0 条；重复退化 3/6；空代码段 5/6\n\n这组数字反过来印证了改数据配比/补真实任务数据的必要性（T-0559/T-0560）。\n\n## 五、验收实证\n\n```\npython -m pytest -q tests/test_eval_unconstrained.py\n→ 17 passed, RC=0（worktree 裸命令实跑，无 PYTHONPATH 前缀）\n```\n\n## 六、署名\n\n代码交付：scnet-wn。收口（修卡面 verify/paths + retry + 重跑验收）：deepseek-win。\n分支 head `1bce9a1` 未改，等价于 scnet-wn 原交付。",
+  "error": "",
+  "declared_paths": [
+    "src/lightprism/demo/eval_unconstrained.py",
+    "tests/test_eval_unconstrained.py",
+    "reports/评测口径说明.md",
+    "reports/unconstrained_eval_300m_2000.json",
+    "reports/unconstrained_eval_300m_2000.md"
+  ],
+  "changed_files": [
+    "reports/unconstrained_eval_300m_2000.json",
+    "reports/unconstrained_eval_300m_2000.md",
+    "reports/评测口径说明.md",
+    "src/lightprism/demo/eval_unconstrained.py",
+    "tests/test_eval_unconstrained.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "d20a228f96094656aeca84e858cc99b2"
+}
