@@ -1,0 +1,51 @@
+{
+  "task": "T-0559",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0559",
+  "base": "main",
+  "head": "1d59f4bb1be86f28efd98f9d0c17ee6edd394c83",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-29T10:16:42+08:00",
+  "finished_at": "2026-11-29T10:18:46+08:00",
+  "duration_s": 124.8,
+  "verify": [
+    {
+      "cmd": "PYTHONPATH=src python -m pytest -q tests/test_ab_config.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]"
+      ]
+    },
+    {
+      "cmd": "PYTHONPATH=src python scripts/ab_config.py --out reports/ab_config_20261129.json",
+      "code": 0,
+      "tail": [
+        "[B] decision_repeat=30 control_weight=3.0 sft_repeat=2 err_repeat=5 steps=2000",
+        "    python -m lightprism.demo.train_demo --config configs/300m.json --steps 2000 --seq-len 512 --batch-size 4 --seed 20261112 --sft-repeat 2 --translate-repeat 1 --err-repeat 5 --decision-repeat 30 --control-weight 3.0",
+        "    预期控制 token 密度 4.3306% / 决策密度 2.0398% / loss 加权控制占比 11.9562% / 决策密度达标=False",
+        "判定：三条同时满足才采纳 A；只报 val loss 不算数（val loss 不参与判定）。",
+        "========================================================================"
+      ]
+    }
+  ],
+  "summary": "# T-0559 工作说明\n\n做了：新增 `scripts/ab_config.py`（配比 A/B 配置快照 + 训练侧 token 统计 + 预期控制密度），\n新增 `tests/test_ab_config.py`（9 条用例），新增 `reports/配比A-B设计.md`（对照方法 / 固定变量 /\nT-0558 指标 / 判定规则）。改动只在允许的三条路径内。\n\n关键数字（`DemoTrainer.prepare_data()` 实测，训练序列 token 口径）：\nA（decision_repeat=15, control_weight=2.0）控制 token 密度 2.9997%、决策密度 1.2412%（<2% 达标）；\nB（30 / 3.0）控制 4.3306%、决策 2.0398%；loss 加权控制份额 5.82% vs 11.96%（后者≈生成侧实测 12.97%）。\n两组 argv 只在 --decision-repeat / --control-weight 上不同，steps/seed/seq_len/batch_size/sft/err/translate 逐字相同。\n\n验收（同一提交 d1d64ec → 提交后 amend 为 6f5b830）：\n1. FreeBSD 15.1（fb98 / 192.168.0.88，卡面说的备用机）按卡面 POSIX 原文实跑：\n   `PYTHONPATH=src python3 -m pytest -q tests/test_ab_config.py` → 9 passed，rc=0；\n   `PYTHONPATH=src python3 scripts/ab_config.py --out reports/ab_config_20261129.json` → rc=0，产物 7960 字节。\n2. Windows 本机等价写法 `$env:PYTHONPATH='src'; python ...` 两条同样 rc=0。\n\n**卡住的位置（Windows 侧 hive verify 环境假红，不是产物失败）**：\nhive 的 run_verify 先在命令位把裸 `python` 换成解释器绝对路径，再交 hive_compat 认\n`VAR=value` 前缀；换完 `hive_compat.interpreter_command()` 已认不出（它只匹配行首裸\npython/python3），`should_wrap` 返回 False，于是 `PYTHONPATH=src` 原样落到 cmd →\n\"'PYTHONPATH' 不是内部或外部命令\" rc=1。复现：`hive.verify_python_exe('PYTHONPATH=src python -m pytest …')`\n→ `PYTHONPATH=src \"C:\\...\\python.exe\" -m pytest …`，`hive_compat.should_wrap` = False。\n修法（需主控同意，本卡未动主控）：`hive_compat` 的 `_PY_CMD/_PY3_CMD` 增加「引号包裹的绝对\n路径解释器」命令位识别，或 verify_python_exe 之后再跑一次 hive_compat.rewrite。\n另：`reports/ab_config_20261129.json` 是 verify 产物，按不越界纪律没进提交。\n\n边界：未改 `demo/train_demo.py` 任何默认值（用例断言默认仍是 30/3.0/2/5/50）；步数两组相同；\n报告明确用 T-0558 四项无约束指标判定、val loss 不参与。本卡不跑训练、不产 checkpoint。\n风险：生成侧密度投影 8.98% 只是线性启发式；decision 重复减半后决策拟合是否变差要靠\nsemantic_accuracy / structure_legal_rate 一起看。",
+  "error": "",
+  "declared_paths": [
+    "scripts/ab_config.py",
+    "tests/test_ab_config.py",
+    "reports/配比A-B设计.md"
+  ],
+  "changed_files": [
+    "reports/配比A-B设计.md",
+    "scripts/ab_config.py",
+    "tests/test_ab_config.py",
+    "reports/ab_config_20261129.json"
+  ],
+  "out_of_paths": [
+    "reports/ab_config_20261129.json"
+  ],
+  "lease_id": "0d3907d50ca44ecca3544780d9b7687b"
+}
