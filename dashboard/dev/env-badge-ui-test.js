@@ -38,6 +38,19 @@ function assert(cond, msg) {
   else { console.log('ok  -', msg); }
 }
 
+// T-0563：真实 DOM 里再钉一遍「分叉横幅」——后端给撞号细节时，横幅必须
+// 说清「冲突卡/文件 + 去哪裁决」，且仍然是 danger 档（不是故障误报，是待办）。
+const syncHealth = {
+  lsdb_seq: 21, last_sync_at: '2026-11-13T14:59:00+08:00', tier: 'T2',
+  behind: true, state: 'clean-diverged', action: 'manual',
+  reason: '本地与 origin/main 分叉，需人工裁决',
+  head_sha: '6163806b1234567890', remote_sha: 'fb98aa1122334455',
+  repo_path: '/home/skywalk/dswork/hive',
+  diverged_tasks: ['T-0554', 'T-0555', 'T-0556', 'T-0557'],
+  diverged_files: ['tasks/T-0554.md', 'tasks/T-0555.md', 'tasks/T-0556.md',
+                   'tasks/T-0557.md', 'dashboard/app.js']
+};
+
 (async () => {
   const vc = new VirtualConsole();
   const jsErrors = [];
@@ -53,7 +66,7 @@ function assert(cond, msg) {
     static now() { return FIXED; }
   }
   w.Date = FakeDate;
-  w.fetch = async () => ({ ok: true, json: async () => status });
+  w.fetch = async () => ({ ok: true, json: async () => ({ tasks: status, sync_health: syncHealth }) });
   w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   w.eval(appJs);
   await new Promise(r => setTimeout(r, 300));
@@ -80,6 +93,19 @@ function assert(cond, msg) {
   assert(/请到目标机复跑/.test(drawer.textContent), '详情里有复跑建议');
   assert(/绝不自动判绿/.test(drawer.textContent), '详情里明确不判绿');
   assert(/pytest 收集阶段就结束了/.test(drawer.textContent), '详情里有逐条原因');
+
+  // ---- T-0563 分叉横幅（真 DOM）：卡号 + 文件 + 裁决入口，且仍是 danger ----
+  const banner = doc.getElementById('banner');
+  assert(!!banner && banner.hidden === false, '分叉时横幅要显示出来（待办不能藏）');
+  const btext = banner ? banner.textContent : '';
+  assert(/冲突卡 T-0554\.\.T-0557/.test(btext), '横幅要显示撞号卡区间 T-0554..T-0557');
+  assert(/冲突文件 tasks\/T-0554\.md 等 5 个/.test(btext), '横幅要显示冲突文件摘要');
+  assert(/人工裁决/.test(btext), '横幅要给出「需人工裁决」');
+  assert(/\/home\/skywalk\/dswork\/hive/.test(btext), '横幅要给出协调仓路径作为裁决入口');
+  assert(/head 6163806/.test(btext) && /origin fb98aa1/.test(btext),
+    '两个 sha 仍要保留（事实不能被文案挤掉）');
+  assert(/不会自动 merge \/ reset/.test(btext), '安全护栏的解释要保留');
+  assert(!/git pull|sync-repos/.test(btext), '横幅不许给无差别拉取指令');
 
   assert(jsErrors.length === 0, '没有 jsdom 脚本错误：' + jsErrors.join(' | '));
   // app.js 里有自动刷新定时器，不关 window 的话 node 事件循环永远不退出

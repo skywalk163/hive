@@ -136,6 +136,67 @@ function main() {
   contains(divView.mono.join(' / '), 'head abcdef1', '分叉横幅应给 head_sha');
   contains(divView.mono.join(' / '), 'origin fedcba0', '分叉横幅应给 remote_sha');
 
+  // ---------------- 4b) 分叉「可裁决化」：冲突卡号/文件 + 明确裁决入口（T-0563） ----------------
+  // 用户反馈「横幅老出来、体验不好」：横幅不是误报，是真分叉；缺的是
+  // 「撞了哪些卡」和「去哪裁决」。这两个必须能看见，档位仍是 danger。
+  var divDetail = {
+    lsdb_seq: 15, state: 'clean-diverged', reason: 'diverged', diverged: true,
+    head_sha: 'abcdef1234567890', remote_sha: 'fedcba0987654321',
+    repo_path: '/home/skywalk/dswork/hive', merge_base: '1111111222222',
+    diverged_tasks: ['T-0554', 'T-0555', 'T-0556', 'T-0557'],
+    diverged_files: ['tasks/T-0554.md', 'tasks/T-0555.md', 'tasks/T-0556.md',
+                     'tasks/T-0557.md', 'hive_repos.py'],
+    local_only_files: ['dashboard/app.js'],
+    remote_only_files: ['tests/test_cluster.py']
+  };
+  var dv = banner(divDetail);
+  eq(dv.level, 'danger', '分叉无论给不给细节都保持 danger 档（不许降级成 warn）');
+  contains(dv.text, '分叉', '带细节的分叉横幅仍要说清是分叉');
+  contains(dv.text, '人工裁决', '带细节的分叉横幅仍要写「需人工裁决」');
+  contains(dv.text, 'T-0554..T-0557', '连续卡号应压成区间展示');
+  contains(dv.text, '看板不会自动 merge / reset', '要保留「不会自动 merge/reset」这句解释');
+  contains(dv.text, '是故意的', '文案要说清不自动合并是故意护栏（降低「像故障」的观感）');
+  contains(dv.text, '/home/skywalk/dswork/hive', '裁决入口要给协调仓路径');
+  contains(dv.text, '保留双方', '裁决入口要给出可选处置方式（保留双方 / 让号重发）');
+  contains(dv.text, '备份后追平', '裁决入口要给出可选处置方式');
+  contains(dv.text, '裁决后刷新看板', '要说明裁决后怎么让看板恢复');
+  contains(dv.mono.join(' / '), '冲突卡 T-0554..T-0557', '冲突卡号要进横幅（mono 行）');
+  contains(dv.mono.join(' / '), '冲突文件 tasks/T-0554.md 等 5 个',
+           '冲突文件要进横幅（首个文件 + 总数）');
+  contains(dv.mono.join(' / '), 'head abcdef1', '分叉细节里仍保留 head_sha');
+  contains(dv.mono.join(' / '), 'origin fedcba0', '分叉细节里仍保留 remote_sha');
+  notContains(dv.text, 'git pull', '分叉文案不许给「跑 git pull」这种无差别指令');
+  notContains(dv.text, 'sync-repos', '分叉文案不许给 sync-repos 这种无差别指令');
+
+  // 只有 diverged_files、没有 diverged_tasks：前端自己从 tasks/T-xxxx.md 捞卡号
+  var fromFiles = {
+    state: 'clean-diverged', reason: 'diverged',
+    head_sha: 'aaaaaaa1111', remote_sha: 'bbbbbbb2222',
+    diverged_files: ['tasks/T-0100.md', 'tasks/T-0102.md', 'hive.py']
+  };
+  contains(banner(fromFiles).text, 'T-0100、T-0102',
+           '后端只给文件时也能把 tasks/*.md 收成卡号');
+  notContains(banner(fromFiles).text, 'T-0101', '没撞的卡号绝不能凭空出现');
+
+  // 旧后端（只有两个 sha）：退回原本文案，不报错、不编卡号
+  var oldDiv = {
+    state: 'clean-diverged', reason: 'diverged', diverged: true,
+    head_sha: 'abcdef1234567890', remote_sha: 'fedcba0987654321'
+  };
+  var oldView = banner(oldDiv);
+  eq(oldView.level, 'danger', '旧后端分叉仍是 danger');
+  contains(oldView.text, '需人工裁决', '旧后端退回「需人工裁决」老文案');
+  notContains(oldView.text, '冲突卡', '没有细节字段时不许编造冲突卡');
+  notContains(oldView.text, '冲突文件', '没有细节字段时不许编造冲突文件');
+  eq(oldView.mono.length, 2, '旧后端仍只给两个 sha');
+  eq(banner({ state: 'clean-diverged', reason: 'diverged',
+              diverged_files: [], diverged_tasks: [] }).mono.length, 2,
+     '空数组视同没有细节（退回两-sha 文案）');
+
+  // 顶栏 chip 也要能看出「分叉待裁决」是哪几张卡
+  contains(chip(divDetail).text, '分叉待裁决 T-0554..T-0557',
+           '顶栏 chip 应带上撞号卡号');
+
   // ---------------- 5) 旧后端没有 sync_health：降级到 local_stale，不白屏 ----------------
   eq(mode(null), 'legacy', '没有 sync_health 应判 legacy');
   eq(mode({ degraded: true }), 'legacy', 'degraded 记录应判 legacy');

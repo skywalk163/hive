@@ -1219,6 +1219,66 @@
     return s ? s.slice(0, 7) : '—';
   }
 
+  /** 卡号拆成「前缀 + 数字」，用于把 T-0554..T-0557 压成区间。 */
+  function syncCardParts(id) {
+    var s = String(id == null ? '' : id).trim();
+    var m = /^(.*?)(\d+)$/.exec(s);
+    if (!m) return { prefix: s, num: NaN, raw: s };
+    return { prefix: m[1], num: Number(m[2]), raw: s };
+  }
+
+  /**
+   * 分叉里「撞号」的卡号：优先用后端给的 diverged_tasks，没有就从
+   * diverged_files 的 `tasks/T-0563.md` 里自己捞。两条都空 = 旧后端。
+   */
+  function syncDivergedCards(h) {
+    var out = [], i, m;
+    function push(id) {
+      var s = String(id == null ? '' : id).trim();
+      if (s && out.indexOf(s) === -1) out.push(s);
+    }
+    var given = h && h.diverged_tasks;
+    if (given && given.length) {
+      for (i = 0; i < given.length; i++) push(given[i]);
+    } else {
+      var files = (h && h.diverged_files) || [];
+      for (i = 0; i < files.length; i++) {
+        m = /(?:^|\/)tasks\/(T-\d+)\.md$/.exec(String(files[i] || '').replace(/^\.\//, ''));
+        if (m) push(m[1]);
+      }
+    }
+    return out.sort();
+  }
+
+  /** T-0554、T-0555、T-0556、T-0557 → 「T-0554..T-0557」（连续 ≥3 才压）。 */
+  function syncCardLabel(ids) {
+    var list = (ids || []).slice().sort();
+    var out = [], i = 0, k;
+    while (i < list.length) {
+      var start = i;
+      var cur = syncCardParts(list[i]);
+      while (i + 1 < list.length) {
+        var nxt = syncCardParts(list[i + 1]);
+        if (nxt.prefix !== cur.prefix || !isFinite(cur.num)
+            || nxt.num !== cur.num + 1) break;
+        i += 1;
+        cur = nxt;
+      }
+      if (i - start >= 2) out.push(list[start] + '..' + list[i]);
+      else for (k = start; k <= i; k++) out.push(list[k]);
+      i += 1;
+    }
+    return out.join('、');
+  }
+
+  /** 分叉文件摘要：第一个文件 + 「等 N 个」。 */
+  function syncFileLabel(files) {
+    var list = (files || []).filter(function (p) { return String(p || '').trim(); });
+    if (!list.length) return '';
+    var head = String(list[0]);
+    return list.length > 1 ? head + ' 等 ' + list.length + ' 个' : head;
+  }
+
   /**
    * 四档判定：ok / behind / dirty / diverged，旧后端 → legacy。
    * 优先级：后端显式声明的 status/state > 分叉 > 本地脏 > 落后 > 默认 ok。
@@ -1296,10 +1356,30 @@
         mono: []
       };
     }
+    var cards = syncDivergedCards(h);
+    var cardText = syncCardLabel(cards);
+    var fileText = syncFileLabel(h && h.diverged_files);
+    var mono = ['head ' + syncSha(h.head_sha), 'origin ' + syncSha(h.remote_sha)];
+    if (cardText) mono.unshift('冲突卡 ' + cardText);
+    if (fileText) mono.push('冲突文件 ' + fileText);
+    if (!cardText && !fileText) {
+      // 旧后端只给两个 sha：退回原本文案，别凭空编卡号/文件名。
+      return {
+        mode: 'diverged', level: 'danger',
+        text: '本地与 origin 分叉，需人工裁决（看板不会自动 merge / reset）',
+        mono: ['head ' + syncSha(h.head_sha), 'origin ' + syncSha(h.remote_sha)]
+      };
+    }
+    var where = String(h.repo_path || h.repo || '').trim() || '协调仓根目录';
+    var what = cardText ? '撞号卡 ' + cardText : '双方都改过的文件';
     return {
+      // 分叉永远是 danger：这不是故障告警，而是一张**必须人来处理的待办**。
+      // 说明「不自动 merge 是故意的」是为了解释安全性，不是给静音找理由。
       mode: 'diverged', level: 'danger',
-      text: '本地与 origin 分叉，需人工裁决（看板不会自动 merge / reset）',
-      mono: ['head ' + syncSha(h.head_sha), 'origin ' + syncSha(h.remote_sha)]
+      text: '本地与 origin 分叉（' + what + '），需人工裁决；看板不会自动 merge / reset '
+        + '是故意的——自动合并会抹掉别人的改动。请到协调仓 ' + where
+        + ' 人工裁决：保留双方 / 让号重发 / 备份后追平，裁决后刷新看板',
+      mono: mono
     };
   }
 
@@ -1321,7 +1401,10 @@
     if (h.tier) parts.push('档位 ' + String(h.tier));
     if (mode === 'behind') parts.push('落后 ' + syncBehind(h) + ' 条');
     else if (mode === 'dirty') parts.push('本地未提交');
-    else if (mode === 'diverged') parts.push('分叉待裁决');
+    else if (mode === 'diverged') {
+      var dCards = syncCardLabel(syncDivergedCards(h));
+      parts.push(dCards ? '分叉待裁决 ' + dCards : '分叉待裁决');
+    }
     return { mode: mode, text: parts.join(' · '), title: '同步健康度：' + parts.join(' · ') };
   }
   // === SYNC HEALTH PURE END ===
