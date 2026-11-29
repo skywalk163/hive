@@ -164,10 +164,63 @@ class MulticastListener:
         except OSError as exc:
             self._sock.close()
             pytest.skip(f"组播不可用（join 失败: {exc}）")
+        # T-0562：有些环境（实测 FreeBSD 15.1）join/send 都成功，但本机发的
+        # 组播包自己收不到（IP_MULTICAST_LOOP / 本机路由口径差异）。此时下面
+        # 几个「listener 必须收到 digest」的用例会稳定假红，与产物无关。
+        # 做一次自发自收探测：收不到就 skip，而不是污染 verify 结果。
+        # 组播回环正常的机器（CI / 普通 Linux）探测通过，测试照常全跑。
+        if not self._loopback_works(group, port):
+            self._sock.close()
+            pytest.skip("组播回环不可用：本机发出的组播包自己收不到，"
+                        "该环境无法验证 listener 收包类断言")
         self._sock.settimeout(0.2)
         self._running = True
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
+
+    @staticmethod
+    def _loopback_works(group: str, port: int) -> bool:
+        """本机能否收到自己发出的组播包。
+
+        用独立的临时 socket 探测，不碰 self._sock（它还没进收包循环）。
+        join/send 成功但收不到 —— 说明该主机的组播回环被禁用/本机路由
+        口径特殊，依赖「listener 收到 digest」的用例在此环境无法成立。
+        """
+        import time as _t
+        probe_port = port + 1000          # 避开测试正在用的端口
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+        try:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind(("", probe_port))
+            mreq = struct.pack("=4sl", socket.inet_aton(group),
+                               socket.INADDR_ANY)
+            s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
+            s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 1)
+            s.settimeout(0.2)
+        except OSError:
+            s.close()
+            return False
+        sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM,
+                               socket.IPPROTO_UDP)
+        try:
+            deadline = _t.monotonic() + 1.5
+            sent = False
+            while _t.monotonic() < deadline:
+                if not sent:
+                    sender.sendto(b"__loop_probe__", (group, probe_port))
+                    sent = True
+                try:
+                    data, _ = s.recvfrom(65535)
+                    if data == b"__loop_probe__":
+                        return True
+                except socket.timeout:
+                    pass
+        except OSError:
+            pass
+        finally:
+            sender.close()
+            s.close()
+        return False
 
     def _loop(self):
         while self._running:
