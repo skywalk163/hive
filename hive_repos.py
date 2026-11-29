@@ -907,6 +907,48 @@ def incoming_paths(repo, remote_ref: str = "origin/main") -> list[str]:
     return sorted(set(_lines(out))) if rc == 0 else []
 
 
+def diverged_paths(repo, remote_ref: str = "origin/main"
+                   ) -> tuple[str, list[str], list[str], list[str]]:
+    """分叉时**双方各自改了哪些文件** —— 纯只读，绝不 merge/reset/fetch。
+
+    返回 ``(merge_base, both, local_only, remote_only)``，路径相对仓库根。
+    算不出来（没有共同祖先 / git 报错）时返回 ``("", [], [], [])``，调用方
+    必须能容忍空结果并退回「只有两个 sha」的老文案。
+
+    看板要回答的是「哪些卡撞号了」，而不是再念一遍两个 sha：两个 sha 只能
+    证明「确实分叉了」，说不出该去找谁、去裁决什么（T-0563 现场）。
+    """
+    rc, out, _ = _git_live(["merge-base", "HEAD", remote_ref], repo)
+    base = out.strip() if rc == 0 else ""
+    if not base:
+        return "", [], [], []
+    rc_l, out_l, _ = _git_live(["diff", "--name-only", base, "HEAD"], repo)
+    rc_r, out_r, _ = _git_live(["diff", "--name-only", base, remote_ref], repo)
+    if rc_l != 0 or rc_r != 0:
+        return base, [], [], []
+    local = set(_lines(out_l))
+    remote = set(_lines(out_r))
+    return (base, sorted(local & remote),
+            sorted(local - remote), sorted(remote - local))
+
+
+_TASK_CARD_RE = re.compile(r"(?:^|/)tasks/(T-\d+)\.md$")
+
+
+def task_ids_in(paths) -> list[str]:
+    """把 ``tasks/T-0563.md`` 这类路径收敛成卡号（去重 + 按卡号排序）。
+
+    分叉横幅要给的是「哪几张卡撞号了」，而不是一串文件路径；解析不出来
+    （不是卡面文件）就跳过，绝不为凑数编造卡号。
+    """
+    ids: list[str] = []
+    for p in paths or []:
+        m = _TASK_CARD_RE.search(str(p))
+        if m and m.group(1) not in ids:
+            ids.append(m.group(1))
+    return sorted(ids)
+
+
 def assess_sync_state(repo, *, remote_ref: str = "origin/main",
                       allow_dirty_ff: bool = False) -> dict:
     """只读三态判定：**绝不执行任何写操作**。
@@ -944,6 +986,10 @@ def assess_sync_state(repo, *, remote_ref: str = "origin/main",
 
     dirty_files: list[str] = []
     overlap: list[str] = []
+    merge_base = ""
+    diverged_files: list[str] = []
+    local_only_files: list[str] = []
+    remote_only_files: list[str] = []
     if not clean:
         dirty_files = dirty_paths(path)
         if allow_dirty_ff and not behind:
@@ -986,7 +1032,15 @@ def assess_sync_state(repo, *, remote_ref: str = "origin/main",
         banner = ""
     elif diverged:
         state, action = CLEAN_DIVERGED, "manual"
+        # 分叉时补一份「双方各自改了什么」：只读 diff，仍然是零写契约。
+        (merge_base, diverged_files,
+         local_only_files, remote_only_files) = diverged_paths(path, remote_ref)
+        cards = task_ids_in(diverged_files)
         reason = "本地与 origin/main 分叉，需人工裁决"
+        if diverged_files:
+            reason += "（%d 个文件双方都改过%s）" % (
+                len(diverged_files),
+                "，撞号卡 %s" % "、".join(cards) if cards else "")
         banner = BANNER_DIVERGED
     else:
         state, action = UP_TO_DATE, "none"
@@ -1009,6 +1063,15 @@ def assess_sync_state(repo, *, remote_ref: str = "origin/main",
         "dirty_files": dirty_files,
         "overlap_files": overlap,
         "dirty_ff": state == DIRTY_FF,
+        # —— 分叉的裁决线索（T-0563）：双方都改过的文件 + 各自独有文件 ——
+        # 只读 git diff 的产物；算不出来时全是空，看板退回两-sha 老文案。
+        "merge_base": merge_base,
+        "diverged_files": diverged_files,
+        "local_only_files": local_only_files,
+        "remote_only_files": remote_only_files,
+        "diverged_tasks": task_ids_in(diverged_files),
+        # 裁决要去哪个仓（看板只展示，不据此执行任何命令）
+        "repo_path": str(path),
     }
 
 
@@ -1239,6 +1302,15 @@ def build_sync_health(assess: dict, decision: dict, state: dict | None = None,
         "dirty_ff": bool(assess.get("dirty_ff")),
         "dirty_files": list(assess.get("dirty_files") or []),
         "overlap_files": list(assess.get("overlap_files") or []),
+        # —— 分叉裁决线索（T-0563）：看板据此显示「冲突卡号/文件 + 裁决入口」——
+        # 旧后端没有这些字段 → 看板退回两个 sha 的老文案（兼容，不报错）。
+        "merge_base": str(assess.get("merge_base") or ""),
+        "diverged_files": list(assess.get("diverged_files") or []),
+        "local_only_files": list(assess.get("local_only_files") or []),
+        "remote_only_files": list(assess.get("remote_only_files") or []),
+        "diverged_tasks": list(assess.get("diverged_tasks") or []),
+        # 裁决入口要报的仓路径（只展示，不执行任何命令）
+        "repo_path": str(assess.get("repo_path") or ""),
         # 合并失败的真实原因（以前被 `check=False` 静默吞掉，人只看到「一直落后」）
         "sync_error": str(sync_error or ""),
         "lock_repaired": list(lock_repaired or []),

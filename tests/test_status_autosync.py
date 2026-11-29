@@ -113,6 +113,25 @@ class Repos:
         _git(["commit", "-q", "-m", "local commit"], self.a)
         return _head(self.a)
 
+    def _commit_files(self, root: Path, files: dict[str, str], msg: str) -> str:
+        for name, text in files.items():
+            p = root / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text, encoding="utf-8")
+        _git(["add", "-A"], root)
+        _git(["commit", "-q", "-m", msg], root)
+        return _head(root)
+
+    def local_commit_files(self, files: dict[str, str]) -> str:
+        """在协调仓 clone（a）上落一批改动（模拟本机自己建的卡）。"""
+        return self._commit_files(self.a, files, "local files")
+
+    def remote_commit_files(self, files: dict[str, str]) -> str:
+        """在 seed 上落一批改动并推 origin（模拟别的节点同号段建卡）。"""
+        sha = self._commit_files(self.seed, files, "remote files")
+        _git(["push", "-q", "origin", "main"], self.seed)
+        return sha
+
 
 @pytest.fixture()
 def repos(tmp_path, monkeypatch):
@@ -193,6 +212,86 @@ def test_clean_diverged_no_merge_and_manual_banner(repos, capsys):
     # 人类可读输出里的横幅也要换成三态文案
     hive.Hive(repos.a).cmd_status()
     assert "本地与 origin/main 分叉，需人工裁决" in capsys.readouterr().out
+
+
+def test_clean_diverged_reports_conflicting_cards_and_files(repos, capsys,
+                                                            monkeypatch):
+    """分叉要能说清「哪些卡/文件撞了」，而且仍是**零写**只读判定（T-0563）。
+
+    看板横幅以前只给两个 sha，用户看不出是哪些卡撞号、也不知道去哪裁决；
+    这里钉住后端透出的裁决线索（diverged_files / local_only / remote_only /
+    diverged_tasks / repo_path），并保证这些额外信息全部来自只读 git 命令。
+    """
+    local_head = repos.local_commit_files({
+        "tasks/T-9000.md": "---\nid: T-9000\ntitle: 基线卡（本地改）\n---\n本地视角\n",
+        "local-only.txt": "只在本地\n",
+    })
+    remote_sha = repos.remote_commit_files({
+        # 双方都改同一个卡面 = 真撞号
+        "tasks/T-9000.md": "---\nid: T-9000\ntitle: 基线卡（远端改）\n---\n远端视角\n",
+        "tasks/T-9005.md": CARD.format(tid="T-9005", title="远端新卡"),
+    })
+
+    before_head = _head(repos.a)
+    before_porcelain = _porcelain(repos.a)
+    seen: list[list[str]] = []
+    real_live = hive_repos._git_live
+
+    def spy_live(args, cwd, timeout=10.0):
+        seen.append(list(args))
+        return real_live(args, cwd, timeout=timeout)
+
+    monkeypatch.setattr(hive_repos, "_git_live", spy_live)
+
+    rows = _status_json(hive.Hive(repos.a), capsys)
+    assert rows, "至少要有一行卡面"
+    for row in rows:
+        health = _health(row)
+        assert health["state"] == hive_repos.CLEAN_DIVERGED
+        assert health["action"] == "manual"
+        assert "人工裁决" in health["reason"]
+        # 撞号细节：直接给看板用，不必让前端自己猜
+        assert health["diverged_files"] == ["tasks/T-9000.md"]
+        assert health["local_only_files"] == ["local-only.txt"]
+        assert health["remote_only_files"] == ["tasks/T-9005.md"]
+        assert health["diverged_tasks"] == ["T-9000"]
+        assert health["merge_base"], "分叉必须给出 merge-base"
+        assert health["repo_path"] == str(repos.a)
+
+    # merge_base 就是真祖先，不是随手编的
+    mb = _git(["merge-base", "HEAD", "origin/main"], repos.a).stdout.strip()
+    assert _health(rows[0])["merge_base"] == mb
+
+    # 只读契约：没有 merge/reset/checkout，HEAD 与工作区一字未动
+    verbs = [args[0] for args in seen if args]
+    assert "merge" not in verbs and "reset" not in verbs and "checkout" not in verbs
+    assert any(args[:2] == ["diff", "--name-only"] for args in seen), \
+        "撞号文件应该由只读 git diff 算出来"
+    assert _head(repos.a) == local_head == before_head, "分叉时本地提交必须原样保留"
+    assert _porcelain(repos.a) == before_porcelain, "只读判定不许弄脏工作区"
+    assert _git(["rev-parse", "origin/main"], repos.a).stdout.strip() == remote_sha
+
+
+def test_non_diverged_health_keeps_diverged_fields_empty(repos, capsys):
+    """非分叉状态也要给空字段：看板据此走旧文案，不用做键存在性猜测。"""
+    rows = _status_json(hive.Hive(repos.a), capsys)
+    for row in rows:
+        health = _health(row)
+        assert health["state"] != hive_repos.CLEAN_DIVERGED
+        assert health["diverged_files"] == []
+        assert health["local_only_files"] == []
+        assert health["remote_only_files"] == []
+        assert health["diverged_tasks"] == []
+        assert health["merge_base"] == ""
+
+
+def test_task_ids_in_collapses_card_paths_only():
+    """卡号收敛只认 tasks/T-xxxx.md；别的路径不许编出卡号。"""
+    paths = ["tasks/T-0554.md", "./tasks/T-0555.md", "hive_repos.py",
+             "docs/tasks/T-0556.md", "tasks/README.md", "dashboard/app.js"]
+    assert hive_repos.task_ids_in(paths) == ["T-0554", "T-0555", "T-0556"]
+    assert hive_repos.task_ids_in([]) == []
+    assert hive_repos.task_ids_in(None) == []
 
 
 def test_dirty_worktree_zero_writes(repos, capsys, monkeypatch, tmp_path):
