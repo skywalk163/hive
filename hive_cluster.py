@@ -211,6 +211,12 @@ DEFAULT_ELECTION_MIN_S = 3.0
 DEFAULT_ELECTION_JITTER_S = 0.8
 DEFAULT_LEADER_LEASE_S = 5.0
 DEFAULT_DISCOVERY_INTERVAL_S = 5.0
+# T-0562：主控被判 dead 后，必须持续这么久才让它位并触发重新选举。
+# 太短会把「心跳晚到十几秒」的网络抖动误判成宕机、引发不必要的切主；
+# 太长则死主迟迟不让位、集群空转。默认 30s（抖动窗口 23~43s 的中位），
+# 下限取 2*dead_timeout 与 23s 的较大者，保证再激进的配置也留足观察期。
+DEFAULT_LEADER_DEAD_CONFIRM_S = 30.0
+MIN_LEADER_DEAD_CONFIRM_S = 23.0
 # 成员表保留多久（仅用于展示与 GC）。
 #
 # 历史：T-0299 曾用它做「dead 成员仍算票」的兜底，防「网络抖一下 quorum 塌成 1、
@@ -677,6 +683,13 @@ class Config:
             kw.get("peer_timeout") or _env_float("HIVE_CLUSTER_PEER_TIMEOUT", DEFAULT_PEER_TIMEOUT_S))
         self.dead_timeout = float(
             kw.get("dead_timeout") or _env_float("HIVE_CLUSTER_DEAD_TIMEOUT", DEFAULT_DEAD_TIMEOUT_S))
+        # T-0562：主控判死后延迟让位的观察窗口（秒）。必须持续 dead 超过
+        # 这个时长才清主，避免网络抖动误切主。下限 23s / 2*dead_timeout。
+        self.leader_dead_confirm = max(
+            float(kw.get("leader_dead_confirm") or _env_float(
+                "HIVE_CLUSTER_LEADER_DEAD_CONFIRM",
+                saved.get("leader_dead_confirm") or DEFAULT_LEADER_DEAD_CONFIRM_S)),
+            MIN_LEADER_DEAD_CONFIRM_S, 2.0 * self.dead_timeout)
         self.election_min = float(
             kw.get("election_min") or _env_float("HIVE_CLUSTER_ELECTION_MIN", DEFAULT_ELECTION_MIN_S))
         self.election_jitter = float(
@@ -756,6 +769,7 @@ class Config:
             "lease_grace": self.lease_grace,
             "electable": bool(self.electable),
             "leader_priority": int(self.leader_priority),
+            "leader_dead_confirm": float(self.leader_dead_confirm),
             "link_speed": int(self.link_speed),
             "preferred_leader": self.preferred_leader,
             "membership_ttl": float(self.membership_ttl),
@@ -1607,6 +1621,9 @@ class Cluster:
         self._last_forged_log = 0.0
         self._leader_lost_at: float | None = None
         self._leader_fail_at: float | None = None
+        # T-0562：主控被判 dead 的起始时刻（持续超过 leader_dead_confirm
+        # 才让位）。收到合法主控心跳 / 主控指向变化时复位。
+        self._leader_dead_since: float | None = None
         self._election_inflight = False
         # 选举失败后的随机退避（CSMA/CD）：连续失败越多，等得越久；成功当选
         # 或收到合法主控心跳后清零。没有它就会 3 秒一轮连打、term 膨胀。
@@ -3600,12 +3617,20 @@ class Cluster:
         lid = str(rec["id"])
         if lid == self.node_id:
             return True
+        # T-0562：死主控不得被采纳/续租。现场（mac prio=2 关机后仍是主）：
+        # 同伴快照/心跳转述把一台 last_seen 停在昨天、status=dead 的机器
+        # 当成主控，refresh_lease=True 又把它写成 now+lease 并回写节点记录，
+        # 于是「死主永生」——活着的 fb98(prio=20) 永远给它让位、无人再选主。
+        # OSPF 的 RouterDeadInterval 语义：dead 邻居不参与主控判定。
+        known = self.nodes.get(lid)
+        if known is not None and self._node_status_locked(known) == "dead":
+            _log(f"拒绝采纳已失联主控 {rec.get('name') or lid}（status=dead）")
+            return False
         # 续租（refresh_lease）每拍都会刷新 leader_lease_until，这属于「主控
         # 还活着」，不是「集群视图变了」：按关键字段判断，未变就只 touch。
         before = (self.leader_id, self.leader_url, self.term, self.role)
         if term < self.term:
             return False
-        known = self.nodes.get(lid)
         if known and int(rec.get("incarnation") or 0) < int(known.get("incarnation") or 0):
             return False  # 过期化身号：别让旧实例的死亡传闻/主节点身份复活
         higher_term = term > self.term
@@ -3657,6 +3682,7 @@ class Cluster:
                 self.leader_lease_until = 0.0
         self._leader_lost_at = None
         self._leader_fail_at = None
+        self._leader_dead_since = None   # 收到合法主控：作废判死观察
         # 已经有合法主控了：清掉选举失败计数与退避，下一次丢主从正常窗口开始。
         self._election_failures = 0
         self._next_election_at = 0.0
@@ -3685,6 +3711,7 @@ class Cluster:
         self.leader_lease_until = 0.0
         # 主控指向变了，旧地址的「连续不可达」计时作废，别把新主也误清掉。
         self._leader_fail_at = None
+        self._leader_dead_since = None
         self._leader_lost_at = _now()
         self._emit_locked("leader_lost", message=f"{old} 失联：{reason}")
         self._mark_dirty_locked()
@@ -4338,6 +4365,19 @@ class Cluster:
                         self._emit_locked("node_up", node_id=nid,
                                           message=f"{rec.get('name') or nid} 恢复")
             if self.role == "leader":
+                # T-0562：强制 role/leader_id 不变量 —— role=leader 时主控必须
+                # 就是自己。现场 0.101 出现 role=leader 却 leader_id=死 Mac，
+                # 于是它一边自称主控、一边把死主转述给别人，死主借这条链永生。
+                # 一旦不自洽，立刻纠正为本机；纠正后按正常主控续租。
+                # 只在 leader_id 明确指向“别人”时纠正。为空是启动/切换中的
+                # 合法中间态（如测试里手工置 role 后还没跑完选举），不该推进
+                # generation —— 否则纯时间戳刷新会被误判成状态变化。
+                if self.leader_id and self.leader_id != self.node_id:
+                    _log(f"自愈主控不变量：role=leader 但 leader_id="
+                         f"{self.leader_id}，纠正为本机 {self.node_id}")
+                    self.leader_id = self.node_id
+                    self.leader_url = self.url
+                    self._mark_dirty_locked()
                 self.leader_lease_until = now_epoch + self.config.leader_lease
             elif self.leader_id:
                 # 防御性收敛：本机记的租约绝不能晚于「节点表里主控记录」的
@@ -4346,9 +4386,24 @@ class Cluster:
                 # 写大；一旦本机租约比记录更远，`now > leader_lease_until`
                 # 就永远不成立，主控死了也**永远不会触发选举**（现场：
                 # 3 节点杀掉主控，剩下两台 10 秒后仍认为它活着）。
-                rec_lease = float(
-                    (self.nodes.get(str(self.leader_id)) or {}
-                     ).get("lease_until_epoch") or 0.0)
+                leader_rec = self.nodes.get(str(self.leader_id)) or {}
+                # T-0562 直接判据 + 观察窗口：主控节点被判 dead 后，必须
+                # **持续**超过 leader_dead_confirm（默认 30s，抖动窗口 23~43s）
+                # 才让它位。立即清主会把「心跳晚到十几秒」的网络抖动误判成
+                # 宕机、引发不必要的切主震荡；但完全不看 status 又会被死主
+                # 被转述撑长的租约卡成永久无主（现场死 mac 的 last_seen 停在
+                # 昨天、status=dead，租约却被喂成 now+lease）。
+                if (self._node_status_locked(leader_rec, now_epoch) == "dead"
+                        and self.leader_id != self.node_id):
+                    if self._leader_dead_since is None:
+                        self._leader_dead_since = now_epoch
+                    elif now_epoch - self._leader_dead_since >= self.config.leader_dead_confirm:
+                        self._clear_leader_locked(
+                            f"主控持续判 dead 超过 {self.config.leader_dead_confirm:.0f}s，触发重新选举")
+                else:
+                    # 主控恢复 alive/suspect（心跳回来了）：撤销判死计时。
+                    self._leader_dead_since = None
+                rec_lease = float(leader_rec.get("lease_until_epoch") or 0.0)
                 if rec_lease and self.leader_lease_until > rec_lease:
                     self.leader_lease_until = rec_lease
                 if self.leader_lease_until and now_epoch > self.leader_lease_until:
@@ -4706,9 +4761,27 @@ class Cluster:
                 self._adopt_higher_term_locked(term, body.get("leader"))
             # 只有主控本人发来的心跳（_heartbeat_once 里 role=leader 才置 True）
             # 有资格签发租约。跟随者的互探心跳带 leader=False，绝不能续租。
+            #
+            # T-0562 追加「本人签名」校验：自称主控的节点必须同时把 leader_id
+            # 指向自己（role=leader ⇒ leader==self 的不变量）。现场 0.101
+            # role=leader 却把 leader_id 指向已关机的死 Mac，它发出的
+            # leader=True 心跳会替死主续租、并把死主记录刷回 alive —— 这正是
+            # 「死主永生、活节点无人选主」的扩散源。这里先自愈本机不变量，
+            # 再拒绝代签：若 body 另声明的 leader_url 不是发心跳者本人，
+            # 说明它在替别人站台，这条心跳无权签发租约。
             if body.get("leader") is True and isinstance(node, dict):
-                self._adopt_leader_locked(node, max(term, self.term),
-                                          refresh_lease=True)
+                sender_id = str(node.get("id") or "")
+                claimed_url = str(body.get("leader_url") or "").rstrip("/")
+                node_url = str(node.get("url") or "").rstrip("/")
+                # 心跳 body 的 node 由 _self_node() 生成，url 就是本人地址；
+                # leader_url 也应是本人（真主控 _heartbeat_once 里 = self.url）。
+                # 二者不一致 = 这台机器自称主控却指向别人，拒绝替它签租。
+                if claimed_url and node_url and claimed_url != node_url:
+                    _log(f"拒绝代签主控租约：sender={sender_id} "
+                         f"node.url={node_url} leader_url={claimed_url}")
+                else:
+                    self._adopt_leader_locked(node, max(term, self.term),
+                                              refresh_lease=True)
             self._merge_body_state_locked(body)
             # T-0352：对端随心跳泛洪来的 change LSA 先装本地 LSDB / 落字段
             # 级 diff；与 body 里既有 progress/leases 合并走同一把主锁。
