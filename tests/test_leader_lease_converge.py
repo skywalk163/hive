@@ -183,3 +183,100 @@ def test_transcribe_does_not_exceed_now_plus_lease(cluster):
     assert cluster.leader_lease_until <= ceiling + 0.001, (
         f"转述把租约推到了 {cluster.leader_lease_until}，"
         f"超过上限 now+lease={ceiling}")
+
+
+# --------------------------------------------------------------------------- #
+# T-0562：死主控（status=dead）不得被转述/代签复活
+# --------------------------------------------------------------------------- #
+
+def test_dead_leader_is_not_adopted_from_transcription(cluster):
+    """status=dead 的主控不能被同伴转述重新采纳（幽灵主控根治）。
+
+    现场：mac(prio=2) 关机后 last_seen 停在昨天、status=dead，同伴快照每拍
+    转述它的租约并 refresh_lease=True 签成 now+lease，于是死主永生、活着的
+    fb98(prio=20) 永远让位、无人再选主。修复后转述路径必须拒绝 dead 主控。
+    """
+    cluster.term = TERM
+    # 先登记一条主控记录，然后把它的 last_seen 打到很久以前 → dead
+    with cluster.lock:
+        cluster._update_node_locked(dict(LEADER), touch=True)
+        cluster.nodes[LEADER_ID]["last_seen_epoch"] = hc._now() - 1000
+        cluster.nodes[LEADER_ID]["last_seen"] = hc._iso(hc._now() - 1000)
+        assert cluster._node_status_locked(cluster.nodes[LEADER_ID]) == "dead"
+
+    # 同伴转述：refresh_lease=False，但声称的租约在未来（幽灵常见形态）
+    rec = dict(LEADER)
+    rec["lease_until_epoch"] = hc._now() + 100
+    with cluster.lock:
+        before_leader = cluster.leader_id
+        result = cluster._adopt_leader_locked(rec, TERM, refresh_lease=False)
+    assert result is False, "status=dead 的主控不得被转述采纳"
+    assert cluster.leader_id == before_leader
+
+
+def test_role_leader_self_heals_when_leader_id_points_elsewhere(cluster):
+    """role=leader 但 leader_id 指向别人时必须自愈（不变量强制）。
+
+    现场 0.101 的 state.json 里 role=leader、leader_id=死 Mac，自相矛盾；
+    它一边自称主控、一边把死主转述给全村。维护循环发现后必须纠正为 self。
+    """
+    with cluster.lock:
+        cluster.role = "leader"
+        cluster.leader_id = LEADER_ID        # 指向别人（错误状态）
+        cluster.leader_url = LEADER["url"]
+        # 走一次维护循环
+        cluster._maintenance_once()
+
+    assert cluster.leader_id == cluster.node_id, (
+        "role=leader 时 leader_id 必须指向本机")
+    assert cluster.leader_url == cluster.url
+
+
+def test_dead_leader_cleared_only_after_confirm_window(cluster):
+    """死主控要有 23~43s 观察窗口才让位，网络抖动不能误切主。
+
+    现场：死 mac 的租约被同伴转述撑到 now+lease（未过期）、地址时通时不通、
+    本人心跳时间戳被刷新，三重间接防线全失效。新增的 status=dead 判据带
+    观察窗口：刚判死时不清主（抗抖动），持续 dead 超过 leader_dead_confirm
+    才清，触发重新选举。
+    """
+    cluster.term = TERM
+    with cluster.lock:
+        cluster._update_node_locked(dict(LEADER), touch=True)
+        cluster._adopt_leader_locked(
+            dict(LEADER, lease_until_epoch=hc._now() + 100),
+            TERM, refresh_lease=True)
+        assert cluster.leader_id == LEADER_ID
+        assert cluster.leader_lease_until > hc._now()
+        # mac 关机：last_seen 停在过去 → status=dead，但租约仍“有效”
+        cluster.nodes[LEADER_ID]["last_seen_epoch"] = hc._now() - 1000
+        cluster.nodes[LEADER_ID]["last_seen"] = hc._iso(hc._now() - 1000)
+        assert cluster._node_status_locked(cluster.nodes[LEADER_ID]) == "dead"
+        confirm = cluster.config.leader_dead_confirm
+        assert confirm >= 23.0, "观察窗口下限应是 23s（抗网络抖动）"
+
+        # 刚判死：只记起始时刻，不能清主
+        cluster._maintenance_once()
+        assert cluster.leader_id == LEADER_ID, "刚判死就清主会误切主"
+        assert cluster._leader_dead_since is not None
+
+        # 把判死起点回拨到窗口之外，再维护一拍：应清主
+        cluster._leader_dead_since = hc._now() - confirm - 1
+        cluster._maintenance_once()
+    assert cluster.leader_id is None, "持续判死超过窗口后应清主触发选举"
+    assert cluster.leader_lease_until == 0.0
+
+
+def test_leader_dead_timer_resets_on_recovery(cluster):
+    """主控在观察窗口内恢复心跳（status 回 alive）必须撤销判死计时。"""
+    cluster.term = TERM
+    with cluster.lock:
+        cluster._update_node_locked(dict(LEADER), touch=True)
+        _adopt(cluster, hc._now() + 100, refresh=True)   # 先认它为主控
+        cluster.nodes[LEADER_ID]["last_seen_epoch"] = hc._now() - 1000
+        cluster._maintenance_once()          # 记下 dead_since
+        assert cluster._leader_dead_since is not None
+        # 心跳回来：touch 成 alive
+        cluster._update_node_locked(dict(LEADER), touch=True)
+        cluster._maintenance_once()
+    assert cluster._leader_dead_since is None, "主控恢复后应撤销判死计时"

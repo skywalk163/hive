@@ -2160,3 +2160,47 @@ def test_chat_sync_backs_off_when_idle(cluster_factory):
     assert c._chat_sync_interval() == hc.CHAT_SYNC_IDLE_S
     c.handle_chat_post({"text": "有人在说话", "from": "human"})
     assert c._chat_sync_interval() == hc.CHAT_SYNC_FAST_S
+
+
+# --------------------------------------------------------------------------- #
+# T-0562：死主控 + role/leader_id 不自洽 → 幽灵主控根治
+# --------------------------------------------------------------------------- #
+
+def test_dead_mac_priority2_cannot_be_resigned_by_relay(tmp_path):
+    """现场复现：prio=2 的 mac 已关机（dead），prio=20 的 fb98 不能被它压住。
+
+    旧代码里，一台自称 leader 却把 leader_id 指向死 mac 的机器（现场 0.101）
+    会用 leader=True 心跳替死 mac 续租；mac 的节点记录被刷回 alive，租约每拍
+    续到 now+lease，于是活着的 fb98(prio=20) 永远给死主让位、无人再选主。
+    修复后：status=dead 的主控不得被采纳/代签，role=leader 不自洽时自愈。
+    """
+    c = _offline_cluster(tmp_path, name="deadmac", leader_lease=0.7)
+    dead_mac = {"id": "laiweilideMacBook-Air-20c3af99",
+                "name": "laiweilideMacBook-Air",
+                "url": "http://192.168.0.104:8788",
+                "incarnation": 1795688076956, "priority": 2, "electable": True}
+    with c.lock:
+        c.term = 3961
+        c._update_node_locked(dead_mac, touch=True)
+        # mac 昨天就关机了：last_seen 停在过去，已经被判 dead
+        c.nodes[dead_mac["id"]]["last_seen_epoch"] = time.time() - 86400
+        c.nodes[dead_mac["id"]]["last_seen"] = hc._iso(time.time() - 86400)
+        assert c._node_status_locked(c.nodes[dead_mac["id"]]) == "dead"
+
+        # 同伴试图把它当主控续租（refresh_lease=True）——必须被拒绝
+        claim = dict(dead_mac, lease_until_epoch=time.time() + 5)
+        before = c.leader_id
+        assert c._adopt_leader_locked(claim, c.term,
+                                      refresh_lease=True) is False
+        assert c.leader_id == before, "死主控不能被重新签租复活"
+        assert c.leader_lease_until == 0.0
+
+    # role=leader 但 leader_id 指向死 mac：维护循环后必须自愈为本机
+    with c.lock:
+        c.role = "leader"
+        c.leader_id = dead_mac["id"]
+        c.leader_url = dead_mac["url"]
+        c._maintenance_once()
+    with c.lock:
+        assert c.leader_id == c.node_id, "role=leader 时 leader_id 必须是本机"
+        assert c.leader_url == c.url
