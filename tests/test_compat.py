@@ -215,6 +215,38 @@ def test_bare_interpreter_is_not_executed():
     assert hive_compat.evaluate("python") == 2
 
 
+# --------------------------------------------------------------------------- #
+# T-0559：`VAR=value "C:\...\python.exe" -m pytest ...`
+#
+# run_verify 先跑 hive.verify_python_exe（把命令位的裸 python 换成解释器绝对路径），
+# 再交垫片认 `VAR=value` 前缀。换完之后前缀匹配失效，`PYTHONPATH=src` 原样落到 cmd.exe，
+# 「不是内部或外部命令」假红（产物合格也红）。这里把「引号绝对路径解释器」这一形钉住。
+# --------------------------------------------------------------------------- #
+
+def test_env_prefix_with_abs_python_path_is_wrapped(monkeypatch):
+    monkeypatch.setattr(hive_compat.os, "name", "nt")
+    monkeypatch.delenv("HIVE_COMPAT", raising=False)
+    cmd = f'PYTHONPATH=src "{sys.executable}" -m pytest -q tests/x.py'
+    assert hive_compat.should_wrap(cmd) is True
+    assert hive_compat.interpreter_command(cmd) == ("python", "-m pytest -q tests/x.py")
+    # 赋值前缀仍被单独解析出来（env 只作用于那条 verify 子进程）
+    parsed = hive_compat.parse_command(cmd)
+    assert parsed is not None
+    assert parsed[0] == {"PYTHONPATH": "src"}
+    assert parsed[1] == "python"
+    # 包出来的命令必须仍经垫片，且原文完整保留（含双引号时走载荷通道）
+    wrapped = hive.verify_command(cmd)
+    assert "hive_compat.py" in wrapped and " run " in wrapped
+
+
+def test_quoted_non_python_exe_is_not_an_interpreter(monkeypatch):
+    """引号路径但不是 python*.exe：绝不猜成解释器，原样交回 shell。"""
+    monkeypatch.setattr(hive_compat.os, "name", "nt")
+    assert hive_compat.should_wrap('"C:\\Program Files\\x.exe" --flag') is False
+    assert hive_compat.interpreter_command('"C:\\Program Files\\x.exe" --flag') is None
+    assert hive_compat.should_wrap(f'"{sys.executable}" -m pytest -q tests/x.py') is True
+
+
 # -- 解释器定位 ------------------------------------------------------------- #
 
 def test_resolve_python3_is_sys_executable():

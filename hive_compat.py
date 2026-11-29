@@ -190,6 +190,13 @@ _COMPARE = re.compile(r'^\s*(?:test\s+)?"?(?P<a>[^"\s]+)"?\s*(?P<op>-eq|-ne|-lt|
 _BASH_CMD = re.compile(r"^\s*bash\b(?:\s+(?P<rest>\S.*?))?\s*$")
 _PY3_CMD = re.compile(r"^\s*python3(?=\s|$)(?:\s+(?P<rest>\S.*?))?\s*$")
 _PY_CMD = re.compile(r"^\s*python(?=\s|$)(?:\s+(?P<rest>\S.*?))?\s*$")
+# 已经解析成绝对路径的解释器（`hive.verify_python_exe` 的产物）：
+# `"C:\...\python.exe" -m pytest -q tests/x.py`。T-0559 现场：hive 先用全路径替换掉
+# 命令位的裸 python，再交垫片认 `VAR=value` 前缀，裸前缀匹配就失效，`PYTHONPATH=src`
+# 原样落到 cmd.exe →「不是内部或外部命令」假红。这里补上「引号包裹的解释器路径」这一形，
+# 只认 basename 以 python 开头的 exe，别的引号程序（`"C:\Program Files\x.exe"`）不受影响。
+_QUOTED_EXE_CMD = re.compile(
+    r'^\s*"(?P<exe>[^"]+)"(?=\s|$)(?:\s+(?P<rest>\S.*?))?\s*$')
 
 # `VAR=value` 赋值前缀。名字按 POSIX 标识符口径；值可以是双引号/单引号串（内部可带空格）
 # 或不含空白的裸串，允许空值（`VAR= python ...`）。**只吃掉命令开头连续的赋值**，
@@ -258,6 +265,14 @@ def interpreter_command(cmd: str) -> tuple[str, str] | None:
         rest = (m.group("rest") or "").strip() if m else ""
         if rest:
             return kind, rest
+    # 兜底：命令位是被引号包住的解释器绝对路径（hive.verify_python_exe 先跑过）。
+    # 只认 basename 以 python / python3 开头的 exe，别把任意引号程序当成解释器。
+    m = _QUOTED_EXE_CMD.match(text)
+    if m:
+        base = os.path.basename(m.group("exe")).lower()
+        rest = (m.group("rest") or "").strip()
+        if rest and base.startswith(("python3", "python")):
+            return "python", rest
     return None
 
 
