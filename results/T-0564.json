@@ -1,0 +1,58 @@
+{
+  "task": "T-0564",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0564",
+  "base": "main",
+  "head": "d09c3c4882cc27761b70b5e94dbeb4bf843a7d99",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-29T16:33:43+08:00",
+  "finished_at": "2026-11-29T16:37:44+08:00",
+  "duration_s": 241.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0442_工具层缺陷.py tests/test_T0470_工具根与cd守卫.py tests/test_T0472_任务控制.py tests/test_T0553_沙箱端到端.py",
+      "code": 0,
+      "tail": [
+        "  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.",
+        "    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html",
+        "23 passed, 2 skipped, 3 warnings in 78.67s (0:01:18)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0550_沙箱接线.py tests/test_T0551_沙箱前端.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 38.93s"
+      ]
+    }
+  ],
+  "summary": "# T-0564 沙箱接线清债 — 交付摘要\n\n## 结论\n文档缺口补齐、三个测试文件与宿主能力解耦；T-0553 端到端测试纳入同一 verify 后双平台全绿。\n`src/` 最终零改动（曾试在 `组装命令数组` 加 cmd 引号适配，实测无效，已回退）。\n\n## verify 实测（head d09c3c4）\nWindows 10 本机：verify1 四文件 23 passed / 2 skipped（2 条为原有 POSIX shell 语义 skipif）；\nverify2 两文件 8 passed；`python 运行.py examples/test_沙箱统一.light` 全部断言通过（windows-acl）。\nFreeBSD 15.1（192.168.0.88，同内容）：verify1 25 passed；verify2 8 passed；沙箱示例全通过（freebsd-jail）。\n\n## 改了什么（全部在卡面 paths 内，`src/` 无改动）\n1. README.md：环境变量表加 `HARNESS_SANDBOX_MODE`（默认 `read-only`，优先链「会话级下拉 > 本变量 > 默认」）；\n   新增「## 沙箱（命令约束）」节：三档实际约束、升级后写文件会被拒 + 两条放宽路径、各平台后端与强度\n   （含 landlock/rlimits、windows-acl 为 partial 的说明）、fail-closed 报错与「绝不降级直跑」。\n2. docs/快速开始.md：加「沙箱三档」段，指回 README。\n3. B 类（宿主依赖红）：test_T0442 / test_T0470 / test_T0472 的子进程统一注入\n   `HARNESS_SANDBOX_MODE=danger-full-access`（只给测试子进程，不改全局默认、不动生产路径、fail-closed 未动）。\n4. C-1 静态断言**改写未删**：原 `外部命令.执行命令(命令, 真, 根, 空, 超时)` 已随 T-0550 消失 →\n   改为三条更强断言（无上下文收口到 `执行沙箱命令`；执行点只能用 `运行器(命令数组, 策略, 超时秒*1000, 选项)`；\n   `外部命令.执行命令(` 全仓绝迹）。\n5. C-2 sudo 依赖：`sudo -E cd …` 中 cd 是 shell 内建，任何宿主必 rc≠0 → 改 `sudo -E sh -c \"cd <根内>\"`；\n   并加 `shutil.which('sudo')` + `sudo -n true` 探测，宿主无免密 sudo 时只跳过该条并打印 `[SKIP-CASE]` 原因。\n6. 顺手修脆点（同在 paths 内）：`脚本文件` 写死 `/tmp/x.sh` → 用例目录真写脚本；\n   T0442 四处 `-c \"代码\"` 载荷 → 脚本文件 + 无空格解释器别名（Windows `cmd /c` 经 list2cmdline 会把 `\"`\n   转成 `\\\"`，带引号命令必坏，属启动层既存限制）；`test_缺陷3` 的 2 秒超时判据 → 时序无关\n   （载荷 sleep 后写 `late.txt`，断言不存在），T0472 七条行为用例补 `@pytest.mark.timeout(300)`。\n\n## 末轮补丁（本提交）：两处判据不再让中文经 cmd 往返\nhive verify 在本机是后台进程，控制台代码页 CP936，而 hive 又注入 `PYTHONUTF8=1`：`cmd /c` 的 GBK\n输出被按 UTF-8 解码 → 中文必乱码。前两次 submit 的 2 条红就是这个（尾巴 `二出=�ڶ���`、\n`bash 工作目录没跟会话 cwd：...test_�Ựcwd...`），与被测逻辑无关，已实测复现机制\n（`chcp 936` 下 `echo 第二条` 按 UTF-8 解码直接 UnicodeDecodeError；ASCII 不受影响）。\n改成判据里不出现非 ASCII 往返：T0470 该用例 worktree 改用已有 `short_root`（ASCII 短根，同 T-0523 先例），\nT0472 第二条命令 `echo 第二条` → `echo SECOND_LINE`。断言强度不变（仍是「bash 工作目录 == 会话 cwd\n绝对路径」「第二次调用照常返回、退出码 0」）。修后在 CP936+UTF8（`cmd /c \"chcp 936 & …\"`）复跑：\nverify1 23 passed / 2 skipped，verify2 8 passed。\n\n## 顺手确认项\nT0472 那 4 条行为红**不是功能回归**：FreeBSD 15.1 与 Windows 两台宿主上行为用例全绿，\n属测试绑宿主能力/编码的健壮性问题（fb98 对照也是宿主缺 bwrap，不是逻辑坏）。\n\n## 红线自查\nfail-closed 未削弱（src 零改动、无「后端不可用就直跑」）；三档语义未动、无第四档；\n未删断言（唯一静态断言等价改写且更强）；skip 仅 2 条原有 POSIX 语义 skipif + 1 条宿主无免密 sudo\n的用例级跳过，均带可读原因、无整文件 skip；文档默认值与代码一致（read-only）。\n\n## 备注\nLinux 云主机（无 bwrap，后端回落 rlimits/partial）上 verify1 为 23 passed / 1 failed，唯一失败是\n`test_Web服务端会话cwd透传到工具` 报 `No module named '生产挂载'`——该机缺 `lightplugin` 兄弟仓，\n宿主缺件；同用例在 .88 与 Windows 均通过。",
+  "error": "",
+  "declared_paths": [
+    "README.md",
+    "docs/快速开始.md",
+    "tests/test_T0442_工具层缺陷.py",
+    "tests/test_T0470_工具根与cd守卫.py",
+    "tests/test_T0472_任务控制.py",
+    "tests/test_T0553_沙箱端到端.py",
+    "src/工具_bash.light"
+  ],
+  "changed_files": [
+    "README.md",
+    "docs/快速开始.md",
+    "tests/test_T0442_工具层缺陷.py",
+    "tests/test_T0470_工具根与cd守卫.py",
+    "tests/test_T0472_任务控制.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "3e4a5a46baca4566b23ed7bcd7671156"
+}
