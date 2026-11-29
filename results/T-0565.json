@@ -1,0 +1,74 @@
+{
+  "task": "T-0565",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0565",
+  "base": "main",
+  "head": "f17c9a0b6e9218721c5484a5faa42baf4e3f20da",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-29T18:53:32+08:00",
+  "finished_at": "2026-11-29T19:09:30+08:00",
+  "duration_s": 958.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0565_探测冒烟.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........                                                                [100%]",
+        "9 passed in 37.52s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0547_bwrap后端.py tests/test_T0548_seatbelt后端.py tests/test_T0549_windows_acl后端.py tests/test_T0550_沙箱接线.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "",
+        "........................................................................ [ 91%]",
+        ".......                                                                  [100%]",
+        "79 passed in 229.34s (0:03:49)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0553_沙箱端到端.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".                                                                        [100%]",
+        "1 passed in 23.43s"
+      ]
+    }
+  ],
+  "summary": "# T-0565 沙箱探测加冒烟：bwrap 存在但建不了命名空间时降级到下一后端\n\n## 结论\n\n已完成。探测从「只判二进制存在」改为「用真实约束构造真跑一次最小封装（冒烟）」；\n冒烟失败的候选记 `可用=假` 但仍保留在 `探测结果` 里（带冒烟详情），链继续下一个候选；\n全不可用仍抛 `沙箱不可用错误`（fail-closed 不变）；`HARNESS_SANDBOX_REQUIRE_FULL`\n置位时拒绝「full 被淘汰只能落 partial」。分支 `task/T-0565`，head 见提交记录\n（首版 `0bfa583`，第二版追加「顺手修 T0548 陈旧断言」一条）。\n\n## verify 实测\n\n| 判据 | Windows（本机） | FreeBSD 15.1（192.168.0.88） |\n|------|------------------|------------------------------|\n| verify1 `tests/test_T0565_探测冒烟.py` | **9 passed**（75s） | **9 passed**（21.5s） |\n| verify2 `T0547+T0548+T0549+T0550` | **79 passed**（首版曾 1 failed / 78 passed，红的是 T0548 陈旧断言，已修，见下） | **75 passed / 4 skipped** |\n| verify3 `tests/test_T0553_沙箱端到端.py` | **1 passed**（21.8s） | — |\n\nhive 首版判定 `verify: 0, 1, 0`（failed，3055s）——唯一红即下表那条「已知红」。\n\n## 反跑锚点（卡面硬要求，已实测）\n\n把 `沙箱_bwrap.冒烟bwrap` 临时改回「旧口径：只判存在」（脚本备份 → 改 → 跑 → 还原）：\n\n```\nFAILED tests/test_T0565_探测冒烟.py::test_A_假bwrap被冒烟淘汰并降级到下一档\nE  assert 'bwrap' == 'rlimits'      # 冒烟没了 → 假 bwrap 被选中 → 用例变红\n```\n\n还原后该用例复绿（1 passed）。即 A 用例不是「结构快照」，冒烟被删就真红。\n\n## 改了什么\n\n- `src/沙箱_bwrap.light`：新增 `定位bwrap二进制`（钩子→`DSH_BWRAP_BIN`→候选路径→`shutil.which`）、\n  `冒烟bwrap(测试钩子, 超时毫秒=2000, 执行器=空)`——**真跑 `约束命令bwrap([\"true\"], read-only 策略)`**\n  （不是 `--version`），rc≠0 时详情带 stderr 首行（截断 200 字符）；`探测bwrap可用` 改为薄委托；\n  `约束命令bwrap` 的 `argv` 改为**以二进制开头**（原实现解析出二进制却没拼进 argv，真跑必 runner_failure）。\n- `src/沙箱_seatbelt.light`：`构造冒烟argv` + `冒烟seatbelt`（darwin 真跑\n  `sandbox-exec -p '(version 1)(allow default)' true`；非 darwin 只校验存在、详情标「弱探测」）。\n- `src/沙箱_freebsd.light`：`冒烟jail` 弱探测（存在 + 可执行位 + 非 0 长度；`dsh-jail-run`\n  无 `--probe`/`--version`），详情带「弱探测」字样。\n- `src/沙箱探测.light`：三个后端探测改薄委托（**一处实现**，两套口径对同一二进制结论一致）；\n  进程内 memo（键 = 平台 + `DSH_BWRAP_BIN`/`DSH_JAIL_RUN_BIN`/`DSH_SANDBOX_EXEC_BIN` + `REQUIRE_FULL`）；\n  单次探测总预算 3000ms（每候选只用剩余预算，用光即判当前候选不可用）；淘汰候选保留在\n  `探测结果`；返回追加 `降级自`/`降级详情`；`要求全强度()`/`清探测缓存()`/`设探测覆盖()`/`清探测覆盖()`；\n  `探测windows_acl` 恒可用、不冒烟（理由写进模块注释与 README）。\n- `src/沙箱统一.light`：`补探测字段` 把降级信息并进约束结果；`记录沙箱日志` 在固定前缀**之后**\n  追加 ` degraded_from=bwrap`（T-0550 精确断言的前缀未动）；进程内**首次**降级向 stderr 打一行\n  `[SANDBOX-DEGRADED] bwrap 不可用：<原因> → 已降级到 rlimits(partial)`，后续不重复。\n- `tests/test_T0565_探测冒烟.py`：A 反跑锚点 / A2 posix 真起子进程冒烟 / B 全不可用 fail-closed /\n  C REQUIRE_FULL 且逃生口不受影响 / D 缓存只起一次（清缓存后重探）/ E seatbelt 构造与弱探测 /\n  F 两套口径结论一致 / G 3000ms 总预算耗尽 / H windows-acl 不冒烟。\n- `README.md`：新增「探测 = 冒烟」「降级要看得见（三处）」「严格模式 REQUIRE_FULL」，\n  重写原来「探测只判存在」的口径说明与 `runner_failure` 一节，env 表补三行。\n\n## 已知红（本卡 paths 之外，一处一行修正，已获用户批准）\n\n`tests/test_T0548_seatbelt后端.py::test_沙箱统一_windows_acL仍fail_closed` 在 Windows 上**恒红**：\n它断言 `windows-acl 不应已实现（T-0549 未落地前必须 fail-closed）`，而 T-0549 已落地\n（`已实现=True`）→ 驱动脚本主动 `抛出`。已在 **main（64437fc）干净仓**上复现同一红，\n与 T-0565 改动无关（`git log` 显示该断言自 T-0548 提交后未再更新）。\n\n**处理（唯一一处越出 paths 的改动，已向用户报批并获「允许」）**：\n把该用例改成同向回归守卫 —— 重命名 `test_沙箱统一_windows_acl已实现`，\n断言 win32 下 `后端=windows-acl` 且 `已实现=True`，若退回未实现则 `抛出` 判红；\n删掉已失效的「必须 fail-closed / 抛错=True」断言（windows-acl 现在真能跑，跑 `echo` 不抛）。\n非 Windows 分支的门槛（`已实现 ∈ {True, False}`）未放宽。改后该用例本机 1 passed。\n\n## 顺手确认项\n\n- `沙箱探测.探测landlock` 的 `/sys/kernel/security/lsm` 缺失即判不可用属「过严」，本卡未动（卡面明示另开卡）。\n- 本机（Windows）现在探测链落到 `windows-acl(partial)`；本机 bwrap 假阳性宿主在 Linux 上会从\n  `runner_failure` 变成选中 `rlimits(partial)`——A 用例用平台覆盖 + 注入执行器在任何宿主演了同一路径。\n- `tests/test_T0553_沙箱端到端.py::C1` 在「落到 rlimits 且不拦写」的宿主上会因 `RC==0` 变红（该文件不在 paths，未动）。\n\n## 红线自查\n\n- 未放宽 `denial`/fail-closed 断言：全候选不可用时仍抛 `沙箱不可用错误`（B 用例覆盖）。\n- 未引入「沙箱不可用就降级直跑」：无可用后端时 `约束()` 直接抛错，无直跑分支。\n- 未用 `--version` 冒充 bwrap 冒烟：真跑 `约束命令bwrap([\"true\"], …)` 的 argv。\n- 未改成每次 bash 调用都起子进程：进程内 memo + 3000ms 总预算（D/G 用例覆盖）。\n- `沙箱模式` 三档语义未动、未加第四档；`REQUIRE_FULL` 不影响 `danger-full-access`（C 用例覆盖）。\n- `windows-acl` 的 partial 与恒可用语义未动；未删 `[SKIP-CASE]` 机制。\n- 默认行为变化已显式记录：无任何会话设置时仍是 `read-only`；唯一行为差异是「假阳性 full 后端\n  现在会在探测阶段被淘汰并降级到 partial，日志/stderr 可见」——这正是本卡目的，README 已写明。\n\n## 备注\n\n- light 语法坑：中文标识符尾接数字（`段0`）会被词法拆成 `段` + `0`，报「遍历循环期望'之'…但得到 0」，\n  且错误位置会被归到**导入方**文件的行号上（本卡排查耗时的根因）。\n- `.hive/summary.md` 之外未改 hive 主控/Agent 登记/定时任务。",
+  "error": "",
+  "declared_paths": [
+    "src/沙箱探测.light",
+    "src/沙箱_bwrap.light",
+    "src/沙箱_freebsd.light",
+    "src/沙箱_seatbelt.light",
+    "src/沙箱统一.light",
+    "tests/test_T0565_探测冒烟.py",
+    "README.md"
+  ],
+  "changed_files": [
+    "README.md",
+    "src/沙箱_bwrap.light",
+    "src/沙箱_freebsd.light",
+    "src/沙箱_seatbelt.light",
+    "src/沙箱探测.light",
+    "src/沙箱统一.light",
+    "tests/test_T0548_seatbelt后端.py",
+    "tests/test_T0565_探测冒烟.py"
+  ],
+  "out_of_paths": [
+    "tests/test_T0548_seatbelt后端.py"
+  ],
+  "lease_id": "6e5d970733e5415994326d8da44bc12b"
+}
