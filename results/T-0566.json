@@ -1,0 +1,55 @@
+{
+  "task": "T-0566",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0566",
+  "base": "main",
+  "head": "03642a35162c61503ba3da98a3590311d2290231",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-30T07:35:16+08:00",
+  "finished_at": "2026-11-30T07:42:43+08:00",
+  "duration_s": 447.9,
+  "verify": [
+    {
+      "cmd": "PYTHONPATH=src python -m pytest -q tests/test_real_tasks.py",
+      "code": 0,
+      "tail": [
+        ".........................                                                [100%]"
+      ]
+    },
+    {
+      "cmd": "PYTHONPATH=src python -m pytest -q tests/test_sft_data.py",
+      "code": 0,
+      "tail": [
+        ".....................                                                    [100%]"
+      ]
+    },
+    {
+      "cmd": "PYTHONPATH=src python scripts/build_real_tasks.py --validate data/sft/real_tasks.jsonl",
+      "code": 0,
+      "tail": [
+        "[PASS] 每条带 light ai check 现跑证据：缺证据 0 条，如 []",
+        "[PASS] 与既有 363 条 SFT 重复率 ≤ 10%：0/143 = 0.00%",
+        "[PASS] 原 363 条 SFT 文件未被改动：sha 与 manifest 一致",
+        "",
+        "合计 143 条：文件排序 1、读 JSON 字段 24、文本计数/替换 7、列表统计 7、简单算术函数 26、阈值诊断 18、通用真实程序 60"
+      ]
+    }
+  ],
+  "summary": "# T-0566 工作说明\n\n**做了什么**：把 `data/sft/manifest.json` 里 `files[\"json_tasks.jsonl\"]`、`files[\"code_tasks.jsonl\"]`\n的记录值从 T-0333 写下的 **CRLF 原始字节口径** 改成 **CRLF→LF 归一口径**（`train_sequences` 本来就是对的，\n没动）；另加一条回归测试把口径钉死，并在报告复现处补口径说明。\n\n**改了哪些文件**（仅 3 个，全部在 allowed paths 内；diff = 2 增 2 删 + 29 行测试 + 6 行报告）：\n- `data/sft/manifest.json`：`json_tasks.jsonl` → `535ab801…4fa1ef`，`code_tasks.jsonl` → `ed9b393e…7321ec`（按字节替换，无其它改动）\n- `tests/test_sft_data.py`：新增 `test_manifest_shas_are_lf_normalized`，断言 `manifest[\"files\"]` 每个文件的记录值 == `read_bytes().replace(b\"\\r\\n\", b\"\\n\")` 的 sha256（Windows/Linux 同值），并在失败信息里给出 CRLF 原始值便于定位\n- `reports/真实任务数据报告.md`：复现节补「sha 为 CRLF→LF 归一口径，跨平台同值」的说明\n\n**验证**（三条验收命令，Windows 与 FreeBSD 双平台都跑过）：\n- Windows（CRLF 检出）：25 passed / 21 passed / `--validate` rc=0，末行 `[PASS] 原 363 条 SFT 文件未被改动：sha 与 manifest 一致`\n- 192.168.0.88（FreeBSD 15.1，LF 检出，`git archive` 取出保证 LF）：rc1=0、rc2=0、rc3=0，同一条 PASS 末行\n- 变异反跑（把 manifest 两个值改回旧 CRLF 口径）：`test_original_sft_files_untouched`、`test_validate_cli_passes`、新增的 `test_manifest_shas_are_lf_normalized` 全红，`--validate` 报 `[FAIL] … sha 变化：['json_tasks.jsonl','code_tasks.jsonl']`——与卡面症状一致，说明修的是根因、判据有牙且没被放宽\n\n**红线自查**：`json_tasks.jsonl` / `code_tasks.jsonl` / `train_sequences.jsonl` 一个字节未动（`git diff --stat` 只有上述 3 个文件）；\n未碰 `real_tasks.jsonl`（143 条）与 `build_real_tasks.py`；`file_matches_sha()` 与 `test_original_sft_files_untouched` 原样保留。\n\n**遗留风险**：`file_matches_sha()` 仍兼容 raw 口径（历史原因），若将来有人在 Windows 上重新写 CRLF 值，只有新加的\n`test_manifest_shas_are_lf_normalized` 会拦住（它只在 `test_sft_data.py` 里跑，不在 `--validate` 路径上）；\n彻底收紧需要改 `build_real_tasks.py`，超出本卡 allowed paths，未做。",
+  "error": "",
+  "declared_paths": [
+    "data/sft/manifest.json",
+    "tests/test_sft_data.py",
+    "reports/真实任务数据报告.md"
+  ],
+  "changed_files": [
+    "data/sft/manifest.json",
+    "reports/真实任务数据报告.md",
+    "tests/test_sft_data.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "8836886604e149d8bf096e7836ae2296"
+}
