@@ -1,0 +1,43 @@
+{
+  "task": "T-0563",
+  "agent": "deepseek-harness",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0563",
+  "base": "main",
+  "head": "33027649fd0baf372f8890de763be8baaabcbe48",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-29T09:10:53+08:00",
+  "finished_at": "2026-11-29T01:22:40+00:00",
+  "duration_s": 707.7,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_status_autosync.py tests/test_sync_repos.py && node dashboard/dev/hlsa_banner_test.js",
+      "code": 0,
+      "tail": [
+        ".............................                                            [100%]",
+        "29 passed in 41.24s",
+        "ALL SYNC HEALTH UI CHECKS PASSED (68 项断言)"
+      ]
+    }
+  ],
+  "summary": "# T-0563 看板分叉横幅可裁决化 —— 完成说明\n\n## 结论\n\n分叉横幅不再只念两个 sha：现在能说出**哪几张卡撞号、哪些文件双方都改过、去哪裁决**，\n档位仍是 `danger`（分叉必须保持危险档，不静音、不降级），并且没有加任何「一键\nmerge / reset」或「跑 git pull」的无差别按钮。旧后端（没有新字段）自动退回原来的\n两-sha 文案，不报错。\n\n## 改了什么（全部在卡面 paths 内）\n\n### 后端 `hive_repos.py`\n- 新增 `diverged_paths(repo, remote_ref)`：`merge-base` + 两侧 `git diff --name-only`\n  求交，返回 `(merge_base, both, local_only, remote_only)`。**纯只读**——只跑\n  `merge-base` / `diff`，不 merge / reset / fetch / checkout。\n- 新增 `task_ids_in(paths)`：把 `tasks/T-0554.md` 收敛成卡号（只认 `tasks/T-\\d+.md`，\n  其它路径不编卡号）。\n- `assess_sync_state()` 在 `CLEAN_DIVERGED` 分支补：`merge_base` / `diverged_files` /\n  `local_only_files` / `remote_only_files` / `diverged_tasks` / `repo_path`；\n  `reason` 追加「N 个文件双方都改过，撞号卡 T-xxxx」（仍含「人工裁决」，旧断言不破）。\n- `build_sync_health()` 透出上述字段（非分叉时为 `\"\"` / `[]`，看板据此走旧文案）。\n\n### 前端 `dashboard/app.js`（SYNC HEALTH 纯函数区块内）\n- 新增 `syncDivergedCards()` / `syncCardLabel()` / `syncFileLabel()` / `syncCardParts()`：\n  优先用后端 `diverged_tasks`，没有就从 `diverged_files` 自己捞卡号；连续卡号压成\n  `T-0554..T-0557`（连续 ≥3 才压）。\n- `syncHealthBanner()` 的 diverged 分支：\n  - 有细节 → 文案写明「看板不会自动 merge / reset 是故意的——自动合并会抹掉别人的改动」，\n    并给裁决入口「请到协调仓 <repo_path> 人工裁决：保留双方 / 让号重发 / 备份后追平，\n    裁决后刷新看板」；\n  - 无细节（旧后端）→ 原两-sha 文案，一字不改；\n  - `level` 恒为 `danger`。\n- `syncHealthChip()` 顶栏在分叉时带上卡号：`分叉待裁决 T-0554..T-0557`。\n\n### 测试\n- `tests/test_status_autosync.py` 新增 3 个用例：\n  `test_clean_diverged_reports_conflicting_cards_and_files`（新字段 + **零写**：\n  spy `hive_repos._git_live`，断言没有 merge/reset/checkout、HEAD 与 porcelain 一字未动、\n  `merge_base` 与真实 `git merge-base` 一致）、\n  `test_non_diverged_health_keeps_diverged_fields_empty`、\n  `test_task_ids_in_collapses_card_paths_only`。\n- `dashboard/dev/hlsa_banner_test.js`：新增 4b 段（卡号区间、文件摘要、裁决入口、\n  `是故意的` 解释、旧后端退回、空数组视同缺失、chip 带卡号、不许 `git pull`/`sync-repos`）。\n- `dashboard/dev/env-badge-ui-test.js`：fetch 改为 `{tasks, sync_health}`，在**真实 DOM**\n  里断言分叉横幅显示卡号/文件/裁决入口/两个 sha，且不含无差别拉取指令。\n\n## 判据实跑（本机 Linux，非 Windows）\n\n```\n$ python3 -m pytest -q tests/test_status_autosync.py tests/test_sync_repos.py\n29 passed in 39.50s\n$ node dashboard/dev/hlsa_banner_test.js\nALL SYNC HEALTH UI CHECKS PASSED (68 项断言)\n```\n\n额外（不在卡面判据内，但确认没碰坏）：\n```\n$ python3 -m pytest -q tests/test_dashboard_hlsa.py tests/test_dashboard_env_badge_ui.py tests/test_dashboard_dispatch_ui.py\n1 failed, 74 passed\n```\n唯一失败是 `test_dashboard_hlsa.py::test_old_pull_hint_is_gone`，**改动前就在 main\n上失败**（已在干净主仓 `/home/skywalk/dswork/hive` 单跑复现，与本次改动无关：它抱怨\n`hive sync-repos` 文案还留在 app.js 别的分支里）。\njsdom 本机缺省未装，本次临时装在 `/tmp/jsdomtry`，用 `NODE_PATH` 跑通了\n`env-badge-ui-test.js` 与它的 python 包装（`1 passed`）。\n\n## 改进后横幅文案示例（真跑出来的）\n\n```\n【文案】本地与 origin 分叉（撞号卡 T-0554..T-0557），需人工裁决；看板不会自动\n        merge / reset 是故意的——自动合并会抹掉别人的改动。请到协调仓\n        /home/skywalk/dswork/hive 人工裁决：保留双方 / 让号重发 / 备份后追平，\n        裁决后刷新看板\n【等宽行】冲突卡 T-0554..T-0557 / head 6163806 / origin fb98aa1 /\n          冲突文件 tasks/T-0554.md 等 5 个\n【档位】danger\n【顶栏】LSDB seq 21 · 最后同步 1 分钟前 · 档位 T2 · 分叉待裁决 T-0554..T-0557\n```\n\n旧后端兼容（无 `diverged_*` 字段）：\n```\n本地与 origin 分叉，需人工裁决（看板不会自动 merge / reset）  |  head 6163806 / origin fb98aa1\n```\n\n## 没做的事（红线自查）\n\n- 只改了卡面 paths 里的 5 个文件，没动其它任务卡、没动 agents 配置、没写任何 token。\n- 没有给看板加「一键 merge/reset」「跑 git pull」这类按钮或指令；分叉档仍是 danger。\n- 没有改 `hive.py` 的同步写路径，没有 merge/reset 任何协调仓。\n- `tests/test_dashboard_hlsa.py` 的那条旧失败不在本卡 paths 内，**未擅自修**，\n  只在此处如实记录。",
+  "error": "",
+  "declared_paths": [
+    "hive_repos.py",
+    "dashboard/app.js",
+    "dashboard/dev/hlsa_banner_test.js",
+    "dashboard/dev/env-badge-ui-test.js",
+    "tests/test_status_autosync.py"
+  ],
+  "changed_files": [
+    "dashboard/app.js",
+    "dashboard/dev/env-badge-ui-test.js",
+    "dashboard/dev/hlsa_banner_test.js",
+    "hive_repos.py",
+    "tests/test_status_autosync.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "3cebf04fc34d486cbe630c628589b40a"
+}
