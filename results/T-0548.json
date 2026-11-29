@@ -1,0 +1,52 @@
+{
+  "task": "T-0548",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0548",
+  "base": "main",
+  "head": "5af7247c3db829bde2d5c98759944864ed75953f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-29T08:18:47+08:00",
+  "finished_at": "2026-11-29T08:50:37+08:00",
+  "duration_s": 1910.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0548_seatbelt后端.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..........................                                               [100%]",
+        "26 passed in 49.94s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/unit/test_沙箱策略.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...............                                                          [100%]",
+        "15 passed in 26.43s"
+      ]
+    }
+  ],
+  "summary": "# T-0548 seatbelt(macOS sandbox-exec) 交付摘要（含 macOS 真机 e2e）\n\n1. 新增 `src/沙箱_seatbelt.light`（纯逻辑封装，任何平台可跑）：sandbox-exec 解析（测试钩子 → `DSH_SANDBOX_EXEC_BIN` → `/usr/bin/sandbox-exec`）；sbpl profile = `(version 1)` + `(allow default)` + `(deny file-write*)` 再按档收窄——read-only 仅放行 TMPDIR 与 `/private` 别名、workspace-write 仅放行工作区根、danger-full-access 不封装；argv=`[sandbox-exec, -p, profile, --, 命令...]`（-p 传文本，不落临时文件）；转义（先 `\\` 后 `\"`，再 `\\n/\\r/\\t`）；工作区根复用 `沙箱_freebsd.验证工作目录`（绝对、无 `..`、存在、拒宿主根）；运行器失败 `[1,65,71]` + `[\"sandbox-exec: \",\"sandbox_init\"]`；拒绝签名表 3 条；`无网络=假`（sbpl 基线 allow default 不封网络，不虚报能力）。\n2. 改 `src/沙箱统一.light`：`已实现后端` 追加 seatbelt；`约束` 新增 seatbelt 分支委托 `约束命令seatbelt`；`运行` 的运行器失败归类改为按后端分派（新增 `归类运行器失败`：seatbelt 用 seatbelt 方言，其余沿用 125/`dsh-jail-run: `）；末尾 fallback 的未实现原因只剩 windows-acl（T-0549）。\n3. 新增 `tests/test_T0548_seatbelt后端.py`（26 用例）：三档 profile、argv 形状、二进制解析钩子、工作区根验证（与 freebsd 同判据对拍）、运行器失败/拒绝签名、danger 逃生口、统一接线静态证据。核心安全断言：含 `\"` / `\\` / 换行 / 空格的路径——按行回收后用转义感知解析器反解必须逐字还原、profile 行数不变、`(allow file-write* (subpath \"/etc` 不可直接生效。\n4. Windows 本机验证：`tests/test_T0548_seatbelt后端.py` → **26 passed**；`tests/unit/test_沙箱策略.py` → **15 passed**；`tests/test_T0547_bwrap后端.py` → **17 passed**（bwrap 未回归）；`examples/test_沙箱统一.light` → 通过（windows-acl 仍 fail-closed）。\n5. macOS 真机（192.168.0.101，macOS 12.7.6 x86_64，Python 3.11.18）：同一 suite → **26 passed**；`tests/unit/test_沙箱策略.py` → **15 passed**；`test_T0547_bwrap后端.py` → **17 passed**。真机 e2e（临时脚本 `_e2e_seatbelt.light`，走 `沙箱统一.运行`）：\n   - workspace-write：写 workspace `→ success`；写 home 其他位置 `→ denial`（`sh: …: Operation not permitted`）；写 `/etc` `→ denial`；\n   - read-only：写 workspace `→ denial`；写 TMPDIR（`/var/folders/…`，经 `/private` 别名放行）`→ success`；\n   - `sh -c \"exit 3\"` `→ command_failure`；输出 `R1 success / R2,R3,R4 denial / R5 success / R6 command_failure`，全部断言通过。\n6. 风险/遗留：(a) `examples/test_沙箱统一.light` 的已实现集合仍是旧四项（freebsd-jail/landlock/rlimits），macOS 上会把已实现的 seatbelt 当未实现而误报（T-0547 的 bwrap 在 Linux 同理）；该文件不在本卡允许修改路径，建议收口卡改为「按 已实现后端 动态判定 + mac/Linux 分支断言」。(b) read-only 仅放行 TMPDIR，未放行 `/dev/null` 等字符设备写；真机用例未发现工具受阻，后续若报错再按上游口径补白名单。(c) 未改 `沙箱策略` 权威表（STATIC_ENFORCEMENT/DENIAL_SIGNATURES），未改 freebsd/bwrap 分支。",
+  "error": "",
+  "declared_paths": [
+    "src/沙箱_seatbelt.light",
+    "src/沙箱统一.light",
+    "tests/test_T0548_seatbelt后端.py"
+  ],
+  "changed_files": [
+    "src/沙箱统一.light",
+    "src/沙箱_seatbelt.light",
+    "tests/test_T0548_seatbelt后端.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "029d8bbe2e2f48898ee55ae6aa9de556"
+}
