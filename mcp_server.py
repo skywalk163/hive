@@ -34,8 +34,8 @@ from hive import (  # noqa: E402
     VERSION, Hive,
     HiveError, StoreCallError, Worker,
     _claim_holder, _verify_verdict, claim_backend, commit_file_to_ref, git, iso,
-    lease_until_iso, now, parse_iso, rev_parse, store_lease,
-    submit_job_status, submit_job_tail,
+    lease_until_iso, local_repo_path, now, parse_iso, rev_parse, store_lease,
+    submit_job_status, submit_job_tail, worktree_root,
 )
 try:  # T-0186 的纯逻辑模块；残缺部署（只拷 hive.py）时该工具报错而非整体崩
     import pending_matcher as pm  # noqa: E402
@@ -442,9 +442,13 @@ class HiveMcp:
         return Worker(str(self.hive_dir), self.agent)
 
     def worktree(self, cfg: dict, tid: str) -> Path:
-        """worktree 路径必须和 Worker.prepare / Hive.cmd_submit 推导出的一样。"""
-        root = Path(cfg.get("worktrees") or (state_root(self.agent) / "wt"))
-        return root.expanduser() / tid
+        """worktree 路径必须和 Worker.prepare / Hive.cmd_submit 推导出的一样。
+
+        走共用的 :func:`worktree_root`：`HIVE_WORKTREES` > 本机可用的 agent
+        登记路径 > `HIVE_STATE/agents/<agent>/wt` 兜底。共享 agent 配置里写死
+        的别的机器的盘符路径不再被当成自己机器的 worktree（T-0575）。
+        """
+        return worktree_root(self.agent, cfg, state_root(self.agent)) / tid
 
     def _rows(self, h: Hive) -> list[dict]:
         rows = []
@@ -477,8 +481,12 @@ class HiveMcp:
     def _can_do(self, cfg: dict, card: dict, h: Hive) -> tuple[bool, str]:
         """我能不能干这张卡。返回 (能/不能, 原因)。"""
         repo = card.get("repo") or ""
-        if repo not in (cfg.get("repos") or {}):
-            return False, f"仓库 {repo or '(未填)'} 没登记在我名下"
+        # 仓库要在本机解析得到，而不是只看共享 agent 登记里有没有这个名字；
+        # 本机用 HIVE_REPO_* / repo bind 指定的路径同样算「我名下」（T-0575）。
+        try:
+            local_repo_path(h, repo, cfg)
+        except HiveError:
+            return False, f"本机找不到仓库 {repo or '(未填)'}（用 hive repo bind 指定）"
         have = set(cfg.get("abilities") or []) | set(cfg.get("capabilities") or [])
         lack = set(card.get("needs") or []) - have
         if lack:
@@ -531,7 +539,7 @@ class HiveMcp:
             capabilities=cfg.get("capabilities") or [],
             abilities=cfg.get("abilities") or [],
             repos=cfg.get("repos") or {},
-            worktrees=str(Path(cfg.get("worktrees") or (state_root(self.agent) / "wt")).expanduser()),
+            worktrees=str(worktree_root(self.agent, cfg, state_root(self.agent))),
             max_concurrency=cfg.get("max_concurrency") or 1,
             host=cfg.get("host") or "",
             hive_dir=str(self.hive_dir),

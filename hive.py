@@ -413,6 +413,89 @@ class HiveError(Exception):
     pass
 
 
+ENV_WORKTREES = "HIVE_WORKTREES"
+
+
+def worktree_root(agent_name: str, cfg: dict | None = None,
+                  state_root: str | Path | None = None) -> Path:
+    """本机 worktree 根目录（claim / take / submit 必须共用这一套推导）。
+
+    多机协作时 ``agents/<name>.json`` 是全集群共享的：里面 ``worktrees`` 写的
+    是**登记那台机器**的绝对路径（如 ``G:/dswork/.../.worktrees/scnet-win``）。
+    另一台机器拿它当自己的 worktree 根，就会出现「claim 在 A 处建、submit 去
+    B 处找」或「worktree 不存在: 别的机器的盘符」——T-0575 现场。
+
+    优先级：
+      1. ``HIVE_WORKTREES`` —— 本机当场指定，最高优先；
+      2. agent 登记的 ``worktrees`` —— 只有在本机可用（目录或父目录存在）才用；
+      3. ``HIVE_STATE/agents/<agent>/wt``（或默认 ``~/.hive/...``）兜底。
+
+    仓库路径同理走 :meth:`Hive.code_repo`（env > 本机记忆 > agent 登记 > 扫描），
+    本函数只管 worktree 根。两者都不再从共享配置里硬读别的机器的路径。
+    """
+    env = (os.environ.get(ENV_WORKTREES) or "").strip()
+    if env:
+        return Path(env).expanduser()
+    configured = str((cfg or {}).get("worktrees") or "").strip()
+    if configured:
+        p = Path(configured).expanduser()
+        # 登记路径在本机不存在（父目录也没有）说明它属于别的机器，不能拿来用。
+        if p.exists() or p.parent.exists():
+            return p
+    root = (Path(state_root).expanduser() if state_root else
+            Path(os.environ.get("HIVE_STATE")
+                 or DEFAULT_STATE / "agents" / agent_name).expanduser())
+    return root / "wt"
+
+
+def local_repo_path(h: "Hive", repo_name: str, cfg: dict | None = None) -> Path:
+    """给 claim/submit 用的「本机仓库路径」（不要再直读共享 agent 配置）。
+
+    优先级与 ``hive repo`` 一致：环境变量 > 本机记忆 > 本机 agent 登记 >
+    工作区扫描 > 主控记忆。即使没有任何 agent 声明这个仓名（例如刚接手的机器），
+    环境变量 / 本机记忆也必须能把它解析出来——这正是多机场景的常见形态。
+
+    最后兜底：agent 配置里那条路径在本机确实是 git 仓（老部署 / 未写 host 的
+    测试夹具）才用，绝不再拿别的机器的路径去 git 操作。
+    """
+    configured = str(((cfg or {}).get("repos") or {}).get(repo_name) or "").strip()
+
+    # 1) 环境变量 HIVE_REPO_<NAME> —— 显式指定，最高优先
+    if hive_repos is not None:
+        env_path = hive_repos.env_override(repo_name)
+        if env_path:
+            p = Path(env_path).expanduser()
+            if hive_repos.is_git_repo(p):
+                return p
+        # 2) 本机记忆 ~/.hive/repo-bindings.json（按 host 分桶）
+        entry = hive_repos.BindingStore(host=current_host()).get(repo_name)
+        if entry and entry.get("path"):
+            p = Path(str(entry["path"])).expanduser()
+            if hive_repos.is_git_repo(p):
+                return p
+
+    # 3) 共享配置里的路径在本机**确实是 git 仓**就用它。这一步必须排在
+    #    code_repo() 的完整扫描之前：submit 是高频路径，旧代码就是直接读这里，
+    #    先跑一遍工作区扫描会让同步段凭空多出十几秒（T-0492 的 15s 预算）。
+    if configured:
+        p = Path(configured).expanduser()
+        if hive_repos is not None and hive_repos.is_git_repo(p):
+            return p
+        if (p / ".git").is_dir() or (p / ".git").is_file():
+            return p
+
+    # 4) 配置里的路径在本机不存在（多半是别的机器的盘符）：才做完整本机解析
+    #    （本机 agent 登记 / 工作区扫描 / 主控记忆），慢一点可以接受。
+    try:
+        return h.code_repo(repo_name)
+    except HiveError:
+        pass
+    raise HiveError(
+        f"本机找不到代码仓 {repo_name!r} 的可用路径；"
+        f"用 HIVE_REPO_{re.sub(r'[^A-Za-z0-9]', '_', repo_name).upper()} "
+        f"或 hive repo bind {repo_name} <path> 指定本机路径")
+
+
 class StoreCallError(HiveError):
     """store 调用失败，带机器可读的分类。
 
@@ -5905,7 +5988,7 @@ class Hive:
             raise HiveError(f"{tid} 已被 {claim_holder} 领取")
 
         w = Worker(self.dir, agent)
-        wt = Path(w.cfg.get("worktrees") or (w.state / "wt")).expanduser() / tid
+        wt = worktree_root(agent, w.cfg, w.state) / tid
         if not claim_holder and not w.claim(tid):
             # store 模式：Worker.claim 留下了结构化原因，按类别说人话。
             # 「leader 里没这张卡」「集群不可用」绝不能再报成「被别人抢走」。
@@ -5977,17 +6060,16 @@ class Hive:
         if not claim:
             log(f"警告：{tid} 没有有效 claim 分支，按人工提交继续（结果标记 lease=missing）")
         cfg = self.agent(owner)
-        repo_path = (cfg.get("repos") or {}).get(card.get("repo") or "")
-        if not repo_path:
-            raise HiveError(f"agent {owner} 没有配置仓库 {card.get('repo')!r}")
-        repo = Path(repo_path).expanduser()
-        # 必须和 Worker.prepare 用同一套路径推导，否则设了 HIVE_STATE 时
-        # take 建在 A 处、submit 去 B 处找，直接报「worktree 不存在」
-        state_root = Path(os.environ.get("HIVE_STATE")
-                          or DEFAULT_STATE / "agents" / owner).expanduser()
-        wt = Path(cfg.get("worktrees") or (state_root / "wt")).expanduser() / tid
+        # 仓库与 worktree 路径都走本机解析，不能直读共享 agent 登记里的
+        # 别的机器的绝对路径（T-0575：claim 在 A 处建、submit 去 B 处找）。
+        # local_repo_path = env > 本机记忆 > 本机 agent > 扫描 > 主控记忆。
+        repo = local_repo_path(self, card.get("repo") or "", cfg)
+        wt = worktree_root(owner, cfg) / tid
         if not wt.exists():
-            raise HiveError(f"worktree 不存在: {wt}")
+            raise HiveError(
+                f"worktree 不存在: {wt}（本机解析的仓库路径 {repo}；"
+                f"若 worktree 建在别的路径，用 HIVE_WORKTREES 指定根目录，"
+                f"或先 hive_claim 在本机重建）")
 
         head = rev_parse(wt, "HEAD")
         base = card.get("base") or "main"
@@ -8341,15 +8423,10 @@ class Worker:
         """建 worktree + 写 task.md，不执行、不等待。供 `hive take` 使用。"""
         card = self.h.card(tid)
         repo_name = card.get("repo") or ""
-        repo_path = (self.cfg.get("repos") or {}).get(repo_name)
-        if not repo_path:
-            raise HiveError(f"agent {self.name} 没有配置仓库 {repo_name!r} 的本地路径")
-        repo = Path(repo_path).expanduser()
-        if not (repo / ".git").exists():
-            raise HiveError(f"本地仓库不存在: {repo}")
+        repo = local_repo_path(self.h, repo_name, self.cfg)
 
         git_net(["fetch", "--prune", "origin"], repo)
-        wt_root = Path(self.cfg.get("worktrees") or (self.state / "wt")).expanduser()
+        wt_root = worktree_root(self.name, self.cfg, self.state)
         wt_root.mkdir(parents=True, exist_ok=True)
         wt = wt_root / tid
         if wt.exists():
@@ -8438,18 +8515,15 @@ class Worker:
     def run_task(self, tid: str) -> dict:
         card = self.h.card(tid)
         repo_name = card.get("repo") or ""
-        repo_path = (self.cfg.get("repos") or {}).get(repo_name)
-        if not repo_path:
-            return self._fail(tid, card, None, f"agent {self.name} 没有配置仓库 {repo_name!r} 的本地路径")
-
-        repo = Path(repo_path).expanduser()
-        if not (repo / ".git").exists():
-            return self._fail(tid, card, None, f"本地仓库不存在: {repo}")
+        try:
+            repo = local_repo_path(self.h, repo_name, self.cfg)
+        except HiveError as e:
+            return self._fail(tid, card, None, str(e))
 
         started = iso()
         t0 = time.time()
         git_net(["fetch", "--prune", "origin"], repo)
-        wt_root = Path(self.cfg.get("worktrees") or (self.state / "wt")).expanduser()
+        wt_root = worktree_root(self.name, self.cfg, self.state)
         wt_root.mkdir(parents=True, exist_ok=True)
         wt = wt_root / tid
 
