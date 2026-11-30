@@ -1,0 +1,41 @@
+{
+  "task": "T-0572",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0572",
+  "base": "main",
+  "head": "0d8156c32fbc2126e635143df19dcb3d06c73707",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-30T19:04:26+08:00",
+  "finished_at": "2026-11-30T19:07:42+08:00",
+  "duration_s": 196.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0572_状态栏恢复.py tests/test_T0571_状态栏.py tests/test_T0570_计量链路.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...............                                                          [100%]",
+        "15 passed in 119.08s (0:01:59)"
+      ]
+    }
+  ],
+  "summary": "## T-0572 会话恢复补统计种子\n\n**做了什么**\n\n1. `src/web服务器.light` · `处理会话详情`：响应体新增 `统计` 键，内容直接复用 `己.生成统计事件()`（同一份字段，不改任何既有键名/口径）。仅当 `标识 == 己.计量会话`（计量累计所属会话＝服务当前活跃会话，含 URL 解码兜底）时才带；非活跃/未知一律不带。取统计失败只吞异常，详情照常 200。\n2. `webui/app.js` · `selectSession`：进会话前 `renderStatusbar(null)` 清一次；详情带 `统计` 才 `lastStats = 数据; renderStatusbar(统计)`，不带保持 `—`。仍只有 `renderStatusbar` 一个写入口，无新增轮询、不动顶栏，一轮结束照旧由 SSE 统计帧覆盖。\n3. 新增 `tests/test_T0572_状态栏恢复.py`（真起服务 + mock LLM，照 T-0570 手法）：活跃会话详情带统计且与 SSE 帧逐键一致、累计>0；非活跃（旧会话/新建未跑）详情绝无 `统计`；前端静态断言（先清后种子、启动仍 `renderStatusbar(null)`、单写入口、无 setInterval/setTimeout）。\n\n**验证**\n\n- 卡片字面命令（不带任何额外参数，已合入 T-0574 的 `--dist loadscope`）：\n  `python -m pytest -q tests/test_T0572_状态栏恢复.py tests/test_T0571_状态栏.py tests/test_T0570_计量链路.py` → **15 passed in 94.69s**。\n- 首次提交时该命令 14 passed / 1 failed，红的只有 T-0570 旧用例（`assert 299 < 299`）：`pytest.ini` 默认 `--dist load` 把同文件的前后两轮拆到不同 worker，各自新起服务、累计必然归零，单跑**未改动**的 T-0570 也能复现。已另立并落地 **T-0574**（`addopts` 补 `--dist loadscope`，已合入 main 并关闭），本分支已把最新 main 合进来后复跑通过。\n- 回归（串行 `-n0`，绕开本机 xdist worker 偶发崩溃）：T0395/T0397/T0398/T0399/T0408/T0420/T0421/T0454/T0490/T0555 共 **66 passed**。\n\n**证据**\n\n① 活跃会话 A 跑完一轮后 `GET /api/sessions/t0572-a` 的 `统计` 片段：\n`{\"种类\":\"统计\",\"本轮输入\":746,\"本轮输出\":12,\"累计输入\":746,\"累计输出\":12,\"累计总\":758,\"缓存命中率\":0.0,\"上下文使用率\":2.3,\"上下文占用\":746,\"上下文窗口\":32768,\"花费\":0.00077,\"步数\":1,\"结束原因\":\"completed\",...}`\n\n② 非活跃会话：切到 B 后 A 的详情 `'统计' not in detail` 通过；新建未跑的 C 同样无该键（用例输出：`T0572 非活跃会话 A/C 无 统计；B 有，累计输入=747`）。\n\n**风险**：`计量会话` 要跑过一轮才非空，服务重启后首个页面在下一轮前仍显示 `—`（符合\"非活跃/未知不带\"红线）；种子里的上下文占用取服务端「最近一次上报」，并发轮次时以最后一轮为准。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "webui/app.js",
+    "tests/test_T0572_状态栏恢复.py"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "tests/test_T0572_状态栏恢复.py",
+    "webui/app.js"
+  ],
+  "out_of_paths": [],
+  "lease_id": "8be79ba19e9244f5b161764ba64b7b11"
+}
