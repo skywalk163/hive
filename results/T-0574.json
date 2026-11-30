@@ -1,0 +1,61 @@
+{
+  "task": "T-0574",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0574",
+  "base": "main",
+  "head": "7266c63b8474aa3f2e241a74222c34f30597f69a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-30T18:45:04+08:00",
+  "finished_at": "2026-11-30T18:54:54+08:00",
+  "duration_s": 590.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0570_计量链路.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 41.22s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0574_pytest分组配置.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 4.31s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0554_排队状态出口.py tests/test_T0555_前台排队可见.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..............                                                           [100%]",
+        "14 passed in 139.72s (0:02:19)"
+      ]
+    }
+  ],
+  "summary": "## T-0574 pytest 并行口径：addopts 补 --dist loadscope\n\n**做了什么**\n\n1. `pytest.ini`：`addopts = --timeout=60 -n 4` → `addopts = --timeout=60 -n 4 --dist loadscope`，并把理由写进注释（默认 `--dist load` 逐条抢 worker，会把同文件内有进程内状态依赖的用例拆开、各自新起模块级服务；仓库 `scripts/082全量回归.py`、`同步0.86.py` 早就在显式补 loadscope）。`--timeout=60`、`-n 4` 一字未动，没有用 `-n auto`。\n2. 新增 `tests/test_T0574_pytest分组配置.py`（3 条静态守卫）：`--dist` 必须存在且取值为 `loadscope/loadfile/loadgroup`（禁止裸 `load`，且不许出现第二个 `--dist`）；`--timeout=60` 与 `-n 4` 不许被顺手改掉；`pytest.ini` 注释里要保留「同文件共用进程内状态」与 T-0570 现场。\n\n**验证（全部使用卡片字面命令，不带任何额外参数）**\n\n- `python -m pytest -q tests/test_T0570_计量链路.py` → **4 passed in 65.32s**\n- `python -m pytest -q tests/test_T0574_pytest分组配置.py` → **3 passed**\n- `python -m pytest -q tests/test_T0554_排队状态出口.py tests/test_T0555_前台排队可见.py` → **14 passed in 173.76s**\n\n**证据**\n\n① 改后的 addopts 行：\n`addopts = --timeout=60 -n 4 --dist loadscope`\n\n② T-0570 不带参数（改前恒 `1 failed, 3 passed`，报 `assert 299 < 299`）：\n```\n....                                                                     [100%]\n4 passed in 65.32s (0:01:05)\n```\n\n**风险**：文件数少于 worker 数时并行度下降（1 个文件只吃 1 个 worker），全量时长略增；正确性优先，且与仓库既有全量回归口径一致。`--dist loadfile` 可作更细粒度替代，但按文件分组已满足「同文件状态依赖」的诉求。",
+  "error": "",
+  "declared_paths": [
+    "pytest.ini",
+    "tests/test_T0574_pytest分组配置.py"
+  ],
+  "changed_files": [
+    "pytest.ini",
+    "tests/test_T0574_pytest分组配置.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "22ba5ec16bd5433ca70bae015956fe20"
+}
