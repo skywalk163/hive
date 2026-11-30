@@ -1,0 +1,41 @@
+{
+  "task": "T-0573",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0573",
+  "base": "main",
+  "head": "c7ea4eb257ab3553e4d5d0cbcbde14029d5c22f3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-30T18:02:55+08:00",
+  "finished_at": "2026-11-30T19:23:59+08:00",
+  "duration_s": 4864.6,
+  "verify": [
+    {
+      "cmd": "python scripts/verify_ab_outputs.py",
+      "code": 0,
+      "tail": [
+        "  [OK]   reports/unconstrained_eval_ab_a.json  (31415 B)",
+        "  [OK]   reports/unconstrained_eval_ab_b.json  (31950 B)",
+        "  [OK]   reports/重训AB_2026-11-29.md  (7194 B)",
+        "",
+        "验收通过：A/B 两份 checkpoint、两份无约束评测、报告均齐备，300m_2000 未被覆盖。"
+      ]
+    }
+  ],
+  "summary": "# T-0573 工作说明\n\n## 结论\n\n8000 步没有抬起能力地板，判 **fail（无改善）**。结构合法 13/36 = 36.11%、语义正确 1/36 = 2.78%，均低于 B 组（2000 步）的 17/36、2/36；空代码 19 → 21，控制 token 密度均值 8.76% → 10.52%、单条最大 31.03% → 50.00%。训练 loss 降到 0.037，val loss 反而从 2.59 升到 2.92，是过拟合而不是能力增长。结论：2000→8000 步不是限制因素，停止在步数/配比上打转，转数据规模或底座规模。\n\n## 执行\n\n- 训练作业 `1287224`（lp-s8000-train，clusterId 20091，hx1hdnormal，DCU×1，16 核 16 GB，节点 a02r4n02）：18:27:15 起跑，19:04:12 落盘，约 36.9 min。\n- 评测作业 `1287275`（lp-s8000-eval）：等 checkpoint 稳定后 19:04:38 起跑，19:06:51 出产物，36 条 + 外部 checker `ok`。\n- 单变量控制：configs/300m.json、seed=20261112、seq_len=512、batch=4、control_weight=3.0、decision_repeat=30、sft_repeat=2、err_repeat=5、data/unified 与 B 组逐项一致；语料 953,704 token、训练 2,147,328 token、控制/决策占比 4.33%/2.04% 完全相同。唯一变量是步数 2000 → 8000。\n- 两次 1 秒失败作业（1287216/1287218）如实记录：DTK `env.sh` 在 `set -u` 下引用未绑定的 `CMAKE_PREFIX_PATH`；改 `set +u` 并预置该变量后成功。失败作业无产物、未参与统计。\n\n## 交付\n\n- `lightprism_runs/300m_ab_s8000/train_log.json`（8000 步 history，本地归档）\n- `lightprism_runs/300m_ab_s8000/model.pt`（1,029,511,058 B，本地归档；本地有、远端无）\n- `reports/unconstrained_eval_s8000.json`（36 条原始评测，checker ok）\n- `reports/训练量_SCNet_8000步.md`（作业 ID、耗时、四指标对照、fail 判定、密度警告、局限）\n\n## 验收\n\n`python scripts/verify_ab_outputs.py` → rc=0（A/B 两份 checkpoint、两份评测、报告齐备，300m_2000 未被覆盖）。\n\n## 未改动\n\n`train_openi.py` 的 judge 门禁、`demo/train_demo.py` 默认值、`verify_ab_outputs.py` 均未改；`300m_2000`、`300m_ab_a`、`300m_ab_b`、`300m_ab_a2` 产物未覆盖。",
+  "error": "",
+  "declared_paths": [
+    "lightprism_runs/300m_ab_s8000/train_log.json",
+    "reports/unconstrained_eval_s8000.json",
+    "reports/训练量_SCNet_8000步.md"
+  ],
+  "changed_files": [
+    "lightprism_runs/300m_ab_s8000/train_log.json",
+    "reports/unconstrained_eval_s8000.json",
+    "reports/训练量_SCNet_8000步.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "b5e1a75ac16a485b9c80c468e7d24d23"
+}
