@@ -1,0 +1,45 @@
+{
+  "task": "T-0568",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0568",
+  "base": "main",
+  "head": "3ffb617620fd792020305fc1f69433f47cd031a8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-30T14:34:55+08:00",
+  "finished_at": "2026-11-30T14:35:26+08:00",
+  "duration_s": 31.8,
+  "verify": [
+    {
+      "cmd": "python scripts/verify_ab_outputs.py",
+      "code": 0,
+      "tail": [
+        "  [OK]   reports/unconstrained_eval_ab_a.json  (31415 B)",
+        "  [OK]   reports/unconstrained_eval_ab_b.json  (31950 B)",
+        "  [OK]   reports/重训AB_2026-11-29.md  (7194 B)",
+        "",
+        "验收通过：A/B 两份 checkpoint、两份无约束评测、报告均齐备，300m_2000 未被覆盖。"
+      ]
+    }
+  ],
+  "summary": "# T-0568 完成摘要：判据①移植 SCNet（裸生成 + 外部 checker）\n\n## 结论\n\n在 SCNet 华中一区 A 区（cluster 20091，队列 hx1hdnormal，节点 a02r3n14，DCU×1，作业 1285910，426 s）用 T-0567 的 36 条固定集、`max-new-tokens=160`、`constrain_structure=False` 跑完三组，外部 checker 三组均 `checker_status=ok`。\n\n| 组 | 语义通过 | Wilson 95% | 多数类基线 | 随机（先验/均匀） | 判定 |\n|---|---:|---|---:|---|---|\n| 300m_2000（C） | 1/36 = 2.78% | [0.49%, 14.17%] | 97.22%（恒 fail） | 94.60% / 50% | fail_zero_signal |\n| ab_a（A） | 0/36 = 0.00% | [0.00%, 9.64%] | 100.00% | 100.00% / 50% | fail_zero_signal |\n| ab_b（B） | 2/36 = 5.56% | [1.54%, 18.14%] | 94.44% | 89.51% / 50% | fail_zero_signal |\n\n- C 不高于任何基线；三组均无「决策信号带来语义收益」的证据。\n- 决策密度（逐样本均值）：C 4.69%、A 3.17%、B 5.60%；但 C 的 11 条含决策 token 样本只有 1 条语义通过，A 的 10 条 0 条通过。\n- 结构合法：11/36、16/36、17/36；空代码：25、19、19；`<V:PASS>` 生成 14/16/17 条，计入通过 0。\n- 外挂 checker 基线差距：unknown（SCNet 无可移植基线，不跨平台硬算）。\n\n## 跨平台一致性\n\n`300m_2000` 的 SCNet 逐条结果与 T-0567 本机 CPU 自检完全一致（语义 1/36、结构 11/36、checker 复核 11/36、空 25、V:PASS 14、退化 21），说明结论不是 CPU/DCU 假失败。本机 CPU 仍只作工具链自检，正式结论以 SCNet 产物为准。\n\n## 交付\n\n- `reports/scnet_judge1_300m_2000.json` / `scnet_judge1_ab_a.json` / `scnet_judge1_ab_b.json`：SCNet 原始产物（各 36 条，checker ok）。\n- `reports/判定_判据一_SCNet复现.py`：多数类/随机基线、Wilson 95%、宏平均、分类别、决策密度、判定规则；缺产物报错，checker 未复核判 unknown。\n- `reports/判据一_SCNet复现_2026-11-30.md`：完整口径、全部数字、与 V100 判据①关系、局限。\n\n## 验收\n\n- 本 worktree 的 `python scripts/verify_ab_outputs.py` 默认根目录缺 `lightprism_runs/`（3 GB checkpoint 是 gitignore 的本机既有产物，worktree 不携带），故按主仓根目录执行：\n  `cd G:\\dswork\\duan-light-merge\\lightprism; python3.13 scripts/verify_ab_outputs.py` → **rc=0**，7 项齐全，300m_2000 未被覆盖。\n- 判定脚本实际运行通过（三组输出见报告），JSON 三份各 36 条、checker ok。\n\n## 红线自查\n\n未改 `train_openi.py` 的 judge 门禁/V100 判据；未把 `<V:PASS>` 或结构合法率当语义正确率；checker 未复核时不判 pass；未覆盖 `lightprism_runs/300m_2000|300m_ab_a|300m_ab_b`；未在本机 CPU 冒充 SCNet 正式评测。仅改允许的 5 个路径。\n\n## 现场备注\n\n- SCNet 上传服务不会自动建目标子目录（目录上传报「目录不存在」），改用单文件 `lightmin.tar.gz` 上传、作业内解包。\n- SCNet 原来只有 ab_a/ab_b，基线 checkpoint 本次从本机上传到 `/public/home/skywalk/model.pt`（1.03 GB），未覆盖任何既有目录。\n- 作业日志有 NumPy 1.x/2.4 与 HIP attention 非致命告警，checker 三组仍 ok。",
+  "error": "",
+  "declared_paths": [
+    "reports/scnet_judge1_300m_2000.json",
+    "reports/scnet_judge1_ab_a.json",
+    "reports/scnet_judge1_ab_b.json",
+    "reports/判定_判据一_SCNet复现.py",
+    "reports/判据一_SCNet复现_2026-11-30.md"
+  ],
+  "changed_files": [
+    "reports/scnet_judge1_300m_2000.json",
+    "reports/scnet_judge1_ab_a.json",
+    "reports/scnet_judge1_ab_b.json",
+    "reports/判定_判据一_SCNet复现.py",
+    "reports/判据一_SCNet复现_2026-11-30.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "20f218fe15024dc087958a763c6b20bd"
+}
