@@ -1,0 +1,41 @@
+{
+  "task": "T-0569",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0569",
+  "base": "main",
+  "head": "daa857d38accae1adc2f42de17770d1cceda6dd9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-30T15:03:57+08:00",
+  "finished_at": "2026-11-30T15:24:49+08:00",
+  "duration_s": 1252.6,
+  "verify": [
+    {
+      "cmd": "python scripts/verify_ab_outputs.py",
+      "code": 0,
+      "tail": [
+        "  [OK]   reports/unconstrained_eval_ab_a.json  (31415 B)",
+        "  [OK]   reports/unconstrained_eval_ab_b.json  (31950 B)",
+        "  [OK]   reports/重训AB_2026-11-29.md  (7194 B)",
+        "",
+        "验收通过：A/B 两份 checkpoint、两份无约束评测、报告均齐备，300m_2000 未被覆盖。"
+      ]
+    }
+  ],
+  "summary": "# T-0569 摘要：单变量回退 A/B（只降 control_weight）\n\n## 做了什么\n\n在 SCNet（cluster 20091 / hx1hdnormal / 节点 a02r3n19 / DCU×1）新训 A′ 一组 2000 步，唯一变量 `control_weight 3.0 → 2.0`，`decision_repeat=30`、seed/config/data 全部固定；B 组复用 T-0561 checkpoint，不重训。\n\n- 训练作业：`1286182`（`lp-a2-train-eval2`），`statC`，715 s；训练 544.65 s，最终 val loss 2.58563。\n- 首个作业 `1286176` 因 `scnet_run.sh` 用系统 python 看不到 DCU，1 秒中止；显式 `LP_PYTHON=venv-lp` 后重提成功。该失败未产生任何产物。\n\n## 结果（36 条无约束评测 + 外部 checker，checker ok）\n\n| 指标 | A′（2.0） | B（3.0） | 结论 |\n|---|---:|---:|---|\n| 控制 token 密度（均值/最大） | **11.07% / 50.00%** | 8.76% / 31.03% | 密度反升 2.31pp，主判据未过 |\n| 结构合法率 | 14/36 = 38.89% | 17/36 = 47.22% | 低 8.33pp（容差 0.5pp） |\n| 语义正确率 | 1/36 = 2.78% | 2/36 = 5.56% | 低 1 条 |\n| 重复退化 | 18 | 15 | 多 3 条 |\n\n训练侧控制 token 损失份额 11.96% → 8.30%，生成侧密度却从 8.76% 升到 11.07%：`control_weight` 不是有效旋钮。**按 T-0559 规则 5 判不采纳 A′，维持 30 / 3.0**；下一轮查训练量（2000 步/2.1M token 对 257M 参数偏少），不再微调该权重。\n\n## 交付\n\n- `lightprism_runs/300m_ab_a2/train_log.json`（2000 步完整日志）\n- `reports/unconstrained_eval_ab_a2.json`（36 条原始评测，checker ok，14/14 非空复核）\n- `reports/判据一_SCNet_A2.md`（四指标对照、规则判定、复现命令、局限）\n- `lightprism_runs/300m_ab_a2/model.pt`：1,029,078,226 B，sha256 `43c7947f...cdfb`，**本地有、远端无**（与既有 A/B/基线一样按 .gitignore 归档，未改 .gitignore，未覆盖任何既有 run）\n\n## 验证\n\n- `python3.13 scripts/verify_ab_outputs.py` → rc=0（worktree 缺 gitignore 的 3 GB 既有 checkpoint，用硬链接接主仓同一文件后执行）。\n- 卡面附加检查：三份产物非空、报告含「控制 token」字样，均通过。\n\n## 风险\n\nn=36、单 seed、19/36 样本 160 token 截断；语义 1 条差异在噪声内，但「密度反升 + 结构 −8.33pp + 退化 +3」已足够判不采纳。",
+  "error": "",
+  "declared_paths": [
+    "lightprism_runs/300m_ab_a2/train_log.json",
+    "reports/unconstrained_eval_ab_a2.json",
+    "reports/判据一_SCNet_A2.md"
+  ],
+  "changed_files": [
+    "lightprism_runs/300m_ab_a2/train_log.json",
+    "reports/unconstrained_eval_ab_a2.json",
+    "reports/判据一_SCNet_A2.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "7154e1e5c6504ab58118ef61c4f32b19"
+}
