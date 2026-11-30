@@ -1,0 +1,60 @@
+{
+  "task": "T-0557",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0557",
+  "base": "main",
+  "head": "33b820639380141f6078d648b74259fb820003c8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-30T07:56:27+08:00",
+  "finished_at": "2026-11-30T08:28:46+08:00",
+  "duration_s": 1939.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0557_排队全链路E2E.py tests/test_T0490_继续排队可见.py tests/test_T0454_前端可观测.py tests/test_T0472_任务控制.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...x......xx............x............                                    [100%]",
+        "33 passed, 4 xfailed in 79.44s (0:01:19)"
+      ]
+    }
+  ],
+  "summary": "# T-0557 收口摘要\n\n- 新增 `tests/test_T0557_排队全链路E2E.py`：真起 `examples/运行Web服务器.light` + 本地 mock LLM（不吃 `HARNESS_WEB_MOCK`），\n  黑盒覆盖：①首轮流式请求发出后客户端断 socket（模拟刷新）→ `/queue` 仍 `忙=true`，轮次结束 `GET /api/sessions/:id`\n  有完整 user/assistant；②断流后第二条 202 位置 1；③顺序 `user → assistant → [完成]` 且 `完成时间` 晚于入队；\n  ④排队轮次执行中点停止 → 10s 内 `忙=false/深度=0` + `[失败]` 回执 + 之后同会话直接 200；⑤`node --check`；\n  ⑥node+DOM 桩：刷新后接上活动条 → 202 不吞气泡/不回填输入框/「排队 1 条」→ 点「停止本轮」真打 `/api/task/stop`；含反跑。\n- 文档：`CHANGELOG.md` 未发布段补「排队可见性三卡（T-0554~57）范围与默认值」（`HARNESS_QUEUE_TIMEOUT` 默认 600s）；\n  `docs/问题档案.md` 追加四根因（队列孤儿、回执提前、120s 口径、202 回填输入框）+ 本卡新发现四条，均带文件:行。\n- 验证：`python -m pytest -q tests/test_T0557_排队全链路E2E.py tests/test_T0490_继续排队可见.py\n  tests/test_T0454_前端可观测.py tests/test_T0472_任务控制.py` → **33 passed, 4 xfailed，约 96s**（单文件 5 passed + 4 xfailed，约 70s）。\n- 遗留（已 xfail + 理由，均未改产品，**建议另开 T-0558**）：\n  1) 首轮直跑无执行项/心跳（执行项只在 `队出队` 登记，`会话队列.light:276-289`）→ 刷新后活动条空白、无停止入口；\n  2) `/queue` 无「无响应」口径（只有前端心跳 45s 判停滞，`app.js:1089/1135`）；\n  3) 停止无法中断进行中的模型请求（`代理.终止` 只置标志 `代理.light:395-397`，客户端 60s 超时）；\n  4) `stream:false` 轮次堵死事件循环（`web服务器.light:1240-1480` 无 await，实测 `/health` 等 4.76s）\n     → 任务卡判据 4「stream:false 占位 → 第二条 202 → 10s 落库」在该路径不可达。\n- 已 commit（`task/T-0557`，3 文件），未 push（按卡面由 worker 统一提交）。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_T0557_排队全链路E2E.py",
+    "CHANGELOG.md",
+    "docs/问题档案.md"
+  ],
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/问题档案.md",
+    "src/web服务器.light",
+    "src/任务控制.light",
+    "src/会话队列.light",
+    "tests/test_T0554_排队状态出口.py",
+    "tests/test_T0555_前台排队可见.py",
+    "tests/test_T0556_后台轮次可停止.py",
+    "tests/test_T0557_排队全链路E2E.py",
+    "webui/app.js",
+    "webui/index.html",
+    "webui/style.css"
+  ],
+  "out_of_paths": [
+    "src/web服务器.light",
+    "src/任务控制.light",
+    "src/会话队列.light",
+    "tests/test_T0554_排队状态出口.py",
+    "tests/test_T0555_前台排队可见.py",
+    "tests/test_T0556_后台轮次可停止.py",
+    "webui/app.js",
+    "webui/index.html",
+    "webui/style.css"
+  ],
+  "lease_id": "835b51d2e4284994b3eb45b19ef00622"
+}
