@@ -1,0 +1,62 @@
+{
+  "task": "T-0571",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0571",
+  "base": "main",
+  "head": "1578f1edae47e5c5527ce9f14d47fc473317e4ee",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-30T14:57:53+08:00",
+  "finished_at": "2026-11-30T15:26:25+08:00",
+  "duration_s": 1712.6,
+  "verify": [
+    {
+      "cmd": "node --check webui/app.js && python -m pytest -q tests/test_T0571_状态栏.py tests/test_T0552_回底箭头.py tests/test_T0454_前端可观测.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..................                                                       [100%]",
+        "18 passed in 9.96s"
+      ]
+    }
+  ],
+  "summary": "# T-0571 收口说明：顶栏定宽稳态化 + 底部三段计量条\n\n## 一、改了什么（只动允许路径的 4 个文件）\n\n| 文件 | 改动 |\n|---|---|\n| `webui/index.html` | `#topbar` 删除 `#turn-timer`/`#turn-tps`/`#phase-chip`/`#stats` 四个读数节点；右区包进 `.topbar-right`（连接/权限/沙箱/审批/设置/工具固定顺序）；计划中角标收进会话标题 chip 作前缀图标（`#session-title-text` 才是标题正文槽）；`composer-foot` 移除 `#ctx-usage`+`#compact-btn`；新增 `#statusbar`（三段 `.sb-seg` + 圆环节点 `#ctx-ring` + 花费/压缩尾巴）。 |\n| `webui/style.css` | `#topbar`：`flex-wrap:nowrap` + `overflow:hidden` + `height:44px` + `padding:0 16px`；`.topbar-right{margin-left:auto;flex:0 0 auto}`；连接状态 `min-width:92px`、`#perm-preset` 96px、`#sandbox-mode` 120px、审批/设置/工具各 78px（`flex:0 0` 写死）；会话标题 200px 槽、模型 badge 150px 槽；`#statusbar` grid `230px 250px 116px 1fr`、高 27px、上边框 1px、段间 `border-left:1px`；`.num{font-variant-numeric:tabular-nums}` + 各数字槽 ch 定宽右对齐；上下文圆环 `conic-gradient` + `--pct`；旧的 `.stats`/`.phase-chip` 顶栏样式删除，`<1200px` 让位服务地址与模型 badge、`<900px` 让位速率与「缓存命中」字样（仍不换行）。 |\n| `webui/app.js` | 新增 `renderStatusbar(stats)`：轮次数/步数/速率（段①）、累计输入+累计输出与缓存命中率（段②）、上下文使用率（段③）、花费（段④）；`fmtStatusNum()` 做 `<1000` 取整 / `≥1e3` k / `≥1e6` M（1 位小数），缺字段一律 `—` 占位、不隐藏整段；`updateTurnTimer()` 只写 `#turn-elapsed`（0.1s、5ch），`renderPhase()` 只写 `#phase-label`（9ch）+ 切 `.stale`，空闲回「就绪」；`renderStats()` 缩成「落 lastStats → renderStatusbar → handleEndReason」，旧的 `#stats` 写入分支与顶栏 `hidden` 切换全部删除；hover 明细挂到状态栏三段 title（四桶、窗口、占用口径、花费）；`renderContextUsage()` 改为写 `#ctx-pct` + 圆环 `--pct`（越界仍封顶 `100%+`）。 |\n| `tests/test_T0571_状态栏.py` | 新增 8 条静态契约测试（无浏览器）：顶栏无四个读数节点、保留件与计划角标前缀；顶栏 nowrap/44px/overflow + 右区六件套定宽；状态栏位置在 composer-foot 之后、恰好三段 + 圆环节点 + 各数值槽；grid 列宽 230/250/116/1fr、高 27px、段间 1px 竖线、`.num` tabular-nums；`#ctx-usage`/压缩按钮已离开 composer-foot 且进状态栏（右侧「统计」明细表仍在）；`renderStatusbar` 存在、k/M/`—` 占位齐备、消费 8 个统计字段、`statsEl` 旧分支已删；`updateTurnTimer`/`renderPhase` 函数体内不再引用顶栏 `turn-timer`/`phase-chip`，且回调里无 `innerHTML`/`appendChild`；零外部脚本/字体。 |\n\n## 二、验收（命令与结果）\n\n```\nnode --check webui/app.js && python -m pytest -q tests/test_T0571_状态栏.py tests/test_T0552_回底箭头.py tests/test_T0454_前端可观测.py\n```\n\n结果：`node --check` 通过，**18 passed in 8.60s**（卡片要求的三份测试）。\n\n额外回归（避免把旧契约改红，这两份不在本卡 verify 里但会受影响）：\n\n```\npython -m pytest -q tests/test_T0398_附件暂存契约.py tests/test_T0407_收口接线.py\n→ 16 passed in 66.57s\n```\n\n> 兼容说明：`#turn-timer`/`#turn-tps`/`#ctx-usage` 这三个 **id 保留复用**在状态栏里（耗时槽外壳、速率槽、上下文段外壳），因为 `tests/test_T0398_附件暂存契约.py` 与 `tests/test_T0407_收口接线.py` 用字符串断言这些 id 必须存在于 index.html。位置上它们已不在 `#topbar`/`composer-foot`，本卡静态判据也只断言「顶栏内不再出现」与「composer-foot 内不再出现」，两条契约同时成立。`updateTurnTimer` 全程只操作 `#turn-elapsed`，不碰 `#turn-timer` 外壳。\n\n## 三、三张截图与 Δx=0 记录\n\n截图（headless Chromium 1440×900，静态资源 `file://` 直开，左栏接口报错与本卡无关）：\n\n- 空闲态：`.hive/shots/idle.png` —— 段① `就绪`（无秒数），②③④ 全 `—` 占位，布局不塌；\n- 流式中：`.hive/shots/streaming.png` —— `⟳ 等待响应 1.4s · 3 轮 12 步 · 48.2 tok/s │ ⛁ 128.4k tok · 缓存命中 92% │ ◔ 37% │ $0.01240 压缩`，与卡片定稿的三段形制一致；\n- 上下文超限：`.hive/shots/overflow.png` —— 段③ 显示 `100%+` 且百分比/圆环进危险档（红），其余段保持最后一次统计帧。\n\n`boundingBox().x` 20 帧采样（读数每帧都换：轮次 1→20、步数 1→99、速率 9.9→908.6 tok/s、累计 999→842.7k、花费 $0.001→$11.724、用量 5%→94%），采样点 12 个（会话标题、模型 badge、连接状态、权限、沙箱、审批、设置、工具、状态栏三段外壳、压缩按钮）：\n\n```json\n{\"maxDeltaX\":{\"session-title\":0,\"model-badge\":0,\"status\":0,\"perm-preset\":0,\n\"sandbox-mode\":0,\"approvals-btn\":0,\"settings-btn\":0,\"rp-toggle\":0,\n\"sb-seg-phase\":0,\"sb-seg-tokens\":0,\"ctx-usage\":0,\"compact-btn\":0},\"worstDelta\":0}\n```\n\n即顶栏右区与状态栏各段在 20 帧读数全变的情况下 **Δx 全部为 0**（顶栏部件来回位移的根因已消除）。\n\n采样时的基线坐标（1440px 视口）：status 838、perm 942、sandbox 1046、approvals 1174、settings 1260、工具 1346；状态栏三段 258 / 488 / 738。\n\n## 四、与方案稿的对照\n\n**注意**：卡片引用的 `docs/状态栏与计量显示方案-2026-11-30.md` 与 `docs/mock/状态栏方案预览.html` 在仓库所有 ref（`git log --all`）与整个工作区（`find`）里都不存在，本次只能按卡片正文的硬指标实现，无法逐像素对照预览稿。已实现与卡片正文逐条对应：\n\n- 三段形制 `⟳ [阶段] n轮 m步 · x tok/s │ ⛁ 累计 tok · 缓存命中 p% │ ◔ q% │ $成本 压缩` —— 与正文示例一致；\n- 槽宽：阶段 9ch、上下文章节 230/250/116/1fr、状态栏 27px、顶栏 44px、连接 92、权限 96、沙箱 120、审批/设置/工具 78 —— 逐项落地；\n- 三段时间口径：段①「本轮」（阶段/轮次/步数/速率，随流式走），段②「会话累计」（切换会话清零、切模型不清零，取 `累计输入+累计输出`），段③「当前驻留」（`上下文使用率`）；段④ 会话累计花费。\n\n## 五、已知局限与后续\n\n1. **T-0570 未合入**：`步数`、`累计输入/累计输出`、`累计缓存读/写`、`缓存命中率` 这些新键现在取不到，界面按契约显示 `—`；T-0570 合入后同一份 `renderStatusbar` 直接吃新字段，不用再改前端（`步数` 兼容 `本轮步数`，累计键缺省退回老键 `累计总`）。\n2. `轮次数` 用现网已有键（`web服务器.light` 生成统计事件本来就给），不需要新字段。\n3. 秒数槽用 0.1s 精度（`9.4s`，5ch）而非整数 3ch：200ms 计时器若只显示整数秒，精度浪费且会与 `renderPhase` 争同一槽；阶段秒数已并进段① title，槽内保持 9ch 稳定宽度。\n4. 断点：`<1200px` 让位服务地址与模型 badge（title 兜底），`<900px` 再让位速率与「缓存命中」字样；全程不换行。",
+  "error": "",
+  "declared_paths": [
+    "webui/index.html",
+    "webui/style.css",
+    "webui/app.js",
+    "tests/test_T0571_状态栏.py"
+  ],
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/问题档案.md",
+    "src/web服务器.light",
+    "src/任务控制.light",
+    "src/会话队列.light",
+    "tests/test_T0554_排队状态出口.py",
+    "tests/test_T0555_前台排队可见.py",
+    "tests/test_T0556_后台轮次可停止.py",
+    "tests/test_T0557_排队全链路E2E.py",
+    "tests/test_T0571_状态栏.py",
+    "webui/app.js",
+    "webui/index.html",
+    "webui/style.css"
+  ],
+  "out_of_paths": [
+    "CHANGELOG.md",
+    "docs/问题档案.md",
+    "src/web服务器.light",
+    "src/任务控制.light",
+    "src/会话队列.light",
+    "tests/test_T0554_排队状态出口.py",
+    "tests/test_T0555_前台排队可见.py",
+    "tests/test_T0556_后台轮次可停止.py",
+    "tests/test_T0557_排队全链路E2E.py"
+  ],
+  "lease_id": "ad273937576e4704b3619967b1147771"
+}
