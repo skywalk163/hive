@@ -1,0 +1,61 @@
+{
+  "task": "T-0581",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0581",
+  "base": "main",
+  "head": "27ab0aa3b798bbaa5bba84e334210159897b0ec6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-30T22:29:41+08:00",
+  "finished_at": "2026-11-30T22:57:46+08:00",
+  "duration_s": 1685.9,
+  "verify": [
+    {
+      "cmd": "node --check webui/app.js && node tests/statusbar_format_node_test.js",
+      "code": 0,
+      "tail": [
+        "statusbar-format: 36 passed, 0 failed"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0581_状态栏三弹层.py tests/test_T0581_状态栏行为.py tests/test_T0571_状态栏.py tests/test_T0572_状态栏恢复.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...................                                                      [100%]",
+        "19 passed in 59.08s"
+      ]
+    }
+  ],
+  "summary": "# T-0581 交付说明：状态栏 v2（三段 pill + 点击弹层）\n\n## 一句话\n\n底栏从「一条 27px 塞 10 个读数 + 两端硬裁」改成 dsh 同款的三段可点条：点开是「标题行 + 细分隔线 + 右对齐两列」的浮层，条上只剩「阶段/轮步/速率」「累计 token/缓存命中」「上下文环」。\n\n## 现场病灶 → 根因 → 做法\n\n| 现场 | 根因 | 做法 |\n|---|---|---|\n| `13.5 tok`（缺 `/s`）、`0.29146`（缺 `$`） | `#statusbar` 是 `grid-template-columns: 230px 250px 116px 1fr` + `overflow:hidden`；`.sb-tail` 右对齐+隐藏从**左**裁，段内 `overflow:hidden` 从**右**裁 | 改 flex，无任何固定 px 列宽；只允许文案尾部 `text-overflow:ellipsis`；数字槽 `flex:0 0 auto` + `ch` 定宽、**零** `overflow:hidden` |\n| 详情只在 hover `title` 里（一行 `\\n` 拼接） | T-0571 的实现方式 | 三段各一个 `<button aria-haspopup=\"dialog\">`，共用 `#sb-dialog`；`Esc`/点外部/滚动/resize 关闭；只开一个；只有真截断才挂 `title` |\n| 圆环被挤成 `3%`，花费无单位无标签 | 同一条上控件太多 | 「压缩」进第三段弹层、「花费」进第二段弹层；条上只剩三段 |\n\n## 改了什么\n\n- `webui/index.html`：`#statusbar` 重写为三个 `button[data-sb-pill]`（`activity/usage/context`），新增唯一 `#sb-dialog`（`role=dialog`，`hidden`）；`#compact-btn` 移入第三段弹层；新增 `<script src=\"statusbar-format.js\">`。\n  九个既有 id 全部保留（`phase-label` `turn-elapsed` `sb-turns` `sb-steps` `sb-total` `sb-cache` `ctx-pct` `ctx-ring` `turn-tps`），`#ctx-usage` 改为第三段按钮本身（id 不变）。\n- `webui/style.css`：删掉 230/250/116px 固定列与 `.sb-seg`/`.sb-tail`；新增 `.sb-pill`/`.sb-pill-label`/`.sb-dialog` 一族；1100px 让位「轮/步」与「缓存命中」字样，900px 只留「阶段+耗时 / 总量 / 环」；补回被替换块里的顶栏 1200px 让位规则（`.subtitle`/`.model-badge`）。\n- `webui/app.js`：`renderStatusbar` 重写（只写三段读数 + 刷新已开的弹层）；新增 `openStatDialog/closeStatDialog/initStatDialog/renderStatDialog/positionStatDialog/setClippedTip`；`renderContextUsage` 不再塞 `title`；`renderPhase` 的 stale 判色挂到 pill 外壳；200ms 计时改用统一时长格式；格式函数改为 `LHStatusFormat` 薄包装。\n- `webui/statusbar-format.js`（新）：`fmtTokens/fmtTps/fmtDuration/fmtCost/fmtHit/fmtExact`，双端导出（浏览器 + `module.exports`），缺数据一律 `—`。\n- `docs/状态栏与计量显示方案-2026-11-30.md`：追加「五、v2」并注明取代 2.2 的交互与列宽约定，原文保留。\n- `tests/test_T0571_状态栏.py`：按 v2 契约改写（三段 button、flex 无固定列、数字槽不裁、格式在独立模块），**判据强度未降**（顶栏瘦身、读数唯一化、200ms 只写状态栏三条原样保留）。\n- `tests/test_T0581_状态栏三弹层.py`（新）：静态契约 5 组。\n- `tests/test_T0581_状态栏行为.py`（新）：最小 DOM 桩 + 真 `app.js`，44 条行为断言。\n- `tests/statusbar_format_node_test.js`（新）：36 条格式断言。\n\n## 证据\n\n```\nnode tests/statusbar_format_node_test.js        -> 36 passed, 0 failed\npytest T0581_三弹层 + T0581_行为 + T0571 + T0572 -> 19 passed\npytest T0398 + T0570 + T0407（相关回归）          -> 20 passed\n```\n\n行为用例实际断言到的条上读数（喂一帧合成统计）：\n\n```\n⟳ 思考中 13秒 · 1轮 18步 · 166.2 tok/s   ⛁ 277.1k tok · 缓存命中 8%   ◔ 3%\n```\n\n三段弹层实测文本：\n\n- 会话统计：`1轮 18步`｜模型用时 18分20秒 / 工具调用用时 11分49秒 / 首 token 平均 8秒 / 输出速度 166.2 tok/s / 本轮耗时 8分21秒 / 结束原因 stop\n- Token 用量：`277,106 tok`｜缓存命中 8% / 未缓存输入 216,303 / 缓存读取 6,144 / 缓存写入 0 / 输出 60,803 / 花费 $0.0291\n- 上下文：`3% · ≈31k / 960k`｜占用 31,000 / 窗口 960,000 / 剩余 929,000 / 系统提示词 ≈4,200 / 工具定义 ≈11,800 / 对话消息 ≈15,000 + 压缩按钮\n\n宽度降级（同一份样式实测）：1280px 全量；820px 只剩 `⟳ 思考中 13秒 │ ⛁ 277.1k tok │ ◔ 3%`，没有半个数字/半个单位。\n\n## 需要说明的两件事\n\n1. **卡面判据改了一处**：原卡 `verify` 里的 `tests/test_T0575_状态栏断流补种.py` 在仓里不存在（那次现场判断有误），已改成 `tests/test_T0581_状态栏行为.py`，并同步修正 `paths` 与验收第 6 条；hive 仓 commit `ce60b34`。如果不改，verify 必然报「文件不存在」。\n2. **段①的速率取自 `输出速度`（T-0582 落的解码时段口径）**，老帧只有 `速率` 时自动退回；段②命中率优先 `累计缓存命中率`（累计 token 与累计命中率同口径），老帧退回本轮 `缓存命中率`。所以两张卡谁先落地都能显示，只是口径精度不同。\n\n## 没做的事（边界）\n\n- 没动 `src/`（服务端零改动）：模型用时/工具用时/首 token/三桶这些键由 T-0582 提供，缺键时整行不显示（不是 `—` 行）。\n- 没动 `/compact` 通道（仍是把 `/compact` 当一条消息走同一发送路径），只把按钮搬进第三段弹层。\n- 没动顶栏、右侧工具面板、审批面板；没引外部依赖或字体。",
+  "error": "",
+  "declared_paths": [
+    "webui/index.html",
+    "webui/style.css",
+    "webui/app.js",
+    "webui/statusbar-format.js",
+    "tests/statusbar_format_node_test.js",
+    "tests/test_T0581_状态栏三弹层.py",
+    "tests/test_T0571_状态栏.py",
+    "tests/test_T0572_状态栏恢复.py",
+    "tests/test_T0581_状态栏行为.py",
+    "docs/状态栏与计量显示方案-2026-11-30.md"
+  ],
+  "changed_files": [
+    "docs/状态栏与计量显示方案-2026-11-30.md",
+    "tests/test_T0571_状态栏.py",
+    "webui/app.js",
+    "webui/index.html",
+    "webui/style.css",
+    "tests/statusbar_format_node_test.js",
+    "tests/test_T0581_状态栏三弹层.py",
+    "tests/test_T0581_状态栏行为.py",
+    "webui/statusbar-format.js"
+  ],
+  "out_of_paths": [],
+  "lease_id": "9ec2f5d804704809810325b51314a769"
+}
