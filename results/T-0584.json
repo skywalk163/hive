@@ -1,0 +1,44 @@
+{
+  "task": "T-0584",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0584",
+  "base": "main",
+  "head": "73726f151c0a0224e14f2ac7acb9bcf4a24474d7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-01T11:23:41+08:00",
+  "finished_at": "2026-12-01T12:02:02+08:00",
+  "duration_s": 2301.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0584_coldstart_discovery.py",
+      "code": 0,
+      "tail": [
+        "0.02s call     tests/test_T0584_coldstart_discovery.py::test_probe_has_only_three_readonly_tools",
+        "0.01s call     tests/test_T0584_coldstart_discovery.py::test_report_numbers_match_raw_json",
+        "",
+        "(11 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "8 passed in 6.80s"
+      ]
+    }
+  ],
+  "summary": "# T-0584 工作说明\n\n- 新增 `tools/coldstart_discovery_probe.py`：空上下文起手，只给 `ls` / `grep` / `read_file` 三个只读工具；`ai builtins` 与 `ai check --agent` 是 `read_file` 的虚拟只读资源，禁止写文件与联网，判据文件在 live API 路径被拉黑。\n- 首次用 DeepSeek 官方端点跑真实工具调用，10 次会话后返回 402 Insufficient Balance；该批未纳入统计。最终 21 次会话全部由 WorkBuddy 内置模型 `hy4flash-free` 以真实带工具 agent 转录完成，没有用 stub。\n- 原始数据：`docs/bench/coldstart_discovery_20261201.json` 与 `docs/bench/coldstart_discovery_20261201_transcripts.jsonl`；报告：`docs/bench/冷启动发现率_20261201.md`。\n- 结果：21 次会话、模型会话 21 次、工具调用 93 次；有效 19 次，作废 2 次（空正文配置伪影 1 次、读到判据文件 1 次，均不算语言失败）。\n- 主动发现：`AGENTS.md` 6/19（31.6%）、`SKILL.md` 3/19（15.8%）、`llms.txt` 5/19（26.3%）；`ai builtins` 11/19，`ai check --agent` 12/19。\n- 三任务 pass@1：hello 6/6、builtins 6/6、check 7/7，重试均为 0。\n- `docs/bench/AI友好度_20261126.md` §6 的「未跑」已替换为带来源的数字结论，并明确带工具臂与无工具/文档注入臂不可混算。\n- 新增 `tests/test_T0584_coldstart_discovery.py`：只校验 schema、原始数据完整性、报告可复算与三只读工具，不重跑模型。\n- 验证：`python -m pytest -q tests/test_T0584_coldstart_discovery.py` → 8 passed；`tests/test_T0465_bench_report.py` → 7 passed。\n- 风险：最终数据来自 agent 会话转录而非 live API 重放（外部额度耗尽），测试按契约不联网；跨平台未复跑 FreeBSD。",
+  "error": "",
+  "declared_paths": [
+    "docs/bench/",
+    "tools/",
+    "tests/test_T0584_coldstart_discovery.py"
+  ],
+  "changed_files": [
+    "docs/bench/AI友好度_20261126.md",
+    "docs/bench/coldstart_discovery_20261201.json",
+    "docs/bench/coldstart_discovery_20261201_transcripts.jsonl",
+    "docs/bench/冷启动发现率_20261201.md",
+    "tests/test_T0584_coldstart_discovery.py",
+    "tools/coldstart_discovery_probe.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "aacd91ed837e4e69988ecb4ac63090be"
+}
