@@ -1,0 +1,65 @@
+{
+  "task": "T-0576",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0576",
+  "base": "main",
+  "head": "c2194656357ad96d8b333b7c3a9393caf24644a0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-01T08:35:52+08:00",
+  "finished_at": "2026-12-01T10:08:45+08:00",
+  "duration_s": 5573.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_data_hygiene.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/build_unified.py --validate data/train_v2_hygiene --report reports/数据形态_2026-12.md",
+      "code": 0,
+      "tail": [
+        "  序列 4125 条：PASS 1691（41.0%） / FAIL 2434（59.0%）",
+        "  单样本最大重复 2；代码体内控制 token 0；评测集重合 0.0%",
+        "  错误样本 2410 条；诊断码 11 种",
+        "  报告：G:\\dswork\\duan-light-merge\\.worktrees\\doubao-win\\T-0576\\reports\\数据形态_2026-12.md",
+        "[validate] 全部红线通过"
+      ]
+    },
+    {
+      "cmd": "python scripts/verify_ab_outputs.py",
+      "code": 0,
+      "tail": [
+        "  [OK]   reports/unconstrained_eval_ab_a.json  (31415 B)",
+        "  [OK]   reports/unconstrained_eval_ab_b.json  (31950 B)",
+        "  [OK]   reports/重训AB_2026-11-29.md  (7194 B)",
+        "",
+        "验收通过：A/B 两份 checkpoint、两份无约束评测、报告均齐备，300m_2000 未被覆盖。"
+      ]
+    }
+  ],
+  "summary": "# T-0576 数据形态矫正 —— 完成\n\n- **PASS 条件化**：`render_translation_sequence` / `render_sft_samples` / 决策渲染全部改为「只认真实证据」（`light ai check` 的 `ok`/诊断、`json.loads` 实跑），无证据的样本不产出；不再写死 `<V:PASS>`。\n- **去重复**：默认 `decision_repeat=30 → 1`，配比改按 `TOKEN_BUDGET` 的 `plan_repeats()` 计算，构建产物单样本最大重复 2 次并写进 manifest。\n- **控制 token 归位**：`control_weight` 默认 `3.0 → 0.35`；`code_bodies()` 只认闭合标签，代码体内的 `<V:…>`/`<D:…>` 一律被 `control_tokens_in_code()` 抓出并判构建失败（当前 0 条）；新增单条控制占比红线（长样本 ≤35%，全量密度 8.2%，旧数据单条最高 50%）。\n- **错误样本扩量**：25 → 2410 条，全部来自 192.168.0.88 上真跑 `light ai check --json` 的取证（harvest 3148 条），带 `diagnostic_code`/`stage`/原始 `message`/`evidence`，11 种诊断码，无手写错误文本。\n- **去污染**：与 36 条评测集做 5-gram + 近似骨架比对（短题干 <30 字、命中 <8 gram 不判，避免误杀），命中 6 条已剔除并列入报告；剩余重合率 0.0%。\n- **改动文件**：`src/lightprism/demo/train_demo.py`、`scripts/build_unified.py`（新）、`tests/test_data_hygiene.py`（新）、`data/train_v2_hygiene/`（sequences 4125 / err 2410 / manifest / eval_overlap / .gitignore）、`reports/数据形态_2026-12.md`（新）。\n- **验证**：`pytest -q tests/test_data_hygiene.py` rc=0（15 用例）；`build_unified.py --validate … --report …` rc=0「全部红线通过」；`verify_ab_outputs.py` rc=0。附加回归：`test_train_demo/test_train_mask/test_sft_data/test_acceptance` 全绿。\n- **风险 1**：`tests/test_ab_config.py::test_demo_defaults_untouched` 断言旧默认值（30 / 3.0），与卡面「`control_weight` 默认 0.3~0.5」直接冲突；该文件不在允许修改路径，未改，故该用例现红（其余 ab_config 用例全绿，A/B 脚本仍用显式 argv 复现 300m_2000）。\n- **风险 2**：FAIL 占比 59.0% 高于下限 30%，因错误样本扩到 2410 条且未删样；token 预算里 err 实际份额约 55%、corpus 约 32%，报告已如实写明，未做再平衡。\n- **风险 3**：`verify_ab_outputs.py` 需要的 3 个 `model.pt` + `300m_2000/train_log.json` 被 `.gitignore` 忽略，已从 `scnet-win/T-0573` worktree 用同卷硬链接补齐（不入库，仅本机验收用）。\n- **风险 4**：`tests/test_err_samples.py::test_probe_matrix_against_real_light` 报 L1001→D101 漂移，在主仓基线同样失败，属本机 light 诊断细化，非本卡引入。",
+  "error": "",
+  "declared_paths": [
+    "src/lightprism/demo/train_demo.py",
+    "scripts/build_unified.py",
+    "tests/test_data_hygiene.py",
+    "data/train_v2_hygiene",
+    "reports/数据形态_2026-12.md"
+  ],
+  "changed_files": [
+    "data/train_v2_hygiene/.gitignore",
+    "data/train_v2_hygiene/eval_overlap.json",
+    "data/train_v2_hygiene/manifest.json",
+    "reports/数据形态_2026-12.md",
+    "scripts/build_unified.py",
+    "src/lightprism/demo/train_demo.py",
+    "tests/test_data_hygiene.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "78e77d15bb2f438ca94106cbd27e4ae8"
+}
