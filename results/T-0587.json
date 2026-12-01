@@ -1,0 +1,42 @@
+{
+  "task": "T-0587",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0587",
+  "base": "main",
+  "head": "0d7d074b98fe494a6032c15b0412f068c44377cb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-01T12:08:32+08:00",
+  "finished_at": "2026-12-01T12:26:19+08:00",
+  "duration_s": 1067.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0587_native_smoke.py",
+      "code": 0,
+      "tail": [
+        "5.69s call     tests/test_T0587_native_smoke.py::test_native_builtin_alias_installed",
+        "0.73s setup    tests/test_T0587_native_smoke.py::test_native_smoke_prints_hello[\\u6253\\u5370-native]",
+        "",
+        "(9 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "1 passed, 4 skipped in 15.88s"
+      ]
+    }
+  ],
+  "summary": "# T-0587 工作说明\n\n- 根因：`src/code_generator.py` 的转译腿 `builtin_map` 有 `印`→`print`，但 typed codegen 的 `_gen_typed_builtin` 只认 `输出` / `打印`，`印` 落到 `_reject_unknown_call`。\n- 修复前原文（FreeBSD 15.1）：`原生编译失败（--backend native）: 未定义的段落：印（源码行 未知（适配层未保留行号））。本模块已定义：（本模块未定义任何段落）。原生后端暂不支持，请用转译后端（python -m cli.light_unified run）`；`llvm-typed` 同文。\n- 新增 `src/c_backend.py`：定义 `NATIVE_BUILTIN_ALIASES = {'印': '打印'}` 与幂等 `install_native_builtin_aliases()`，只给 `TypedLLVMCodeGen._gen_typed_builtin` 装别名归一化。\n- `cli/light.py` 在 run / compile / pkg native 三个原生入口调用安装函数；不改 `codegen_typed.py`、不碰 L3–L7、不改任何基准 runner，不用转译腿判绿。\n- 新增 `tests/test_T0587_native_smoke.py`：先验别名安装；只有 clang 真能编译含 stdio.h 的 C 文件时才跑 `native` / `llvm-typed` 真 smoke，含 `打印(\"你好\")` 与 `印(\"你好\")` 四个组合。\n- Windows 实测：`python -m pytest -q tests/test_T0587_native_smoke.py` → 1 passed, 4 skipped；skip 原因是本机 clang 报 `fatal error: 'stdio.h' file not found`，不是通过。\n- FreeBSD 15.1 实测：同步修复后同一测试在 `/tmp/t0587-light` → 5 passed；四个真实原生 smoke 的 stdout 都是 `你好`，rc=0；修复前同命令 rc=1 且报上列「未定义的段落：印」。\n- 其他平台：未测。\n- 相关回归：Windows 上 `tests/test_native_cli.py` 有 26 条因同一 `stdio.h` 缺失失败，属既有环境限制；本卡未改这些用例。\n- 任务卡 §3 要求同步 `docs/user_guide.md` §3.1，但该文件不在允许路径内，未改；建议主控另开卡或在后续合并窗口处理。",
+  "error": "",
+  "declared_paths": [
+    "src/c_backend.py",
+    "src/code_generator.py",
+    "cli/light.py",
+    "tests/test_T0587_native_smoke.py"
+  ],
+  "changed_files": [
+    "cli/light.py",
+    "src/c_backend.py",
+    "tests/test_T0587_native_smoke.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "c5437df53b18444098a0945821bcc668"
+}
