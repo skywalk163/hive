@@ -1,0 +1,54 @@
+{
+  "task": "T-0578",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0578",
+  "base": "main",
+  "head": "e7476e3bccf5cef5facb6cc4b91a00fcf42d1fc6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-01T17:16:04+08:00",
+  "finished_at": "2026-12-01T17:16:51+08:00",
+  "duration_s": 47.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_eval_ladder.py",
+      "code": 0,
+      "tail": [
+        "................                                                         [100%]"
+      ]
+    },
+    {
+      "cmd": "python -m lightprism.demo.eval_ladder --tasks data/eval/ladder --ref-check",
+      "code": 0,
+      "tail": [
+        "参考解体检查：220/220 通过 （100.0%，9.9s）",
+        "  L0: 60/60",
+        "  L1: 60/60",
+        "  L2: 40/40",
+        "  L3: 60/60"
+      ]
+    }
+  ],
+  "summary": "# T-0578 完成摘要：评测阶梯 L0~L3（220 题）+ 参考解体检查 + ckpt×level 矩阵\n\n## 结论\n\n四级集 220 题（L0 60 / L1 60 / L2 40 / L3 60）落地，每题双路参考解（光明 + 等价 Python），构建期 220/220 对拍一致；参考解体检查 **220/220（100%）**，进程内 8.8 s，另抽 16 条走 `light ai check` 子进程复核 **16/16**。旧 36 条连续性集用 `300m_2000` 裸生成复跑，语义 **1/36**，与 T-0568 的 1/36 **差 0 条**（口径一致：`constrain_structure=False`、`max-new-tokens=160`）。\n\n矩阵（CPU-only，每级抽 2 条/轮）：`300m_2000` 贪心 + seed1~3 共 32 条，结构 **0/32**、语义 **0/32**（Wilson [0, 10.7%]）、盲 PASS **24/32**；`ab_a` 0/8、`ab_b` 1/8 结构，语义均 0，盲 PASS 8/8 与 7/8。三 ckpt 同向复现 T-0573 的「无脑 `<V:PASS>` + 空/坏代码」现象；决策密度在 L0 最高（贪心 23.6%），与「短题控制 token 占比被放大」一致。\n\n## 产物\n\n- `data/eval/ladder/{L0,L1,L2,L3}.json`：220 题（题面 / 参考解 / `expect` / `ast_hash` / `ngrams5`）\n- `data/eval/ladder/fingerprints.json`：污染指纹，供 T-0577 训练池反查\n- `data/eval/ladder/runs/{ref_check,matrix_300m_2000,matrix_ab,continuity_36}.json`：逐条结果\n- `src/lightprism/demo/eval_ladder.py`：`--ref-check`（inproc / external 抽样）、`--matrix`、`--continuity`\n- `tests/test_eval_ladder.py`：16 条（条数、行数、指纹唯一、Wilson、盲 PASS 单列、坏题集必报错）\n- `reports/评测阶梯_2026-12.md`：完整口径、矩阵、连续性对照、局限\n\n## 验收\n\n- `python -m pytest -q tests/test_eval_ladder.py` → 16 passed\n- `python -m lightprism.demo.eval_ladder --tasks data/eval/ladder --ref-check` → rc=0，220/220\n\n## 五条关键取舍\n\n1. **参考解是双路的**：`expect` 由独立 Python 实现现算，光明侧只负责\"能不能跑出同一结果\"，避免拿模型/解释器自己的输出回填造成循环论证。\n2. **体检默认走进程内**：`light ai check` 单条约 10 s，220 条要 37 分钟且会挤占 Hive 时间；改为同一编译层进程内跑（8.8 s），另抽 16 条外部复核证明两者一致。外部口径仍可用 `--ref-check-mode external` 全量跑。\n3. **矩阵按算力抽样**：单条生成 45~125 s，全量 880 次要 20 h+，超 240 min 失败线；每级 2 条、`300m_2000` 四轮、ab 两 ckpt 贪心，报告里明写 n=8/级与 Wilson 宽度，不用小样本下\"接近 0\"的结论。\n4. **L0 只判结构、L1~L3 判语义**，两种口径分表报，不合并——否则\"结构能力\"会被当成\"语义能力\"。\n5. **盲 PASS 单列**：`<V:PASS>` 生成但语义不通过单独计数，永不进球；矩阵里 24/32 正是 T-0573 现象的可复现分母。\n\n## 风险与遗留\n\n- 矩阵样本小（每级 2 条），只能作方向性判断；要出全量矩阵需 GPU/DCU（SCNet）。\n- 本机 `python -m lightprism.demo.eval_ladder` 依赖 `pip install -e .`（pyproject 已配 `pythonpath=[\"src\"]`，pytest 不受影响）。\n- 连续性集结构列用\"能跑通\"口径（9/36），与 T-0568 的字面 `structure_legal`（11/36）不同源，报告已标注，不混用。\n- `300m_2000` 生成大量重复（`设设设设… 为 为`），属模型侧现象，本卡未处理。",
+  "error": "",
+  "declared_paths": [
+    "data/eval/ladder",
+    "src/lightprism/demo/eval_ladder.py",
+    "tests/test_eval_ladder.py",
+    "reports/评测阶梯_2026-12.md"
+  ],
+  "changed_files": [
+    "data/eval/ladder/L0.json",
+    "data/eval/ladder/L1.json",
+    "data/eval/ladder/L2.json",
+    "data/eval/ladder/L3.json",
+    "data/eval/ladder/fingerprints.json",
+    "reports/评测阶梯_2026-12.md",
+    "src/lightprism/demo/eval_ladder.py",
+    "tests/test_eval_ladder.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "31cd41fb57524e62a744f2f4b6ef4678"
+}
