@@ -1,0 +1,64 @@
+{
+  "task": "T-0575",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0575",
+  "base": "main",
+  "head": "c48456d1b01d794a87e2705e1c984a7ad6a29b76",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-11-30T21:25:59+08:00",
+  "finished_at": "2026-12-01T08:21:34+08:00",
+  "duration_s": 39335.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_train_mask.py tests/test_train_resume.py",
+      "code": 0,
+      "tail": [
+        "  G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-0575\\tests\\test_train_mask.py:174: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.",
+        "  Consider using tensor.detach() first. (Triggered internally at C:\\actions-runner\\_work\\pytorch\\pytorch\\torch\\csrc\\autograd\\generated\\python_variable_methods.cpp:823.)",
+        "    manual = float((per * loss_w).sum() / loss_w.sum())",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    },
+    {
+      "cmd": "python scripts/verify_ab_outputs.py",
+      "code": 0,
+      "tail": [
+        "  [OK]   reports/unconstrained_eval_ab_a.json  (31415 B)",
+        "  [OK]   reports/unconstrained_eval_ab_b.json  (31950 B)",
+        "  [OK]   reports/重训AB_2026-11-29.md  (7194 B)",
+        "",
+        "验收通过：A/B 两份 checkpoint、两份无约束评测、报告均齐备，300m_2000 未被覆盖。"
+      ]
+    }
+  ],
+  "summary": "# T-0575 工作说明：LightPrism 训练器规模化（DDP / 续训 / loss 掩码 / 长序列）\n\n## 结论\n\n训练器改造完成并跑通本机验收（`pytest` 22 项全绿、`verify_ab_outputs.py` rc=0）。\n**卡面要求的 DCU 平台证据没拿到**：提交时 SCNet 资源列表里 8 卡组 `hgk100_ainormal93b0dc03` 空闲 0/8，4 卡组同样没有整组空闲（只有零散单卡空闲），按算力纪律没有烧卡。因此 1/4/8 卡 scaling、kill@120→resume 的 DCU 曲线、seq 2048 峰值显存三项空缺，已在报告 §5 写明原因与补齐命令。\n\n## 交付\n\n- `src/lightprism/train.py`：`init_distributed`（nccl→gloo，CPU gloo；多卡起不来 `SystemExit` 且明确“不允许静默退回单卡”）、`enabled_activation_checkpointing`、`env_fingerprint`、`rng_state`、`save_checkpoint_atomic`、`masked_weights`；Trainer 接 DDP、rank 分片、micro-batch 游标续训、梯度范数 all-reduce、按类型 loss 与梯度范数探针、last/best/model checkpoint、`--max-steps` 分段、Ctrl-C 先落盘、OOM 给调参建议。\n- `src/lightprism/demo/train_demo.py`：`DemoVocab.encode_with_offsets`、`prompt_spans`、`encode_with_mask`（prompt 0 / code 1 / decision 1 / validation 1 / structure 0.3）、`pack_stream_masked`；DemoTrainer 接同一套 DDP/续训/掩码/统计/环境指纹/best-last。\n- `scripts/scnet_run.sh`：新增 `train-eval`（训练→6 条评测子集→打包），`common_args` 接 `LP_RESUME`/`LP_TYPE_GRAD_NORM_EVERY`/`LP_ACT_CKPT`；`bash -n` rc=0。\n- `tests/test_train_mask.py`（9 项）、`tests/test_train_resume.py`（13 项）。\n- `reports/训练器规模化_2026-12.md`。\n\n## 验收\n\n```\npython -m pytest -q tests/test_train_mask.py tests/test_train_resume.py   → 22 passed\npython scripts/verify_ab_outputs.py                                        → rc=0\n```\n\n## 本机证据（CPU，不是 DCU 结论）\n\n- 掩码：改提示段 target 不影响 loss（<1e-6），改代码段 target 必变；加权 loss == 手算 `Σper_token·w/Σw`。\n- 续训：demo `--steps 6 --max-steps 3` 后 `--resume auto`，step4/5/6 loss `6.85244 / 7.50747 / 6.60247` 与不中断 6 步**完全相同**（差 0）；lr 接着调度走（3e-4→2.325e-4→9.75e-5）。train.py 侧同样差 0。\n- checkpoint 只留 `model.pt` / `last.pt` / `best.pt`，无中间快照。\n- 顺带修掉一个真实缺陷：原先 `last.pt` 在 `history.append` 之前写，续训后曲线缺一格；已改为先入 history 再存盘。\n\n## 注意 / 遗留\n\n0. **hive_submit 仍被平台卡住（2026-12-01 07:3x 复核）**：按主控指示在本机落了本机覆盖后重试，仍失败——\n   - 已设：用户级 `HIVE_REPO_LIGHT_PRISM=G:\\dswork\\duan-light-merge\\lightprism`、`HIVE_WORKTREES=G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win`；`~/.hive/repo-bindings.json` 的 `win10` 桶已把 `lightprism` 绑到真实仓。\n   - `hive_submit` → 仍 `worktree 不存在：G:/dswork/duan-light-merge/.worktrees/scnet-win/T-0575`；`hive_claim` → 仍返回**旧版文案** `本地仓库不存在: G:/dswork/duan-light-merge/lightprism`。\n   - 本机同一套新代码（`de38d55`）解析这两个路径均 `exists=True`，旧文案只可能来自 `de38d55` 之前的代码。结论：**执行我这些 MCP 调用的 hive 进程不是本机这份新代码（或看不到 G: 盘）**，在 Windows shell 里设环境变量影响不到它。\n   - 需主控：把 `de38d55` 部署到执行 scnet-win MCP 调用的那个 hive 运行时并重启，并在**那个运行时**的环境里设同样两个变量（或把 worktree 建在它可见的路径下）。本机工作已 commit `e997f26`（`task/T-0575`），恢复后直接 submit，无需重做。\n\n1. 多卡/长序列平台证据待资源空出后按报告 §5 三条命令补；DDP 起不来会直接报错退出，不会假称多卡。\n2. `verify_ab_outputs.py` 检查的 3 个 ~982MB A/B checkpoint 是本机 gitignore 产物，只在主检出：为在 worktree 跑同一条命令，把 `lightprism_runs/{300m_2000,300m_ab_a,300m_ab_b}` 做成指向主检出的目录联接，未复制、未改脚本、未改 data。\n3. 正式训练默认开 `--loss-mask`（structure 0.3）；与 T-0573 的 2000/8000 步对照时必须 `--no-loss-mask`，否则 loss 不可比。",
+  "error": "",
+  "declared_paths": [
+    "src/lightprism/train.py",
+    "src/lightprism/demo/train_demo.py",
+    "scripts/scnet_run.sh",
+    "tests/test_train_mask.py",
+    "tests/test_train_resume.py",
+    "reports/训练器规模化_2026-12.md"
+  ],
+  "changed_files": [
+    "reports/训练器规模化_2026-12.md",
+    "scripts/scnet_run.sh",
+    "src/lightprism/demo/train_demo.py",
+    "src/lightprism/train.py",
+    "tests/test_train_mask.py",
+    "tests/test_train_resume.py",
+    "lightprism_runs/300m_ab_a.local_wt/train_log.json",
+    "lightprism_runs/300m_ab_b.local_wt/train_log.json"
+  ],
+  "out_of_paths": [
+    "lightprism_runs/300m_ab_a.local_wt/train_log.json",
+    "lightprism_runs/300m_ab_b.local_wt/train_log.json"
+  ],
+  "lease_id": "30ca171acbf9453e962061f8b4185860",
+  "store_write_error": "T-0575 结果写入 leader store 失败（已尝试 4 次）：T-0575 的租约已过期，结果被拒（lease lost）"
+}
