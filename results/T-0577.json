@@ -1,0 +1,61 @@
+{
+  "task": "T-0577",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0577",
+  "base": "main",
+  "head": "9c61163721d1fe1faaa3be0ad7f056e6c25001fa",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-01T17:14:58+08:00",
+  "finished_at": "2026-12-01T17:16:27+08:00",
+  "duration_s": 89.2,
+  "verify": [
+    {
+      "cmd": "python scripts/build_train_v2.py --validate data/train_v2",
+      "code": 0,
+      "tail": [
+        "  [OK] 类别份额（六类+通用）：8.1%（判据 每类 >=5%）",
+        "  来源：decision_err=8,726，light_source=220，syntax_synth=76,679，task_program=22,881，translation=12,224",
+        "  类别：函数封装=23.6%，条件分支=17.5%，循环迭代=17.4%，列表操作=13.7%，通用程序=11.2%，数学运算=8.5%，字符串处理=8.1%",
+        "  报告：G:\\dswork\\duan-light-merge\\.worktrees\\doubao-win\\T-0577\\reports\\数据引擎_2026-12.md",
+        "[validate] 全部红线通过"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_train_v2.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-0577 收口说明\n\n## 结论\n\n五路数据引擎已落地并产出 `data/train_v2`，验收七条红线全部通过（本机与 192.168.0.88 各跑一遍 `--validate`，结果一致）：\n\n- 样本 120,730 条，总 token（字符口径）150,301,377（判据 ≥150,000,000）\n- checker 通过率 100.0%（判据 ≥70%）——每条都带现跑证据，未通过的一律不进池\n- 五路来源齐备：syntax_synth 76,679 / task_program 22,881 / translation 12,224 / decision_err 8,726 / light_source 220\n- 与评测集重合 0.0%（判据 <5%），评测题不入训练\n- 单模板家族最大占比 5.0%（判据 ≤5%，字符与条数双口径都卡）\n- AST 骨架 120,556 种（判据 ≥50,000）\n- 类别份额最低 8.1%（判据每类 ≥5%）\n\n## 产物\n\n- `src/lightprism/data/synth/`：model / generate / emit / verify / build / assemble / manifest / check\n- `scripts/build_train_v2.py`：`--build` / `--validate` / `--out` / `--dataset` / `--target-tokens` / `--report`\n- `tests/test_train_v2.py`：11 个用例全绿（确定性、类别覆盖、变量先定义、双发射打印一致、骨架去字面量、canonical_hash、去重/家族上限、评测隔离、validate 红线、缺文件退出、报告小节、真跑比对）\n- `data/train_v2/`：`samples.jsonl`（338MB，`.gitignore` 忽略，不入库）+ `manifest.json` + `.gitignore`\n- `reports/数据引擎_2026-12.md`\n\n## 关键取舍（如实记录）\n\n1. **验证只认现跑**：每条样本走 `LightParser().parse()` → `PythonCodeGenerator().generate()` → `exec`，拿 stdout 当证据；translation 还要求光明侧与 Python 侧 stdout 逐字一致。没有一条是「生成即入库」。\n2. **Windows 进程池踩坑**：本机 12 核但被其他 Hive 任务占满，`ProcessPoolExecutor` 在重载下会莫名卡住/掉 worker。最终改成远端（192.168.0.88，FreeBSD 15.1，12 核）跑**独立单进程分片**——每片自己生成、自己验证、自己落 `_raw/*.jsonl`，再统一装配。这样既绕开进程池，也把 500 多 MB 的中间件留在远端，只把最终数据集拉回本机。\n3. **家族上限按「字符 + 条数」双预算收**：只卡条数会让长子样本家族「条数达标、字符超额」；只卡字符会让小样本家族「字符达标、条数超额」。初版就因此红过一次（8.4%），改成两把尺子同时收、收到不动为止。\n4. **decision_err 预算口径修正**：错误样本要的是「真跑失败」，旧逻辑按「通过」计预算，永远收不满只能跑到 max_tasks。改成按真实失败累计，并把破坏方式偏向「一定打穿解析」的形态（追加无配对「否则」），避免把时间烧在「破坏完还能跑」的样本上。\n5. **`samples.jsonl` 不入库**：338MB 二进制级文本，已有 `.gitignore`；本机有、远端 `/home/workbuddy/t0577/data/train_v2/` 也有一份，`.hive` 里只留清单和报告。\n\n## 未做/风险\n\n- 本仓 `data/train_v2/samples.jsonl` 未提交（按 `.gitignore`）；验收方需要时用 `python scripts/build_train_v2.py --validate --dataset data/train_v2` 复核，缺文件会明确报 `SystemExit`。\n- 远端 `_raw` 分片保留在 `/home/workbuddy/t0577/data/train_v2/_raw/`，可复现装配过程；本机未拉回以省空间。\n- light_source 只有 220 条：真实仓里大量 `.light` 是 LSP/服务器/异步示例，现跑会挂死或刷屏，已按黑名单排除，宁少不假。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_train_v2.py",
+    "src/lightprism/data/synth",
+    "tests/test_train_v2.py",
+    "data/train_v2",
+    "reports/数据引擎_2026-12.md"
+  ],
+  "changed_files": [
+    "data/train_v2/.gitignore",
+    "data/train_v2/manifest.json",
+    "reports/数据引擎_2026-12.md",
+    "scripts/build_train_v2.py",
+    "src/lightprism/data/synth/__init__.py",
+    "src/lightprism/data/synth/assemble.py",
+    "src/lightprism/data/synth/build.py",
+    "src/lightprism/data/synth/check.py",
+    "src/lightprism/data/synth/emit.py",
+    "src/lightprism/data/synth/generate.py",
+    "src/lightprism/data/synth/manifest.py",
+    "src/lightprism/data/synth/model.py",
+    "src/lightprism/data/synth/verify.py",
+    "tests/test_train_v2.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "1106e4ae659d42e3b99f3e0a5e9a043a"
+}
