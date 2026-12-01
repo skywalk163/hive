@@ -1,0 +1,44 @@
+{
+  "task": "T-0588",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0588",
+  "base": "main",
+  "head": "bd245cf8c6db339543ce57ad19c32251f7aaea9c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-01T14:37:41+08:00",
+  "finished_at": "2026-12-01T14:45:58+08:00",
+  "duration_s": 497.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0588_bench_grounding.py",
+      "code": 0,
+      "tail": [
+        "0.02s setup    tests/test_T0588_bench_grounding.py::test_all_123_tasks_have_truthful_grounding",
+        "0.02s call     tests/test_T0588_bench_grounding.py::test_benchmark_runner_still_accepts_all_tasks",
+        "",
+        "(10 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "7 passed in 8.25s"
+      ]
+    }
+  ],
+  "summary": "# T-0588 工作说明\n\n- 新增 `benchmarks/light_agent/grounding_audit.py`：给 123 题的 194 条 `contains` 全量加平行标注 `contains_grounded_by`，原 `contains` 字符串一条未删，指纹 `d34166a…2cd` 锁进汇总 JSON。\n- 分布：prompt 55 / spec_keyword 79 / spec_stdlib 33 / fixture 1 / explicit_contract 26；五类逐条校验来源真实性，explicit_contract 必须带字面一致理由。\n- 门禁反跑：`test_wrong_grounding_is_rejected` 与 `test_missing_or_empty_grounding_is_rejected` 证明错标/漏标会红；`run_benchmarks_agent.validate_task` 对 123 题仍全过，stub 单题 LA-001 仍通过。\n- 真实模型 pass@1 复跑：未跑。DeepSeek 官方端点返回 `402 Insufficient Balance`；未用 stub 替代，未把配置伪影计入语言缺陷。\n- 报告 `docs/bench/LightAgentBench判据溯源_20261201.md` 给出 123/194 分布与旧报告 pass@1 前后对照：with_entry 13/20=65.0%、no_entry 8/20=40.0%，新列全部写「未跑（原因）」。\n- 原始汇总 `docs/bench/bench_grounding_20261201.json` 记录真实模型未跑状态与原因；`docs/bench/AI友好度_20261126.md` 修正一处裸「未跑」为「未跑（原因）」以保持既有报告门禁绿。\n- 新增 `tests/test_T0588_bench_grounding.py`：`python -m pytest -q tests/test_T0588_bench_grounding.py` → 7 passed。\n- 回归：`tests/test_T0465_bench_report.py` → 7 passed；`tests/test_T0540_agent_friendly_043.py::test_benchmark_contains_assertions_are_grounded_in_prompt` 通过。\n- 既有环境问题：`tests/test_T0540_agent_friendly_043.py::test_ai_builtins_json_is_machine_queryable` 因 `importlib.util` 未导入失败，属允许路径外的 cli/light.py 缺陷，未在本卡处理。",
+  "error": "",
+  "declared_paths": [
+    "benchmarks/light_agent/",
+    "tests/test_T0588_bench_grounding.py",
+    "docs/bench/"
+  ],
+  "changed_files": [
+    "benchmarks/light_agent/tasks.jsonl",
+    "docs/bench/AI友好度_20261126.md",
+    "benchmarks/light_agent/grounding_audit.py",
+    "docs/bench/LightAgentBench判据溯源_20261201.md",
+    "docs/bench/bench_grounding_20261201.json",
+    "tests/test_T0588_bench_grounding.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "4e101ded44ea4addb8a30544d93b3cb6"
+}
