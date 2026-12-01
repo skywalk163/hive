@@ -1,0 +1,43 @@
+{
+  "task": "T-0592",
+  "agent": "deepseek-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0592",
+  "base": "main",
+  "head": "74da5a5279d1f3a238d1244632a4153ae2fda570",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-01T22:18:48+08:00",
+  "finished_at": "2026-12-01T23:31:25+08:00",
+  "duration_s": 4357.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q --runxfail -o addopts='' tests/test_stdlib_phase13.py::测试高级文件模块::test_磁盘使用情况",
+      "code": 0,
+      "tail": [
+        ".                                                                        [100%]",
+        "1 passed in 6.08s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q --runxfail -o addopts='' tests/test_stdlib_phase13.py::测试高级文件模块::test_命令存在",
+      "code": 0,
+      "tail": [
+        ".                                                                        [100%]",
+        "1 passed in 7.11s"
+      ]
+    }
+  ],
+  "summary": "# T-0592 交付说明：关闭「高级文件」磁盘使用情况 / 命令存在 两例能力缺口\n\n## 结论\n\n两条 verify 全绿（Windows 本机真跑，`--runxfail`）：\n\n- `tests/test_stdlib_phase13.py::测试高级文件模块::test_磁盘使用情况` → 1 passed\n- `tests/test_stdlib_phase13.py::测试高级文件模块::test_命令存在` → 1 passed\n\n整文件回归：`tests/test_stdlib_phase13.py` **86 passed**（`--runxfail`，0 failed）。\n\n## 改动（只动允许路径 `stdlib/高级文件.light`）\n\n没有改 `stdlib/文件系统.light`——两段依赖的 `磁盘用量字典` / `查找命令` 在基线上已经齐备\n（R149-A / R145-C 落地），只是 `高级文件.light` 从未接过去，仍停在 R11C 的占位实现。\n\n1. **磁盘使用情况(路径)**：原来恒返\n   `[\"能力边界\": \"原生腿无磁盘统计符号\", \"总空间\": 0, ...]`。\n   改为复用 `从 文件系统 导入 磁盘用量字典`，按 `总空间/已用空间/可用空间` 三键取值；\n   `是空(用量)` 时回退 0 值字典（路径取不到不抛，与 .py 容错口径一致）。\n2. **命令存在(命令)**：原来恒返 `假`。\n   改为复用 `从 文件系统 导入 查找命令`，`查找命令(命令) == 空` 返假、否则返真\n   （对齐 `文件系统.py:545` 的 `shutil.which` 非空判据）。\n3. 头部注释同步：两条从「能力边界」移到「已关闭」，其余三条（复制文件/目录大小/文件树）保留。\n\n## 走的是哪条运行时能力路径\n\n- **磁盘族**：原生腿 = C 原语 `dv_fs_statvfs`（`src/llvm/runtime_typed.c:8391`，\n  POSIX `statvfs` / Windows `GetDiskFreeSpaceExA`）；转译腿 = `stdlib/builtins.py:1500 磁盘用量`\n  （`shutil.disk_usage`）。两腿同口径，单位字节。\n- **which 族**：原生腿 = `环境枚举` + `分割` + `文件存在`/`目录存在` + `连接路径` 组合\n  （`stdlib/文件系统.light:1211 查找命令`，PATH 按 `;`/`:` 双分隔符探测，Windows 补 `.exe/.bat/.cmd`）；\n  转译腿同源同一段落。**没有引入第三方依赖。**\n\n## 修改前后返回值（本机实测）\n\n| 调用 | 改前 | 改后 |\n| --- | --- | --- |\n| `磁盘使用情况('.')`（转译腿） | `{'能力边界': '原生腿无磁盘统计符号', '总空间': 0, '已用空间': 0, '可用空间': 0}` | `{'总空间': 500090007552, '已用空间': 254738046976, '可用空间': 245351960576}` |\n| `命令存在('cmd')` | `False` | `True` |\n| `命令存在('python')` / `命令存在('git')` | `False` | `True` / `True` |\n| `命令存在('nonexistent_cmd_xyz')` | `False` | `False`（不变，符合「不存在返假」） |\n| `磁盘使用情况('no_such_dir')` | 0 值 + 能力边界标记 | `{'总空间': 0, '已用空间': 0, '可用空间': 0}` |\n\n原生腿（`compile_light_typed`，O0 真编译真跑）同样的探针：\n\n- `磁盘使用情况(\".\")` → `总空间>0` / `已用空间>=0` / `可用空间>0` 三个断言全过。\n- `命令存在(\"cmd\")` → `True`；`命令存在(\"nonexistent_cmd_xyz\")` → `False`。\n\n## ⚠️ 需要主控裁决的一处冲突（未擅自处理）\n\n`tests/unit/test_原生腿_R11C_数据高级.py::Test高级文件` 里有 2 条用例**把这个缺口当成契约钉死了**，\n修好之后必然转红（这两个文件不在我的允许修改路径内，我没动它们）：\n\n- `test_O0_磁盘使用情况_能力边界` —— 断言输出 `[\"原生腿无磁盘统计符号\", 0]`\n- `test_O0_命令存在_能力边界` —— 断言 `命令存在(\"python\")` 为 `False`\n\n实测：该文件由 **29 passed** 变成 **27 passed / 2 failed**，失败的正是这两条。\n这与本卡「修掉缺口」的目标直接互斥，属于**陈旧断言**而非我的回归——判据是这两条用例的\ndocstring 写的就是「原生腿无磁盘统计符号」「原生腿无 PATH 搜索」，正是本卡要消灭的行为。\n\n建议主控合入时同步把这两条改成正向断言（真实值），或按 R149-A 的既有体例改为「能力已补齐」用例。\n本卡按「不要改门禁/不要动 tests」的约束**只报告、不修**。\n\n## 顺带核实过的存量红（都不是本卡引入，逐条给了基线对照）\n\n- `tests/unit/test_R157_顶层xfail门禁.py` / `test_R159_顶层全套真跑门禁.py`：各 5 failed，\n  `_已知欠账` 的到期日 2026-11-30 已过（含本卡这 2 个键 + phase4 的 6 个键 + D9 + http_client），\n  是「欠账过期」机制在报警。改前改后同数同项，**本卡未新增红**。\n- `tests/unit/test_llvm_stdlib_readiness.py`：10 failed / 6 passed，改前改后完全一致（已对照）。\n- `tests/unit/test_R149_文件系统原语.py`：2 failed（磁盘用量键名乱码断言），改前改后一致。\n- `tests/test_pure_light_hook.py::test_magic_number_in_first_two_lines`：失败根因是\n  `stdlib/进程.light`（非本卡文件），改前改后一致。\n- `tests/test_stdlib_phase4.py` 的 6 条：属 T-0591 的账，与本卡无关。\n\n## 应销账的欠账键（2 个，由主控合入时统一销账）\n\n- `tests/test_stdlib_phase13.py::测试高级文件模块::test_磁盘使用情况`\n- `tests/test_stdlib_phase13.py::测试高级文件模块::test_命令存在`\n\n⚠️ 销账时注意：这两个键在 `test_R157_顶层xfail门禁.py` 与 `test_R159_顶层全套真跑门禁.py`\n的 `_已知欠账` 里各登记了一份，两处都要删；同时 `tests/test_stdlib_phase13.py` 上那两枚\n`@pytest.mark.xfail` 装饰器也要摘（注明「本机 Windows 恒过、0.82 仍失败」的那条理由已不成立）。\n另外 `tools/ci/native_run_readiness_baseline.json` 把「高级文件」列在 `可跑` 桶里，本轮改动\n不改变该桶成员（模块本来就编得过跑得动），无需重生基线。\n\n## 边界确认\n\n- `git status` 只有 `M stdlib/高级文件.light`。\n- 未改门禁文件、未改 `tests/test_stdlib_phase13.py` 断言、未把失败改成 skip/xfail。\n- 未新增第三方依赖。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/高级文件.light",
+    "stdlib/文件系统.light"
+  ],
+  "changed_files": [
+    "stdlib/高级文件.light"
+  ],
+  "out_of_paths": [],
+  "lease_id": "46c61c2d2bca4addabb0a6cd9060ea04"
+}
