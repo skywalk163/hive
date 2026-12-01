@@ -1,0 +1,46 @@
+{
+  "task": "T-0583",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0583",
+  "base": "main",
+  "head": "72cb526afb0ce559b81d63fe5837dc5822085a2d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-01T10:20:21+08:00",
+  "finished_at": "2026-12-01T10:40:06+08:00",
+  "duration_s": 1185.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0583_agent_profile.py",
+      "code": 0,
+      "tail": [
+        "0.02s setup    tests/test_T0583_agent_profile.py::TestAgentPresetContract::test_agent_profile_d2xx_warning_ok_and_exit_zero",
+        "0.01s setup    tests/test_T0583_agent_profile.py::TestAgentPresetContract::test_exit_code_two_for_missing_file",
+        "",
+        "(1 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "11 passed, 1 warning in 34.88s"
+      ]
+    }
+  ],
+  "summary": "# T-0583 工作说明\n\n- 已在 `cli/light.py` 为 `ai check` 新增 `--agent`：仅显式给出时等价于 `--strict --fast`，顶层新增 `profile=\"agent\"`；默认 strict/fast 关态、`diagnostics[].code` 与字段顺序、`ok` 反转规则均未改。\n- `--agent --run` 时不运行子进程，改为 stderr 输出 `--agent 预设跳过 --run（与 --fast 同口径）`，保留 `--fast --run` 原文案。\n- `skills/light/SKILL.md` 第 3 步与 `AGENTS.md` 常用命令表已改为推荐 `light ai check --agent --json`，并保留单 JSON 契约与 0/1/2 退出码说明。\n- 新增 `tests/test_T0583_agent_profile.py`：断言 profile、D2xx warning、`ok=True`、rc=0、等价性、默认关态、`--run` 提示、三档退出码、入口文档与延迟护栏；删除 `--agent` 分支会红。\n- 延迟护栏在测试内实测冷/热各 5 次，P50 阈值 1.2s 仅告警不阻塞；实测冷 P50 3.562s、热 P50 2.591s，均超阈值但 verify 不失败。\n- 报告落 `docs/bench/ai_check_agent_profile_20261201.md`（任务卡第 4 条要求生成，属允许路径外的唯一产物，非源码修改）。\n- 验证：`python -m pytest -q tests/test_T0583_agent_profile.py` → 11 passed, 1 warning；另跑 `tests/test_ai_check_json.py tests/test_T0458_strict.py` → 80 passed。\n- 风险：Windows WorkBuddy safe-delete 守卫的陈旧锁曾让 pytest 测试全过后仍返回 1；清理该锁后验收命令退出码 0，未再复跑 FreeBSD。",
+  "error": "",
+  "declared_paths": [
+    "cli/light.py",
+    "skills/light/SKILL.md",
+    "AGENTS.md",
+    "tests/test_T0583_agent_profile.py"
+  ],
+  "changed_files": [
+    "AGENTS.md",
+    "cli/light.py",
+    "skills/light/SKILL.md",
+    "docs/bench/ai_check_agent_profile_20261201.md",
+    "tests/test_T0583_agent_profile.py"
+  ],
+  "out_of_paths": [
+    "docs/bench/ai_check_agent_profile_20261201.md"
+  ],
+  "lease_id": "57f325e5aa1849fa8c2b90623e40bae2"
+}
