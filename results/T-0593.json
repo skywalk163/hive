@@ -1,0 +1,37 @@
+{
+  "task": "T-0593",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0593",
+  "base": "main",
+  "head": "8dea5ac181c0e9f63a822848d99e664d7929a754",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-01T23:02:46+08:00",
+  "finished_at": "2026-12-01T23:16:27+08:00",
+  "duration_s": 821.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q --runxfail -o addopts='' tests/test_path_guard_light.py::Test对抗用例_D9::test_链接指向沙箱外时经过链接的子路径也被拒_附变异反跑",
+      "code": 0,
+      "tail": [
+        "  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.",
+        "    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html",
+        "1 passed, 1 warning in 14.83s"
+      ]
+    }
+  ],
+  "summary": "# T-0593 工作说明\n\n做了什么：在 `stdlib/路径护栏.light` 的 `真实路径` 里补一层显式 junction 展开——realpath 之后用既有内置 `读取符号链接`（os.readlink，对 Windows junction 也返回目标）逐段向根探测，命中就把该段换成目标（规整 `\\\\?\\` / `\\\\?\\UNC\\` 前缀、相对目标按链接父目录解析），再交 realpath 重归一，最多 8 轮防链接环。新增 `规整链接目标` / `展开一层链接` 两个段落放在系统边界段之前，移交清单仍 16 项；展开逻辑在 `真实路径` 内，用例末尾把 `护栏.真实路径` 换成 abspath 的反跑仍成立。硬链接 st_nlink 与 TOCTOU fstat 复核两处防护未动。\n改了哪些文件：仅 `stdlib/路径护栏.light`（+62/-2）；未改门禁、未加 skipif、未碰其它 stdlib 模块。\nWindows 实机证据：Windows 11 10.0.26200 SP0 / Python 3.12.9；`os.symlink` 因缺特权失败（OSError 22），`cmd /c mklink /J` 返回 0、`os.path.exists` 为真，模式确为 junction；`os.path.islink` 为假，正是门禁登记的失效形态。\n前后断言对照：本机原生 realpath 已能解析该 junction，修改前后 verify 均 `1 passed`；为复现登记的失败，把生成模块里的 `真实路径` 内置降级成 `os.path.abspath`（模拟 realpath 不解析 junction）：修改前 `护栏.检查(子路径)` 返回 `True`（穿透未拒，即 `assert True is False`），修改后返回 `False`，`真实路径` 看到 `...\\out\\secret.txt` 而非 `...\\root\\esc\\secret.txt`；变异探针（实例方法换 abspath）仍返回 `True`，证明拦截确实来自 realpath/链接展开这一步。\n验证：Windows verify 1 passed；`tests/test_path_guard_light.py` 全量 31 passed（含移交清单咬合、硬链接、TOCTOU、8.3/UNC 用例）；R157+R159 门禁 18 passed / 1 skipped；`tools/ci/python_direct_calls.py` 通过（总数 186≤223，路径护栏仍 0 行 Python 直调）。\nPOSIX 回归：192.168.0.88（FreeBSD 15.1-RELEASE-p1 / Python 3.12.13）同步最小树后跑同节点 1 passed、全量 28 passed / 3 skipped（跳过项为 Windows 专属），无回归。\n应销账的 2 处门禁欠账键（节点 ID 相同）：`tests/test_path_guard_light.py::Test对抗用例_D9::test_链接指向沙箱外时经过链接的子路径也被拒_附变异反跑` —— R157 `_已知欠账` 与 R159 `_已知欠账` 各一条（T-0593，原 R157-B §4 新发现）；销账由主控合入时统一做，本卡未改门禁文件。\n遗留风险：展开只处理可被 os.readlink 读出的重解析点，NTFS 目录联接以外的内核级重定向（挂载点等）不在此列；链接环靠 8 轮上限收口（超限后按最后一次 realpath 结果判定，不静默放行）；护栏仍非安全边界，TOCTOU 仅覆盖四个读写入口。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/路径护栏.light"
+  ],
+  "changed_files": [
+    "stdlib/路径护栏.light"
+  ],
+  "out_of_paths": [],
+  "lease_id": "873cd62aeb6e40b9aecd7bc58b02c54a"
+}
