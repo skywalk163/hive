@@ -1,0 +1,35 @@
+{
+  "task": "T-0595",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0595",
+  "base": "main",
+  "head": "c97779dd0cefd80007a375a72a9d7b825d36d253",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-01T23:24:39+08:00",
+  "finished_at": "2026-12-01T23:33:45+08:00",
+  "duration_s": 546.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q --runxfail -o addopts='' tests/test_http_client.py::test_connection_error",
+      "code": 0,
+      "tail": [
+        ".                                                                        [100%]",
+        "1 passed in 11.06s"
+      ]
+    }
+  ],
+  "summary": "# T-0595 工作说明\n\n做了什么：在 `stdlib/lightpub/HTTP客户端.py` 增加 `_连接未建立(url, 超时)`——超时分支做一次≤0.5s 的 TCP connect 探测，连不上则判定连接未建立并把异常归并到 `连接错误`，连得上则保留 `超时错误`；同步接到 `会话._request` 与模块级 `_请求` 两处 `except Timeout`。取舍选的是「实现归并」而非「测试放宽」：不改用例、不改异常层次（超时错误/连接错误仍是 HTTP错误 的兄弟子类）、不放宽超时，真读超时（服务端 accept 后不回包）仍抛 `超时错误`。探测只走 TCP connect、不收发数据；兼容 `(connect, read)` 二元超时。\n改了哪些文件：仅 `stdlib/lightpub/HTTP客户端.py`（+39）；`stdlib/HTTP.light` 只是导出清单、无需改动；未动门禁与其它模块。\nWindows 实机证据：Windows 11 10.0.26200 SP0 / Python 3.12.9 / requests 2.34.2 / urllib3 2.7.0。本机 requests 对 `http://127.0.0.1:1/` 抛 `ConnectTimeout`（MRO 含 ConnectionError），原 `except ConnectionError` 已能吞，堆栈关键行原 `HTTP客户端.py:322-325 except ConnectionError → 连接错误 / except Timeout → 超时错误`；为复现门禁登记的分支，把会话 request 换成抛 `requests.exceptions.ReadTimeout`：修改前落到底部 `raise 超时错误(...)`（`except 连接错误` 捕不到），修改后由新增探测走到 `raise 连接错误(f\"连接失败(连接未建立): {url}\") from e`。反向对照：本地监听端口 accept 后抛 ReadTimeout（含二元超时 `(1,3)`）仍得 `超时错误`。\n验证：Windows verify `1 passed`；`test_timeout_error` / `test_http_error_hierarchy` 同跑 3 passed；HTTP 客户端全量 47 passed / 2 failed（仅 `test_async_client*` 因本机未装 aiohttp，与本次改动无关，失败点在 `HTTP客户端.py:423 import aiohttp`）；R159 门禁 10 passed / 1 skipped；lightpub 桥接 17 passed / 3 skipped。FreeBSD 15.1（192.168.0.88）同步最小树后验收 1 passed、全量 49 passed（含异步用例），无 POSIX 回归。\n应销账的 1 个欠账键：`tests/test_http_client.py::test_connection_error` —— R159 `_已知欠账`（T-0595，原 R159-E §3 首跑新发现），理由为「Windows 死端口挂起 → 超时错误，except 连接错误 捕不到」；销账由主控合入时统一做，本卡未改门禁文件。\n遗留风险：探测对走 HTTP 代理的请求按目标主机直连判定，代理不可直连时可能被归为 `连接错误`（方向偏保守）；探测上限 0.5s 会给真读超时多一次短 connect 开销；本机未装 aiohttp，Windows 异步两例未能在本地复核（FreeBSD 侧已全绿）。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/HTTP.light",
+    "stdlib/lightpub/HTTP客户端.py"
+  ],
+  "changed_files": [
+    "stdlib/lightpub/HTTP客户端.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "d001d64f18c048d891572b20ef318944"
+}
