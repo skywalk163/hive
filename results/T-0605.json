@@ -1,0 +1,41 @@
+{
+  "task": "T-0605",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0605",
+  "base": "main",
+  "head": "8c0bcb017e8a2d162e9454c4ad52a7776678c1ab",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T14:04:12+00:00",
+  "finished_at": "2026-12-02T22:31:48+08:00",
+  "duration_s": 1656.7,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_dashboard_projects.py tests/test_dashboard_plans.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 81%]",
+        "................                                                         [100%]",
+        "88 passed in 56.28s"
+      ]
+    }
+  ],
+  "summary": "# T-0605 看板项目组视图与组维度统计\n\n## 改了什么\n\n- `dashboard/serve.py`\n  - 新增项目层：`scan_project_index` / `project_index`（tid→项目，扫 `tasks/`，\n    目录 mtime + 5s 缓存）、`project_of_tid` / `row_project`、`local_agent_projects`\n    （本机 agent 的 projects 并集，无人声明退化为 `default`）、`known_projects`、\n    `parse_project_query`、`filter_rows`、`board_from_rows`、`filter_plans`。\n  - `/api/status`：`?project=a&project=b` 过滤；`?all=1` / `?project=*` 全量；\n    不带参数＝本机 agent projects 并集。过滤在响应层做，行字段一个不动；裸数组\n    仍是数组，过滤元信息走响应头（`X-Hive-Project-Mode` / `X-Hive-Projects` /\n    `X-Hive-Project-Empty`）。增量游标把项目集合揉进内容指纹：同集合可 unchanged，\n    换集合必回全量。\n  - `/api/projects`：所有已知项目 + 每组卡数 / 成员数 / 在跑数 / ready 数、`local` 标记，\n    本机项目置顶。\n  - `/api/plans`：同样按项目过滤（关联任务任一命中即保留；未挂任务的计划保留）。\n  - `AGENTS_DIR` 提为模块变量（测试可替换）；鉴权模型未动。\n- `dashboard/index.html`：顶栏「项目」多选下拉（`/api/projects` 数据源，localStorage\n  持久化，URL `?project=` 优先）、「全部项目」胶囊、组维度统计行（成员 / 待领取 /\n  在跑 / 待验收 / 阻塞 / 今日完成）、空态（当前项目下没有任务 + 一键切全部）。\n  只在 app.js 之前包一层 fetch，**没有改 app.js**。\n- `dashboard/style.css`：下拉 / 胶囊 / 统计 chip / 空态样式。\n- `tests/test_dashboard_projects.py`：15 个用例，覆盖过滤三条路径、非法项目空集 +\n  空态标记、`all=1` 逐字段一致、无 agent 退化 default、裸数组形态、游标隔离、\n  `/api/projects` 计数、计划联动。\n\n## 验证\n\n- `python3 -m pytest -q tests/test_dashboard_projects.py tests/test_dashboard_plans.py` → **88 passed**。\n- 追加回归 `tests/test_dashboard_dispatch_ui.py` → 连同上面共 110 passed。\n- 全量视图 A/B（同一份 status.json，main 检出 vs 本分支）：`all=1` 响应体 487 行逐字段\n  一致、三个元信息头一致；`all=1` 同游标仍回 unchanged（2.87MB → 471B）。\n- 其余看板测试中 2 个 POSIX 脚本用例在 Windows 假失败（main 检出同样失败，与本次无关）。\n- 手工截图（Edge 无头 + CDP）：`.hive/screenshots/{default,menu,all,empty}.png`\n  —— 本机项目视图、下拉、全部项目胶囊、空态。\n\n## 风险 / 遗留\n\n- 默认视图语义变化：不带参数从「全量」变为「本机项目并集」。老消费者若要全量需显式\n  `all=1`；红线只约束 `all=1`，已 A/B 验证逐字段一致。\n- 过滤视图不做增量（前端对过滤请求不带 `since`），每 15s 只传筛选后的子集。\n- 本机 agent 目前都没有 `projects` 字段（T-0604 才绑定），默认视图实际等价\n  `default` 组；T-0604 落地后本卡无需再改。",
+  "error": "",
+  "declared_paths": [
+    "dashboard/serve.py",
+    "dashboard/index.html",
+    "dashboard/style.css",
+    "tests/test_dashboard_projects.py"
+  ],
+  "changed_files": [
+    "dashboard/index.html",
+    "dashboard/serve.py",
+    "dashboard/style.css",
+    "tests/test_dashboard_projects.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "cc9dd4c00ebe44cf8d1bf7f56df8f6c1"
+}
