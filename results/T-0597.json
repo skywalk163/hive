@@ -1,0 +1,60 @@
+{
+  "task": "T-0597",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0597",
+  "base": "main",
+  "head": "a953a1cbdc25f7bdcbe2c9a7595b177e3b0d1732",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T07:37:21+08:00",
+  "finished_at": "2026-12-02T08:02:42+08:00",
+  "duration_s": 1521.3,
+  "verify": [
+    {
+      "cmd": "python tools/ci/assert_quality.py --root .",
+      "code": 0,
+      "tail": [
+        "       下界断言式              113 条  (lower-bound)",
+        "       非空断言式              205 条  (not-none)",
+        "       预防性形态（当前零命中，只防新增，未在拦任何存量）：恒真断言式/trivial-ge0、成败都算通过/returncode-in",
+        "[假测试门禁] 无新增违规。",
+        "[假测试门禁] 通过：存量冻结、无新增。"
+      ]
+    }
+  ],
+  "summary": "# T-0597 断言质量门禁：清理 16 条新增假绿断言\n\n## 结果\n`python tools/ci/assert_quality.py --root .` → 命中 526 → 510 条（正好少 16），报文「无新增违规」，**退出码 0**，也无「相比基线已减少」的 stale 条目。\n16 条**全部改断言**，0 条入基线：`tools/ci/assert_quality_baseline.json` 未改动（未 `--write-baseline`，未整包刷新）。\n\n## 16 条逐条处置（每条附一句理由）\n\n| # | 位置 | 原形态 | 处置 → 新断言的关键信号 | 理由 |\n|---|---|---|---|---|\n| 1 | `benchmarks/light_agent/grounding_audit.py:177` | `len(body)>=12 and '必须' in body` | 新增 `explicit_contract_reason_error()`：必须 / 来源词 / 后果词 三信号 | 原写法一句「必须必须必须必须必须必须」就过（长度和关键词都在、理由没有） |\n| 2 | `tests/test_T0588_bench_grounding.py:112` | 同上 | 复用 1 的 helper（单源真值，不在测试里抄一份） | 同一判据两处副本必须同源，否则改一处漏一处 |\n| 3 | `tests/test_R227_mem_snapshot.py:270` | `len(top10)>0` | 非空 + 至多 10 条（`榜单[:10]==榜单`）+ 按 bytes 降序 + `file_line` 为 `路径:正整数行号` | 「非空」看不出乱序/重复/只剩 1 条，而 top10 的定义就是降序前 10 |\n| 4 | `tests/test_T0457_pyisms.py:218` | `diag is not None` | `isinstance(diag, Diagnostic)` + `message` 非空 + `stage==\"语法\"` | `is not None` 对空壳对象也过，零信号 |\n| 5 | `tests/test_T0459_aeicard.py:59` | `len(card)<=300` | `0 < len(card) <= 300` + 首行版本标题 + 「【6条硬规则】」+ 第 1~6 条逐条在位 | 上界对空卡恒真；真正的弱点是空卡，区间写法把它排掉 |\n| 6 | `tests/test_T0459_aeicard.py:64` | `len(card)<=3000` | `0 < len(card) <= 3000` + 五个层级标记（compact/骨架/运算符/stdlib50/暗坑）全在 | 同上：截断成半张卡也能过原来的上界 |\n| 7 | `tests/test_T0460_discovery.py:119` | `len(description)>=20` | 「做什么。当…时使用」两段式 + 触发条件点名 `.light` 与 `ai check` | 20 个字可由空格/堆字凑满，断不出「写清何时用」 |\n| 8 | `tests/test_T0460_discovery.py:151` | `len(found_kw)>=5` | `REQUIRED_KEYWORDS`（如果/否则/打印/段落/类型/模块）集合包含对账 | 「够 5 个」可被冷门项凑满，点名才是「事实与 spec 一致」 |\n| 9 | `tests/test_T0460_discovery.py:157` | `len(found_stdlib)>=5` | `REQUIRED_STDLIB`（读取文件/写入文件/文件存在/分割/拼接）集合包含对账 | 同上，且与下面反向抽查用的是同一批名字 |\n| 10 | `tests/test_T0463_corpus.py:172` | `len(pool)>=5` | `len(pool) == manifest[\"runnable\"]` + 池内 `runnable` 全为 True | 「≥5」只保证抽得动下面的 `sample(pool,5)`，池子塌了看不出来 |\n| 11 | `tests/test_T0465_bench_report.py:44` | `len(text)>2000` | 四个必填段落各自「标题下 40 行内必须有指标行」+ 分节数下限 | 灌 2000 字水即过；空标题段（只有标题没指标）才是要拦的形态 |\n| 12 | `tests/test_T0584_coldstart_discovery.py:60` | `len(lines)>=21` | `len(lines) == len(sessions)+1` 且 `会话数 == sessions_per_task × 任务数` | 「≥21」容不下「转录与 JSON 脱节」，改成逐行对账（实测 22 行 = 1+21 = 1+7×3） |\n| 13 | `tests/test_T0584_coldstart_discovery.py:71` | `len(sessions)>=20` | 按设计矩阵等值 + 与 `summary.sessions` 一致 | 21 条里缺一条任务也仍 >20，原断言看不出矩阵缺项 |\n| 14 | `tests/test_T0586_kwargs_and_shadow.py:143` | `len(ALIAS_EQUIVALENCE_CASES)>=10` | 16 组别名集合包含对账 + 用例名不重复 + 每组同时含位置调用与别名关键字调用 | 「≥10」可被复制粘贴 10 份同名用例满足；逐组验形状才有信号 |\n| 15 | `tests/unit/test_括号整除取模.py:48` | `module is not None` | `isinstance(module, Module)` + `module.statements` 非空 | 空 AST 编出空程序 → 后面取末行变 IndexError，失败原因被掩盖 |\n| 16 | `tests/unit/test_括号比较优先级.py:43` | `module is not None` | 同上 | 同上：判据全靠「走哪一支」，空程序让 `[-1]` 抛错而不是判错 |\n\n## 验证\n- 门禁：`python tools/ci/assert_quality.py --root .` rc=0，无新增违规（Windows 本机直接跑通，未用到 192.168.0.88）。\n- 单文件全绿：T0457 72 passed；T0459 22 passed；T0460 6 passed；T0463 7 passed；T0465 7 passed；T0584 8 passed；T0586 31 passed；R227 6 passed/1 skipped（POSIX 分支在 Windows 上按设计跳过）；两个 unit 文件 32 passed。\n- 反向验证：`explicit_contract_reason_error('必须必须必须必须必须必须必须必须必须必须')` 返回「没点名字面的来源」——原断言会放过它。\n\n## 遗留风险（不硬凑）\n- `tests/test_T0588_bench_grounding.py::test_report_marks_real_model_rerun_as_not_run` 在 main 上**本来就红**（用 `git stash` 在干净树复现过，与本次改写无关）：commit `3bfd7d22` 把报告 `docs/bench/LightAgentBench判据溯源_20261201.md` 改写成「复跑已跑」，但 `docs/bench/bench_grounding_20261201.json` 里 `real_model_rerun.status` 仍是「未跑」，报告正文也没有「未跑（原因」原文了。这是产物与测试契约不一致，产物不在本卡允许路径内，故未改（改了等于替另一件事下结论）。\n- T0459 用 `0 < len(card) <= 300` 而不是纯上界，是为了同时排掉空卡；门禁只拦「纯上界形态」，这里不是绕过而是补齐了它原本漏掉的那半条。",
+  "error": "",
+  "declared_paths": [
+    "benchmarks/light_agent/grounding_audit.py",
+    "tests/test_R227_mem_snapshot.py",
+    "tests/test_T0457_pyisms.py",
+    "tests/test_T0459_aeicard.py",
+    "tests/test_T0460_discovery.py",
+    "tests/test_T0463_corpus.py",
+    "tests/test_T0465_bench_report.py",
+    "tests/test_T0584_coldstart_discovery.py",
+    "tests/test_T0586_kwargs_and_shadow.py",
+    "tests/test_T0588_bench_grounding.py",
+    "tests/unit/test_括号整除取模.py",
+    "tests/unit/test_括号比较优先级.py",
+    "tools/ci/assert_quality_baseline.json"
+  ],
+  "changed_files": [
+    "benchmarks/light_agent/grounding_audit.py",
+    "tests/test_R227_mem_snapshot.py",
+    "tests/test_T0457_pyisms.py",
+    "tests/test_T0459_aeicard.py",
+    "tests/test_T0460_discovery.py",
+    "tests/test_T0463_corpus.py",
+    "tests/test_T0465_bench_report.py",
+    "tests/test_T0584_coldstart_discovery.py",
+    "tests/test_T0586_kwargs_and_shadow.py",
+    "tests/test_T0588_bench_grounding.py",
+    "tests/unit/test_括号整除取模.py",
+    "tests/unit/test_括号比较优先级.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "4ac2a7d3b398466fbc4c2d6863617182"
+}
