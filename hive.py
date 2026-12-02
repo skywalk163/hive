@@ -519,15 +519,19 @@ class StoreCallError(HiveError):
         taken         确实被别的 agent 领走了
         unavailable   集群/store 不可用、无主、未达多数
         unsupported   对端是旧版节点，不认识这个动作（要兼容回退）
+        machine       卡面机器硬条件与本机不符（T-0601；**不是**被别人抢走，
+                      也不是卡有问题 —— 换一台合格的机器照常能领）
         other         其它业务错误（已关闭、已有结果…）
     """
 
     def __init__(self, message: str, kind: str = "other", code: str = "",
-                 http: int | None = None):
+                 http: int | None = None, reasons: list[str] | None = None):
         super().__init__(message)
         self.kind = kind
         self.code = code
         self.http = http
+        # 机器条件不符时逐条原因（MCP / skip 记录 / 看板都要能归因）
+        self.reasons = list(reasons or [])
 
     def describe(self, tid: str) -> str:
         if self.kind == "no_task":
@@ -542,6 +546,11 @@ class StoreCallError(HiveError):
         if self.kind == "unsupported":
             return (f"{tid} 领取失败：对端节点版本较旧、不支持本次操作；"
                     f"已尝试兼容回退。原始错误：{self}")
+        if self.kind == "machine":
+            why = "；".join(self.reasons) if self.reasons else str(self)
+            return (f"{tid} 领不了：这台机器不满足卡面的机器硬条件（{why}）。"
+                    f"不是被别人抢走，也不是卡有问题 —— 卡仍然 ready，"
+                    f"换一台合格的机器照常能领。")
         return f"{tid} 领取失败：{self}"
 
 
@@ -1465,13 +1474,17 @@ def overlay_store_state(card: dict, store) -> dict:
 
 
 def _classify_store_error(ecode: str, msg: str, http: int | None) -> str:
-    """把 store 响应分成 no_task / taken / unavailable / other。
+    """把 store 响应分成 no_task / taken / machine / unavailable / other。
 
     优先用结构化的 code；旧版 leader 没带 code，就用已知中文文案兜底，
     这样 follower 先升级也能正确识别「没有任务 T-xxxx」。
     """
     if ecode == "E_NO_TASK" or msg.startswith("没有任务 "):
         return "no_task"
+    # T-0601：机器条件不符必须**先于** taken 判定 —— 它的文案里也可能出现
+    # 「领取」二字，归成 taken 会让人去查一个根本不存在的持有者。
+    if ecode == "E_MACHINE_MISMATCH" or "机器条件与" in msg:
+        return "machine"
     if ecode == "E_TAKEN" or ("已被" in msg and "领取" in msg):
         return "taken"
     # 旧版 leader 没有 ingest 动作。中文兜底只留在这一个协议适配点，
@@ -1500,12 +1513,21 @@ def store_call(action: str, payload: dict, timeout: float = 3.0) -> dict:
                          code=ecode, http=code)
 
 
-def store_claim(tid: str, agent: str, lease_minutes: int) -> dict:
-    return store_call("claim", {
+def store_claim(tid: str, agent: str, lease_minutes: int,
+                machine_digest: str = "") -> dict:
+    """store 领取（leader CAS）。`machine_digest` 给 leader 做锁上二次复核。
+
+    旧 leader 不认识这个字段，多传一个键不影响它（JSON body 里的未知键被忽略），
+    所以这条改动是**向前兼容**的。
+    """
+    body = {
         "task": tid, "agent": agent, "lease_minutes": int(lease_minutes),
         "host": os.uname().nodename if hasattr(os, "uname")
         else os.environ.get("COMPUTERNAME", ""),
-    })
+    }
+    if machine_digest:
+        body["machine_digest"] = str(machine_digest)
+    return store_call("claim", body)
 
 
 def store_lease(tid: str, agent: str, lease_id: str, minutes: int) -> dict:
@@ -2265,6 +2287,206 @@ def render_machine_block(card: dict) -> str:
     lines = [f"机器条件：{head}" if head else "机器条件："]
     lines += [f"  - {x}" for x in items]
     return "\n".join(lines) + "\n\n"
+
+
+# --------------------------------------------------------------------------- #
+# 机器硬条件的**拦截**层（T-0601）
+#
+# T-0600 只把条件写进了卡面。真正造成损失的是「领取发生在校验之前」：
+# worker 抢卡 = `git push claim/<tid>`，push 成功即归属，此时已经 checkout /
+# 建 worktree / `sync_main`；大文件仓一旦 fetch，网络和磁盘就已经付出去了，
+# 事后再 release 也收不回。
+#
+# 所以这一层要把不合格的机器拦在**锁之前**，并在锁上加一道复核：
+#   1. `machine_preflight(card, agent)`：锁前预检，worker 主循环真正发起 claim
+#      之前调用。不满足 → 跳过该卡，**不 push claim、不建 worktree、
+#      不 sync_main 代码仓、不写任何远端分支**；
+#   2. `pending_matcher` 的 machine 维度：总控硬过滤，不满足的 agent 直接
+#      不进候选集（不是降权）；
+#   3. `hive_store` 的 `machine_digest` 复核：锁上那一道，见 hive_store.py。
+#
+# 红线（逐条对得上卡面）：
+#   * 机器不合格 ≠ 卡有问题：**不得**因此把卡标 blocked/failed/shelved；
+#   * 预检失败时不得产生任何远端副作用（claim/res/status 分支、worktree、fetch）；
+#   * 没有 `machine_requirements` 的卡，领取行为与今天完全一致；
+#   * 不得用预检替代 claim 原子性：push 仍是最终锁。
+# --------------------------------------------------------------------------- #
+
+# 开关：`HIVE_MACHINE_PREFLIGHT=0` 临时只保留总控过滤（排障用），默认开启。
+MACHINE_PREFLIGHT_ENV = "HIVE_MACHINE_PREFLIGHT"
+
+# 跳过记录落盘位置（相对于本机 hive 状态根）。选 JSONL 而不是 status 通道，
+# 理由：跳过是**本机**事实（「这台机器领不了」），不该推到共享的 status/<tid>
+# 分支上冒充任务进度；JSONL 追加写、不会因为并发丢记录、出问题时人直接 tail。
+SKIP_LOG_ENV = "HIVE_MACHINE_SKIP_LOG"
+SKIP_LOG_NAME = "skip.jsonl"
+
+
+def machine_preflight_enabled() -> bool:
+    """预检开关（默认开）。`0/false/no/off` 关闭。"""
+    raw = str(os.environ.get(MACHINE_PREFLIGHT_ENV, "")).strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
+def machine_skip_log_path() -> Path:
+    """跳过记录文件路径（`HIVE_MACHINE_SKIP_LOG` 可覆盖，测试/多实例隔离用）。"""
+    env = (os.environ.get(SKIP_LOG_ENV) or "").strip()
+    if env:
+        return Path(env).expanduser()
+    return DEFAULT_STATE / SKIP_LOG_NAME
+
+
+def machine_preflight(card: dict, agent: dict) -> tuple[bool, list[str]]:
+    """**锁前**预检：这张卡这台机器能不能领 → `(ok, reasons)`。
+
+    纯读、零副作用：只读卡面字段与 agent 配置，不 fetch、不 push、不建目录。
+    没有 `machine_requirements` 的卡恒 `(True, [])` —— 老卡行为逐字不变。
+
+    开关关掉（`HIVE_MACHINE_PREFLIGHT=0`）时同样恒 `(True, [])`：那时只剩
+    总控过滤（`pending_matcher` 的 machine 维度）在工作，正是排障想要的样子。
+    """
+    if not machine_preflight_enabled() or hive_machine is None:
+        return True, []
+    req = machine_requirements_of(card)
+    if not req:
+        return True, []
+    try:
+        return hive_machine.check_requirements(agent or {}, req)
+    except Exception as exc:  # noqa: BLE001 —— 预检自身坏了不许冒充「机器不合格」
+        log(f"{card.get('id') or '?'} 机器预检异常（按放行处理）: "
+            f"{type(exc).__name__}: {exc}")
+        return True, []
+
+
+def machine_skip_record(tid: str, reasons, agent: str = "",
+                        at: str | None = None) -> dict:
+    """一条 skip 记录的规范形状（`tid / reasons / at`，外加归因用的 agent/host）。"""
+    return {
+        "tid": str(tid or ""),
+        "reasons": [str(r) for r in (reasons or []) if str(r).strip()],
+        "at": at or iso(),
+        "agent": str(agent or ""),
+        "host": current_host(),
+    }
+
+
+def record_machine_skip(tid: str, reasons, agent: str = "") -> dict | None:
+    """把一次「机器不合格所以跳过」追加进 `~/.hive/skip.jsonl`。
+
+    best-effort：写不进去只 log，绝不让跳过记录本身变成领取失败的原因
+    （磁盘满 / 只读 home 都不该让 worker 停下来）。
+    """
+    rec = machine_skip_record(tid, reasons, agent=agent)
+    path = machine_skip_log_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except OSError as exc:
+        log(f"{tid} 机器预检跳过记录写不进去（忽略）: {exc}")
+        return None
+    return rec
+
+
+def read_machine_skips(limit: int = 0, today_only: bool = False) -> list[dict]:
+    """读回跳过记录（`hive stats` 的 machine_skip 计数用）。
+
+    坏行直接跳过：这是**统计**通道，不该因为一行残破的 JSON 让 stats 崩掉。
+    `today_only` 按本机时区的日期过滤（`at` 是带时区的 ISO 串）。
+    """
+    path = machine_skip_log_path()
+    if not path.exists():
+        return []
+    today = now().date().isoformat()
+    out: list[dict] = []
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(rec, dict):
+                continue
+            if today_only and not str(rec.get("at") or "").startswith(today):
+                continue
+            out.append(rec)
+    except OSError:
+        return []
+    if limit and limit > 0:
+        return out[-int(limit):]
+    return out
+
+
+def machine_status_of(card: dict, agent: dict) -> tuple[bool, list[str]]:
+    """对**当前 agent** 的机器可领性，供 `task list` / `status` / `agent show`。
+
+    与 `machine_preflight` 的区别：**不看开关**。开关只影响「领不领」，
+    展示要如实反映卡与机器的关系，否则排障时看到 `machine_ok=true` 反而误导。
+    """
+    if hive_machine is None:
+        return True, []
+    req = machine_requirements_of(card)
+    if not req:
+        return True, []
+    try:
+        return hive_machine.check_requirements(agent or {}, req)
+    except Exception:  # noqa: BLE001
+        return True, []
+
+
+def machine_gate_for_store(card: dict, agent: str, machine_digest: str = "",
+                           agents: dict | None = None) -> tuple[bool, list[str]]:
+    """`hive_store` 锁上复核器的实现（读 agent 配置再判，纯读）。
+
+    `machine_digest` 与配置算出来的指纹不一致时只留 warn、以**配置**为准：
+    配置是 leader 看得见的权威声明，指纹只是 worker 的自述。
+    """
+    if hive_machine is None:
+        return True, []
+    req = machine_requirements_of(card)
+    if not req:
+        return True, []
+    cfg = {}
+    if isinstance(agents, dict) and isinstance(agents.get(agent), dict):
+        cfg = agents[agent]
+    if not cfg:
+        log(f"{card.get('id') or '?'} 机器复核：查不到 agent {agent!r} 的声明，按放行处理")
+        return True, []
+    declared = str(machine_digest or "").strip()
+    if declared:
+        actual = hive_machine.machine_digest(cfg)
+        if declared != actual:
+            log(f"{card.get('id') or '?'} 机器复核：{agent} 的 machine_digest "
+                f"与配置不符（{declared} != {actual}），按配置复核")
+    return hive_machine.check_requirements(cfg, req)
+
+
+def machine_digest_of(agent: dict) -> str:
+    """agent 机器声明的稳定指纹；缺 `hive_machine` 时返回空串（旧 leader 忽略）。"""
+    if hive_machine is None:
+        return ""
+    try:
+        return hive_machine.machine_digest(agent or {})
+    except Exception:  # noqa: BLE001 —— 指纹算不出来不该挡住领取
+        return ""
+
+
+def agent_cfg_or_empty(h: "Hive", name: str) -> dict:
+    """读 agent 配置；没登记/坏 JSON 返回 `{}`（预检是只读前置检查，不该因它崩）。
+
+    `h.agent()` 对未登记的 agent 抛 `HiveError`。预检要**早于** `Worker` 构造
+    （后者会 `sync_main` 产生网络代价），所以这里必须自己容错：读不到配置时
+    机器声明就是「什么都没声明」，按软口径一律放行，把「没登记」留给后面的
+    `Worker` 去报真正的错误。
+    """
+    try:
+        cfg = h.agent(name)
+        return cfg if isinstance(cfg, dict) else {}
+    except (HiveError, OSError, ValueError):
+        return {}
 
 
 def _insert_before(text: str, block: str, marker: str) -> str:
@@ -3470,11 +3692,16 @@ class Hive:
         return state
 
     def task_row(self, tid: str, card: dict, res: dict | None = None,
-                 claim: dict | None = None) -> dict:
+                 claim: dict | None = None,
+                 agent: dict | None = None) -> dict:
         """`hive task list` 的一行：卡面 + 交付态（T-0435）。
 
         ``card`` 必须是 ``cards()`` 里那一份（store overlay 已叠好）；``res`` /
         ``claim`` 给了就用（调用方已批量读过），没给就自己读一次。
+
+        ``agent`` 给了就一并算出这张卡对**该 agent** 的机器可领性
+        （T-0601 的 `machine_ok` / `machine_reasons`）。不给时两个字段分别是
+        `None` / `[]` —— 老调用方与老输出一个字节都不变。
 
         结果里记着交货人时回填 owner：store 后端下 assign 只落 store，卡面
         owner 可能是空的，不补就看不出「谁交的」。
@@ -3488,6 +3715,11 @@ class Hive:
         owner = card.get("owner") or claim.get("agent") or ""
         if state in (DELIVERED_STATE, "failed") and not owner:
             owner = str(res.get("agent") or "")
+        # T-0601：对当前 agent 的机器可领性。agent 未给 / 卡上没有机器条件时
+        # 保持 None + []（「不适用」），不要伪造成 True —— 那会让看板以为查过了。
+        machine_ok, machine_reasons = None, []
+        if agent is not None and machine_requirements_of(card):
+            machine_ok, machine_reasons = machine_status_of(card, agent)
         return {
             "id": tid,
             "state": state,
@@ -3502,6 +3734,9 @@ class Hive:
             # 别的列一个字都不变（`task list` 的文本输出也不显示这两列）。
             "machine": machine_requirements_of(card),
             "machine_text": machine_text_of(card),
+            # T-0601：对当前 agent 的判定结果（None = 没问过 / 卡上没条件）
+            "machine_ok": machine_ok,
+            "machine_reasons": machine_reasons,
         }
 
     # -- 命令 -------------------------------------------------------------- #
@@ -4621,6 +4856,11 @@ class Hive:
             needs = set(c.get("needs") or [])
             cands: list[str] = []
             blocked: list[str] = []
+            # T-0601：机器硬条件在**能力软匹配之前**先硬过滤。不满足的 agent
+            # 直接不进候选集（不是降权）—— 机器不合格时「能力匹配」毫无意义，
+            # 派过去只会让那台机器领走再吐回来。总控不下场调度，这里只缩小
+            # 「可见候选集」这条边界不越。
+            machine_skip: list[str] = []
             for name, a in agents.items():
                 if only_agent and name != only_agent:
                     continue
@@ -4629,6 +4869,11 @@ class Hive:
                         f"机器不匹配（{name} 在 {agent_host(a) or '未标注'}，要 {only_host}）")
                     continue
                 if c.get("agent") and name != c.get("agent"):
+                    continue
+                # 机器硬条件：不满足的 agent 连「能力是否匹配」都不再问。
+                m_ok, m_reasons = machine_status_of(c, a)
+                if not m_ok:
+                    machine_skip.append(f"{name}（" + "；".join(m_reasons) + "）")
                     continue
                 if repo not in (a.get("repos") or {}):
                     blocked.append(f"仓不匹配（{name} 未登记 {repo}）")
@@ -4685,6 +4930,11 @@ class Hive:
                 for r in blocked:
                     if r not in seen:
                         seen.append(r)
+                # 机器硬过滤把所有人都筛掉了：skip 原因必须点名「缺哪个键、卡面
+                # 要什么」，否则看板上只会看到「没有空闲且能力匹配的 agent」，
+                # 人得从头猜是哪台机器的声明写错了。
+                if machine_skip:
+                    seen.append("机器条件不满足（" + "；".join(machine_skip) + "）")
                 skipped.append((c["id"], "；".join(seen) or "没有空闲且能力匹配的 agent"))
                 continue
             cands.sort(key=lambda n: (planned.get(n, 0),
@@ -5913,6 +6163,16 @@ class Hive:
             elif r["running"]:
                 slot["running"] += 1
         by_repo = Counter(r["repo"] or "(未填)" for r in rows)
+        # T-0601：机器预检跳过的次数（今日 / 累计）。让「卡一直没人领」有归因 ——
+        # 以前只能看到「待领取 N」，看不出是没人有空还是这台机器领不了。
+        skips_today = read_machine_skips(today_only=True)
+        skips_all = read_machine_skips()
+        skip_meta = {
+            "machine_skip_today": len(skips_today),
+            "machine_skip_total": len(skips_all),
+            "machine_skip_tasks": sorted({str(s.get("tid") or "")
+                                          for s in skips_today if s.get("tid")}),
+        }
 
         if as_json:
             print(json.dumps({
@@ -5925,6 +6185,7 @@ class Hive:
                                  if r["status"] == "done" and r["state"] != "done"),
                     "ready": sum(1 for r in rows if r["state"] == "ready" and not r["agent"]),
                     "closed": sum(1 for r in rows if r["state"] == "done"),
+                    **skip_meta,
                 },
                 "agents": {k: {"done": v["done"], "failed": v["failed"],
                                "running": v["running"]} for k, v in by_agent.items()},
@@ -5939,6 +6200,11 @@ class Hive:
               f"待领取 {sum(1 for r in rows if r['state'] == 'ready' and not r['agent'])} ｜ "
               f"已关闭 {sum(1 for r in rows if r['state'] == 'done')}")
         print(f"一次通过率 {rate:.1f}% ｜ 中位耗时 {_fmt_dur(median)} ｜ P90 {_fmt_dur(p90)}")
+        # T-0601：机器预检跳过计数（今日 / 累计），让「卡一直没人领」有归因
+        print(f"机器预检跳过 {skip_meta['machine_skip_today']} 次（今日）｜ "
+              f"{skip_meta['machine_skip_total']} 次（累计）"
+              + (f" ｜ 涉及 {', '.join(skip_meta['machine_skip_tasks'][:8])}"
+                 if skip_meta["machine_skip_tasks"] else ""))
         if by_agent:
             print("按 agent:")
             for name in sorted(by_agent, key=lambda n: -(by_agent[n]["done"] + by_agent[n]["failed"])):
@@ -6096,6 +6362,15 @@ class Hive:
             raise HiveError(f"{tid} 已搁置，不会被派发；先 hive unshelve {tid} 取消搁置")
         if card.get("state") == "done" or self.result_info(tid):
             raise HiveError(f"{tid} 已经有结果或已关闭")
+        # T-0601：锁前机器预检。**必须在 Worker 构造之前** —— Worker.__init__
+        # 会 sync_main（fetch），不合格的机器不该为一张领不了的卡付网络代价。
+        pre_ok, pre_reasons = machine_preflight(card, agent_cfg_or_empty(self, agent))
+        if not pre_ok:
+            why = "；".join(pre_reasons) or "本机不满足卡面机器条件"
+            record_machine_skip(tid, pre_reasons, agent=agent)
+            raise HiveError(
+                f"{tid} 领不了：这台机器不满足卡面的机器硬条件（{why}）。"
+                f"卡仍然 ready，换一台合格的机器照常能领。")
         claim_holder = _claim_holder(self.claim_info(tid))
         if claim_holder and claim_holder != agent:
             raise HiveError(f"{tid} 已被 {claim_holder} 领取")
@@ -6937,7 +7212,8 @@ class Hive:
 
     def cmd_status(self, as_json: bool = False, with_board: bool = False,
                    summary: bool = False, include_archived: bool = False,
-                   sync_health_only: bool = False) -> None:
+                   sync_health_only: bool = False,
+                   agent: str | None = None) -> None:
         # T-0353：自动同步必须在 cards() 之前完成，ff-only 后工作区文件
         # 才是最新卡面，看板才读得到别的节点刚 push 的状态。
         assess, decision, health = self._status_autosync()
@@ -6965,6 +7241,11 @@ class Hive:
         # 自动同步成功后 HEAD 追平远端，local_stale 自然转 false。
         # 布尔字段保留（旧看板 / MCP 缓存仍在读），语义由 sync_health 补全。
         local_stale = bool(assess["behind"])
+        # T-0601：`status --agent <name>` 时逐卡算「这台机器领不领得了」。
+        # 不给 agent 时两个字段是 None / []（不适用），老消费者一个字节都不变。
+        status_agent: dict | None = None
+        if agent:
+            status_agent = agent_cfg_or_empty(self, agent)
         rows = []
         for tid, c in cards.items():
             claim = self.claim_info(tid) or {}
@@ -6998,6 +7279,10 @@ class Hive:
                     tid, c, res, cards)
             # 失败性质：新结果读标注，历史结果按 verify 输出回溯（T-0342/0344）
             fk = result_failure_kind(res)
+            # T-0601：机器可领性（只对显式给了 --agent 的调用算）
+            m_ok, m_reasons = None, []
+            if status_agent is not None and machine_requirements_of(c):
+                m_ok, m_reasons = machine_status_of(c, status_agent)
             rows.append({
                 "id": tid,
                 "state": state,
@@ -7073,6 +7358,13 @@ class Hive:
                 "push_message": st.get("message") or "",
                 "pushed_at": st.get("updated_at") or "",
                 "push_source": "git" if st else "",
+                # —— T-0601：对 --agent 这台机器的机器可领性 ——
+                # machine_ok 为 None 表示「没问过 / 卡上没机器条件」，
+                # 不要伪造成 True（那会让看板以为查过了）。
+                "machine": machine_requirements_of(c),
+                "machine_text": machine_text_of(c),
+                "machine_ok": m_ok,
+                "machine_reasons": m_reasons,
             })
         if as_json:
             # 顶层**默认仍是数组**：dashboard/app.js 与既有脚本对
@@ -8199,9 +8491,35 @@ class Worker:
         * stale ref / timeout / 5xx：先 fetch 刷新引用，再退避重试。总次数由
           HIVE_CLAIM_MAX_RETRIES 控制，超了抛 HiveError（绝不无限退避）；
         * push 的原子性完全不动：仍然是普通 push，非快进拒绝就是拒绝，绝不 force。
+
+        T-0601：**进函数第一件事**就是机器预检（纯读、零副作用）。主循环的
+        `preflight_pending` 已经先筛过一轮，这里再判一次是为了兜住直接调用
+        `Worker.claim` 的路径（`hive claim` / `hive take` / MCP `hive_claim`）——
+        预检绝不能只挂在循环上，否则换个入口就能绕过去。**预检不替代 push**：
+        真正的锁仍然是下面那次 push。
         """
         self._reload_cfg()  # T-0204：领卡前也刷新配置，与 pending 口径一致
         self.last_claim_error = None   # 失败原因留给调用方说人话，别只回一个 False
+        # T-0601：锁前预检。必须在任何 fetch / push / worktree 之前 ——
+        # 这里连 `self.h.card()` 都是本地文件读，不产生网络与磁盘副作用。
+        try:
+            card_for_gate = self.h.card(tid)
+        except HiveError:
+            card_for_gate = None       # 读不到卡就交给后面的既有路径报错
+        if card_for_gate:
+            # `getattr` 而不是 `self.cfg`：有些测试（和将来的轻量调用方）用
+            # `object.__new__(Worker)` 只挂 `name` / `h`，没有跑过 `__init__`。
+            # 预检是只读前置检查，不该因为夹具少挂一个属性就把领取路径打断。
+            ok, reasons = machine_preflight(card_for_gate,
+                                            getattr(self, "cfg", None) or {})
+            if not ok:
+                why = "；".join(reasons) or "本机不满足卡面机器条件"
+                log(f"{tid} 机器条件不满足，拒绝领取（不 push claim、不建 worktree）：{why}")
+                record_machine_skip(tid, reasons, agent=self.name)
+                self.last_claim_error = StoreCallError(
+                    f"{tid} 的机器条件与本机不符：{why}",
+                    kind="machine", code="E_MACHINE_MISMATCH")
+                return False
         if claim_backend() == "store":
             info = self.h.claim_info(tid)
             holder = _claim_holder(info)
@@ -8221,9 +8539,20 @@ class Worker:
                 local_card = None
             minutes = store_lease_minutes_for(getattr(self.h, "dir", None),
                                               tid, local_card)
+            # T-0601：本机机器声明的稳定指纹，透传给 leader 做锁上二次复核
+            # （旧 leader 不认这个字段，忽略即可）。
+            #
+            # 只在**卡上真有机器条件**时才带：没有条件的卡 leader 那一层直接放行，
+            # 多传一个字段既没用、又会让「没有 machine_requirements 的卡，领取
+            # 行为与今天完全一致」这条红线在协议层面被打破（旧 leader 的
+            # `store_claim` 存根只认三个参数）。
+            digest = ""
+            if card_for_gate and machine_requirements_of(card_for_gate):
+                digest = machine_digest_of(getattr(self, "cfg", None) or {})
+            claim_kwargs = {"machine_digest": digest} if digest else {}
             for attempt in (1, 2):
                 try:
-                    out = store_claim(tid, self.name, minutes)
+                    out = store_claim(tid, self.name, minutes, **claim_kwargs)
                     log(f"{tid} store 领取成功（lease {out.get('claim', {}).get('lease_id', '')[:8]}）")
                     self.last_claim_error = None
                     self._confirm_store_lease(tid, out, minutes)
@@ -8271,6 +8600,27 @@ class Worker:
         succeeded = False
         refreshed = True
         holder = ""
+
+        def _won() -> bool:
+            """抢到锁后的收口：复核配置漂移 → 本地留底 → 广播租约。
+
+            刻意写成闭包而不是塞进 `finally`：复核不通过要**返回 False**
+            （这次领取作废），而在 `finally` 里 raise/return 会把调用方
+            真正关心的异常盖掉，也让「失败清理」和「成功收口」混在一起。
+            """
+            if not self._post_claim_machine_recheck(tid):
+                return False
+            rec = json.loads(payload)
+            self._lease[tid] = rec
+            save_local_lease(tid, rec)
+            cluster_publish_lease({
+                "task": tid, "agent": self.name,
+                "host": self.cfg.get("host") or current_host(),
+                "claimed_at": claimed_at, "lease_until": lease_until,
+                "lease_id": lease_id, "fence": fence,
+            })
+            return True
+
         try:
             for attempt in range(cfg["retries"] + 1):
                 try:
@@ -8300,7 +8650,7 @@ class Worker:
                             # （典型是响应丢了/超时后才落地），别再从头抢。
                             log(f"{tid} 领取成功（远端已有我的 claim）")
                             succeeded = True
-                            return True
+                            return _won()
                         # 能确认有主：正常的竞争失败，不进退避。
                         raise HiveError(
                             f"{tid} 已被 {holder} 领取（抢锁失败，不重试；"
@@ -8316,11 +8666,11 @@ class Worker:
                 else:
                     log(f"{tid} 领取成功")
                     succeeded = True
-                    return True
+                    return _won()
             # 次数用尽：把「谁拿了」写进错误里，别只报 push 失败。
             if refreshed and holder == self.name:
                 succeeded = True
-                return True
+                return _won()
             if refreshed and holder:
                 raise HiveError(
                     f"{tid} 领取失败：已重试 {cfg['retries']} 次仍未抢到，"
@@ -8338,18 +8688,67 @@ class Worker:
                 # 中断（KeyboardInterrupt）或重试用尽：清掉本地可能留下的 claim
                 # 半成品；远端失败 push 本身不会改任何引用。
                 _cleanup_claim_artifacts(self.dir, tid)
-            else:
-                # git 抢锁成功后：本地留底 + 广播给本机集群（建议性、best-effort）。
-                # 集群没起时这里只是多一次 0.8s 内的连接失败，不影响 claim。
-                rec = json.loads(payload)
-                self._lease[tid] = rec
-                save_local_lease(tid, rec)
-                cluster_publish_lease({
-                    "task": tid, "agent": self.name,
-                    "host": self.cfg.get("host") or current_host(),
-                    "claimed_at": claimed_at, "lease_until": lease_until,
-                    "lease_id": lease_id, "fence": fence,
-                })
+
+    def _post_claim_machine_recheck(self, tid: str) -> bool:
+        """push 成功后复核「本机声明还是预检时那一份吗」→ `True` 表示可以继续。
+
+        为什么要这一步：预检是**锁前**的结论，而 push 可能带指数退避重试，
+        中间隔几十秒。这段时间里 `agents/<name>.json` 被改（换 capabilities、
+        改 machine 块）是真实发生过的配置漂移。此时租约已经在我们手上，
+        必须主动吐回去，而不是等 store 的锁上复核或 watchdog 事后发现。
+
+        做法（全部 best-effort，绝不把已成功的领取变成异常的一半）：
+          1. 重读配置（`_reload_cfg`），重跑机器预检；
+          2. 不通过 → 删远端 `claim/<tid>` 分支（只在自己还持有时）、
+             清本地租约留底、往卡面写一条留痕；
+          3. 返回 `False`，让调用方把这次领取判成失败（不会去建 worktree）。
+
+        注意：**不改卡的 state**。机器不合格 ≠ 卡有问题，卡仍然 ready。
+        """
+        try:
+            self._reload_cfg()
+            card = self.h.card(tid)
+        except Exception:  # noqa: BLE001 —— 复核本身失败不该把领取判死
+            return True
+        ok, reasons = machine_preflight(card, getattr(self, "cfg", None) or {})
+        if ok:
+            return True
+        why = "；".join(reasons) or "本机不满足卡面机器条件"
+        log(f"{tid} 领取后复核不通过（配置在预检与 push 之间变了），自动释放：{why}")
+        try:
+            info = self.h.claim_info(tid)
+            if _claim_holder(info) == self.name:
+                git_net(["push", "origin", f":refs/heads/claim/{tid}"],
+                        self.dir, check=False)
+                log(f"{tid} 已删除远端 claim 分支（自动释放）")
+        except Exception as exc:  # noqa: BLE001
+            log(f"{tid} 自动释放失败（留给 watchdog 回收）: {exc}")
+        try:
+            clear_local_lease(tid)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self._note_machine_drift(tid, why)
+        except Exception as exc:  # noqa: BLE001
+            log(f"{tid} 卡面留痕失败（不影响释放）: {exc}")
+        record_machine_skip(tid, reasons, agent=self.name)
+        return False
+
+    def _note_machine_drift(self, tid: str, why: str) -> None:
+        """在卡面写一条「领取后复核不通过、已自动释放」的备注（只追加正文）。
+
+        只改正文备注，**不动 state/owner**：卡回到 ready 等合格的机器，
+        不是被判定为有问题。
+        """
+        card = self.h.card(tid)
+        body = str(card.get("_body") or "")
+        note = (f"\n\n---\n\n**机器条件复核（{iso()}，{self.name}）**："
+                f"领取后复核发现本机声明与预检时不一致，已自动释放租约。"
+                f"原因：{why}\n")
+        self.h.save_card(card, body + note)
+        self.h.commit_and_push(
+            f"machine-recheck {tid}: release {self.name}",
+            [f"tasks/{tid}.md"])
 
     # -- 租约心跳 ---------------------------------------------------------- #
     @contextmanager
@@ -9064,6 +9463,11 @@ class Worker:
                 # 下面本来就 catch 住并继续下一轮，不会崩。
                 self.h.sync_main()
                 pending = self.pending()
+                # T-0601：**锁前**预检。必须早于 claim —— claim 是一次 push，
+                # 一旦成功就已经归属，之后再 release 也收不回 fetch/checkout 的
+                # 代价。不合格的卡在这里就被剔出本轮，`work --once` 与常驻循环
+                # 共用这一个入口，不许另写一份。
+                pending = self.preflight_pending(pending)
                 claimed: list[str] = []
                 for tid, _card in pending:
                     # T-0204：单张卡 claim 的意外（配置损坏、claim 锁逻辑抛非 HiveError）
@@ -9090,6 +9494,33 @@ class Worker:
             except Exception as e:  # noqa: BLE001  T-0204：单卡意外绝不整进程退出
                 log(f"循环异常（继续，不停掉流水线）: {e!r}")
             time.sleep(interval)
+
+    def preflight_pending(self, pending) -> list[tuple[str, dict]]:
+        """把本机不满足机器硬条件的卡剔出去（T-0601，锁前）。
+
+        逐张调 `machine_preflight`（纯读，零副作用），不合格的写一条
+        `~/.hive/skip.jsonl` 并打日志，然后从本轮待领列表里去掉。
+
+        红线：**只**跳过领取，绝不动卡的状态。机器不合格 ≠ 卡有问题 ——
+        卡仍然 ready，别的合格机器照常能领，`task list` 上它也只是对这台机器
+        `machine_ok=false`。
+
+        `HIVE_MACHINE_PREFLIGHT=0` 时 `machine_preflight` 恒返回 True，
+        这里退化成原样返回（排障用：只保留总控过滤）。
+        """
+        if not pending:
+            return pending
+        agent = self.cfg or {}
+        out: list[tuple[str, dict]] = []
+        for tid, card in pending:
+            ok, reasons = machine_preflight(card, agent)
+            if ok:
+                out.append((tid, card))
+                continue
+            why = "；".join(reasons) or "本机不满足卡面机器条件"
+            log(f"{tid} 机器条件不满足，跳过领取（不 push claim、不建 worktree）：{why}")
+            record_machine_skip(tid, reasons, agent=self.name)
+        return out
 
 
 # --------------------------------------------------------------------------- #
@@ -9179,6 +9610,59 @@ def cmd_agent(args) -> None:
                   f"{'manual' if cfg.get('manual') else cfg.get('command', '')[:60]}"
                   f"{'  [接单]' if cfg.get('mode') == 'accept' else ''}"
                   f"{'  [可派]' if cfg.get('dispatchable') else ''}")
+        return
+    if args.action == "show":
+        # T-0601：`hive agent show <name>` —— 除了配置本身，最有用的是
+        # 「本机不可领的卡」清单：机器声明写错了（少写 gpu / os 拼错），
+        # 现象只是「这台机器永远接不到某些卡」，从别处根本看不出来。
+        if not args.name:
+            raise HiveError("agent show 需要 --name")
+        cfg = h.agent(args.name)
+        if getattr(args, "json", False):
+            cards = h.cards()
+            rows = []
+            for tid, c in sorted(cards.items()):
+                req = machine_requirements_of(c)
+                if not req:
+                    continue
+                ok, reasons = machine_status_of(c, cfg)
+                rows.append({"id": tid, "state": c.get("state") or "",
+                             "repo": c.get("repo") or "",
+                             "machine": req, "machine_text": machine_text_of(c),
+                             "machine_ok": ok, "machine_reasons": reasons})
+            print(json.dumps({
+                "agent": args.name,
+                "config": cfg,
+                "machine_digest": machine_digest_of(cfg),
+                "machine_cards": rows,
+                "machine_blocked": [r for r in rows if not r["machine_ok"]],
+            }, ensure_ascii=False, indent=2))
+            return
+        print(f"agent: {args.name}")
+        for key in ("host", "mode", "abilities", "capabilities", "repos",
+                    "worktrees", "max_concurrency", "dispatchable"):
+            if key in cfg:
+                print(f"  {key:<16} {cfg.get(key)}")
+        print(f"  machine_digest   {machine_digest_of(cfg) or '（不可算）'}")
+        if isinstance(cfg.get("machine"), dict):
+            print(f"  machine          {cfg['machine']}")
+        cards = h.cards()
+        blocked = []
+        for tid, c in sorted(cards.items()):
+            if not machine_requirements_of(c):
+                continue
+            ok, reasons = machine_status_of(c, cfg)
+            if not ok:
+                blocked.append((tid, c, reasons))
+        if not blocked:
+            print("\n本机不可领的卡：（无 —— 所有带机器条件的卡这台机器都能领）")
+        else:
+            print(f"\n本机不可领的卡（{len(blocked)} 张，卡本身没问题，只是这台机器不合格）：")
+            for tid, c, reasons in blocked:
+                print(f"  {tid}  {c.get('state') or '':<8} {c.get('title') or ''}")
+                print(f"      卡面要求：{machine_text_of(c) or '（原文见卡）'}")
+                for why in reasons:
+                    print(f"      ✗ {why}")
         return
     if not args.name:
         raise HiveError("agent add 需要 --name")
@@ -9376,10 +9860,16 @@ def cmd_task(args) -> None:
         # 只读卡面就会把「已交付待合入」显示成 assigned（主控因此误判过三回）。
         # 批量读与 cmd_status 同源：一次 cat-file 读回，缺失的退回逐个 git show。
         cards = h.cards()
+        # T-0601：`machine_ok` 是「对**当前 agent** 的可领性」。默认取
+        # $HIVE_AGENT（agent 自己的 shell 里就有），也可以用 --agent 显式指定；
+        # 两者都没有时该字段为 None（「不适用」），老输出逐字节不变。
+        who = (getattr(args, "agent", None) or os.environ.get("HIVE_AGENT") or "").strip()
+        who_cfg = agent_cfg_or_empty(h, who) if who else None
         rows = []
         for tid, c in cards.items():
             res = h.result_info(tid)
-            rows.append(h.task_row(tid, c, res=res, claim=h.claim_info(tid)))
+            rows.append(h.task_row(tid, c, res=res, claim=h.claim_info(tid),
+                                   agent=who_cfg))
         wanted = {str(s).strip().lower() for s in (args.state or []) if str(s).strip()}
         if wanted:
             rows = [r for r in rows if r["state"] in wanted]
@@ -10034,7 +10524,8 @@ def cmd_status(args) -> None:
     Hive(args.dir).cmd_status(
         args.json, args.board, summary=args.summary,
         include_archived=args.include_archived,
-        sync_health_only=bool(getattr(args, "sync_health", False)))
+        sync_health_only=bool(getattr(args, "sync_health", False)),
+        agent=getattr(args, "agent", None))
     # 看板地址只在人类可读输出里追加一行：--json 必须保持「顶层是数组」，
     # app.js 与既有脚本都对 Array.isArray 硬校验，多一个对象就整页白屏。
     # 想拿顶层对象形态（sync_health / local_stale）请显式加 --sync-health。
@@ -10726,7 +11217,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_init)
 
     s = sub.add_parser("agent", help="登记 / 查看 agent")
-    s.add_argument("action", choices=["add", "list", "enroll", "revoke"])
+    s.add_argument("action", choices=["add", "list", "show", "enroll", "revoke"])
     s.add_argument("--name")
     s.add_argument("--role", choices=["worker", "controller"],
                    help="MCP token 的角色（enroll 时用；默认 worker）")
@@ -10750,6 +11241,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--max-concurrency", type=int, default=1)
     s.add_argument("--host",
                    help="agent 所在机器名（多机协作用来路由；默认取当前 hostname）")
+    s.add_argument("--json", action="store_true",
+                   help="show 才用：输出配置 + machine_digest + 本机不可领的卡（结构化）")
     s.set_defaults(func=cmd_agent)
 
     s = sub.add_parser("repo", help="本机代码仓路径：查看/扫描/记忆/主控代记")
@@ -10773,6 +11266,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("action", choices=["new", "list", "retime"])
     s.add_argument("--json", action="store_true",
                    help="list 才用：输出 JSON（含 card_state / result / owner）")
+    s.add_argument("--agent", default=None,
+                   help="list 才用：按这台机器算 machine_ok / machine_reasons"
+                        "（默认取 $HIVE_AGENT；都没有时该字段为 null）")
     s.add_argument("--state", nargs="*", metavar="STATE",
                    help="list 才用：只列这些显示态，如 submitted failed（可多值）")
     s.add_argument("--apply", action="store_true",
@@ -11014,6 +11510,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--sync-health", dest="sync_health", action="store_true",
                    help="--json 时顶层改为 {tasks, sync_health, local_stale} 对象"
                         "（默认仍是数组，保持旧看板 Array.isArray 兼容）")
+    s.add_argument("--agent", default=None,
+                   help="按这台机器算每张卡的机器可领性（T-0601）："
+                        "--json 每行多 machine_ok / machine_reasons 两个字段")
     s.set_defaults(func=cmd_status)
 
     # —— T-0219：冷热分离 ——

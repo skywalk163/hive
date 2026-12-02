@@ -30,6 +30,92 @@ def _now() -> float:
     return time.time()
 
 
+def _log_warn(message: str) -> None:
+    """store 层的告警出口：走 stderr，绝不影响调用方的返回值。
+
+    不用 `logging` 是为了不引入配置依赖（store 被集群、worker、测试三方共用，
+    谁的 logging 配置都不该决定这里的行为）。`HIVE_STORE_QUIET=1` 可静音。
+    """
+    if str(os.environ.get("HIVE_STORE_QUIET", "")).strip().lower() in (
+            "1", "true", "yes", "on"):
+        return
+    try:
+        import sys
+        print(f"[store][warn] {message}", file=sys.stderr, flush=True)
+    except Exception:  # noqa: BLE001 —— 连 stderr 都没有时也不能抛
+        pass
+
+
+# --------------------------------------------------------------------------- #
+# 机器硬条件的默认复核器（T-0601，锁上那一层）
+#
+# store 是纯存储层，不该 import hive.py（循环依赖）也不该硬依赖 hive_machine
+# 的版本。所以默认复核器做两件事，都只读文件、不碰网络：
+#   1. 卡面 `machine_requirements` → 交给 `hive_machine`（有就 import，没有就放行）；
+#   2. agent 声明 → `agents/<name>.json`（leader 的协调仓里就有）。
+# 任何一步取不到（缺模块 / 缺文件 / 坏 JSON）都**放行并留 warn** ——
+# 复核器是兜底闸门，不能反过来变成「store 因为读不到配置就拒绝所有领取」。
+# --------------------------------------------------------------------------- #
+
+def default_machine_checker(hive_dir=None, agents: dict | None = None):
+    """造一个 `(card, agent, machine_digest) -> (ok, reasons)` 复核器。
+
+    ``hive_dir``：协调仓路径，用来读 ``agents/<name>.json``。不给时退回
+    ``$HIVE_DIR`` / 当前目录 —— leader 的 store 总是和协调仓一起跑，
+    这样 `hive_cluster.py` 不用改一行就能用上这一层（它不在本卡的改动范围）。
+    ``agents``：直接给一份 agent 表（测试 / 集群内存里已有 agents 时优先用它）。
+    """
+    def _root() -> Path | None:
+        if hive_dir is not None:
+            return Path(hive_dir)
+        env = str(os.environ.get("HIVE_DIR") or "").strip()
+        return Path(env) if env else Path.cwd()
+
+    def _lookup(agent_name: str) -> dict:
+        name = str(agent_name or "").strip()
+        if not name:
+            return {}
+        if isinstance(agents, dict) and isinstance(agents.get(name), dict):
+            return agents[name]
+        root = _root()
+        if root is None:
+            return {}
+        p = root / "agents" / f"{name}.json"
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def check(card: dict, agent_name: str,
+              machine_digest: str = "") -> tuple[bool, list[str]]:
+        try:
+            import hive_machine
+        except ImportError:  # pragma: no cover - 残缺部署
+            return True, []
+        req = hive_machine.try_parse_requirements(
+            (card or {}).get("machine_requirements"))
+        if not req:
+            return True, []       # 没有机器条件的卡：行为与今天完全一致
+        machine = _lookup(agent_name)
+        if not machine:
+            # 旧 worker 没带 digest、配置也反查不到：兼容优先，放行 + 留痕。
+            _log_warn(f"{card.get('id') or ''}: 查不到 agent {agent_name!r} 的机器声明，"
+                      f"机器条件 {hive_machine.describe_requirements(req)} 未复核")
+            return True, []
+        declared = str(machine_digest or "").strip()
+        if declared:
+            actual = hive_machine.machine_digest(machine)
+            if declared != actual:
+                # 预检时的声明与 leader 现在看到的配置不一致（配置漂移）：
+                # 以**配置**为准继续判，但要留痕，否则「为什么被拒」查不出来。
+                _log_warn(f"{card.get('id') or ''}: agent {agent_name!r} 的 machine_digest "
+                          f"与配置不符（{declared} != {actual}），按配置复核")
+        return hive_machine.check_requirements(machine, req)
+
+    return check
+
+
 def _iso(epoch: float | None = None) -> str:
     dt = datetime.fromtimestamp(epoch if epoch is not None else _now(),
                                 tz=timezone.utc).astimezone()
@@ -65,23 +151,41 @@ def summary_head(text, limit: int = SUMMARY_HEAD_MAX) -> str:
 class StoreError(Exception):
     """store 业务错误。code 给上层做机器可读的分类，别再去解析中文文案。
 
-    E_NO_TASK     leader store 里没有这张卡（常见于启动后新增的卡没被摄入）
-    E_TAKEN       已有其他 agent 持有有效租约
-    E_CLOSED      卡已 done/closed
-    E_HAS_RESULT  卡已有结果，不该再领
+    E_NO_TASK       leader store 里没有这张卡（常见于启动后新增的卡没被摄入）
+    E_TAKEN         已有其他 agent 持有有效租约
+    E_CLOSED        卡已 done/closed
+    E_HAS_RESULT    卡已有结果，不该再领
+    E_MACHINE_MISMATCH  卡面机器硬条件与这台机器不符（T-0601，**不写租约**）
     """
 
-    def __init__(self, message: str, code: str = "E_STORE"):
+    def __init__(self, message: str, code: str = "E_STORE",
+                 reasons: list[str] | None = None):
         super().__init__(message)
         self.code = code
+        # 机器条件不满足时带上逐条原因（看板 / skip 记录 / MCP 都要能归因）
+        self.reasons = list(reasons or [])
 
 
 class Store:
-    def __init__(self, path: str | os.PathLike, node_id: str = ""):
+    def __init__(self, path: str | os.PathLike, node_id: str = "",
+                 machine_checker=None, hive_dir=None, agents: dict | None = None):
         self.path = Path(path).expanduser()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.node_id = node_id
         self._lock = threading.RLock()
+        # 机器硬条件的二次复核（T-0601，锁上那一层）。
+        #
+        # 形状：``checker(card: dict, agent: str, machine_digest: str) -> (ok, reasons)``。
+        # 为什么是**注入**而不是在这里 import hive_machine 去判：
+        #   * store 是纯存储层，不该知道「卡面字段怎么解析」；
+        #   * leader 的 store 与 hive.py 未必同版本，硬依赖会把两边版本绑死。
+        # 显式传 None 表示**不判**（测试 / 只想跑存储内核时用，与加这一层之前
+        # 逐字一致）。不给参数时用 `default_machine_checker`：它读卡面 + agents
+        # 配置，任何一步取不到都放行并留 warn，不会把队列判死。
+        if machine_checker is None:
+            machine_checker = default_machine_checker(hive_dir=hive_dir,
+                                                      agents=agents)
+        self.machine_checker = machine_checker
         self._db = sqlite3.connect(str(self.path), check_same_thread=False,
                                    isolation_level=None, timeout=5.0)
         self._db.row_factory = sqlite3.Row
@@ -643,9 +747,43 @@ class Store:
              str(result.get("archive_sha") or "")))
         self._sync_summary_locked(str(result["task_id"]))
 
+    def _machine_gate(self, task: dict, agent: str,
+                      machine_digest: str = "") -> None:
+        """锁上的二次复核（T-0601）：机器条件不符 → 抛 `E_MACHINE_MISMATCH`。
+
+        为什么要在 store 这一层再做一遍：worker 的预检发生在**本地**（锁前），
+        它拦得住自己，拦不住
+          * 旧版 worker（没有预检这段代码）；
+          * 配置漂移（预检时 `capabilities` 是 linux，push 前被人改成了 windows）；
+          * 直接 POST `/api/cluster/store/claim` 的脚本。
+        这一层是最后一道闸：不满足就**不写租约**，一个字节的 op 都不落。
+
+        红线：机器不合格 ≠ 卡有问题 —— 这里只拒绝「这台机器领这张卡」，
+        绝不改卡的 state，也绝不把它标 blocked/failed/shelved。
+
+        `machine_digest` 是调用方声明的本机机器指纹。缺省（旧 worker）时
+        只按 agent 名反查一次配置；仍查不到就放行并留一条 warn（兼容优先）。
+        """
+        if self.machine_checker is None:
+            return
+        try:
+            ok, reasons = self.machine_checker(task, agent, str(machine_digest or ""))
+        except Exception as exc:  # noqa: BLE001 —— 复核器自身坏了不能把队列判死
+            _log_warn(f"store: 机器条件复核器异常（按放行处理）: "
+                      f"{type(exc).__name__}: {exc}")
+            return
+        if ok:
+            return
+        clean = [str(r) for r in (reasons or []) if str(r).strip()]
+        raise StoreError(
+            f"{task.get('id') or ''} 的机器条件与 {agent} 不符："
+            + ("；".join(clean) or "本机不满足卡面 machine_requirements"),
+            code="E_MACHINE_MISMATCH", reasons=clean)
+
     # -- 业务动作（leader） ------------------------------------------------- #
     def claim(self, tid: str, agent: str, term: int, lease_minutes: int,
-              host: str = "", op_id: str = "", commit: bool = True) -> dict:
+              host: str = "", op_id: str = "", commit: bool = True,
+              machine_digest: str = "") -> dict:
         lease_seconds = max(60, int(lease_minutes) * 60)
         with self._lock:
             if op_id:
@@ -664,6 +802,9 @@ class Store:
                 raise StoreError(f"{tid} 已关闭", code="E_CLOSED")
             if self.result_info(tid):
                 raise StoreError(f"{tid} 已经有结果", code="E_HAS_RESULT")
+            # T-0601：机器硬条件不符 → 409 + reasons，**不写租约**。
+            # 放在 CAS 之前：不合格的机器不该占着「已经赢了 CAS 再吐回去」的窗口。
+            self._machine_gate(task, agent, machine_digest)
             cur = self.claim_info(tid)
             now = _now()
             if cur and cur.get("state") == "active" and cur.get("lease_until", 0) > now:
