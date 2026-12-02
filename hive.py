@@ -120,6 +120,98 @@ def branch_ref(kind: str, tid, project=DEFAULT_PROJECT) -> str:
     return f"{kind}/{tid}" if p == DEFAULT_PROJECT else f"{kind}/{p}/{tid}"
 
 
+# -- T-0604：agent 绑项目 + 组内稀疏 fetch ----------------------------------- #
+
+def normalize_projects(value, strict: bool = True) -> "list[str]":
+    """归一化项目列表：接受 list / 逗号分隔字符串 / 混合，去重且保序。
+
+    CLI 的 ``--projects light,stream-workbench`` 和 agent json 的
+    ``"projects": ["default", "light"]`` 都走这里。缺省（None / 空）一律
+    ``["default"]`` —— 没有 projects 字段的老 agent 行为必须与今天一致。
+    """
+    if value is None:
+        return [DEFAULT_PROJECT]
+    if isinstance(value, str):
+        items = [value]
+    elif isinstance(value, (list, tuple, set)):
+        items = list(value)
+    else:
+        items = [value]
+    out: list[str] = []
+    for item in items:
+        for raw in re.split(r"[,\s]+", str(item).strip()):
+            if not raw:
+                continue
+            if not PROJECT_SLUG_RE.match(raw):
+                if strict:
+                    raise HiveError(f"非法项目名 {raw!r}：{PROJECT_RULE}")
+                log(f"忽略 agent 配置里的非法项目名 {raw!r}：{PROJECT_RULE}")
+                continue
+            if raw not in out:
+                out.append(raw)
+    return out or [DEFAULT_PROJECT]
+
+
+def agent_projects(cfg: dict | None, strict: bool = False) -> "list[str]":
+    """agent 加入的项目。老配置没这个字段 ⇒ 只有 default（兼容性红线）。"""
+    return normalize_projects((cfg or {}).get("projects"), strict=strict)
+
+
+def fetch_all_requested() -> bool:
+    """``HIVE_FETCH_ALL=1``：总控/看板/doctor/archive 一次拉全项目。"""
+    return os.environ.get("HIVE_FETCH_ALL", "").strip().lower() in (
+        "1", "true", "yes", "on")
+
+
+def fetch_refspecs(projects=None, all_projects: bool = False) -> "list[str]":
+    """按加入的项目生成 fetch refspec；全量模式仍是一条老的通配。
+
+    default 用平坦 refspec（不写 ``/<p>/``），非默认项目用 ``/<p>/*``；
+    没有 projects 上下文（总控/看板/单测直接调 Hive.fetch）时保持全量，
+    避免让不绑项目的老调用方突然看不见别的组。
+    """
+    if all_projects or fetch_all_requested():
+        return ["+refs/heads/*:refs/remotes/origin/*"]
+    if projects is None:
+        return ["+refs/heads/*:refs/remotes/origin/*"]
+    specs = ["+refs/heads/main:refs/remotes/origin/main"]
+    for project in normalize_projects(projects):
+        for kind in ("claim", "res", "status"):
+            if project == DEFAULT_PROJECT:
+                specs.append(f"+refs/heads/{kind}/*:refs/remotes/origin/{kind}/*")
+            else:
+                specs.append(
+                    f"+refs/heads/{kind}/{project}/*:refs/remotes/origin/{kind}/{project}/*")
+    return specs
+
+
+def project_gate(card: dict | None, cfg: dict | None) -> tuple[bool, str]:
+    """领卡前的项目闸门。返回 ``(放行, 拒绝原因)``。
+
+    拒绝文案必须说清「属于哪个项目、本机没加入」，不能只写「跳过」——
+    人工 assign 了跨项目卡时，日志里要能直接看到原因。
+    """
+    project = project_of(card)
+    allowed = agent_projects(cfg)
+    if project in allowed:
+        return True, ""
+    return False, (f"该卡属于项目 {project}，本机未加入"
+                   f"（本机项目：{', '.join(allowed)}）")
+
+
+def _scope_stamp_path(directory, agent: str) -> Path:
+    return Path(directory) / ".hive" / "fetch-scope" / f"{agent or 'default'}.json"
+
+
+def last_scoped_fetch_of(directory, agent: str) -> str:
+    """``agent show`` 用：上次成功的组内 fetch 时间（本机文件，不进 git）。"""
+    try:
+        raw = json.loads(_scope_stamp_path(directory, agent).read_text(encoding="utf-8"))
+        return str(raw.get("at") or "")
+    except (OSError, ValueError, TypeError):
+        return ""
+
+
 def iter_card_paths(root, tid) -> "list[Path]":
     """本地按 tid 找卡（默认目录优先，再按项目目录），用于没有 project 参数的旧入口。"""
     root = Path(root)
@@ -3591,6 +3683,17 @@ class Hive:
         self.dir = Path(directory).expanduser().resolve()
         if not (self.dir / ".git").exists():
             raise HiveError(f"{self.dir} 不是 git 仓库（先 hive init）")
+        # T-0604：Worker 会把自己的 projects 注入这里，之后本实例所有 fetch
+        # （sync_main / claim 退避 / submit）自动走稀疏 refspec。未注入时保持
+        # 全量 —— 总控、看板、doctor、单测的老行为一点不改。
+        self._fetch_projects: list[str] | None = None
+        self._fetch_agent = ""
+
+    def set_fetch_scope(self, projects=None, agent: str = "") -> None:
+        """把当前 agent 的项目集合绑到这个 Hive 实例的 fetch 上。"""
+        self._fetch_projects = (None if projects is None
+                                else normalize_projects(projects))
+        self._fetch_agent = agent or self._fetch_agent
 
     # -- 基本读写 ---------------------------------------------------------- #
     def _project_index(self) -> dict[str, str]:
@@ -3611,9 +3714,103 @@ class Hive:
             return project_of(card)
         return self._project_index().get(str(tid), DEFAULT_PROJECT)
 
-    def fetch(self) -> None:
-        git_net(["fetch", "--prune", "origin",
-                 "+refs/heads/*:refs/remotes/origin/*"], self.dir)
+    def fetch(self, projects=None, all_projects: bool = False) -> None:
+        """同步远端引用；Worker 绑了 projects 时只拉自己组的命名空间。
+
+        降级：稀疏 refspec 被旧 git / 服务端拒绝时，打印告警并**立刻回退一次
+        全量**（不是静默空仓，也不是无限重试）。回退成功仍满足「能干活」，
+        但那一次确实全量传了 —— 日志里说清楚，免得排障时误以为隔离生效。
+        """
+        specs = fetch_refspecs(
+            self._fetch_projects if projects is None else projects,
+            all_projects=all_projects)
+        sparse = specs != ["+refs/heads/*:refs/remotes/origin/*"]
+        try:
+            git_net(["fetch", "--prune", "origin", *specs], self.dir)
+        except HiveError as exc:
+            if not sparse:
+                raise
+            log(f"⚠ 组内稀疏 fetch 失败（{exc}）；回退一次全量 fetch "
+                "+refs/heads/*:refs/remotes/origin/*")
+            git_net(["fetch", "--prune", "origin",
+                     "+refs/heads/*:refs/remotes/origin/*"], self.dir)
+            return
+        if not sparse:
+            return
+        # git 的 refspec 通配符会跨 '/'（`claim/*` 也能匹配 claim/<p>/T-x），
+        # 所以拉完之后按项目清理远端跟踪引用，确保「本地看不见别组」不只是
+        # 业务层过滤。只删 refs/remotes/origin/*，绝不动本地分支与工作区。
+        self._prune_out_of_scope_refs(
+            normalize_projects(self._fetch_projects if projects is None else projects))
+        stamp = _scope_stamp_path(self.dir, self._fetch_agent)
+        try:
+            stamp.parent.mkdir(parents=True, exist_ok=True)
+            stamp.write_text(json.dumps({
+                "agent": self._fetch_agent,
+                "projects": normalize_projects(
+                    self._fetch_projects if projects is None else projects),
+                "at": iso(),
+            }, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError as e:  # 时间戳只是展示用，不能因为写不进去就挡住同步
+            log(f"组内 fetch 时间戳写入失败（忽略）: {e}")
+
+    def _prune_out_of_scope_refs(self, projects: list[str]) -> None:
+        """删掉不属于加入项目的远端跟踪 claim/res/status 引用。"""
+        try:
+            p = git(["for-each-ref", "--format=%(refname)",
+                     "refs/remotes/origin/claim", "refs/remotes/origin/res",
+                     "refs/remotes/origin/status"], self.dir, check=False)
+        except HiveError as e:  # 清不掉最多是多了几条引用，不影响正确性
+            log(f"组外引用清理失败（忽略）: {e}")
+            return
+        for ref in (p.stdout or "").split():
+            # refs/remotes/origin/claim/T-0001      → tail = ['T-0001']（default 平坦）
+            # refs/remotes/origin/claim/<p>/T-0002  → tail = ['<p>', 'T-0002']
+            tail = ref.split("/")[4:]
+            if not tail:
+                continue
+            ns = tail[0]
+            flat = len(tail) == 1
+            keep = ((flat and DEFAULT_PROJECT in projects)
+                    or (not flat and ns in projects))
+            if keep:
+                continue
+            git(["update-ref", "-d", ref], self.dir, check=False)
+
+    def warn_empty_project_fetch(self, projects=None) -> "list[str]":
+        """首次切组内却一条 claim/<p>/ 都没有、但 main 上有该项目卡 ⇒ 告警。
+
+        「0 任务」和「fetch 过滤配错/该组还没派活」在界面上是同一个样子，
+        所以必须在这里显式区分；只提示一次，避免每 30s 刷屏。
+        """
+        scopes = normalize_projects(
+            self._fetch_projects if projects is None else projects)
+        warned = getattr(self, "_warned_empty_projects", None)
+        if warned is None:
+            warned = set()
+            self._warned_empty_projects = warned
+        out: list[str] = []
+        for project in scopes:
+            if project == DEFAULT_PROJECT or project in warned:
+                continue
+            refs = git(["for-each-ref", "--format=%(refname)",
+                        f"refs/remotes/origin/claim/{project}/"],
+                       self.dir, check=False)
+            if (refs.stdout or "").strip():
+                continue
+            tree = git(["ls-tree", "-r", "--name-only", "origin/main",
+                        f"tasks/{project}/"], self.dir, check=False)
+            cards = [line for line in (tree.stdout or "").split()
+                     if re.fullmatch(rf"tasks/{re.escape(project)}/T-\d+\.md", line)]
+            if not cards:
+                continue
+            warned.add(project)
+            msg = (f"项目 {project} 在 main 上有 {len(cards)} 张卡，但 "
+                   f"origin/claim/{project}/ 一条都没有：可能尚未有该组任务或 "
+                   "fetch 过滤配置有误（不按 0 任务处理）")
+            log(f"⚠ {msg}")
+            out.append(msg)
+        return out
 
     def sync_main(self) -> None:
         """把协调仓库的本地 main 对齐到 origin/main，写操作前调用。
@@ -6682,7 +6879,7 @@ class Hive:
 
         w = Worker(self.dir, agent)
         wt = worktree_root(agent, w.cfg, w.state) / tid
-        if not claim_holder and not w.claim(tid):
+        if not claim_holder and not w.claim(tid, project_check=False):
             # store 模式：Worker.claim 留下了结构化原因，按类别说人话。
             # 「leader 里没这张卡」「集群不可用」绝不能再报成「被别人抢走」。
             failure = getattr(w, "last_claim_error", None)
@@ -8680,6 +8877,15 @@ class Worker:
         self.h = Hive(hive_dir)
         self.dir = self.h.dir
         self.name = agent_name
+        # T-0604：先把本地已有的 agent 配置里的 projects 注入 fetch。必须在
+        # sync_main 之前 —— 否则首次同步仍然全量拉所有组，省网络的目的落空。
+        # 本地还没有这份配置（刚被总控登记、还没拉到）时保持全量，等同步后
+        # 再按新配置收窄；读不到卡/配置绝不阻断启动。
+        try:
+            self.h.set_fetch_scope(agent_projects(self.h.agent(agent_name)),
+                                   agent=agent_name)
+        except HiveError:
+            self.h.set_fetch_scope(None, agent=agent_name)
         # 先同步再读配置：agent 的登记信息可能刚由总控推到 main。
         # 用 sync_main 而不是裸 `fetch + reset --hard`：worker 常常跑在**主工作区**上
         # （hive take / work / submit 都是），裸 reset 会把人未提交的已跟踪改动静默抹掉
@@ -8687,6 +8893,7 @@ class Worker:
         # 落后且干净才 reset，落后且脏直接报错（宁可报错也不丢人的改动）。
         self.h.sync_main()
         self.cfg = self.h.agent(agent_name)
+        self.h.set_fetch_scope(agent_projects(self.cfg), agent=agent_name)
         self.keep = keep_worktree
         # 定时/一次性领取（work --once --no-cluster）不该顺手把本机集群服务拉起来：
         # 那种模式下我们只要 git 拉取，集群是可选的，拉起反而会在 Windows 冷启动
@@ -8733,6 +8940,8 @@ class Worker:
             log(f"{self.name} 重读配置失败（沿用旧配置）: {e}")
             return self.cfg
         self.cfg = cfg
+        # T-0604：热更新项目绑定（总控改 agents/<name>.json 后无需重启 worker）
+        self.h.set_fetch_scope(agent_projects(cfg), agent=self.name)
         self.cmd = cfg.get("command") or ""
         self.launch = cfg.get("launch") or ""
         self.mode = cfg.get("mode") or ("manual" if cfg.get("manual") else "exec")
@@ -8763,8 +8972,10 @@ class Worker:
                 card = cards.get(tid)
                 if not card or card.get("state") in ("done",) + HANDOFF_STATES:
                     continue
-                deps = card.get("depends_on") or []
-                if any(not self._dep_done(d) for d in deps):
+                # T-0604：项目闸门先于依赖解析 —— 别组的卡连 depend 都不看。
+                if self._project_skip(tid, card):
+                    continue
+                if self._dep_gate(tid, card):
                     continue
                 out.append((tid, card))
             return out
@@ -8788,16 +8999,52 @@ class Worker:
             card = cards.get(tid)
             if not card or card.get("state") in ("done",) + HANDOFF_STATES:
                 continue
-            deps = card.get("depends_on") or []
-            if any(not self._dep_done(d) for d in deps):
-                log(f"{tid} 依赖未完成: {deps}")
+            # T-0604：人工 assign 了跨项目卡也要在这里被挡下，给出可操作原因。
+            if self._project_skip(tid, card):
+                continue
+            if self._dep_gate(tid, card):
                 continue
             out.append((tid, card))
         return out
 
+    def _project_skip(self, tid: str, card: dict) -> bool:
+        """项目不符就跳过（只跳过领取，绝不改卡状态）。"""
+        ok, why = project_gate(card, getattr(self, "cfg", None) or {})
+        if ok:
+            return False
+        log(f"{tid} 项目不符，跳过领取（不 push claim、不建 worktree）：{why}")
+        return True
+
     def _dep_done(self, dep: str) -> bool:
         res = self.h.result_info(dep)
         return bool(res and res.get("status") == "done")
+
+    def _dep_gate(self, tid: str, card: dict) -> "list[str]":
+        """依赖闸门：缺依赖照旧不领；跨项目的依赖**必须告警**，不许当无依赖。
+
+        依赖卡在别组时本机根本 fetch 不到它的卡面/结果，所以「看不见」
+        不等于「已完成」。这里只提示总控确认，不擅自把依赖判成通过。
+        """
+        deps = list(card.get("depends_on") or [])
+        if not deps:
+            return []
+        projects = agent_projects(getattr(self, "cfg", None) or {})
+        warned = getattr(self, "_warned_deps", None)
+        if warned is None:
+            warned: set[str] = set()
+            self._warned_deps = warned
+        h = getattr(self, "h", None)
+        for dep in deps:
+            dep_project = (h._project_for(dep) if h is not None else DEFAULT_PROJECT)
+            if dep_project not in projects and dep not in warned:
+                warned.add(dep)
+                log(f"⚠ {tid} 依赖 {dep} 属于项目 {dep_project}，本机未加入；"
+                    "依赖卡不可见，依赖关系无法在本机判断，需总控确认"
+                    "（不会静默当作无依赖）")
+        missing = [d for d in deps if not self._dep_done(d)]
+        if missing:
+            log(f"{tid} 依赖未完成: {missing}")
+        return missing
 
     # -- 领取 -------------------------------------------------------------- #
     def _ingest_missing_card(self, tid: str) -> bool:
@@ -8869,7 +9116,7 @@ class Worker:
         except HiveError as exc:
             log(f"{tid} 租约纠正失败（不阻断领卡）: {exc}")
 
-    def claim(self, tid: str) -> bool:
+    def claim(self, tid: str, project_check: bool = True) -> bool:
         """抢 claim/<tid> 锁：失败后带抖动指数退避，区分「被抢」和「暂时失败」。
 
         * 已被别人领取（fetch 后能确认 claim 有主）：不重试，立即把持有者
@@ -8906,6 +9153,19 @@ class Worker:
                     f"{tid} 的机器条件与本机不符：{why}",
                     kind="machine", code="E_MACHINE_MISMATCH")
                 return False
+            # T-0604：项目闸门同样锁前、同样兜住所有直接调用 claim 的入口。
+            # 被人工 assign 了跨项目卡时在这里拒绝并说清原因。
+            proj_ok, proj_why = project_gate(
+                card_for_gate, getattr(self, "cfg", None) or {})
+            if not proj_ok:
+                if project_check:
+                    log(f"{tid} 项目不符，拒绝领取（不 push claim、不建 worktree）：{proj_why}")
+                    self.last_claim_error = StoreCallError(
+                        f"{tid} {proj_why}", kind="project", code="E_PROJECT_MISMATCH")
+                    return False
+                # 显式人工领取（hive claim/take）里的 project_check=False：
+                # 人已经明确指定了这张卡，照办但要留痕，不能静默跨组。
+                log(f"⚠ {tid} 由人工显式领取，跨过项目闸门：{proj_why}")
         if claim_backend() == "store":
             info = self.h.claim_info(tid)
             holder = _claim_holder(info)
@@ -9854,6 +10114,9 @@ class Worker:
                 # 就把主工作区里未提交的改动抹一次。落后+脏时 sync_main 抛 HiveError，
                 # 下面本来就 catch 住并继续下一轮，不会崩。
                 self.h.sync_main()
+                # T-0604：组内模式首次拉到一个空命名空间时，别把它当成 0 任务。
+                # 只提示一次（Hive 实例记住已提示的项目），不阻断取活。
+                self.h.warn_empty_project_fetch()
                 pending = self.pending()
                 # T-0601：**锁前**预检。必须早于 claim —— claim 是一次 push，
                 # 一旦成功就已经归属，之后再 release 也收不回 fetch/checkout 的
@@ -9905,6 +10168,10 @@ class Worker:
         agent = self.cfg or {}
         out: list[tuple[str, dict]] = []
         for tid, card in pending:
+            # T-0604：项目闸门与机器预检同级，都是「锁前纯读」。顺序上先判
+            # 项目，别组卡不必再跑机器条件匹配。
+            if self._project_skip(tid, card):
+                continue
             ok, reasons = machine_preflight(card, agent)
             if ok:
                 out.append((tid, card))
@@ -10010,8 +10277,13 @@ def cmd_agent(args) -> None:
         if not args.name:
             raise HiveError("agent show 需要 --name")
         cfg = h.agent(args.name)
+        # T-0604：所属项目 / 每项目可见卡数 / 上次组内 fetch 时间。
+        projects = agent_projects(cfg)
+        cards = h.cards()
+        project_cards = {p: sum(1 for c in cards.values() if project_of(c) == p)
+                         for p in projects}
+        last_fetch = last_scoped_fetch_of(h.dir, args.name)
         if getattr(args, "json", False):
-            cards = h.cards()
             rows = []
             for tid, c in sorted(cards.items()):
                 req = machine_requirements_of(c)
@@ -10025,6 +10297,9 @@ def cmd_agent(args) -> None:
             print(json.dumps({
                 "agent": args.name,
                 "config": cfg,
+                "projects": projects,
+                "project_cards": project_cards,
+                "last_scoped_fetch": last_fetch,
                 "machine_digest": machine_digest_of(cfg),
                 "machine_cards": rows,
                 "machine_blocked": [r for r in rows if not r["machine_ok"]],
@@ -10035,10 +10310,14 @@ def cmd_agent(args) -> None:
                     "worktrees", "max_concurrency", "dispatchable"):
             if key in cfg:
                 print(f"  {key:<16} {cfg.get(key)}")
+        print(f"  projects         {projects}")
+        print(f"  上次组内 fetch    {last_fetch or '（从未）'}")
+        print("  项目可见卡:")
+        for project in projects:
+            print(f"    {project:<16} {project_cards[project]} 张")
         print(f"  machine_digest   {machine_digest_of(cfg) or '（不可算）'}")
         if isinstance(cfg.get("machine"), dict):
             print(f"  machine          {cfg['machine']}")
-        cards = h.cards()
         blocked = []
         for tid, c in sorted(cards.items()):
             if not machine_requirements_of(c):
@@ -10069,13 +10348,20 @@ def cmd_agent(args) -> None:
     # 否则一次手滑（或脚本里复制粘贴旧命令）就把某台机器的自动分派悄悄关掉，
     # 而现象只是「这台机器再也不接卡了」，很难查到是登记时被冲掉的。
     p_old = h.dir / "agents" / f"{args.name}.json"
-    dispatchable = bool(getattr(args, "dispatchable", False))
-    if not dispatchable and p_old.exists():
+    old_cfg: dict = {}
+    if p_old.exists():
         try:
-            dispatchable = bool(
-                json.loads(p_old.read_text(encoding="utf-8")).get("dispatchable"))
+            old_cfg = json.loads(p_old.read_text(encoding="utf-8")) or {}
         except (OSError, ValueError):
-            pass
+            old_cfg = {}
+    dispatchable = bool(getattr(args, "dispatchable", False))
+    if not dispatchable and old_cfg:
+        dispatchable = bool(old_cfg.get("dispatchable"))
+    # T-0604：--projects 接受逗号分隔（可多值）；重复登记不传时沿用旧绑定，
+    # 免得改个 command 就把这台机器悄悄打回 default（与 dispatchable 同款坑）。
+    raw_projects = getattr(args, "projects", None)
+    projects = (normalize_projects(raw_projects, strict=True) if raw_projects
+                else agent_projects(old_cfg))
     cfg = {
         "name": args.name,
         "host": (args.host or current_host()).strip().lower(),
@@ -10084,6 +10370,7 @@ def cmd_agent(args) -> None:
         "manual": mode == "manual",
         "abilities": args.abilities or [],
         "capabilities": args.capabilities or [],
+        "projects": projects,
         "repos": repos,
         "launch": args.launch or "",
         "worktrees": args.worktrees or "",
@@ -11191,7 +11478,8 @@ def cmd_result(args) -> None:
 
 def cmd_claim(args) -> None:
     w = Worker(args.dir, args.agent)
-    okc = w.claim(args.task)
+    # 显式人工领取：允许跨项目，但要打告警；自动 work 循环仍受项目闸门约束。
+    okc = w.claim(args.task, project_check=False)
     if okc:
         # CLI 的 claim 只抢租约、不写卡面 owner；而 submit 要求 owner 存在。
         # MCP 的 hive_claim 已在 T-0147 改成「先抢锁后 assign」，CLI 这条路还没跟上，
@@ -11679,6 +11967,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="hive", description="多机 AI Agent 协同任务总线")
     p.add_argument("--dir", default=os.environ.get("HIVE_DIR", "."),
                    help="协调仓库路径（默认 $HIVE_DIR 或当前目录）")
+    p.add_argument("--all-projects", action="store_true",
+                   help="fetch 一次全量 ref（等价 HIVE_FETCH_ALL=1，供总控/看板/doctor/archive）")
     p.add_argument("-V", "--version", action="version", version=VERSION)
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -11704,6 +11994,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--abilities", nargs="*",
                    help="能力注册表，如 code ci docs verify")
     s.add_argument("--capabilities", nargs="*")
+    s.add_argument("--projects", nargs="+", metavar="SLUG",
+                   help="该 agent 加入的项目（逗号分隔或多值，缺省/老配置=default）；"
+                        f"规则 {PROJECT_RULE}")
+    s.add_argument("--all-projects", action="store_true", default=argparse.SUPPRESS,
+                   help="show/add 时用全量 fetch（等价 HIVE_FETCH_ALL=1）")
     s.add_argument("--repo", action="append", metavar="NAME=PATH")
     s.add_argument("--worktrees", help="worktree 根目录")
     s.add_argument("--launch", help="manual 模式下打开 GUI 的命令，支持 {worktree}/{task}/{prompt}")
@@ -11851,6 +12146,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_store)
 
     s = sub.add_parser("doctor", help="检查协调仓库/任务/租约/结果")
+    s.add_argument("--all-projects", action="store_true", default=argparse.SUPPRESS,
+                   help="一次 fetch 全部项目 ref（等价 HIVE_FETCH_ALL=1）")
     s.set_defaults(func=cmd_doctor)
 
     s = sub.add_parser(
@@ -11999,6 +12296,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--agent", default=None,
                    help="按这台机器算每张卡的机器可领性（T-0601）："
                         "--json 每行多 machine_ok / machine_reasons 两个字段")
+    s.add_argument("--all-projects", action="store_true", default=argparse.SUPPRESS,
+                   help="一次 fetch 全部项目 ref（等价 HIVE_FETCH_ALL=1）")
     s.set_defaults(func=cmd_status)
 
     # —— T-0219：冷热分离 ——
@@ -12011,6 +12310,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--restore", metavar="TID", default=None,
                    help="把一张冷卡搬回 tasks/ 并清掉 archived 标记")
     s.add_argument("--json", action="store_true", help="输出结构化 JSON")
+    s.add_argument("--all-projects", action="store_true", default=argparse.SUPPRESS,
+                   help="一次 fetch 全部项目 ref（等价 HIVE_FETCH_ALL=1）")
     s.set_defaults(func=cmd_archive)
 
     s = sub.add_parser("top", help="常驻终端视图：一眼看当前在跑什么（只读，纯标准库）")
@@ -12290,12 +12591,18 @@ def build_parser() -> argparse.ArgumentParser:
                    help="推送 task/<tid> 后自动向 Gitea/GitLab 建 PR（失败不影响任务）")
     s.add_argument("--no-cluster", action="store_true",
                    help="不自动拉起本机集群（默认会拉起，秒级同步进度/租约）")
+    s.add_argument("--all-projects", action="store_true", default=argparse.SUPPRESS,
+                   help="一次 fetch 全部项目 ref（等价 HIVE_FETCH_ALL=1）")
     s.set_defaults(func=cmd_work)
     return p
 
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
+    # T-0604：--all-projects 可以在全局位置，也可以挂在具体子命令后；
+    # 统一翻译成 fetch 层认识的环境变量，命令实现不必各自传参。
+    if getattr(args, "all_projects", False):
+        os.environ["HIVE_FETCH_ALL"] = "1"
     _dashboard_autostart(args)
     try:
         rc = args.func(args)

@@ -2339,6 +2339,27 @@ class Cluster:
                 _log(f"状态落盘失败（忽略）：{exc}")
 
     # -- 节点记录 ---------------------------------------------------------- #
+    @staticmethod
+    def _agent_projects(cfg: dict) -> list[str]:
+        """agent 加入的项目（T-0604）。只做可见性上报，不参与调度。
+
+        这里不 import hive.py（Hive 会反过来 import hive_cluster），所以把
+        projects 的解析规则就地实现一份；老配置无字段 ⇒ 只有 default。
+        """
+        raw = cfg.get("projects")
+        if isinstance(raw, str):
+            items = raw.split(",")
+        elif isinstance(raw, (list, tuple, set)):
+            items = list(raw)
+        else:
+            items = []
+        out: list[str] = []
+        for item in items:
+            p = str(item).strip().lower()
+            if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", p) and p not in out:
+                out.append(p)
+        return out or ["default"]
+
     def _local_agents(self) -> list[dict]:
         out = []
         agents_dir = self.config.hive_dir / "agents"
@@ -2355,11 +2376,13 @@ class Cluster:
                 continue
             if not isinstance(cfg, dict):
                 continue
+            projects = self._agent_projects(cfg)
             out.append({
                 "name": cfg.get("name") or p.stem,
                 "mode": cfg.get("mode") or ("manual" if cfg.get("manual") else "exec"),
                 "host": cfg.get("host") or "",
                 "capabilities": cfg.get("capabilities") or [],
+                "projects": projects,
             })
         return out
 
@@ -2371,6 +2394,8 @@ class Cluster:
         就永远停在启动时刻，看板/体检读盘会把活着的主节点判成失联（T-0297）。
         """
         now_epoch = _now()
+        local_agents = self._local_agents()
+        node_projects = sorted({p for a in local_agents for p in a.get("projects", [])})
         return {
             "id": self.node_id,
             "name": self.config.name,
@@ -2385,8 +2410,10 @@ class Cluster:
             "cluster_id": self.config.cluster_id,
             "hostname": socket.gethostname(),
             "pid": os.getpid(),
-            "agents": self._local_agents(),
+            "agents": local_agents,
             "capabilities": [],
+            # T-0604：总控只要看心跳就知道这台机器覆盖哪些项目组（不做调度）。
+            "projects": node_projects,
             "electable": bool(self.config.electable),
             # 随自述广播出去：别的节点据此排选举顺序，不必各自配置「谁是首选」。
             "priority": int(self.config.leader_priority),
@@ -3990,6 +4017,12 @@ class Cluster:
                 rec = self.nodes.get(nid) or {}
                 peer_ages[str(rec.get("name") or nid)] = round(
                     max(0.0, now_epoch - float(rec.get("last_seen_epoch") or 0.0)), 1)
+            # 更强的可达节点要在**拉票之前**定格：下面那圈 HTTP 投票最多等
+            # 0.8s/peer，测试/弱网里足够让一个刚还 alive 的高权重邻居滑进
+            # suspect，等回来再判就变成「没人比我强」而自封（Windows 上必现）。
+            # 让位判定取选举开始时的快照，语义也更对：本轮开始时存在更强的
+            # 活节点，除非它明确投票给我，否则这一轮就该让它。
+            stronger_at_start = self._has_stronger_peer_locked()
             peers = [dict(rec) for nid, rec in self.nodes.items()
                      if nid != self.node_id and nid in voters and rec.get("url")]
             self._emit_locked(
@@ -4054,7 +4087,8 @@ class Cluster:
             # 自己承认这轮该我当主（可能它正忙、priority 刚改、或它愿意让）。
             # 这时不能反过来以「它更强」为由让位 —— 否则会出现「2/2 全票
             # 当选却让位、然后谁都不当主」的怪圈（现场 T-0328 回归）。
-            stronger_reachable = self._has_stronger_peer_locked()
+            stronger_reachable = (self._has_stronger_peer_locked()
+                                  or stronger_at_start)
             if stronger_reachable and stronger_reachable in votes:
                 stronger_reachable = ""
             can_lead = not stronger_reachable
