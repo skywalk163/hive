@@ -1,0 +1,42 @@
+{
+  "task": "T-0603",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0603",
+  "base": "main",
+  "head": "074ab736a43382f52ea53cf11b3c9b1a0bec8195",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T08:05:14+00:00",
+  "finished_at": "2026-12-02T09:34:53+00:00",
+  "duration_s": 5379.9,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_project_namespace.py tests/test_card_field_preserve.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]",
+        "11 passed in 22.59s",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-0603 项目命名空间 tasks/claim 分治（默认组零迁移）\n\n## 改了什么\n\n- `hive.py`\n  - 新增单点解析层：`check_project_slug` / `project_of` / `project_of_dir` /\n    `card_relpath` / `branch_ref` / `iter_card_files` / `iter_card_paths`。\n    slug 规则 `[a-z0-9][a-z0-9-]{0,31}`，缺省 `default`。\n  - default 卡路径/分支保持字面量 `tasks/T-x.md`、`claim/T-x`、`res/T-x`、\n    `status/T-x`、`task/T-x` 一个字节不变；非默认项目进 `tasks/<p>/T-x.md`\n    与 `claim|res|status|task/<p>/T-x`。\n  - `TASK_FIELDS` 新增 `project`（只在非默认项目写盘，老卡不产生新行）。\n  - `Hive.cards()/card()/save_card()/claim_info()/status_info()/result_info()`、\n    `_card_paths`、`prime_ref_cache`、`cmd_close/reopen/retry/unassign/shelve/\n    unshelve/accept/dispatch_mark/retime_budgets/gc/repair/doctor`、Worker 的\n    `claim/heartbeat/push_status/_write_result` 与手动 submit 全部改走解析层。\n  - CLI：`task new --project`、`task move --id --project`（git mv + 改卡面\n    frontmatter + 提示需人工改名的远端分支）、`task list --project`（可多值）。\n  - `doctor`：非法项目目录名、`project` 字段非法/与目录不一致、同 tid 在\n    默认目录与项目目录同时存在 → error。\n- `hive_archive.py`：热卡扫描改走 `iter_card_files`；冷目录按项目分治\n  （default 仍是 `tasks/archive/YYYY-MM/`），`restore` 按卡的 project 回原位。\n- `hive_store.py`：`_upsert_task` / `ingest_card` 归一化 `project` 字段，\n  老卡补 `default`，命名空间随卡面进 store 快照。\n- 新增 `tests/test_project_namespace.py`（7 个测试）。\n\n## 验证\n\n- `python3 -m pytest -q tests/test_project_namespace.py tests/test_card_field_preserve.py`：11 passed。\n- 相关回归：test_core / test_close_reopen / test_archive / test_claim_backoff /\n  test_status_autosync / test_status_git / test_task_budget / test_task_list_result /\n  test_submit_summary / test_T0492_submit_async / test_dispatch_tracking /\n  test_dispatch_miss：全部通过（分批运行共 282 passed，修了一处 gc ref 前缀问题）。\n- `grep -c '\"tasks\"' hive.py`：改前 25 → 改后 18（剩余均为目录根本身、\n  说明文字或统计 JSON key）。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_store.py",
+    "hive_archive.py",
+    "tests/test_project_namespace.py"
+  ],
+  "changed_files": [
+    "hive.py",
+    "hive_archive.py",
+    "hive_store.py",
+    "tests/test_project_namespace.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "dada4b45f9e44371b762b2e3db4c7e69"
+}
