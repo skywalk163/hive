@@ -1,0 +1,64 @@
+{
+  "task": "T-0613",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0613",
+  "base": "main",
+  "head": "46d35dea7b97ba1751f71c02462dd8d77c5ad2f1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T12:25:15+00:00",
+  "finished_at": "2026-12-02T20:59:07+08:00",
+  "duration_s": 2032.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0572_状态栏恢复.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 64.05s (0:01:04)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0570_计量链路.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 66.99s (0:01:06)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0581_状态栏三弹层.py tests/test_T0581_状态栏行为.py tests/test_T0571_状态栏.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "................                                                         [100%]",
+        "16 passed in 10.83s"
+      ]
+    }
+  ],
+  "summary": "# T-0613 修复摘要（切会话累计输入恒少 1）\n\n## 结论\n\n根因不在计量器本身，也不在 mock：`web服务器.生成统计事件()` 会用事件折叠值覆盖计量器累计/本轮，而事件折叠结果的缓存键 `统计事件键()` 只用了「事件数:末序号」。\n\nA、B 两个会话各跑一轮后事件数都是 12、末序都是 11，B 的统计帧直接命中了 A 的折叠缓存，于是：\n\n- 计量器里 B 已经记了 747；\n- `时补计量帧` 却用 A 的折叠值把 `累计输入/本轮输入/上下文占用` 覆盖成 746。\n\n这正好对上现场「B 的 prompt 是 747，服务端 B 的累计/本轮是 746（= A 的 prompt）」。全程 mock 只收到两条请求（A 746、B 747），没有多发请求，也没有标题生成等旁路调用。\n\n## 改法\n\n`src/web服务器.light`：`统计事件键()` 的缓存键前置会话标识，变成 `会话id:事件数:末序号`，A/B 不再共用折叠缓存。`统计时序缓存` 与 `统计三桶缓存` 都走这个键，一并隔离。\n\n没有改 `记录响应`、`令牌计量器` 的四桶口径，也没有改 `statusbar-format.js`、`webui/style.css`、`webui/index.html`。\n\n## 测试侧一处陈旧断言\n\n修完 B 后，T-0572 的后半段暴露了另一处与 T-0583 冲突的断言：旧断言要求非活跃会话 A 的详情「绝不能带 统计」。T-0583 起非活跃会话允许从自己的事件折种子，A 返回的是自己的 746，并不是 B 的 747。\n\n已把该断言改成更强的口径：A 若带种子，必须等于 A 自己的 prompt（746），且不得等于 B 的 prompt（747）。这仍然锁死「不许串账」，没有放宽成「有就行」。\n\n## 验证\n\nWindows（本机，Python 3.13.18 / Node 22.23.2）：\n\n- `python -m pytest -q -n 0 tests/test_T0572_状态栏恢复.py` → `3 passed in 43.83s`\n- `python -m pytest -q tests/test_T0572_状态栏恢复.py`（仓默认 xdist）→ `3 passed in 69.60s`\n- `python -m pytest -q tests/test_T0570_计量链路.py` → `4 passed in 62.37s`\n- `python -m pytest -q tests/test_T0581_状态栏三弹层.py tests/test_T0581_状态栏行为.py tests/test_T0571_状态栏.py` → `16 passed in 13.78s`\n\nFreeBSD 15.1（192.168.0.88，Python 3.12.13）：\n\n- `python3.12 -m pytest -q -n 0 tests/test_T0572_状态栏恢复.py` → `3 passed in 24.53s`\n- `python3.12 -m pytest -q tests/test_T0570_计量链路.py` → `4 passed in 35.52s`\n- `python3.12 -m pytest -q tests/test_T0581_状态栏三弹层.py tests/test_T0581_状态栏行为.py tests/test_T0571_状态栏.py` → `16 passed in 3.46s`\n\n## 改动文件\n\n- `src/web服务器.light`\n- `tests/test_T0572_状态栏恢复.py`\n\n提交：`46d35de fix(web): 统计折叠缓存键带会话标识，切会话不再串账 (T-0613)`",
+  "error": "",
+  "declared_paths": [
+    "tests/test_T0572_状态栏恢复.py",
+    "src/web服务器.light",
+    "src/令牌计量.light",
+    "src/会话细节.light",
+    "src/上下文.light"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "tests/test_T0572_状态栏恢复.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "4a7ffbd4de984482b0932f778c4308fe"
+}
