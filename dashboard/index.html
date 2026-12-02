@@ -82,6 +82,32 @@
     </div>
   </div>
 
+  <!-- 项目组视图（T-0605）：默认只看本机加入的项目；「全部项目」是显式入口，
+       切过去会在顶栏留一枚胶囊，避免误以为别组的卡「消失」了。 -->
+  <div class="topbar-row project-row">
+    <div class="project-picker">
+      <button type="button" class="btn project-toggle" id="project-toggle"
+              aria-haspopup="true" aria-expanded="false"
+              title="按项目分组查看任务卡">
+        <span class="project-caption">项目</span>
+        <span class="project-summary" id="project-summary">本机项目</span>
+        <span class="project-caret" aria-hidden="true">▾</span>
+      </button>
+      <div class="project-menu" id="project-menu" hidden>
+        <div class="project-menu-head">
+          <span id="project-menu-title">只看这些项目</span>
+          <button type="button" class="btn mini" id="project-all">全部项目</button>
+        </div>
+        <div class="project-list" id="project-list"></div>
+        <p class="project-hint" id="project-hint">
+          默认只显示本机已登记 agent 所属的项目；不勾任何项目等于回到本机项目。
+        </p>
+      </div>
+    </div>
+    <span class="project-pill" id="project-pill" hidden>全部项目</span>
+    <div class="project-stats" id="project-stats" aria-live="polite"></div>
+  </div>
+
   <div class="topbar-row meta">
     <span id="meta">最后更新：—</span>
     <span class="source" id="source">数据源：/api/status</span>
@@ -107,6 +133,15 @@
 </header>
 
 <main class="wrap">
+  <!-- 空态：当前项目下没有任务时明确说出来，并给一键切「全部项目」，
+       绝不静默回退全量（T-0605）。 -->
+  <div class="project-empty" id="project-empty" hidden>
+    <div class="project-empty-text">
+      <strong>当前项目下没有任务</strong>
+      <span id="project-empty-detail"></span>
+    </div>
+    <button type="button" class="btn primary" id="project-empty-all">查看全部项目</button>
+  </div>
   <div class="panel" id="state-panel" hidden></div>
   <div class="ci-strip" id="ci-strip" hidden></div>
 
@@ -297,6 +332,382 @@
 
 <div class="drop-hint" id="drop-hint" aria-hidden="true">松开鼠标即载入 status.json</div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+/* 项目组视图（T-0605）：服务端已经按 ?project= / ?all=1 过滤，这里只做交互层。
+ *  - 多选下拉：来源 /api/projects；选择写 localStorage，URL 带 ?project= 时以 URL 为准（可分享）；
+ *  - 组维度统计：成员 / 待领取 / 在跑 / 待验收 / 阻塞 / 今日完成；
+ *  - 空态：当前项目下没有任务时明确提示，并给一键切「全部项目」。
+ * 不改 app.js：在它之前包一层 fetch，把项目参数带进 /api/status 与 /api/plans 请求。
+ */
+(function () {
+  'use strict';
+
+  var STORE = 'hive.projects';
+  var MODE_LOCAL = 'local';
+  var MODE_ALL = 'all';
+  var MODE_SELECTED = 'selected';
+  var NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
+
+  var state = {
+    mode: MODE_LOCAL,
+    selected: [],   // local 模式下只用于回显勾选，不发请求
+    meta: null,     // /api/projects 结果
+    stats: null,    // 当前视图的组维度统计
+    empty: false,
+    open: false
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function isName(v) { return typeof v === 'string' && NAME_RE.test(v); }
+
+  // ---------- 选择持久化 ----------
+  function readStore() {
+    try {
+      var raw = localStorage.getItem(STORE);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || typeof o !== 'object') return null;
+      if (o.mode === MODE_ALL) return { mode: MODE_ALL, selected: [] };
+      if (o.mode === MODE_SELECTED && Array.isArray(o.selected)) {
+        return { mode: MODE_SELECTED, selected: o.selected.filter(isName) };
+      }
+      return { mode: MODE_LOCAL, selected: [] };
+    } catch (e) { return null; }
+  }
+
+  function writeStore() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({ mode: state.mode, selected: state.selected }));
+    } catch (e) { /* 隐私模式忽略 */ }
+  }
+
+  function readUrl() {
+    try {
+      var p = new URLSearchParams(location.search);
+      var names = [];
+      p.getAll('project').forEach(function (v) {
+        String(v).split(',').forEach(function (x) {
+          x = x.trim();
+          if (x) names.push(x);
+        });
+      });
+      if (p.get('all') === '1' || names.indexOf('*') >= 0) return { mode: MODE_ALL, selected: [] };
+      if (names.length) return { mode: MODE_SELECTED, selected: names.filter(isName) };
+    } catch (e) { /* 老浏览器没有 URLSearchParams 就走默认 */ }
+    return null;
+  }
+
+  var boot = readUrl() || readStore() || { mode: MODE_LOCAL, selected: [] };
+  state.mode = boot.mode;
+  state.selected = boot.selected.slice();
+
+  // ---------- fetch 包装：把项目参数带给 app.js 的请求 ----------
+  var origFetch = window.fetch ? window.fetch.bind(window) : null;
+
+  function decorate(raw) {
+    var u;
+    try { u = new URL(raw, location.origin); } catch (e) { return null; }
+    if (u.pathname !== '/api/status' && u.pathname !== '/api/plans') return null;
+    if (state.mode === MODE_ALL) {
+      u.searchParams.set('all', '1');
+      u.searchParams.delete('project');
+    } else {
+      u.searchParams.delete('all');
+      // 过滤视图不做增量：同一个游标在不同项目集合下内容不同，带旧游标会被
+      // 服务端误判成 unchanged，页面就停在上一组卡上。
+      u.searchParams.delete('since');
+      u.searchParams.delete('project');
+      if (state.mode === MODE_SELECTED) {
+        state.selected.forEach(function (n) { u.searchParams.append('project', n); });
+      }
+    }
+    return u.pathname + (u.search || '');
+  }
+
+  if (origFetch) {
+    window.fetch = function (input, init) {
+      var url = typeof input === 'string' ? input : ((input && input.url) || '');
+      var next = url ? decorate(url) : null;
+      var req = input;
+      if (next && next !== url) {
+        req = (typeof input === 'string') ? next : new Request(next, input);
+      }
+      var p = origFetch(req, init);
+      if (!next || next.indexOf('/api/status') !== 0) return p;
+      return p.then(function (resp) {
+        try {
+          resp.clone().json().then(onStatus).catch(function () {});
+        } catch (e) { /* 克隆失败就只影响统计，不影响主视图 */ }
+        return resp;
+      });
+    };
+  }
+
+  // ---------- 组维度统计 ----------
+  function isToday(iso) {
+    if (!iso) return false;
+    var t = Date.parse(iso);
+    if (isNaN(t)) return false;
+    var d = new Date(t);
+    var n = new Date();
+    return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth()
+      && d.getDate() === n.getDate();
+  }
+
+  /** 租约过期：后端 stale 字段 + 前端按 lease_until 复核（与看板「租约过期」徽标同口径） */
+  function expired(r) {
+    if (r.stale) return true;
+    var t = r.lease_until ? Date.parse(r.lease_until) : NaN;
+    return !isNaN(t) && t < Date.now();
+  }
+
+  function computeStats(rows) {
+    var out = { members: {}, ready: 0, running: 0, accept: 0, blocked: 0, today: 0 };
+    rows.forEach(function (r) {
+      if (!r || typeof r !== 'object') return;
+      var agent = r.claim_agent || r.owner || r.dispatched_to || '';
+      if (agent) out.members[agent] = 1;
+      var stage = String(r.stage || '');
+      var st = String(r.state || '');
+      var result = String(r.result_status || r.result || '');
+      var late = expired(r);
+      // 口径对齐看板列：待领取 = ready 且无人抢锁；在跑 = 已抢锁且没被判过期；
+      // 待验收 = 结果 done 但卡还没关；阻塞 = blocked / failed / conflict / 租约过期。
+      if (st === 'ready' && !(r.claim_agent || r.owner)) out.ready += 1;
+      if ((stage === 'claimed' || stage === 'running') && !late) out.running += 1;
+      if (st !== 'done' && st !== 'closed' && result === 'done') out.accept += 1;
+      // 已经 done/closed 的卡即便还留着旧租约也不算阻塞（与看板异常列同口径）
+      if (st !== 'done' && st !== 'closed'
+        && (st === 'blocked' || st === 'failed' || st === 'conflict' || late)) {
+        out.blocked += 1;
+      }
+      if ((st === 'done' || st === 'closed') && isToday(r.finished_at)) out.today += 1;
+    });
+    out.memberCount = Object.keys(out.members).length;
+    return out;
+  }
+
+  function onStatus(data) {
+    if (!data || data.unchanged === true) return;
+    var rows = Array.isArray(data) ? data : (Array.isArray(data.tasks) ? data.tasks : null);
+    if (!rows) return;
+    state.stats = computeStats(rows);
+    state.empty = rows.length === 0 && state.mode !== MODE_ALL;
+    renderStats();
+    renderEmpty();
+  }
+
+  // ---------- 渲染 ----------
+  function chip(label, value, cls) {
+    var span = document.createElement('span');
+    span.className = 'pstat' + (cls ? ' ' + cls : '');
+    var b = document.createElement('b');
+    b.textContent = String(value);
+    span.appendChild(document.createTextNode(label + ' '));
+    span.appendChild(b);
+    return span;
+  }
+
+  function renderStats() {
+    var box = $('project-stats');
+    if (!box) return;
+    box.textContent = '';
+    if (!state.stats) return;
+    var s = state.stats;
+    box.appendChild(chip('成员', s.memberCount));
+    box.appendChild(chip('待领取', s.ready));
+    box.appendChild(chip('在跑', s.running));
+    box.appendChild(chip('待验收', s.accept));
+    box.appendChild(chip('阻塞', s.blocked, s.blocked ? 'is-bad' : ''));
+    box.appendChild(chip('今日完成', s.today));
+  }
+
+  function localNames() {
+    return (state.meta && state.meta.local) ? state.meta.local : [];
+  }
+
+  function summaryText() {
+    if (state.mode === MODE_ALL) return '全部项目';
+    if (state.mode === MODE_SELECTED) {
+      if (!state.selected.length) return '本机项目';
+      if (state.selected.length <= 2) return state.selected.join(' / ');
+      return '已选 ' + state.selected.length + ' 个项目';
+    }
+    var local = localNames();
+    if (!local.length) return '本机项目';
+    if (local.length <= 3) return '本机 · ' + local.join(' / ');
+    return '本机 · ' + local.length + ' 个项目';
+  }
+
+  function checkedSet() {
+    if (state.mode === MODE_ALL) return null;       // 全选
+    if (state.mode === MODE_SELECTED) return state.selected.slice();
+    return localNames().slice();
+  }
+
+  function renderList() {
+    var box = $('project-list');
+    if (!box) return;
+    box.textContent = '';
+    var meta = state.meta;
+    if (!meta || !Array.isArray(meta.projects)) {
+      var loading = document.createElement('p');
+      loading.className = 'project-hint';
+      loading.textContent = '正在读取项目…';
+      box.appendChild(loading);
+      return;
+    }
+    if (!meta.projects.length) {
+      var none = document.createElement('p');
+      none.className = 'project-hint';
+      none.textContent = '还没有任何项目。';
+      box.appendChild(none);
+      return;
+    }
+    var checked = checkedSet();
+    meta.projects.forEach(function (p) {
+      var row = document.createElement('label');
+      row.className = 'project-item' + (p.local ? ' is-local' : '');
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = p.name;
+      cb.checked = checked === null || checked.indexOf(p.name) >= 0;
+      cb.addEventListener('change', function () { toggle(p.name, cb.checked); });
+      var name = document.createElement('span');
+      name.className = 'project-name';
+      name.textContent = p.name;
+      row.appendChild(cb);
+      row.appendChild(name);
+      if (p.local) {
+        var badge = document.createElement('span');
+        badge.className = 'project-badge';
+        badge.textContent = '本机';
+        row.appendChild(badge);
+      }
+      var metaText = document.createElement('span');
+      metaText.className = 'project-meta';
+      metaText.textContent = (p.count || 0) + ' 卡 · ' + (p.members || 0) + ' 人 · '
+        + (p.running || 0) + ' 在跑';
+      row.appendChild(metaText);
+      box.appendChild(row);
+    });
+  }
+
+  function renderEmpty() {
+    var box = $('project-empty');
+    if (!box) return;
+    if (!state.empty) { box.hidden = true; return; }
+    box.hidden = false;
+    var detail = $('project-empty-detail');
+    if (detail) {
+      var label = state.mode === MODE_SELECTED && state.selected.length
+        ? '（' + state.selected.join(' / ') + '）' : '';
+      detail.textContent = label + ' 换一个项目，或切到全部项目看看。';
+    }
+    // app.js 在 0 张卡时会画成「搁置 undefined」（它自己的空数据集分支）；
+    // 项目视图让「0 张」变成常态，这里把那一格补成 0，不改 app.js。
+    var shelfNum = document.querySelector('#stats .stat-shelf b');
+    if (shelfNum && shelfNum.textContent === 'undefined') shelfNum.textContent = '0';
+  }
+
+  function renderAll() {
+    var summary = $('project-summary');
+    if (summary) summary.textContent = summaryText();
+    var pill = $('project-pill');
+    if (pill) pill.hidden = state.mode !== MODE_ALL;
+    var toggle = $('project-toggle');
+    if (toggle) toggle.setAttribute('aria-expanded', state.open ? 'true' : 'false');
+    var menu = $('project-menu');
+    if (menu) menu.hidden = !state.open;
+    renderList();
+    renderStats();
+    renderEmpty();
+  }
+
+  // ---------- 选择变更 ----------
+  function applyMode(mode, selected) {
+    state.mode = mode;
+    state.selected = (selected || []).slice();
+    writeStore();
+    state.stats = null;
+    state.empty = false;
+    renderAll();
+    var btn = $('refresh-now');
+    if (btn) btn.click();      // 复用 app.js 的刷新（它自己会走被包装的 fetch）
+  }
+
+  function toggle(name, on) {
+    if (!isName(name)) return;
+    var base;
+    if (state.mode === MODE_ALL) {
+      base = (state.meta && state.meta.projects || []).map(function (p) { return p.name; });
+    } else if (state.mode === MODE_LOCAL) {
+      base = localNames().slice();
+    } else {
+      base = state.selected.slice();
+    }
+    var next = base.filter(function (n) { return n !== name; });
+    if (on) next.push(name);
+    if (!next.length) { applyMode(MODE_LOCAL, []); return; }
+    applyMode(MODE_SELECTED, next);
+  }
+
+  function useAll() {
+    applyMode(MODE_ALL, []);
+  }
+
+  // ---------- 事件 ----------
+  function bind() {
+    var toggleBtn = $('project-toggle');
+    var menu = $('project-menu');
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        state.open = !state.open;
+        renderAll();
+      });
+    }
+    if (menu) menu.addEventListener('click', function (e) { e.stopPropagation(); });
+    document.addEventListener('click', function () {
+      if (state.open) { state.open = false; renderAll(); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && state.open) { state.open = false; renderAll(); }
+    });
+    var allBtn = $('project-all');
+    if (allBtn) allBtn.addEventListener('click', function () { useAll(); });
+    var emptyAll = $('project-empty-all');
+    if (emptyAll) emptyAll.addEventListener('click', function () { useAll(); });
+    var pill = $('project-pill');
+    if (pill) {
+      pill.title = '当前是全部项目视图；点一下回到本机项目';
+      pill.addEventListener('click', function () { applyMode(MODE_LOCAL, []); });
+    }
+    renderAll();
+    loadMeta();
+  }
+
+  function loadMeta() {
+    if (!origFetch) return;
+    var p = state.mode === MODE_ALL ? '/api/projects?all=1' : '/api/projects';
+    origFetch(p, { cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.ok) return;
+        state.meta = d;
+        renderAll();
+      })
+      .catch(function () { renderAll(); });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bind);
+  } else {
+    bind();
+  }
+})();
+</script>
 
 <script src="app.js" defer></script>
 </body>

@@ -94,6 +94,7 @@ STATIC_FILES = {
 API_CI = "/ci.json"
 
 API_PATH = "/api/status"
+API_PROJECTS = "/api/projects"
 API_CONFIG = "/api/config"
 API_TASK = "/api/task"
 API_PUSH = "/api/push"
@@ -114,12 +115,181 @@ CHAT_KINDS = ("note", "question", "answer")
 
 # 任务卡目录：默认就是协调仓根的 tasks/；测试可以替换这个模块级变量指向临时目录。
 TASKS_DIR = HIVE_ROOT / "tasks"
+# agent 登记目录：默认协调仓根的 agents/；测试同样可以替换（T-0605）。
+AGENTS_DIR = HIVE_ROOT / "agents"
 # 派发接口的任务号必须严格是 T-四位数字：这里比 /api/push 的 TID_RE 更严，
 # 因为接口会把任务号直接拼进文件名（TID_RE 允许 `../`，拼路径就成了穿越口子）。
 DISPATCH_TID_RE = re.compile(r"^T-\d{4}$")
 DISPATCH_FORMATS = ("markdown", "json")
 CONFIG_PATH = BASE_DIR / "settings.json"
 NO_STORE = "no-store, no-cache, must-revalidate, max-age=0"
+
+# ---- 项目命名空间（T-0603）在看板侧的投影（T-0605）----
+# 卡面 → 项目：tasks/T-x.md 属 default，tasks/<slug>/T-x.md 属 <slug>。
+# `hive status --json` 的行里没有 project 字段，所以看板自己扫一遍 tasks/
+# 建 tid → 项目索引；索引按目录 mtime + 短 TTL 缓存，每 15s 一次的
+# /api/status 不必重新 stat 几百个文件。过滤只在响应层做（快照仍是全量），
+# 每张卡的字段一个都不动，只是集合变小。
+DEFAULT_PROJECT = "default"
+PROJECT_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+_PROJECT_INDEX_CACHE = {"key": None, "at": 0.0, "index": {}}
+_PROJECT_INDEX_TTL = 5.0
+
+
+def scan_project_index(tasks_dir=None):
+    """扫 tasks/ 得到 {tid: 项目名}；坏目录/无权限返回空表（看板照常开）。"""
+    base = Path(tasks_dir or TASKS_DIR)
+    index = {}
+    try:
+        for p in base.glob("*.md"):
+            index[p.stem] = DEFAULT_PROJECT
+        for d in base.iterdir():
+            if not d.is_dir() or d.name in ("archive", DEFAULT_PROJECT):
+                continue
+            if not PROJECT_SLUG_RE.match(d.name):
+                continue
+            for p in d.glob("*.md"):
+                index[p.stem] = d.name
+    except OSError:
+        return index
+    return index
+
+
+def project_index(tasks_dir=None):
+    """带缓存的 tid → 项目索引；目录 mtime 变了立即重扫，否则 5s 内复用。"""
+    base = Path(tasks_dir or TASKS_DIR)
+    try:
+        st = base.stat()
+        key = (str(base), st.st_mtime_ns)
+    except OSError:
+        key = (str(base), None)
+    cached = _PROJECT_INDEX_CACHE
+    now = time.time()
+    if cached["key"] == key and (now - cached["at"]) < _PROJECT_INDEX_TTL:
+        return cached["index"]
+    index = scan_project_index(base)
+    cached.update({"key": key, "at": now, "index": index})
+    return index
+
+
+def project_of_tid(tid, index=None):
+    """一张卡属于哪个项目；索引里没有（测试造的行 / 旧快照）按 default 算。"""
+    index = project_index() if index is None else index
+    return index.get(str(tid), DEFAULT_PROJECT)
+
+
+def row_project(row, index=None):
+    """行上显式带了合法 project 就以它为准（新快照），否则回退到磁盘索引。"""
+    row = row if isinstance(row, dict) else {}
+    proj = str(row.get("project") or "").strip()
+    if PROJECT_SLUG_RE.match(proj):
+        return proj
+    return project_of_tid(row.get("id"), index)
+
+
+def local_agent_projects(agents_dir=None):
+    """本机已登记 agent 声明的 projects 并集；没人声明就退化为 ['default']。"""
+    base = Path(agents_dir or AGENTS_DIR)
+    out = []
+    try:
+        files = sorted(base.glob("*.json"))
+    except OSError:
+        files = []
+    for p in files:
+        if p.name == ".gitkeep":
+            continue
+        try:
+            cfg = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        vals = cfg.get("projects") if isinstance(cfg, dict) else None
+        if isinstance(vals, str):
+            vals = [x.strip() for x in vals.split(",") if x.strip()]
+        if not isinstance(vals, list):
+            continue
+        for v in vals:
+            name = str(v).strip()
+            if PROJECT_SLUG_RE.match(name) and name not in out:
+                out.append(name)
+    return out or [DEFAULT_PROJECT]
+
+
+def known_projects(agents_dir=None):
+    """所有已知项目：磁盘上出现过的 + 本机 agent 声明的 + default。"""
+    names = {DEFAULT_PROJECT}
+    names.update(project_index().values())
+    names.update(local_agent_projects(agents_dir))
+    return sorted(names)
+
+
+def parse_project_query(query):
+    """解析项目过滤参数 → (mode, names)。
+
+    * ``?all=1`` / ``?project=*`` → ("all", [])      全量视图（与升级前一致）
+    * ``?project=a&project=b`` / ``?project=a,b`` → ("selected", [a, b])
+    * 不带参数 → ("local", 本机 agent projects 并集)
+    """
+    names = []
+    for item in (query.get("project") or []):
+        for part in str(item).split(","):
+            part = part.strip()
+            if part:
+                names.append(part)
+    all_flag = str((query.get("all") or [""])[0]).strip().lower() in (
+        "1", "true", "yes", "on")
+    if all_flag or "*" in names:
+        return "all", []
+    if names:
+        return "selected", names
+    return "local", local_agent_projects()
+
+
+def project_filter_set(mode, names):
+    """把 (mode, names) 收敛成项目的集合；selected 里的非法名不匹配任何卡。"""
+    if mode == "all":
+        return None
+    wanted = {n for n in names if PROJECT_SLUG_RE.match(n)}
+    if not wanted and mode == "local":
+        wanted = {DEFAULT_PROJECT}
+    return wanted
+
+
+def filter_rows(rows, mode, names):
+    """按项目过滤快照行（不改行内字段，只筛集合）。"""
+    wanted = project_filter_set(mode, names)
+    if wanted is None:
+        return list(rows)
+    index = project_index()
+    return [r for r in rows if isinstance(r, dict)
+            and row_project(r, index) in wanted]
+
+
+def board_from_rows(rows):
+    """过滤后的 board 摘要：与 dispatch_tracking.summarize_board 同口径。
+
+    快照里带的 board 是**全量**的卡面摘要；视图过滤后如果原样透传，
+    顶栏的「待分配 / 在跑」计数就和列表对不上了。这里只用行上已有的
+    stage / owner / dispatched_to 重算，字段形态与原函数保持一致。
+    """
+    counts = {}
+    by_stage = {}
+    by_agent = {}
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        tid = str(r.get("id"))
+        stage = str(r.get("stage") or "pending")
+        by_stage.setdefault(stage, []).append(tid)
+        counts[stage] = counts.get(stage, 0) + 1
+        agent = r.get("dispatched_to") or r.get("owner")
+        if agent:
+            by_agent.setdefault(str(agent), []).append(tid)
+    out = {"total": len(rows), "counts": counts}
+    for stage, tids in by_stage.items():
+        out[stage] = sorted(tids)
+    if by_agent:
+        out["by_agent"] = {a: sorted(tids) for a, tids in sorted(by_agent.items())}
+    return out
 
 # 任务操作代理：后端调用 hive CLI 真正执行（前端按钮 -> 这里 -> python3 hive.py）
 HIVE_PY = HIVE_ROOT / "hive.py"
@@ -937,6 +1107,9 @@ def build_handler(status_path, write_auth="off"):
             if path == API_PATH:
                 self.serve_status()
                 return
+            if path == API_PROJECTS:
+                self.serve_projects()
+                return
             if path == API_CONFIG:
                 self.serve_config_get()
                 return
@@ -1109,7 +1282,7 @@ def build_handler(status_path, write_auth="off"):
         # ---- /api/config：系统只读信息 + 服务端共享看板默认（GET/POST） ----
         def system_info(self):
             hc = self.load_hive_config()
-            agents_dir = HIVE_ROOT / "agents"
+            agents_dir = AGENTS_DIR
             agents = []
             if agents_dir.is_dir():
                 for p in sorted(agents_dir.glob("*.json")):
@@ -1183,7 +1356,7 @@ def build_handler(status_path, write_auth="off"):
             self.save_hive_config(hc)
 
         def _reconcile_agents(self, agents):
-            agents_dir = HIVE_ROOT / "agents"
+            agents_dir = AGENTS_DIR
             agents_dir.mkdir(parents=True, exist_ok=True)
             seen = set()
             for a in agents:
@@ -1339,6 +1512,9 @@ def build_handler(status_path, write_auth="off"):
         def serve_status(self):
             query = parse_qs(urlparse(self.path).query)
             since = since_arg(query)
+            # T-0605：项目维度。all → 全量（与升级前逐字段一致）；其余在
+            # 响应层按 tid → 项目过滤，快照本身不动。
+            p_mode, p_names = parse_project_query(query)
             try:
                 raw = Path(status_path).read_text(encoding="utf-8-sig")
             except FileNotFoundError:
@@ -1362,7 +1538,12 @@ def build_handler(status_path, write_auth="off"):
             # 游标才有效；旧后端 seq=None，整段增量逻辑直接放行到全量响应。
             # 内容维度是 T-0384 修复：卡面变了但 seq 没变时必须让游标前进，否则
             # 前端带回旧游标会一直拿到 unchanged，页面永远停在旧卡面。
-            cursor = (combined_cursor(seq, overlay_epoch(), snapshot_signature(data))
+            # T-0605：过滤视图把「项目集合」也揉进指纹——同一个序号在不同项目
+            # 集合下内容不同，不区分就会把 A 组的游标错认成 B 组「没变化」。
+            sig = snapshot_signature(data)
+            if p_mode != "all":
+                sig = "%s|%s|%s" % (sig, p_mode, ",".join(sorted(p_names)))
+            cursor = (combined_cursor(seq, overlay_epoch(), sig)
                       if seq is not None else None)
             headers = self._snapshot_headers(cursor)
 
@@ -1389,17 +1570,77 @@ def build_handler(status_path, write_auth="off"):
                     return
                 self._merge_pushed(tasks)
                 self._merge_cluster(tasks)
-                payload = {"tasks": tasks, "sync_health": health}
+                shown = filter_rows(tasks, p_mode, p_names)
+                payload = {"tasks": shown, "sync_health": health}
                 if isinstance(data.get("board"), dict):
-                    payload["board"] = data["board"]
-                self._send_json(200, payload, extra_headers=headers)
+                    # 全量视图原样透传；过滤视图按筛选后的行重算，避免顶栏
+                    # 计数与列表对不上。
+                    payload["board"] = (data["board"] if p_mode == "all"
+                                        else board_from_rows(shown))
+                self._send_json(200, payload,
+                                extra_headers=self._project_headers(
+                                    p_mode, p_names, shown, headers))
                 return
             # 裸数组（旧后端 / 手工导出的快照）：**响应体结构保持不变**，
             # 这是既有契约（T-0191：元信息走响应头，不改数组结构）。
             # 同步健康度走响应头 + 前端 local_stale 降级路径。
             self._merge_pushed(data)
             self._merge_cluster(data)
-            self._send_json(200, data, extra_headers=headers)
+            shown = filter_rows(data, p_mode, p_names)
+            self._send_json(200, shown,
+                            extra_headers=self._project_headers(
+                                p_mode, p_names, shown, headers))
+
+        # ---- /api/projects：组选择器的数据源（T-0605）----
+        def serve_projects(self):
+            """所有已知项目 + 每组卡数 / 成员数 / 在跑数。
+
+            - 项目全集：磁盘上出现过的任务目录 + 本机 agent 声明的 projects
+              + default；
+            - 卡数按磁盘上的卡文件算（快照可能比磁盘旧，计数只认卡文件）；
+            - 成员数 / 在跑数来自当前快照的行，快照缺失时按 0 算；
+            - 本机所属项目在 local 里，前端据此置顶并标「本机」。
+            """
+            query = parse_qs(urlparse(self.path).query)
+            index = project_index()
+            local = local_agent_projects()
+            names = known_projects()
+            counts = {n: 0 for n in names}
+            for proj in index.values():
+                counts[proj] = counts.get(proj, 0) + 1
+            members, running, ready = {}, {}, {}
+            for r in load_status_map(status_path).values():
+                if not isinstance(r, dict):
+                    continue
+                proj = row_project(r, index)
+                agent = str(r.get("claim_agent") or r.get("owner") or "").strip()
+                if agent:
+                    members.setdefault(proj, set()).add(agent)
+                stage = str(r.get("stage") or "")
+                if stage in ("claimed", "running"):
+                    running[proj] = running.get(proj, 0) + 1
+                if stage in ("pending", "dispatched"):
+                    ready[proj] = ready.get(proj, 0) + 1
+            mode, selected = parse_project_query(query)
+            ordered = sorted(names, key=lambda n: (0 if n in local else 1, n))
+            projects = [{
+                "name": n,
+                "count": counts.get(n, 0),
+                "members": len(members.get(n, ())),
+                "running": running.get(n, 0),
+                "ready": ready.get(n, 0),
+                "local": n in local,
+            } for n in ordered]
+            self._send_json(200, {
+                "ok": True,
+                "default": DEFAULT_PROJECT,
+                "mode": mode,
+                "local": local,
+                "selected": ([] if mode == "all"
+                             else (selected if mode == "selected" else local)),
+                "total": sum(counts.values()),
+                "projects": projects,
+            })
 
         def _snapshot_headers(self, cursor=None):
             """快照时刻 + 增量游标 + 刷新心跳。
@@ -1423,6 +1664,23 @@ def build_handler(status_path, write_auth="off"):
                     os.stat(refresh_stamp_path(status_path)).st_mtime)
             except OSError:
                 pass
+            return headers
+
+        def _project_headers(self, mode, names, rows, headers):
+            """过滤视图的项目元信息（全量视图一个头都不加，保持升级前原样）。
+
+            元信息走响应头而不是响应体：裸数组形态的契约不能动；前端据
+            X-Hive-Project-Empty 画空态（「当前项目下没有任务」+ 一键切全部），
+            绝不静默回退全量。
+            """
+            if mode == "all":
+                return headers
+            valid = [n for n in names if PROJECT_SLUG_RE.match(n)]
+            headers = dict(headers or {})
+            headers["X-Hive-Project-Mode"] = mode
+            headers["X-Hive-Projects"] = ",".join(valid)
+            if not rows:
+                headers["X-Hive-Project-Empty"] = "1"
             return headers
 
         def _merge_pushed(self, rows):
@@ -1703,6 +1961,11 @@ def build_handler(status_path, write_auth="off"):
             except OSError as exc:
                 self._send_json(500, {"ok": False, "error": "计划文件读写失败: %s" % exc})
                 return
+            # T-0605：计划 Tab 同样尊重项目选择——计划关联的任务只要有一张
+            # 落在当前项目集合里就展示；还没挂任务的计划不归任何组，默认保留
+            # （否则「刚建的组计划」会立刻从默认视图里消失）。
+            p_mode, p_names = parse_project_query(q)
+            items = self.filter_plans(items, p_mode, p_names)
             counts = {"active": 0, "completed": 0, "closed": 0}
             for plan in items:
                 if plan["status"] in counts:
@@ -1712,6 +1975,22 @@ def build_handler(status_path, write_auth="off"):
             if consumed:
                 payload["commands"] = consumed
             self._send_json(200, payload)
+
+        def filter_plans(self, items, mode, names):
+            """计划按项目过滤：关联任务只要有一张在当前集合里就留下。"""
+            wanted = project_filter_set(mode, names)
+            if wanted is None:
+                return items
+            index = project_index()
+            out = []
+            for plan in items:
+                tids = [str(t) for t in (plan.get("task_ids") or [])]
+                if not tids:
+                    out.append(plan)
+                    continue
+                if any(project_of_tid(t, index) in wanted for t in tids):
+                    out.append(plan)
+            return out
 
         def consume_plan_commands(self, ps, tasks_by_id):
             """把集群留言里新到的计划指令执行掉（任意机器发的都算）。
