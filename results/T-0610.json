@@ -1,0 +1,47 @@
+{
+  "task": "T-0610",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0610",
+  "base": "main",
+  "head": "433606247ebe1a0d1bfdf0c793354d03ef17c037",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T13:10:51+00:00",
+  "finished_at": "2026-12-02T21:17:45+08:00",
+  "duration_s": 414.3,
+  "verify": [
+    {
+      "cmd": "node --check webui/app.js && node tests/statusbar_format_node_test.js",
+      "code": 0,
+      "tail": [
+        "statusbar-format: 36 passed, 0 failed"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0581_状态栏三弹层.py tests/test_T0581_状态栏行为.py tests/test_T0571_状态栏.py tests/test_T0572_状态栏恢复.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...................                                                      [100%]",
+        "19 passed in 52.20s"
+      ]
+    }
+  ],
+  "summary": "# T-0610 提交摘要（底栏读数槽定宽）\n\n## 实现\n\n`webui/style.css` 把 8 个底栏读数槽从 inline 改为 `inline-block`，并同时锁死 `width / min-width / max-width`、`flex-shrink: 0`：\n\n- `.sb-phase`：9ch\n- `.sb-elapsed`：9ch\n- `#sb-turns`、`#sb-steps`：3ch\n- `#turn-tps`：12ch\n- `#sb-total`：7ch\n- `#sb-cache`：4ch\n- `.sb-ctx-pct`：5ch\n\n弹层 `.sb-dialog-value` 增加 `min-width: 9ch`、`white-space: nowrap`、右对齐；`dd` 加 `nowrap`。`webui/index.html` 未改，三段结构与既有 id 原样保留；1280 宽三段仍全部可见，窄窗继续走既有 ellipsis。\n\n`tests/test_T0610_底栏定宽.py` 用静态判据锁住：8 槽三方定宽、槽容量、位数从 1 位变 2 位时后续节点累计偏移不变、弹层列稳定、1280 可见、结构红线。\n\n## 本次重提的变化\n\n上次 verify 卡在 T-0572 基线红。T-0613 已单独修好并合入 main（82e4272），本 worktree 已把 main 合进来，T-0572 转绿。除 merge 外没有改 T-0610 的 CSS/测试。\n\n## 验证\n\nWindows：\n\n- `node --check webui/app.js` → 通过\n- `node tests/statusbar_format_node_test.js` → `statusbar-format: 36 passed, 0 failed`\n- `python -m pytest -q tests/test_T0581_状态栏三弹层.py tests/test_T0581_状态栏行为.py tests/test_T0571_状态栏.py tests/test_T0572_状态栏恢复.py` → `19 passed in 51.93s`\n- `python -m pytest -q tests/test_T0610_底栏定宽.py` → `5 passed in 14.02s`\n\n## 改动文件\n\n- `webui/style.css`\n- `tests/test_T0610_底栏定宽.py`",
+  "error": "",
+  "declared_paths": [
+    "webui/style.css",
+    "webui/index.html",
+    "tests/test_T0610_底栏定宽.py"
+  ],
+  "changed_files": [
+    "tests/test_T0610_底栏定宽.py",
+    "webui/style.css"
+  ],
+  "out_of_paths": [],
+  "lease_id": "733e563d00e24715bfbe904cac02a0ae"
+}
