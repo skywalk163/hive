@@ -102,6 +102,7 @@ API_CLUSTER = "/api/cluster"
 API_DISPATCH_PROMPT = "/api/dispatch-prompt"
 API_CHAT = "/api/chat"
 API_PLANS = "/api/plans"
+API_SERIES = "/api/series"
 API_UPGRADE = "/api/upgrade"
 API_SESSION = "/api/session"
 
@@ -1125,6 +1126,9 @@ def build_handler(status_path, write_auth="off"):
             if path == API_PLANS:
                 self.serve_plans_get()
                 return
+            if path == API_SERIES:
+                self.serve_series_get()
+                return
             if path == API_UPGRADE:
                 self.serve_upgrade_get()
                 return
@@ -2060,6 +2064,47 @@ def build_handler(status_path, write_auth="off"):
                     self.post_chat_note("📋 %s" % res.get("message"), res.get("scope") or "hall")
             return [{"id": r.get("message_id"), "ok": bool(r.get("ok")),
                      "message": r.get("message") or r.get("error") or ""} for r in results]
+
+        # ---- /api/series：系列只读聚合（系列 Tab 的唯一读口）----
+        #
+        # 系列不是调度单元：这里只读快照、每次现算，不落库、不写审计、不鉴权。
+        # 状态快照行里 project 缺省不写（默认组零迁移），这里统一补成 default。
+        def serve_series_get(self):
+            q = parse_qs(urlparse(self.path).query)
+            name = (q.get("name") or [""])[0].strip()
+            try:
+                import hive_series as hs
+            except ImportError as exc:
+                self._send_json(500, {"ok": False, "error": "系列模块不可用: %s" % exc})
+                return
+            rows = {}
+            for tid, rec in load_status_map(status_path).items():
+                row = dict(rec)
+                row["id"] = tid
+                row["project"] = str(rec.get("project") or "default")
+                rows[tid] = row
+            groups = hs.collect(rows)
+
+            def one(s):
+                item = s.to_dict()
+                item["range"] = s.range_text()
+                item["last_activity"] = hs.last_activity(s, rows)
+                done, total = hs.verify_progress(s, rows)
+                item["verify_done"], item["verify_total"] = done, total
+                item["progress"] = {"done": s.by_state.get("done", 0),
+                                    "total": s.count}
+                item["member_rows"] = hs.detail_rows(s, rows)
+                return item
+
+            if name:
+                s = groups.get(name)
+                if s is None:
+                    self._send_json(404, {"ok": False, "error": "没有系列 %s" % name})
+                    return
+                self._send_json(200, {"ok": True, "series": one(s)})
+                return
+            items = [one(groups[n]) for n in sorted(groups)]
+            self._send_json(200, {"ok": True, "series": items, "count": len(items)})
 
         def serve_plans_post(self):
             length = self._read_length()

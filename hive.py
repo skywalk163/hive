@@ -106,6 +106,30 @@ def project_of(card) -> str:
     return project_of_dir(p) if p else DEFAULT_PROJECT
 
 
+def series_row_fields(card) -> dict:
+    """状态行里项目/系列相关的只读字段（T-0606）。
+
+    default 项目、无系列的卡**一个键都不加** —— 老 `status --json` /
+    `task list --json` 的行结构与输出逐字节不变；只有真的带了信息才出现。
+    """
+    card = card or {}
+    out: dict = {}
+    project = project_of(card)
+    if project != DEFAULT_PROJECT:
+        out["project"] = project
+    if hive_series is not None:
+        name = hive_series.series_of(card)
+        if name:
+            out["series"] = name
+            out["series_role"] = hive_series.series_role_of(card)
+    else:  # pragma: no cover - 残缺部署：没有聚合模块也照样能把字段透出来
+        name = str(card.get("series") or "").strip()
+        if name:
+            out["series"] = name
+            out["series_role"] = str(card.get("series_role") or "main")
+    return out
+
+
 def card_relpath(tid, project=DEFAULT_PROJECT) -> str:
     """任务卡相对协调仓的路径（正斜杠，供 git / Path 共用）。"""
     p = check_project_slug(project)
@@ -293,6 +317,13 @@ try:
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_machine = None  # type: ignore[assignment]
 
+# 系列任务聚合（T-0606）：只读逻辑组，不参与调度。可选依赖，残缺部署里
+# 没有这个文件时 `series` 字段仍能写盘/保留，只是 `hive series` 命令不可用。
+try:
+    import hive_series
+except ImportError:  # pragma: no cover - 只在残缺部署上走到
+    hive_series = None  # type: ignore[assignment]
+
 DEFAULT_MAX_PER_REPO = 1
 # 一张卡最多被看门狗**自动**回收几次；超了就转 blocked 退出流水线，不再无限重派。
 # 0 = 一次都不许自动重派（首次判死即 blocked）。人工显式 `hive retry` 不受此限。
@@ -363,6 +394,9 @@ TASK_FIELDS = [
     # T-0603：项目命名空间。缺省不写在卡面上；只在非默认项目写这一行，
     # 老卡的字节不变。位置放在 base 之后、state 之前，diff 好读。
     "project",
+    # T-0606：系列任务。同系列 = 一个只读逻辑组，只用于聚合与收尾核验；
+    # 不改变单卡状态机，删掉这两个字段卡的一切行为不变。缺省不写。
+    "series", "series_role",
     "priority", "needs", "paths", "locks", "verify", "depends_on",
     "lease_minutes", "timeout_minutes", "created", "retries", "max_retries",
     # T-0188 追加到列表末尾（不动已有顺序）：避免所有旧卡被大面积重写。
@@ -411,6 +445,8 @@ TASK_FIELDS = [
 
 # 值 = 该档位的分数下限（显式声明时把自动评分抬到这个下限）。
 COMPLEXITY_LEVELS = {"low": 0, "medium": 3, "high": 7, "xl": 18}
+# 系列角色（T-0606）：只影响收尾核验口径，不影响领取。
+SERIES_ROLE_CHOICES = ["main", "verify", "docs", "followup"]
 # 有进度上报的卡视为「还在跑」的宽限期（分钟）：心跳晚一点不该立刻判异常。
 STALE_GRACE_MINUTES = 15
 # manual 这类靠人/定时任务来接单的 agent，10 分钟派单窗口太短。
@@ -4169,6 +4205,7 @@ class Hive:
             "title": str(card.get("title") or ""),
             "repo": str(card.get("repo") or ""),
             "priority": str(card.get("priority") or ""),
+            **series_row_fields(card),
             # 机器硬条件（T-0600）：只读展示。老卡没有该字段 → {} / ""，
             # 别的列一个字都不变（`task list` 的文本输出也不显示这两列）。
             "machine": machine_requirements_of(card),
@@ -7800,6 +7837,8 @@ class Hive:
                 "dispatched_at": c.get("dispatched_at") or "",
                 "title": c.get("title", ""),
                 "repo": c.get("repo") or "",
+                # T-0606：项目/系列只读字段，老卡不出现这些键（输出不变）。
+                **series_row_fields(c),
                 "priority": c.get("priority") or "",
                 "depends_on": c.get("depends_on") or [],
                 "claim": f"{claim.get('agent')}@{claim.get('claimed_at', '')[5:16]}"
@@ -10639,6 +10678,22 @@ def cmd_task(args) -> None:
            if p.stem.split("-")[1].isdigit()]
     tid = args.id or f"T-{max(ids, default=0) + 1:04d}"
     project = check_project_slug(getattr(args, "project", None))
+    # T-0606：系列是只读逻辑组，只落两个字段，不改变领取与状态机。
+    series_name, series_role = "", ""
+    if getattr(args, "series", None):
+        if hive_series is None:
+            raise HiveError("缺少 hive_series.py：把它拷到 hive.py 同目录再试")
+        try:
+            series_name = hive_series.check_series_slug(args.series)
+        except hive_series.SeriesError as e:
+            raise HiveError(str(e)) from e
+        series_role = str(getattr(args, "series_role", None) or "").strip()
+        if series_role and series_role not in hive_series.SERIES_ROLES:
+            raise HiveError(
+                f"非法 --series-role {series_role!r}：只能是 "
+                + " / ".join(hive_series.SERIES_ROLES))
+    elif getattr(args, "series_role", None):
+        raise HiveError("--series-role 必须和 --series 一起给")
     rel = card_relpath(tid, project)
     if (h.dir / rel).exists():
         raise HiveError(f"{tid} 已存在")
@@ -10661,6 +10716,7 @@ def cmd_task(args) -> None:
         "id": tid, "title": args.title, "repo": args.repo, "base": args.base,
         "state": "ready", "owner": None, "agent": None, "priority": args.priority,
         **({"project": project} if project != DEFAULT_PROJECT else {}),
+        **({"series": series_name} if series_name else {}),
         "needs": args.needs or [], "paths": args.paths or [], "verify": args.verify or [],
         "depends_on": args.depends or [], "fresh": False, "lease_minutes": lease,
         "timeout_minutes": timeout, "created": iso(),
@@ -10668,6 +10724,9 @@ def cmd_task(args) -> None:
     }
     if args.complexity:
         card["complexity"] = args.complexity
+    # series_role 缺省 main：只在显式声明了非默认角色时才写卡面。
+    if series_name and series_role and series_role != "main":
+        card["series_role"] = series_role
     # 只在出题人真的声明了才写：空字段不该把每张旧卡的 frontmatter 都改一遍
     if getattr(args, "verify_requires", None):
         card["verify_requires"] = args.verify_requires
@@ -10703,11 +10762,194 @@ def cmd_task(args) -> None:
     h._invalidate_project_index()
     log(f"已创建 {tid}；时间预算 timeout={timeout}m lease={lease}m "
         f"（{budget['note']}）")
+    if series_name:
+        log(f"{tid} 属于系列 {series_name}"
+            f"（角色 {series_role or 'main'}）")
     if machine_reqs:
         log(f"{tid} 机器条件：{machine_text_of(card)}")
     if getattr(args, "local_artifacts", None):
         log(f"{tid} 本机产物卡：结果物只存在于 {args.local_artifacts}，"
             f"manual={'true' if card.get('manual') else 'false'}")
+
+
+def _series_rows(h: "Hive") -> dict:
+    """卡面 + 显示态 + owner + 项目，供系列聚合用（只读，不改任何东西）。"""
+    out = {}
+    for tid, c in h.cards().items():
+        res = h.result_info(tid) or {}
+        claim = h.claim_info(tid) or {}
+        owner = c.get("owner") or claim.get("agent") or ""
+        if not owner and res.get("status") in ("done", "failed"):
+            owner = str(res.get("agent") or "")
+        row = dict(c)
+        row["id"] = tid
+        row["state"] = h.display_state(c, claim, res)
+        row["owner"] = owner
+        row["project"] = project_of(c)
+        # 最近活动：创建 / 领取 / 交付里最晚的那个时间点（ISO 串按字典序可比）。
+        row["_activity"] = max(str(c.get("created") or ""),
+                               str(claim.get("claimed_at") or ""),
+                               str(res.get("finished_at") or ""))
+        out[tid] = row
+    return out
+
+
+def _series_verify_text(s, rows: dict) -> str:
+    done, total = hive_series.verify_progress(s, rows)
+    if not total:
+        return "无收尾核验卡"
+    return f"{done}/{total}"
+
+
+def _series_last_activity(s, rows: dict) -> str:
+    return hive_series.last_activity(s, rows)
+
+
+def _print_series_list(groups: dict, rows: dict) -> None:
+    if not groups:
+        print("（没有任何带 series 的卡）")
+        return
+    print(f"{'SERIES':<32} {'RANGE':<22} {'PROGRESS':<10} "
+          f"{'BLOCK':<6} {'VERIFY':<8} LAST")
+    for name in sorted(groups):
+        s = groups[name]
+        done = s.by_state.get("done", 0)
+        progress = f"{done}/{s.count}"
+        print(f"{name:<32} {s.range_text():<22} {progress:<10} "
+              f"{len(s.blocking):<6} {_series_verify_text(s, rows):<8} "
+              f"{_series_last_activity(s, rows)}")
+    print(f"\n共 {len(groups)} 个系列。用 `hive series show <name>` 看成员明细。")
+
+
+def _series_member_rows(s, rows: dict) -> list:
+    """明细行：真实成员 + 跳号占位（跳号永远不是成员）。"""
+    return hive_series.detail_rows(s, rows)
+
+
+def _print_series_detail(s, rows: dict) -> None:
+    done = s.by_state.get("done", 0)
+    status = "已完成" if s.complete else "未完成"
+    print(f"系列 {s.name}   {s.range_text()}")
+    print(f"状态 {status} · done {done}/{s.count} · "
+          f"收尾核验 {_series_verify_text(s, rows)} · "
+          f"最近活动 {_series_last_activity(s, rows) or '—'}")
+    if s.owners:
+        print(f"owner：{'、'.join(s.owners)}")
+    for reason in s.reasons:
+        print(f"  - {reason}")
+    print()
+    print(f"{'ID':<8} {'STATE':<10} {'ROLE':<9} {'PROJECT':<16} "
+          f"{'OWNER':<14} TITLE")
+    for row in _series_member_rows(s, rows):
+        if row["gap"]:
+            print(f"{row['id']:<8} {'—':<10} {'—':<9} {'—':<16} "
+                  f"{'—':<14} {row['note']}（跳号）")
+            continue
+        print(f"{row['id']:<8} {row['state']:<10} {row['role']:<9} "
+              f"{row['project']:<16} {(row['owner'] or '-'):<14} {row['title']}")
+
+
+def _series_tag(h: "Hive", args) -> None:
+    try:
+        name = hive_series.check_series_slug(args.name)
+    except hive_series.SeriesError as e:
+        raise HiveError(str(e)) from e
+    tids = [str(t).strip() for t in (args.tids or []) if str(t).strip()]
+    if not tids:
+        raise HiveError("series tag 至少要给一个任务号：hive series tag <name> T-0600 ...")
+    role = str(getattr(args, "series_role", None) or "").strip()
+    if role and role not in hive_series.SERIES_ROLES:
+        raise HiveError("非法 --series-role %r：只能是 %s"
+                        % (role, " / ".join(hive_series.SERIES_ROLES)))
+    # 先全体校验再动手：半途发现任务号不存在，会留下「打了一半」的系列。
+    targets = []
+    missing = []
+    for tid in tids:
+        paths = iter_card_paths(h.dir, tid)
+        if not paths:
+            missing.append(tid)
+            continue
+        targets.append((tid, paths[0]))
+    if missing:
+        raise HiveError("没有这些任务：" + "、".join(missing))
+
+    changed, skipped = 0, 0
+    for tid, path in targets:
+        data, body = parse_card(path)
+        current = str(data.get("series") or "").strip()
+        current_role = hive_series.series_role_of(data)
+        want_role = role or current_role
+        if current == name and (not role or current_role == want_role):
+            skipped += 1
+            continue
+        data["series"] = name
+        if want_role != "main":
+            data["series_role"] = want_role
+        else:
+            data.pop("series_role", None)
+        write_card(path, data, body)
+        h.commit_and_push(f"series tag {name} {tid}",
+                          [card_relpath(tid, project_of_dir(path, h.dir))])
+        changed += 1
+        log(f"{tid} → 系列 {name}（角色 {want_role}）")
+    log(f"系列 {name}：已打标 {changed} 张，跳过 {skipped} 张（已是本系列）")
+
+
+def cmd_series(args) -> None:
+    """`hive series list/show/tag`。只读聚合 + 批量打标，没有任何调度副作用。"""
+    if hive_series is None:
+        raise HiveError("缺少 hive_series.py：把它拷到 hive.py 同目录再试")
+    h = Hive(args.dir)
+    action = str(getattr(args, "action", "") or "list")
+    if action == "tag":
+        _series_tag(h, args)
+        return
+
+    rows = _series_rows(h)
+    if action == "show":
+        try:
+            name = hive_series.check_series_slug(args.name)
+        except hive_series.SeriesError as e:
+            raise HiveError(str(e)) from e
+        s = hive_series.collect(rows).get(name)
+        if s is None:
+            raise HiveError(f"没有系列 {name}（没有任何卡的 series 指向它）")
+        if getattr(args, "json", False):
+            payload = dict(s.to_dict())
+            payload["range"] = s.range_text()
+            payload["last_activity"] = _series_last_activity(s, rows)
+            payload["verify"] = _series_verify_text(s, rows)
+            payload["verify_done"], payload["verify_total"] = \
+                hive_series.verify_progress(s, rows)
+            payload["progress"] = {"done": s.by_state.get("done", 0),
+                                   "total": s.count}
+            payload["member_rows"] = _series_member_rows(s, rows)
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return
+        if getattr(args, "brief", False):
+            print(hive_series.brief(s, rows))
+            return
+        _print_series_detail(s, rows)
+        return
+
+    # list
+    wanted = str(getattr(args, "project", None) or "").strip()
+    if wanted:
+        rows = {t: r for t, r in rows.items()
+                if str(r.get("project") or "default") == wanted}
+    groups = hive_series.collect(rows)
+    if getattr(args, "json", False):
+        payload = []
+        for name in sorted(groups):
+            s = groups[name]
+            item = s.to_dict()
+            item["range"] = s.range_text()
+            item["last_activity"] = _series_last_activity(s, rows)
+            item["verify"] = _series_verify_text(s, rows)
+            payload.append(item)
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
+    _print_series_list(groups, rows)
 
 
 DRAFT_TEMPLATE = """---
@@ -12041,6 +12283,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--project", action="append", metavar="SLUG",
                    help="项目命名空间（缺省 default）：new/move 单个，list 可多值；"
                         f"规则 {PROJECT_RULE}")
+    s.add_argument("--series", metavar="NAME",
+                   help="new 用：把卡挂进一个系列（只读逻辑组，不参与调度）；"
+                        "规则与项目名相同（[a-z0-9][a-z0-9-]{0,31}）")
+    s.add_argument("--series-role", dest="series_role", choices=SERIES_ROLE_CHOICES,
+                   help="new 用：系列内角色 main/verify/docs/followup（缺省 main）；"
+                        "verify 卡全部 done 才算系列完成")
     s.add_argument("--apply", action="store_true",
                    help="retime 才用：真正写回卡面（默认只预演）")
     s.add_argument("--id")
@@ -12077,6 +12325,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--body")
     s.add_argument("--body-file")
     s.set_defaults(func=cmd_task)
+
+    s = sub.add_parser("series", help="系列任务：聚合查看 / 批量打标（只读组，不是调度单元）")
+    s.add_argument("action", choices=["list", "show", "tag"])
+    s.add_argument("name", nargs="?", help="show/tag 用：系列名")
+    s.add_argument("tids", nargs="*", help="tag 用：任务号，如 T-0600 T-0601")
+    s.add_argument("--project", help="list 用：只看这个项目组里的成员")
+    s.add_argument("--json", action="store_true", help="输出 JSON（成员明细）")
+    s.add_argument("--brief", action="store_true",
+                   help="show 用：一屏简报（可直接贴进计划 / 留言）")
+    s.add_argument("--series-role", dest="series_role", choices=SERIES_ROLE_CHOICES,
+                   help="tag 用：把这些卡设成该角色（缺省保持原角色 / main）")
+    s.set_defaults(func=cmd_series)
 
     s = sub.add_parser("take", help="手工领取并准备 worktree（不启动 worker）")
     s.add_argument("task")

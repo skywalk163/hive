@@ -46,6 +46,10 @@
   <div class="topbar-row controls-row">
     <div class="controls">
       <label class="field"><span>仓库</span><select id="repo-filter"></select></label>
+      <!-- 系列过滤（T-0606）：与仓库/Owner 过滤叠加；选项由 /api/series 动态填充。 -->
+      <label class="field"><span>系列</span><select id="series-filter">
+        <option value="">全部系列</option>
+      </select></label>
       <label class="field"><span>Owner</span><select id="owner-filter"></select></label>
       <label class="field"><span>优先级</span>
         <select id="prio-filter">
@@ -176,6 +180,20 @@
         <span class="shelf-hint">跟踪一组任务 · 关联任务全完成可自动完成</span>
         <span class="shelf-caret" aria-hidden="true">▾</span>
       </button>
+      <!-- 系列（T-0606）：把一次整改拆出的多张卡只看成一组，只读聚合、不参与调度。
+           成员由卡面 series 字段决定；跳号（如 T-0596 被别的项目占用）只展示不补齐。 -->
+      <button type="button" class="zone-tab" id="series-toggle" role="tab"
+              aria-selected="false" aria-expanded="false" aria-controls="series-body"
+              data-zone="series">
+        <svg class="shelf-icon" viewBox="0 0 24 24" width="16" height="16" fill="none"
+             stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M4 7h6v13H4zM14 7h6v13h-6z" /><path d="M4 7V4h16v3" />
+        </svg>
+        <strong id="series-title">系列</strong>
+        <span class="shelf-count" id="series-count">0</span>
+        <span class="shelf-hint">一次整改拆出的一组卡 · 只读聚合，不是调度单元</span>
+        <span class="shelf-caret" aria-hidden="true">▾</span>
+      </button>
     </div>
 
     <div class="shelf-body" id="shelf-body" role="tabpanel" aria-labelledby="shelf-title" hidden>
@@ -221,6 +239,33 @@
         <div class="plan-list" id="plan-done-list"></div>
         <div class="plan-empty" id="plan-done-empty" hidden>还没有完成的计划。计划完成后会自动排到这里。</div>
       </section>
+    </div>
+
+    <!-- 系列（T-0606）：表格 + 点开抽屉看成员。成员表里跳号行灰色占位。 -->
+    <div class="shelf-body plan-pane" id="series-body" role="tabpanel"
+         aria-labelledby="series-title" hidden>
+      <div class="plan-toolbar">
+        <p class="plan-note">一个系列 = 一次整改拆出的若干卡（可跨项目、可能有跳号）。
+          <b>它不是调度单元</b>：领取仍逐卡原子；跳号只说明「这个号被别的项目占用」，
+          不补齐、不猜成员。打标：<code>hive series tag &lt;name&gt; T-0601 T-0602 …</code></p>
+        <button type="button" class="btn" id="series-refresh">刷新系列</button>
+      </div>
+      <div class="plan-msg" id="series-error" hidden></div>
+      <div class="plan-loading" id="series-loading" hidden>
+        <span class="spinner"></span><span>正在加载系列…</span>
+      </div>
+      <div id="series-table-wrap" hidden>
+        <table class="series-table">
+          <thead>
+            <tr>
+              <th>系列名</th><th>成员区间</th><th>进度</th>
+              <th>阻塞</th><th>收尾核验</th><th>最近活动</th>
+            </tr>
+          </thead>
+          <tbody id="series-tbody"></tbody>
+        </table>
+      </div>
+      <div class="plan-empty" id="series-empty" hidden>还没有任何系列。</div>
     </div>
   </section>
 
@@ -710,5 +755,284 @@
 </script>
 
 <script src="app.js" defer></script>
+<!-- 系列（T-0606）：只读聚合 Tab。app.js 不在本卡允许修改的路径内，所以这套
+     交互自成一个内联脚本；它只读 /api/series，不改任何任务状态，也不接管
+     其它 Tab 的逻辑（点开系列时只临时隐藏另外两个面板）。 -->
+<style>
+  #series-body .series-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #series-body .series-table th,
+  #series-body .series-table td { padding: 6px 8px; text-align: left;
+    border-bottom: 1px solid var(--line, rgba(128,128,128,.25)); vertical-align: middle; }
+  #series-body .series-table tbody tr { cursor: pointer; }
+  #series-body .series-table tbody tr:hover { background: rgba(128,128,128,.10); }
+  #series-body .series-gap td { color: #8a8a8a; font-style: italic; cursor: default; }
+  #series-body .series-bar { display: inline-block; width: 90px; height: 8px;
+    border-radius: 4px; background: rgba(128,128,128,.25); overflow: hidden;
+    vertical-align: middle; margin-right: 6px; }
+  #series-body .series-bar span { display: block; height: 100%; background: #3b8eea; }
+  #series-body .series-ok { color: #2e9e5b; }
+  #series-body .series-bad { color: #c0392b; }
+  #drawer .series-gap-row td { color: #8a8a8a; font-style: italic; }
+</style>
+<script>
+(function () {
+  'use strict';
+
+  var state = { list: [], byId: null, filter: '', loading: false, loaded: false };
+
+  function el(id) { return document.getElementById(id); }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function shortTime(s) {
+    s = String(s || '');
+    if (s.length >= 16) return s.slice(5, 16).replace('T', ' ');
+    return s || '—';
+  }
+
+  function progressCell(s) {
+    var done = (s.progress && s.progress.done) || 0;
+    var total = s.count || 0;
+    var pct = total ? Math.round(done * 100 / total) : 0;
+    return '<span class="series-bar" title="' + done + '/' + total + '">' +
+      '<span style="width:' + pct + '%"></span></span>' +
+      '<span>' + done + '/' + total + '</span>';
+  }
+
+  function verifyCell(s) {
+    if (!s.verify_total) return '<span style="color:#8a8a8a">无核验卡</span>';
+    var cls = s.verify_done === s.verify_total ? 'series-ok' : 'series-bad';
+    return '<span class="' + cls + '">' + s.verify_done + '/' + s.verify_total + '</span>';
+  }
+
+  function renderTable(list) {
+    var tbody = el('series-tbody');
+    var wrap = el('series-table-wrap');
+    var empty = el('series-empty');
+    tbody.innerHTML = '';
+    if (!list.length) {
+      wrap.hidden = true;
+      empty.hidden = false;
+      return;
+    }
+    wrap.hidden = false;
+    empty.hidden = true;
+    list.forEach(function (s, idx) {
+      var tr = document.createElement('tr');
+      tr.dataset.series = s.name;
+      tr.tabIndex = 0;
+      tr.innerHTML =
+        '<td><strong>' + esc(s.name) + '</strong>' +
+          (s.complete ? ' <span class="series-ok" title="全部成员已 done/closed">✓ 已完成</span>'
+                      : ' <span class="series-bad">未完成</span>') + '</td>' +
+        '<td>' + esc(s.range || '—') + '</td>' +
+        '<td>' + progressCell(s) + '</td>' +
+        '<td>' + (s.blocking && s.blocking.length ? s.blocking.length : 0) + '</td>' +
+        '<td>' + verifyCell(s) + '</td>' +
+        '<td>' + esc(shortTime(s.last_activity)) + '</td>';
+      tr.addEventListener('click', function () { openDrawer(list[idx]); });
+      tr.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDrawer(list[idx]); }
+      });
+      tbody.appendChild(tr);
+    });
+  }
+
+  function memberTable(s) {
+    var h = '<table class="series-table"><thead><tr>' +
+      '<th>卡号</th><th>标题</th><th>项目</th><th>状态</th><th>owner</th><th>耗时</th>' +
+      '</tr></thead><tbody>';
+    (s.member_rows || []).forEach(function (m) {
+      if (m.gap) {
+        h += '<tr class="series-gap-row"><td>' + esc(m.id) + '</td>' +
+          '<td colspan="5">' + esc(m.note || '该号不属于本系列') + '（跳号，不属于本系列）</td></tr>';
+        return;
+      }
+      var dur = m.duration_s ? Math.round(m.duration_s / 60) + 'm' : '—';
+      h += '<tr><td>' + esc(m.id) + '</td><td>' + esc(m.title) + '</td>' +
+        '<td>' + esc(m.project || 'default') + '</td>' +
+        '<td>' + esc(m.state) + (m.role && m.role !== 'main' ? ' [' + esc(m.role) + ']' : '') + '</td>' +
+        '<td>' + esc(m.owner || '—') + '</td><td>' + dur + '</td></tr>';
+    });
+    return h + '</tbody></table>';
+  }
+
+  function openDrawer(s) {
+    var drawer = el('drawer');
+    if (!drawer) return;
+    drawer.innerHTML =
+      '<div class="drawer-head"><div class="card-row">' +
+        '<span class="drawer-id">系列</span></div>' +
+        '<h2 id="drawer-title">' + esc(s.name) + '</h2>' +
+        '<button type="button" class="btn icon close" id="series-drawer-close" aria-label="关闭">✕</button></div>' +
+      '<div class="drawer-body">' +
+        '<p>' + esc(s.range || '—') + ' · ' + (s.complete ? '已完成' : '未完成') +
+        ' · 收尾核验 ' + (s.verify_total ? s.verify_done + '/' + s.verify_total : '无核验卡') +
+        ' · 最近活动 ' + esc(shortTime(s.last_activity)) + '</p>' +
+        (s.reasons && s.reasons.length
+          ? '<ul>' + s.reasons.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>'
+          : '') +
+        memberTable(s) +
+      '</div>';
+    drawer.classList.add('open');
+    document.body.classList.add('drawer-open');
+    drawer.setAttribute('aria-hidden', 'false');
+    var overlay = el('overlay');
+    if (overlay) overlay.classList.add('open');
+    var close = el('series-drawer-close');
+    if (close) close.addEventListener('click', closeDrawer);
+  }
+
+  function closeDrawer() {
+    var drawer = el('drawer');
+    if (!drawer) return;
+    drawer.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('drawer-open');
+    var overlay = el('overlay');
+    if (overlay) overlay.classList.remove('open');
+  }
+
+  function populateFilter(list) {
+    var sel = el('series-filter');
+    if (!sel) return;
+    var current = sel.value || state.filter;
+    var html = '<option value="">全部系列</option>';
+    list.forEach(function (s) {
+      html += '<option value="' + esc(s.name) + '">' + esc(s.name) + '</option>';
+    });
+    sel.innerHTML = html;
+    if (current) {
+      var found = false;
+      for (var i = 0; i < sel.options.length; i++) {
+        if (sel.options[i].value === current) { found = true; break; }
+      }
+      sel.value = found ? current : '';
+    }
+    state.filter = sel.value || '';
+  }
+
+  // 卡片列表的系列过滤：app.js 不认识 series 字段，所以这里只看它渲染出来的
+  // .card[data-id]，按 /api/series 的成员表做一层叠加隐藏（与项目过滤自然叠加）。
+  function applyFilter() {
+    var cards = document.querySelectorAll('#columns .card[data-id]');
+    for (var i = 0; i < cards.length; i++) {
+      var card = cards[i];
+      var tid = card.getAttribute('data-id');
+      var show = !state.filter || (state.byId && state.byId[tid] === state.filter);
+      card.style.display = show ? '' : 'none';
+    }
+  }
+
+  function fetchSeries(force) {
+    if (state.loading) return;
+    if (state.loaded && !force) { applyFilter(); return; }
+    state.loading = true;
+    var loading = el('series-loading');
+    var errBox = el('series-error');
+    if (loading) loading.hidden = false;
+    if (errBox) errBox.hidden = true;
+    fetch('/api/series', { cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (body) {
+          if (!r.ok) throw new Error((body && body.error) || ('HTTP ' + r.status));
+          return body || {};
+        });
+      })
+      .then(function (body) {
+        state.list = body.series || [];
+        state.byId = Object.create(null);
+        state.list.forEach(function (s) {
+          (s.member_rows || []).forEach(function (m) {
+            if (!m.gap) state.byId[m.id] = s.name;
+          });
+        });
+        state.loaded = true;
+        renderTable(state.list);
+        populateFilter(state.list);
+        applyFilter();
+        var count = el('series-count');
+        if (count) count.textContent = state.list.length;
+      })
+      .catch(function (e) {
+        if (errBox) {
+          errBox.hidden = false;
+          errBox.textContent = '系列加载失败：' + ((e && e.message) ? e.message : e);
+        }
+      })
+      .then(function () {
+        state.loading = false;
+        if (loading) loading.hidden = true;
+      });
+  }
+
+  function hideSeriesPane() {
+    var body = el('series-body');
+    if (body) body.hidden = true;
+    var btn = el('series-toggle');
+    if (btn) {
+      btn.setAttribute('aria-selected', 'false');
+      btn.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function bind() {
+    var seriesBtn = el('series-toggle');
+    if (seriesBtn) {
+      seriesBtn.addEventListener('click', function () {
+        var body = el('series-body');
+        if (!body) return;
+        var willOpen = body.hidden;
+        var shelfBody = el('shelf-body');
+        var planBody = el('plan-body');
+        if (shelfBody) shelfBody.hidden = true;
+        if (planBody) planBody.hidden = true;
+        body.hidden = !willOpen;
+        seriesBtn.setAttribute('aria-selected', willOpen ? 'true' : 'false');
+        seriesBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        if (willOpen) fetchSeries(false);
+      });
+    }
+    ['shelf-toggle', 'plan-toggle'].forEach(function (id) {
+      var btn = el(id);
+      if (btn) btn.addEventListener('click', hideSeriesPane);
+    });
+    var refresh = el('series-refresh');
+    if (refresh) refresh.addEventListener('click', function () { fetchSeries(true); });
+    var filter = el('series-filter');
+    if (filter) {
+      filter.addEventListener('change', function () {
+        state.filter = filter.value || '';
+        applyFilter();
+      });
+    }
+    var overlay = el('overlay');
+    if (overlay) overlay.addEventListener('click', closeDrawer);
+
+    // 卡片是 app.js 增量渲染的：新节点出现后要重新套用系列过滤。
+    var columns = el('columns');
+    if (columns && window.MutationObserver) {
+      var pending = 0;
+      new MutationObserver(function () {
+        if (pending) return;
+        pending = window.setTimeout(function () { pending = 0; applyFilter(); }, 50);
+      }).observe(columns, { childList: true, subtree: true });
+    }
+
+    // 首屏就取一次：系列过滤下拉需要选项，不能等用户点开 Tab 才有数据。
+    fetchSeries(false);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bind);
+  } else {
+    bind();
+  }
+})();
+</script>
 </body>
 </html>
