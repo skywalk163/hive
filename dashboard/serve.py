@@ -1389,6 +1389,7 @@ def build_handler(status_path, write_auth="off"):
                     return
                 self._merge_pushed(tasks)
                 self._merge_cluster(tasks)
+                self._merge_artifacts(tasks)
                 payload = {"tasks": tasks, "sync_health": health}
                 if isinstance(data.get("board"), dict):
                     payload["board"] = data["board"]
@@ -1399,6 +1400,7 @@ def build_handler(status_path, write_auth="off"):
             # 同步健康度走响应头 + 前端 local_stale 降级路径。
             self._merge_pushed(data)
             self._merge_cluster(data)
+            self._merge_artifacts(data)
             self._send_json(200, data, extra_headers=headers)
 
         def _snapshot_headers(self, cursor=None):
@@ -1484,6 +1486,29 @@ def build_handler(status_path, write_auth="off"):
                 if p.get("updated_at"):
                     row["pushed_at"] = p["updated_at"]
                 row["push_source"] = "cluster"
+
+        def _merge_artifacts(self, rows):
+            """把「本机产物归属」摊平到每一行（T-0602）。
+
+            来源只认快照行里 `hive status --json` 已经算好的 `machine` 字典 ——
+            服务端不重新读卡、不猜：没有 `artifacts_on` 的行一个字段都不加，
+            旧快照的响应体逐字节不变。看板据此画橙色「本机产物」标记，
+            悬停展示 `artifacts_on`（前端不在本卡允许路径内，见 docs）。
+            """
+            for row in rows or []:
+                if not isinstance(row, dict):
+                    continue
+                machine = row.get("machine")
+                if not isinstance(machine, dict):
+                    continue
+                who = str(machine.get("artifacts_on") or "").strip()
+                for op in ("!=", ">=", "="):
+                    if who.startswith(op):
+                        who = who[len(op):].strip()
+                        break
+                if who:
+                    row["artifacts_on"] = who
+                    row["local_artifacts"] = True
 
         def serve_push(self):
             try:
