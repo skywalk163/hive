@@ -1,0 +1,40 @@
+{
+  "task": "T-0602",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0602",
+  "base": "main",
+  "head": "50f33e361e942ed3d1b6b73c4e707fd8bcc6901e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T12:31:32+00:00",
+  "finished_at": "2026-12-02T21:57:18+08:00",
+  "duration_s": 5147.0,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_artifact_locality.py tests/test_dashboard_dispatch_ui.py",
+      "code": 0,
+      "tail": [
+        ".....................................................                    [100%]",
+        "53 passed in 16.84s"
+      ]
+    }
+  ],
+  "summary": "# T-0602 交付说明（doubao-win）\n\n## 做了什么\n\n- `artifacts_on` 接上行为：派单候选与 `hive take` 锁前预检都只允许属主机领取（判定内核在 `hive_machine.check_requirements`，T-0601 已硬拦，本卡补入口与展示）。\n- `hive prompt` 顶部先喊一句「本卡结果物只存在于 <agent>，其他机器领取将无法验收」；无该字段的卡输出逐字节不变。\n- `task new --local-artifacts <agent>` 一次写 `storage=local_only` + `artifacts_on=<agent>` + `manual: true`；`--no-manual` 可覆盖。`manual` 卡不参与普通自动派单，可用 `dispatch --agent <属主>` 或 `take`。\n- 新增 `hive bounce <tid> --reason ...`：只删 claim 分支、清本机租约与 store 占位，**不 fetch 代码仓、不删/不建 worktree、不动 `res/<tid>` 与 `results/<tid>.json`**；原因写卡面备注 + `task:<tid>` chat；仅当前 owner 或 `--controller` 可执行。\n- `--force` 接走 `artifacts_on` 卡：先打印风险，必须再加 `--yes` 二次确认，放行后写 chat；只有 `--force` 会被拒绝。\n- `dashboard/serve.py`：`/api/status` 每行摊平 `artifacts_on` / `local_artifacts`（普通卡不新增字段）。\n- 文档：`docs/机器条件与产物归属.md`（三种卡型对照、出题模板、误领 SOP、force 红线）。\n\n## 改了哪些文件\n\n`hive.py`、`dashboard/serve.py`、`docs/机器条件与产物归属.md`、`tests/test_artifact_locality.py`。\n\n## 验证\n\n- `python3 -m pytest -q tests/test_artifact_locality.py tests/test_dashboard_dispatch_ui.py` → **53 passed**\n- 真仓库烟测（临时 hive）：`task new --local-artifacts` 生成三字段、`prompt` 顶部提示、`bounce` 回 ready 且卡面留痕、`dispatch` 跳过 manual 卡、`take --force` 无 `--yes` 时拦截，均符合预期。\n\n## 遗留风险\n\n- 看板的橙色「本机产物」标记要改 `dashboard/app.js` + `dashboard/style.css`，二者不在本卡允许路径；服务端数据已就绪，绘制留给后续卡。\n- `docs/使用指南.md` / `README.md` 的索引同样不在允许路径，未改动；本文件与 `docs/机器条件与产物归属.md` §6 已有索引段。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "dashboard/serve.py",
+    "docs/机器条件与产物归属.md",
+    "tests/test_artifact_locality.py"
+  ],
+  "changed_files": [
+    "dashboard/serve.py",
+    "hive.py",
+    "docs/机器条件与产物归属.md",
+    "tests/test_artifact_locality.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "29a4af5b5b0547e994699189d9f908bc"
+}
