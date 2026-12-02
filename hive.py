@@ -107,6 +107,14 @@ try:
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     _autoupdate = None  # type: ignore[assignment]
 
+# 机器硬条件（T-0600）：`machine_requirements` 的语法解析、判定与人话展示。
+# 同样是可选依赖：残缺部署里没有这个文件时，所有展示按「卡上没有该字段」处理，
+# 命令照常能跑（拦截行为在 T-0601，本卡不碰 claim / dispatch / work）。
+try:
+    import hive_machine
+except ImportError:  # pragma: no cover - 只在残缺部署上走到
+    hive_machine = None  # type: ignore[assignment]
+
 DEFAULT_MAX_PER_REPO = 1
 # 一张卡最多被看门狗**自动**回收几次；超了就转 blocked 退出流水线，不再无限重派。
 # 0 = 一次都不许自动重派（首次判死即 blocked）。人工显式 `hive retry` 不受此限。
@@ -201,6 +209,10 @@ TASK_FIELDS = [
     # 不具备该能力」的机器，防止判据在收集阶段假红（T-0342 / T-0344）。
     # 不写就完全不影响既有派单行为，属 opt-in。
     "verify_requires",
+    # 机器硬条件（T-0600）：结果物只在哪台机器上、需要什么 OS / GPU / 磁盘。
+    # 列表形态，复用 parse_card_text 既有的 `key:` + `  - item` 分支，不新增
+    # 嵌套映射解析；解析与判定在 hive_machine.py，本卡只落字段与展示。
+    "machine_requirements",
 ]
 
 # --------------------------------------------------------------------------- #
@@ -2201,6 +2213,81 @@ def verify_requires_lack(agent: dict, card: dict) -> set[str]:
         return set()
 
 
+# --------------------------------------------------------------------------- #
+# 机器硬条件（T-0600）：只做字段解析与只读展示
+#
+# 大模型训练类任务的结果物只在训练那台机器上，别的机器领走要么报「没有相关
+# 文件」、要么花几小时拉取。第一步不是拦领取（那是 T-0601），而是先让「机器
+# 条件」成为可写、可解析、可展示、可校验的一等字段：
+#   * 卡面 machine_requirements（列表，复用 parse_card_text 既有分支）；
+#   * `task list --json` 的 machine / machine_text；
+#   * `hive prompt` 的「机器条件」段；
+#   * `hive doctor` 的语法体检。
+# 没有该字段的卡：以上四条全部不产生任何新增输出（逐字节一致）。
+# --------------------------------------------------------------------------- #
+
+def machine_requirements_of(card: dict) -> dict:
+    """卡面 `machine_requirements` → 解析后的 dict；没有或写坏了都返回 `{}`。
+
+    宽松解析是刻意的：`task list` 不能因为一张坏卡就整条命令崩掉，
+    严格校验归 `hive doctor`（它会连卡号带原文一起报）。
+    """
+    if hive_machine is None:
+        return {}
+    raw = (card or {}).get("machine_requirements")
+    if not raw:
+        return {}
+    return hive_machine.try_parse_requirements(raw)
+
+
+def machine_text_of(card: dict) -> str:
+    """机器条件的一句话人话；无字段返回 `""`（调用方据此整段省略）。"""
+    req = machine_requirements_of(card)
+    if not req or hive_machine is None:
+        return ""
+    return hive_machine.describe_requirements(req)
+
+
+def render_machine_block(card: dict) -> str:
+    """`hive prompt` 里的「机器条件」段（含结尾空行）；无字段返回 `""`。
+
+    解析失败时仍然把原始条目列出来 —— 坏卡至少要让接卡的 agent 看见出题人
+    写了什么，而不是整段消失。
+    """
+    raw = (card or {}).get("machine_requirements")
+    if not raw or hive_machine is None:
+        return ""
+    items = [str(x).strip() for x in ([raw] if isinstance(raw, str) else raw)]
+    items = [x for x in items if x]
+    if not items:
+        return ""
+    head = machine_text_of(card)
+    lines = [f"机器条件：{head}" if head else "机器条件："]
+    lines += [f"  - {x}" for x in items]
+    return "\n".join(lines) + "\n\n"
+
+
+def _insert_before(text: str, block: str, marker: str) -> str:
+    """把 `block` 整段插到以 `marker` 开头的那一行之前（不改动任何原行）。
+
+    找不到 marker 时退化成放在最前面：宁可位置不完美，也不能把机器条件吞掉。
+    按「行首」匹配，避免标题里恰好出现「执行契约：」时插错位置。
+    """
+    body = block.rstrip("\n").split("\n")
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if line.startswith(marker):
+            head = [""] if i > 0 else []
+            return "\n".join(lines[:i] + head + body + [""] + lines[i:])
+    return block + text
+
+
+def _machine_raw_text(raw) -> str:
+    """doctor 报错用的原文：把卡面原值还原成能一眼看懂的 `key=value` 串。"""
+    items = [raw] if isinstance(raw, str) else list(raw or [])
+    return "[" + ", ".join(str(x).strip() for x in items) + "]"
+
+
 def cluster_ensure(hive_dir=None) -> bool:
     """给常驻 worker/总控用：本机没有集群就静默拉起。"""
     if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("HIVE_TESTING"):
@@ -3411,6 +3498,10 @@ class Hive:
             "title": str(card.get("title") or ""),
             "repo": str(card.get("repo") or ""),
             "priority": str(card.get("priority") or ""),
+            # 机器硬条件（T-0600）：只读展示。老卡没有该字段 → {} / ""，
+            # 别的列一个字都不变（`task list` 的文本输出也不显示这两列）。
+            "machine": machine_requirements_of(card),
+            "machine_text": machine_text_of(card),
         }
 
     # -- 命令 -------------------------------------------------------------- #
@@ -4670,6 +4761,12 @@ class Hive:
         elif fmt == "markdown":
             text = dp.render_dispatch_prompt(card, agent=agent,
                                              output_format="markdown", body=body)
+            # 机器硬条件（T-0600）：「机器条件」段放在正文（执行契约）之前，
+            # 接卡的 agent 一上手就知道这台机器该不该领。无字段的卡返回 ""，
+            # 输出与升级前逐字节一致；json 形态不动（要保持可 json.loads）。
+            block = render_machine_block(card)
+            if block:
+                text = _insert_before(text, block, "执行契约：")
         else:
             raise HiveError(f"不支持的 --format {fmt!r}（可选 markdown/json）")
 
@@ -5101,6 +5198,22 @@ class Hive:
                 errors.append(f"重复 id {tid}")
             data["_body"] = _body   # 时间预算估算要用正文长度做复杂度信号
             cards[tid] = data
+
+            # 机器硬条件（T-0600）：非法键 / 缺值不许静默忽略 —— 静默的后果是
+            # 「卡上一行条件从来没生效」，而现场表现是「跑到一半说没有相关文件」。
+            raw_m = data.get("machine_requirements")
+            if raw_m:
+                dup_warns: list[str] = []
+                try:
+                    if hive_machine is not None:
+                        hive_machine.parse_requirements(
+                            raw_m, on_warning=dup_warns.append)
+                except ValueError as exc:   # MachineError 是 ValueError 的子类
+                    errors.append(
+                        f"{p.stem}: machine_requirements 非法 —— {exc}；"
+                        f"原文 {_machine_raw_text(raw_m)}")
+                for m in dup_warns:
+                    warns.append(f"{p.stem}: {m}")
 
         agents = self.agents()
         if not agents:
@@ -8995,7 +9108,10 @@ def cmd_init(args) -> None:
     # 伴侣模块（集群、冲突判定、派发渲染）有就一起带上；缺了也不影响主流程。
     here = Path(__file__).resolve().parent
     for name in ("hive.py", "hive_ports.py", "hive_cluster.py",
-                 "hive_pr.py", "hive_compat.py", "conflict.py", "dispatch_prompt.py"):
+                 "hive_pr.py", "hive_compat.py", "conflict.py", "dispatch_prompt.py",
+                 # T-0600：机器条件解析随仓库走，否则新协调仓的 task list /
+                 # prompt 会静默看不到 machine_requirements（缺文件不报错，只是没段）
+                 "hive_machine.py"):
         src = here / name
         dst = d / name
         if src.exists() and not dst.exists():
@@ -9333,10 +9449,24 @@ def cmd_task(args) -> None:
     # 只在出题人真的声明了才写：空字段不该把每张旧卡的 frontmatter 都改一遍
     if getattr(args, "verify_requires", None):
         card["verify_requires"] = args.verify_requires
+    # 机器硬条件（T-0600）：可重复传参，也接受一次逗号串；键名在这里就校验，
+    # 写错键名必须在建卡时报错，而不是等某台机器领走才发现条件从没生效。
+    machine_reqs: list[str] = []
+    if getattr(args, "machine", None):
+        if hive_machine is None:
+            raise HiveError("缺少 hive_machine.py：把它拷到 hive.py 同目录再试")
+        try:
+            machine_reqs = hive_machine.requirements_from_flags(args.machine)
+        except hive_machine.MachineError as e:
+            raise HiveError(str(e)) from e
+        if machine_reqs:
+            card["machine_requirements"] = machine_reqs
     write_card(h.dir / "tasks" / f"{tid}.md", card, body or f"# {args.title}\n")
     h.commit_and_push(f"task: add {tid} {args.title}", [f"tasks/{tid}.md"])
     log(f"已创建 {tid}；时间预算 timeout={timeout}m lease={lease}m "
         f"（{budget['note']}）")
+    if machine_reqs:
+        log(f"{tid} 机器条件：{machine_text_of(card)}")
 
 
 DRAFT_TEMPLATE = """---
@@ -10657,6 +10787,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--verify", action="append")
     s.add_argument("--verify-requires", dest="verify_requires", nargs="*",
                    help="判据运行环境，如 torch avx2 posix；机器显式声明缺该能力时不派单")
+    s.add_argument("--machine", action="append", metavar="REQ",
+                   help="机器硬条件（T-0600），可重复传参或写成逗号串："
+                        "os=linux / gpu>=24 / storage=local_only / "
+                        "artifacts_on=<agent>；写进卡面 machine_requirements")
     s.add_argument("--depends", nargs="*")
     s.add_argument("--lease", type=int, default=None,
                    help="租约分钟；不传按任务复杂度自动估算")
