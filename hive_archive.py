@@ -82,8 +82,13 @@ def _hive_mod():
     return hive
 
 
-def archive_root(hive_dir) -> Path:
-    return Path(hive_dir) / "tasks" / ARCHIVE_SUBDIR
+def archive_root(hive_dir, project=None) -> Path:
+    """冷卡根目录：default → tasks/archive/；<slug> → tasks/<slug>/archive/。"""
+    hive = _hive_mod()
+    project = hive.project_of({"project": project}) if project else hive.DEFAULT_PROJECT
+    base = Path(hive_dir) / "tasks"
+    return base / ARCHIVE_SUBDIR if project == hive.DEFAULT_PROJECT else (
+        base / project / ARCHIVE_SUBDIR)
 
 
 def result_file(hive_dir, tid: str) -> Path:
@@ -105,29 +110,39 @@ def archived_cards(hive_dir) -> dict[str, dict]:
     用 `tasks/archive/*/T-*.md` 单层通配（分片固定一层 YYYY-MM），不递归扫全树。
     """
     out: dict[str, dict] = {}
-    root = archive_root(hive_dir)
-    if not root.is_dir():
-        return out
-    for p in sorted(root.glob(f"*/T-*.md")):
-        try:
-            data, body = _read_card(p)
-        except Exception:  # noqa: BLE001 - 坏卡不该让整份列表挂掉
+    hive = _hive_mod()
+    roots = [archive_root(hive_dir)]
+    tasks_root = Path(hive_dir) / "tasks"
+    if tasks_root.is_dir():
+        for d in sorted(tasks_root.iterdir()):
+            if d.is_dir() and hive.PROJECT_SLUG_RE.match(d.name) and d.name != hive.DEFAULT_PROJECT:
+                roots.append(archive_root(hive_dir, d.name))
+    for root in roots:
+        if not root.is_dir():
             continue
-        data.setdefault("archived", True)
-        data["_path"], data["_body"] = p, body
-        out[str(data.get("id") or p.stem)] = data
+        for p in sorted(root.glob(f"*/T-*.md")):
+            try:
+                data, body = _read_card(p)
+            except Exception:  # noqa: BLE001 - 坏卡不该让整份列表挂掉
+                continue
+            data.setdefault("archived", True)
+            data["_path"], data["_body"] = p, body
+            data.setdefault("project", hive.project_of_dir(p, hive_dir))
+            out.setdefault(str(data.get("id") or p.stem), data)
     return out
 
 
 def hot_cards(hive_dir) -> dict[str, dict]:
     """热目录里的卡：`tasks/T-*.md`（与 `Hive.cards()` 同一口径）。"""
     out: dict[str, dict] = {}
-    for p in sorted((Path(hive_dir) / "tasks").glob("T-*.md")):
+    hive = _hive_mod()
+    for p in hive.iter_card_files(hive_dir):
         try:
             data, body = _read_card(p)
         except Exception:  # noqa: BLE001
             continue
         data["_path"], data["_body"] = p, body
+        data.setdefault("project", hive.project_of_dir(p, hive_dir))
         out[str(data.get("id") or p.stem)] = data
     return out
 
@@ -178,7 +193,7 @@ def card_summary_head(hive_dir, card: dict) -> str:
     return ""
 
 
-def target_path(hive_dir, tid: str, finished_at: str) -> Path:
+def target_path(hive_dir, tid: str, finished_at: str, card=None) -> Path:
     """冷卡落点：`tasks/archive/<finished_at 的 YYYY-MM>/<tid>.md`。
 
     分片键取**完成月份**而不是归档动作发生的月份，否则同月完成的卡会因晚几天
@@ -189,7 +204,8 @@ def target_path(hive_dir, tid: str, finished_at: str) -> Path:
         month = datetime.fromtimestamp(stamp).strftime("%Y-%m")
     else:
         month = datetime.now().strftime("%Y-%m")
-    return archive_root(hive_dir) / month / f"{tid}.md"
+    project = card.get("project") or hive.DEFAULT_PROJECT if card else hive.DEFAULT_PROJECT
+    return archive_root(hive_dir, project) / month / f"{tid}.md"
 
 
 # --------------------------------------------------------------------------- #
@@ -214,12 +230,12 @@ def plan(hive_dir, days: int | None = None, now: float | None = None) -> list[di
         if not stamp or stamp >= cutoff:
             continue
         src = Path(card["_path"])
-        dst = target_path(hive_dir, tid, finished)
+        dst = target_path(hive_dir, tid, finished, card)
         items.append({
             "id": tid, "state": str(card.get("state") or ""),
             "finished_at": finished, "age_days": round((now_ts - stamp) / 86400, 1),
             "source": str(src), "target": str(dst),
-            "target_rel": f"tasks/archive/{dst.parent.name}/{dst.name}",
+            "target_rel": dst.relative_to(Path(hive_dir)).as_posix(),
             "target_exists": dst.exists(), "bytes": src.stat().st_size,
             "summary_head": card_summary_head(hive_dir, card),
         })
@@ -281,7 +297,10 @@ def restore(hive_dir, tid: str) -> dict:
         break
     if src is None:
         raise FileNotFoundError(f"冷目录里没有 {tid}（{root}/*/{tid}.md）")
-    dst = Path(hive_dir) / "tasks" / f"{tid}.md"
+    hive = _hive_mod()
+    data_probe, _ = _read_card(src)
+    project = hive.project_of(data_probe)
+    dst = Path(hive_dir) / hive.card_relpath(tid, project)
     if dst.exists():
         raise FileExistsError(f"{dst} 已存在，拒绝覆盖；先人工确认哪份是对的")
     hive = _hive_mod()

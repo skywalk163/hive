@@ -590,6 +590,10 @@ class Store:
     def _upsert_task(self, task: dict | None) -> None:
         if not isinstance(task, dict) or not task.get("id"):
             return
+        # T-0603：项目命名空间随卡面一起进 store 快照。老卡没有 project 字段，
+        # 归一化成 default，避免运行时视图把两类卡混成一类。
+        task = dict(task)
+        task.setdefault("project", "default")
         self._db.execute(
             "INSERT INTO tasks(id,state,owner,retries,payload_json,def_hash,updated) "
             "VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
@@ -784,6 +788,7 @@ class Store:
             row = self.task(tid)
             src = {k: v for k, v in (card or {}).items()
                    if not str(k).startswith("_")}
+            src.setdefault("project", "default")
             if row is None:
                 task = {
                     "id": tid,
