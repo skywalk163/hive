@@ -902,6 +902,32 @@ def _pool_put(key, conn) -> None:
         _CONN_POOL[key] = conn
 
 
+def drop_http_pool_for(url: str) -> int:
+    """丢弃连接池里指向某个地址的所有 Keep-Alive 连接。
+
+    节点停机后，进程级共享的连接池里可能还留着到它的长连接。真实机器上对端
+    Socket 会立刻断开，下次请求自动走重试；单机多实例测试里旧连接却仍被
+    服务端线程接着服务，让"已崩溃"的主控继续给同伴续租。停机时主动清掉。
+    """
+    try:
+        parsed = urlsplit(url)
+        host = parsed.hostname or ""
+        port = parsed.port or (443 if str(parsed.scheme).lower() == "https" else 80)
+    except (TypeError, ValueError):
+        return 0
+    dropped = 0
+    with _CONN_POOL_LOCK:
+        for key in [k for k in _CONN_POOL
+                    if k[1] == host and k[2] == port]:
+            conn = _CONN_POOL.pop(key)
+            try:
+                conn.close()
+            except Exception:  # noqa: BLE001
+                pass
+            dropped += 1
+    return dropped
+
+
 def _new_conn(scheme: str, host: str, port: int, timeout: float):
     if scheme == "https":
         return httpclient.HTTPSConnection(host, port, timeout=timeout)
@@ -1614,6 +1640,9 @@ class Cluster:
         # 0 表示「还没重传过」，第一次心跳必定带全量，新节点能立刻收敛。
         self._broadcast_at = 0.0
         self._last_election = 0.0
+        # T-0589：本机权重高于在任主控时，先观察这么久再抢占（给对方一个
+        # 主动 step down 的窗口）。0 = 还没开始观察；当选/让位后清零。
+        self._preempt_since = 0.0
         # 只有「主控本人发来的 leader 心跳」才刷新这个时间戳。跟随者之间转述
         # leader 记录不算数 —— 否则每台都以为别人见过主控，幽灵主控的租约
         # 被互相喂成永不过期（2026-11-09 的 .103 死循环）。
@@ -2000,6 +2029,12 @@ class Cluster:
                 self._http.shutdown()
                 self._http.server_close()
             except OSError:
+                pass
+            # 别把到本机的 Keep-Alive 留给同伴：单机多实例测试里它会让
+            # "已停机"节点继续响应旁路探测、把死主租约一轮轮签回来。
+            try:
+                drop_http_pool_for(self.url)
+            except Exception:  # noqa: BLE001
                 pass
         for t in self._threads:
             if t.is_alive():
@@ -3386,25 +3421,31 @@ class Cluster:
             return ka > kb
         return str(a) < str(b)
 
+    def _outweighs_locked(self, other: str) -> bool:
+        """本机权重是否**严格大于**另一节点（只看 leader_priority）。
+
+        T-0589（用户明确指定）：权重不同就靠权重叫主，权重大者为主；
+        权重一样才进入下一级比较（link_speed → node_id）。
+        """
+        return (self._node_priority_locked(self.node_id)
+                > self._node_priority_locked(other))
+
     def _has_stronger_peer_locked(self) -> str:
         """返回比本机更强的†可达节点 id（没有则空串）。
 
         †「更强」= 按 _rank_key_locked 排序严格高于本机。只认可达（alive/suspect）
         的节点：对一台早已关机的机器让位，等于永久放弃主控。
 
-        **T-0328 关键约束（non-preemptive，照 OSPF 的 DR 语义）**：
-        只要已经有**在位的活主控**，本函数一律返回空 —— 更高优先级节点后加入
-        不抢现任的位。OSPF 里 DR 一旦选出，即使来了优先级更高的路由器，在
-        DR 失效（Hello 超时）之前也不会被抢占；否则每次开机/重启都抖一次主，
-        集群根本没法用。用户原话：「竞争得主后，不手工关闭，几乎不会丢失主」。
-
-        所以「择优」只作用于**无主时的竞争**，不作用于「推翻在任者」。
+        **T-0328 的 non-preemptive 语义保留**：只要已经有在位的活主控，本函数
+        一律返回空，自动故障转移时序不变。T-0589 的「高权重抢占」走维护循环
+        里的 force 通道（同人工 promote），不在这里放行，避免影响 crash 恢复。
         """
         if (self.role != "leader"
                 and self.leader_id
                 and self.leader_id != self.node_id
                 and self.leader_lease_until > _now()):
-            # 有活主控在任：不预占。
+            # 有活主控在任：不预占。高权重节点走维护循环里的 force 抢占通道，
+            # 不在这里放行，避免把原有的故障转移时序改坏。
             return ""
         best = ""
         for nid in self._reachable_voter_ids_locked():
@@ -3441,27 +3482,6 @@ class Cluster:
         cap = max(base * 4.0, 1.5)
         delay = min(base * (2 ** min(failures, 5)), cap)
         return delay * random.uniform(0.8, 1.2)
-
-    def _election_delay_locked(self) -> float:
-        """本机在「当前无主控」时该等多久才发起选举（CLAIM）。
-
-        规则（T-0299，用户明确指定）：
-          1. priority 不同：**值最高者 0 延迟直接 CLAIM**，其它节点让出窗口、
-             不跟它竞争（只投票/承认）；
-          2. priority 相同：随机退避（以太网 CSMA/CD），谁先发出 CLAIM 谁为主；
-             撞车后由 _election_backoff_locked 再随机退一轮；
-          3. 只有两人且僵持：同上，随机重试直到一方先 CLAIM；
-          4. 0 仍是硬资格（弃权），全员 0 时退化成人人 1；
-          5. preferred 语义不变，仍压过 priority。
-        """
-        voters = sorted(self._voter_ids_locked())
-        if self.node_id not in voters:
-            return float("inf")
-
-        # 0 = 放弃竞选资格：只要集群里还有正常优先级的节点，就永不发起选举。
-        if (self._node_priority_locked(self.node_id) <= 0
-                and self._priority_zero_excludes_locked()):
-            return float("inf")
 
     def _election_delay_locked(self) -> float:
         """本机在「当前无主控」时该等多久才发起选举（CLAIM）。
@@ -3889,7 +3909,6 @@ class Cluster:
             with self.lock:
                 self._adopt_higher_term_locked(best_term)
         if leader_seen:
-            # 已经有人当家：把本机的「主控丢失」计时重置，下一轮重新听。
             with self.lock:
                 self._leader_lost_at = _now()
                 self._next_election_at = _now() + self.config.election_min
@@ -4027,9 +4046,8 @@ class Cluster:
             # 只是缓存、git 才是事实账，卡在这里只会让集群长期无主（现场连续
             # 382 次「未获多数」）。改为「择优当选」：
             #   * 没有更强的可达节点在等位时，本机直接上任（不必凑够多数）；
-            #   * 有更强节点则让位 —— 但它只在**无主**时才让（见
-            #     _has_stronger_peer_locked 的 non-preemptive 约束），
-            #     在任主控不会被后来者顶掉；
+            #   * 有更强节点则让位 —— 权重不占优时尊重在任主控（见
+            #     _has_stronger_peer_locked）；权重严格更高的后来者可以抢占；
             #   * 票数只用于记录与告警，不再是否决条件。
             #
             # 但有一个必须尊重的例外：**比我强的节点明确投了我**，说明它
@@ -4326,14 +4344,13 @@ class Cluster:
                     if rec is not None:
                         rec["last_seen"] = _iso()
                         rec["last_seen_epoch"] = _now()
-                    leader = resp.get("leader")
                     # 跟随者互探不能当作主控心跳：即使它回复里的 leader 指向
                     # 对方自己（幽灵常长这样），也只有当它真是主控时才续租。
                     sender_id = str(peer.get("id") or "")
                     direct = (_reply_is_from_leader(resp)
-                              and isinstance(leader, dict)
+                              and isinstance(resp.get("leader"), dict)
                               and bool(sender_id)
-                              and str(leader.get("id") or "") == sender_id)
+                              and str((resp.get("leader") or {}).get("id") or "") == sender_id)
                     self._merge_snapshot_locked(resp, from_leader=direct,
                                                 sender_id=sender_id)
                     self._mark_touch_locked()
@@ -4347,6 +4364,7 @@ class Cluster:
 
     def _maintenance_once(self) -> None:
         need_election = False
+        forced_election = False
         refresh_advertise = False
         with self.lock:
             now_epoch = _now()
@@ -4430,6 +4448,25 @@ class Cluster:
                 delay = self._election_delay_locked()
                 if now_epoch - self._leader_lost_at >= delay:
                     need_election = True
+            elif self.role != "leader":
+                # T-0589：权重严格高于在任主控时，走人工 promote 同款 force 通道
+                # 抢占（跳过 carrier sense / 租约闸门），但不改原有自动故障转移
+                # 时序。权重相等或更低时什么都不做，仍由原逻辑处理。
+                incumbent = str(self.leader_id or "")
+                if (incumbent and incumbent != self.node_id
+                        and self.leader_lease_until > now_epoch
+                        # priority=0 是 OSPF 弃权：对方已主动放手，走正常选举即可，
+                        # 不必用 force 抢（也会污染 store 落后审计语义）。
+                        and self._node_priority_locked(incumbent) > 0
+                        and self._outweighs_locked(incumbent)):
+                    if not self._preempt_since:
+                        self._preempt_since = now_epoch
+                    if (now_epoch - self._preempt_since
+                            >= max(self.config.election_min, MIN_ELECTION_STEP_S)):
+                        forced_election = True
+                        self._preempt_since = 0.0
+                else:
+                    self._preempt_since = 0.0
             # 租约过期只报告一次，不主动改 git；真正的回收由 hive watchdog 决定
             for tid, lease in list(self.leases.items()):
                 if lease.get("released"):
@@ -4465,6 +4502,8 @@ class Cluster:
                 self._heartbeat_once()
         if need_election:
             self._start_election()
+        elif forced_election:
+            self._start_election(force=True)
 
     def _loop_discovery(self) -> None:
         while not self._stop.wait(max(0.2, self.config.discovery_interval)):

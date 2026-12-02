@@ -109,27 +109,32 @@ body {
 .stat b { color: var(--text); font-weight: 600; }
 .stat.is-abnormal b { color: var(--danger); }
 
+/* 筛选控件独占一行、左边缘与品牌/统计对齐。原先它是首行 flex item 且
+   `margin-left:auto`，换行后空出的宽度全被 auto margin 吃掉，看起来左侧
+   缺了一整块；同时把可用宽度浪费掉，975px 左右就会再折一行。 */
+.controls-row { flex-wrap: nowrap; }
 .controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-left: auto;
+  gap: 6px;
+  width: 100%;
+  margin-left: 0;
   min-width: 0;
 }
 
-.field { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.field { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
 /* 顶栏加一个统计按钮后，筛选区更容易被挤窄；标签一旦换行会变成竖排
    「搜 / 索」。标签本身不许折行，挤不下就让整块控件换行。 */
 .field > span { white-space: nowrap; flex: 0 0 auto; }
-.field.grow { flex: 1 1 220px; min-width: 160px; }
+.field.grow { flex: 1 1 120px; min-width: 96px; }
 .field select, .field input {
   font: inherit;
   color: var(--text);
   background: var(--panel-alt);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 5px 8px;
+  padding: 5px 6px;
   min-width: 0;
   max-width: 100%;
 }
@@ -140,7 +145,7 @@ body {
   outline-offset: 1px;
 }
 
-.switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.switch { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
 
 .btn {
   font: inherit;
@@ -149,14 +154,14 @@ body {
   background: var(--panel-alt);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 5px 10px;
+  padding: 5px 8px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 .btn:hover { border-color: var(--border-strong); }
-.btn.icon { padding: 5px 7px; }
+.btn.icon { padding: 5px 5px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 /* 已登录：给按钮一个「在线」的底色，一眼区分「要不要再填 token」 */
 .btn.logged-in { color: var(--ok); border-color: var(--ok); background: var(--ok-bg); }

@@ -165,6 +165,7 @@ def test_failover_after_leader_crash(cluster_factory):
     a._stop.set()
     a._http.shutdown()
     a._http.server_close()
+    hc.drop_http_pool_for(a.url)  # 丢掉同伴手里到"已崩溃"主控的 Keep-Alive
 
     assert wait_until(lambda: b.role == "leader", timeout=8), "崩溃的 A 应被租约超时判死"
     assert b.leader_id == b.node_id
@@ -371,6 +372,7 @@ def test_three_node_crash_elects_exactly_one_leader(cluster_factory):
     a._stop.set()
     a._http.shutdown()
     a._http.server_close()
+    hc.drop_http_pool_for(a.url)  # 丢掉同伴手里到"已崩溃"主控的 Keep-Alive
 
     assert wait_until(lambda: b.role == "leader" or c.role == "leader", timeout=8)
     # 给可能已经启动的第二轮选举一个窗口；最终必须只有一个 leader。
@@ -660,32 +662,20 @@ def test_single_node_becomes_leader_immediately(cluster_factory):
         assert a._has_stronger_peer_locked() == ""
 
 
-def test_higher_priority_joins_but_does_not_preempt(cluster_factory):
-    """后加入的高优先级节点**不抢**在任主控（OSPF DR 的 non-preemptive）。
+def test_higher_priority_joins_and_preempts(cluster_factory):
+    """T-0589：权重不同就按权重叫主，高权重节点可以抢占低权重在任主。
 
-    用户原话：「竞争得主后，不手工关闭，几乎不会丢失主」。
+    现场：fb98(20) 抢不过 Mac(2)。用户原话：「权重大的为主」。
     """
-    a = cluster_factory("a", leader_priority=1)
+    a = cluster_factory("a", leader_priority=2)
     assert wait_until(lambda: a.role == "leader")
-    b = cluster_factory("b", seeds=[a.url], leader_priority=9)
+    b = cluster_factory("b", seeds=[a.url], leader_priority=20)
     assert wait_until(lambda: b.leader_id == a.node_id, timeout=8)
-    # 稳定一段时间：b 虽然更强，但 a 是在任主控，不该被顶掉
-    deadline = time.time() + 3.0
-    while time.time() < deadline:
-        assert a.role == "leader", "在任主控不得被后加入的高优先级节点顶掉"
-        assert b.role == "follower"
-        time.sleep(0.1)
-    # 但 b 自己知道"我更强"（无主时它才会接手）
-    with b.lock:
-        b.leader_id = None
-        b.leader_lease_until = 0.0
-        assert b._has_stronger_peer_locked() == ""
-    with a.lock:
-        a.leader_id = None
-        a.leader_lease_until = 0.0
-        a.role = "follower"
-        assert a._has_stronger_peer_locked() == b.node_id, \
-            "无主状态下，优先级高的 b 应当被认作更强候选"
+    # b 先认了 a 为主，但权重 20 > 2，应按用户要求发起抢占
+    assert wait_until(lambda: b.role == "leader", timeout=10), \
+        "高权重节点应能抢占低权重在任主控"
+    assert wait_until(lambda: a.leader_id == b.node_id, timeout=8), \
+        "原主控应承认高权重新主"
 
 
 def test_force_vote_overrides_store_behind(cluster_factory):
@@ -817,8 +807,8 @@ def test_same_priority_resolved_deterministically(cluster_factory):
         a_beats_b = a._stronger_than_locked(a.node_id, b.node_id)
         b_beats_a = b._stronger_than_locked(b.node_id, a.node_id)
         assert a_beats_b != b_beats_a, "全集群口径必须恰好一个赢家"
-        # 在任主控不会被同优先级的后加入者顶掉（non-preemptive，照 OSPF DR）
-        assert b._has_stronger_peer_locked() == "", "在位主控有效时不许预占"
+        # T-0589：权重相同不抢在任主控；次级比较只用于无主时的择优。
+        assert b._has_stronger_peer_locked() == ""
 
     # 主控消失后，剩下那台立刻接手（不需要凑票、不需要随机退避抢）
     a.stop()
@@ -928,19 +918,40 @@ def test_all_zero_priority_still_elects_a_leader(cluster_factory):
         assert a._election_delay_locked() < float("inf")
 
 
-def test_priority_does_not_preempt_sitting_leader(cluster_factory):
-    """OSPF 的 DR 不抢占：高优先级节点后加入，不会把在位主控挤下来。
-
-    这条是「稳」的关键。若允许抢占，给一台机器设了 2，它每次重启都会把
-    主控抢走，集群跟着抖一轮 —— 而重启往往恰是在排障的时候。
-    """
+def test_higher_priority_preempts_sitting_leader(cluster_factory):
+    """T-0589：权重 9 的后加入者能把权重 1 的在任主挤下来。"""
     a = cluster_factory("a", leader_priority=1)
     assert wait_until(lambda: a.role == "leader")
     b = cluster_factory("b", seeds=[a.url], leader_priority=9)
     assert wait_until(lambda: b.leader_id == a.node_id)
+    assert wait_until(lambda: b.role == "leader", timeout=10), \
+        "权重更高者应抢占在任主控"
+    assert wait_until(lambda: a.role == "follower", timeout=8)
+
+
+def test_same_priority_does_not_preempt(cluster_factory):
+    """权重相同时不抢在任主（避免重启/抖动引发换主风暴）。"""
+    a = cluster_factory("a", leader_priority=3)
+    assert wait_until(lambda: a.role == "leader")
+    b = cluster_factory("b", seeds=[a.url], leader_priority=3)
+    assert wait_until(lambda: b.leader_id == a.node_id)
     time.sleep(1.0)   # 给足一个选举超时，让「想抢」的念头有时间发生
-    assert a.role == "leader", "优先级高不等于可以抢占在位主控"
+    assert a.role == "leader", "同权重不得抢占在任主控"
     assert b.role == "follower"
+
+
+def test_lower_priority_cannot_preempt(cluster_factory):
+    """低权重节点即使发现更强主，也只能 follower，不能反过来抢主。"""
+    a = cluster_factory("a", leader_priority=9)
+    assert wait_until(lambda: a.role == "leader")
+    b = cluster_factory("b", seeds=[a.url], leader_priority=2)
+    assert wait_until(lambda: b.leader_id == a.node_id)
+    time.sleep(1.0)
+    assert a.role == "leader"
+    assert b.role == "follower"
+    with b.lock:
+        assert b._has_stronger_peer_locked() == ""
+        assert not b._outweighs_locked(a.node_id)
 
 
 def test_priority_decides_next_election(cluster_factory):

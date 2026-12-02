@@ -39,7 +39,11 @@
     </div>
 
     <div class="stats" id="stats" aria-live="polite"></div>
+  </div>
 
+  <!-- 筛选区独占一行：不再用 margin-left:auto 跟着统计条走，
+       否则窄屏换行后左边会空出一大截，还容易再折到第三行。 -->
+  <div class="topbar-row controls-row">
     <div class="controls">
       <label class="field"><span>仓库</span><select id="repo-filter"></select></label>
       <label class="field"><span>Owner</span><select id="owner-filter"></select></label>
