@@ -212,6 +212,17 @@
         <button type="button" class="btn primary" id="plan-new">新建计划</button>
       </div>
 
+      <!-- T-0607：系列简报 / 待核验。数据来自 /api/plans 的派生字段
+           （series_briefs 由 hive_series.brief() 现算），页面不另存真相。 -->
+      <section class="plan-series-pane" id="plan-series-section" hidden>
+        <h3 class="plan-series-head">系列简报</h3>
+        <div id="plan-series-brief-list"></div>
+      </section>
+      <section class="plan-pending-pane" id="plan-pending-section" hidden>
+        <h3 class="plan-pending-head">待核验</h3>
+        <ul id="plan-pending-list"></ul>
+      </section>
+
       <div class="plan-msg" id="plan-error" hidden></div>
       <div class="plan-loading" id="plan-loading" hidden>
         <span class="spinner"></span><span>正在加载计划…</span>
@@ -259,7 +270,7 @@
           <thead>
             <tr>
               <th>系列名</th><th>成员区间</th><th>进度</th>
-              <th>阻塞</th><th>收尾核验</th><th>最近活动</th>
+              <th>阻塞</th><th>收尾核验</th><th>最近活动</th><th>计划</th>
             </tr>
           </thead>
           <tbody id="series-tbody"></tbody>
@@ -773,6 +784,30 @@
   #series-body .series-ok { color: #2e9e5b; }
   #series-body .series-bad { color: #c0392b; }
   #drawer .series-gap-row td { color: #8a8a8a; font-style: italic; }
+  /* T-0607：计划页顶部的系列简报 / 待核验 */
+  #plan-body .plan-series-pane, #plan-body .plan-pending-pane {
+    margin: 8px 0 12px; padding: 10px 12px; border-radius: 8px;
+    background: rgba(128,128,128,.07); border: 1px solid var(--line, rgba(128,128,128,.25));
+  }
+  #plan-body .plan-series-head, #plan-body .plan-pending-head {
+    margin: 0 0 6px; font-size: 13px; letter-spacing: .02em;
+  }
+  #plan-body .plan-series-item { margin: 0 0 10px; }
+  #plan-body .plan-series-item:last-child { margin-bottom: 0; }
+  #plan-body .plan-series-title { font-size: 13px; margin-bottom: 4px; }
+  #plan-body .plan-series-meta { color: #8a8a8a; font-size: 12px; margin-left: 6px; }
+  #plan-body .plan-series-brief {
+    margin: 4px 0 0; padding: 8px 10px; max-height: 220px; overflow: auto;
+    white-space: pre-wrap; font-size: 12px; line-height: 1.55;
+    background: rgba(0,0,0,.04); border-radius: 6px;
+  }
+  #plan-body .plan-pending-list { margin: 0; padding-left: 18px; font-size: 12.5px; }
+  #plan-body .plan-pending-list li { margin: 2px 0; color: #b4532a; }
+  #series-body .series-archive {
+    font-size: 12px; padding: 2px 8px; border-radius: 999px; cursor: pointer;
+    border: 1px solid #3b8eea; background: transparent; color: #3b8eea;
+  }
+  #series-body .series-archive:hover { background: rgba(59,142,234,.12); }
 </style>
 <script>
 (function () {
@@ -809,6 +844,18 @@
     return '<span class="' + cls + '">' + s.verify_done + '/' + s.verify_total + '</span>';
   }
 
+  // T-0607：系列完成后可以一键归档成计划（标题取系列名，只存 series 名）。
+  function archiveCell(s) {
+    if (s.plan_ids && s.plan_ids.length) {
+      return '<span class="series-ok">已挂 ' + esc(s.plan_ids.join('、')) + '</span>';
+    }
+    if (s.can_archive) {
+      return '<button type="button" class="series-archive" data-archive-series="' +
+        esc(s.name) + '">归档到计划</button>';
+    }
+    return '<span style="color:#8a8a8a">—</span>';
+  }
+
   function renderTable(list) {
     var tbody = el('series-tbody');
     var wrap = el('series-table-wrap');
@@ -833,7 +880,8 @@
         '<td>' + progressCell(s) + '</td>' +
         '<td>' + (s.blocking && s.blocking.length ? s.blocking.length : 0) + '</td>' +
         '<td>' + verifyCell(s) + '</td>' +
-        '<td>' + esc(shortTime(s.last_activity)) + '</td>';
+        '<td>' + esc(shortTime(s.last_activity)) + '</td>' +
+        '<td>' + archiveCell(s) + '</td>';
       tr.addEventListener('click', function () { openDrawer(list[idx]); });
       tr.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDrawer(list[idx]); }
@@ -980,6 +1028,95 @@
     }
   }
 
+  // ---- 计划页：系列简报 / 待核验 / 系列归档（T-0607） ----
+  // app.js 不在本卡允许修改的路径内，所以这部分同样自成一个内联脚本：
+  // 只读 /api/plans 的派生字段（series_briefs 来自 hive_series.brief()），
+  // 不接管 app.js 的计划卡片渲染，也不改任何任务状态。
+  function renderPlanBriefs(list) {
+    var sec = el('plan-series-section');
+    var box = el('plan-series-brief-list');
+    if (!sec || !box) return;
+    if (!list.length) { sec.hidden = true; box.innerHTML = ''; return; }
+    sec.hidden = false;
+    var html = '';
+    list.forEach(function (p) {
+      var g = p.progress || {};
+      html += '<div class="plan-series-item">' +
+        '<div class="plan-series-title"><strong>' + esc(p.id) + '</strong> ' + esc(p.title) +
+        '<span class="plan-series-meta">来自系列 ' + (g.from_series || 0) + ' 张 / 手工 ' +
+        (g.from_manual == null ? (p.task_ids || []).length : g.from_manual) + ' 张</span></div>';
+      (p.series_briefs || []).forEach(function (b) {
+        var verify = b.verify_total ? (b.verify_done + '/' + b.verify_total) : '无核验卡';
+        html += '<div class="plan-series-meta">' + esc(b.name) + ' · ' + (b.count || 0) +
+          ' 张 · 收尾核验 ' + verify + (b.complete ? ' · ✓ 已完成' : ' · 未完成') + '</div>' +
+          '<pre class="plan-series-brief">' + esc(b.text || '') + '</pre>';
+      });
+      html += '</div>';
+    });
+    box.innerHTML = html;
+  }
+
+  function renderPending(list) {
+    var sec = el('plan-pending-section');
+    var box = el('plan-pending-list');
+    if (!sec || !box) return;
+    var rows = [];
+    list.forEach(function (p) {
+      var reasons = p.pending_reasons || [];
+      if (p.auto_complete && reasons.length) rows.push({ plan: p, reasons: reasons });
+    });
+    if (!rows.length) { sec.hidden = true; box.innerHTML = ''; return; }
+    sec.hidden = false;
+    box.innerHTML = rows.map(function (row) {
+      return '<li><strong>' + esc(row.plan.id) + ' ' + esc(row.plan.title) + '</strong>：待核验 ' +
+        row.reasons.length + ' 项 —— ' + esc(row.reasons.join('；')) + '</li>';
+    }).join('');
+  }
+
+  function fetchPlanBriefs() {
+    fetch('/api/plans', { cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (body) {
+          if (!r.ok) throw new Error((body && body.error) || ('HTTP ' + r.status));
+          return body || {};
+        });
+      })
+      .then(function (body) {
+        var active = (body.plans || []).filter(function (p) { return p.status === 'active'; });
+        renderPlanBriefs(active.filter(function (p) {
+          return p.series && p.series.length;
+        }));
+        renderPending(active);
+      })
+      .catch(function () { /* 简报是增强信息，失败不能影响计划主列表 */ });
+  }
+
+  function archiveSeries(name, btn) {
+    if (!name) return;
+    if (btn) { btn.disabled = true; btn.textContent = '归档中…'; }
+    fetch('/api/plans', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'create', prefix: 'SER', title: name,
+                             series: [name] })
+    }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (body) {
+        if (!r.ok) throw new Error((body && body.error) || ('HTTP ' + r.status));
+        return body || {};
+      });
+    }).then(function () {
+      fetchSeries(true);
+      fetchPlanBriefs();
+    }).catch(function (e) {
+      var errBox = el('series-error');
+      if (errBox) {
+        errBox.hidden = false;
+        errBox.textContent = '归档失败：' + ((e && e.message) ? e.message : e);
+      }
+      if (btn) { btn.disabled = false; btn.textContent = '归档到计划'; }
+    });
+  }
+
   function bind() {
     var seriesBtn = el('series-toggle');
     if (seriesBtn) {
@@ -1001,6 +1138,21 @@
       var btn = el(id);
       if (btn) btn.addEventListener('click', hideSeriesPane);
     });
+    // 切到计划时刷新系列简报 / 待核验；系列表里的「归档到计划」用捕获阶段
+    // 先于行的抽屉点击处理，避免点按钮却打开了抽屉。
+    var planBtn = el('plan-toggle');
+    if (planBtn) planBtn.addEventListener('click', fetchPlanBriefs);
+    var seriesTbody = el('series-tbody');
+    if (seriesTbody) {
+      seriesTbody.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest
+          ? e.target.closest('[data-archive-series]') : null;
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        archiveSeries(btn.getAttribute('data-archive-series'), btn);
+      }, true);
+    }
     var refresh = el('series-refresh');
     if (refresh) refresh.addEventListener('click', function () { fetchSeries(true); });
     var filter = el('series-filter');
@@ -1025,6 +1177,14 @@
 
     // 首屏就取一次：系列过滤下拉需要选项，不能等用户点开 Tab 才有数据。
     fetchSeries(false);
+    fetchPlanBriefs();
+
+    // 深链：?tab=plan / ?tab=series 直接打开对应面板（截图、书签都用得上）。
+    var m = /[?&]tab=(plan|series|shelf)\b/.exec(window.location.search || '');
+    if (m) {
+      var target = el(m[1] + '-toggle');
+      if (target) target.click();
+    }
   }
 
   if (document.readyState === 'loading') {

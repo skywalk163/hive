@@ -1975,13 +1975,17 @@ def build_handler(status_path, write_auth="off"):
             tasks_by_id = load_status_map(status_path)
             consumed = self.consume_plan_commands(ps, tasks_by_id)
             try:
-                _progress, auto_done = ps.sync_progress(tasks_by_id, return_completed=True)
-                for pid in auto_done:
-                    # 自动完成也是一次状态变更：写一行审计，事后能解释「谁把它完成的」
-                    append_audit({"action": "plan.auto-complete", "plan": pid, "ok": True,
-                                  "agent": "rule", "role": "system",
+                _progress, auto_events = ps.sync_progress_events(tasks_by_id)
+                for ev in auto_events:
+                    # 自动完成也是一次状态变更：写一行审计，事后能解释「谁把它完成的」。
+                    # T-0607：带上 auto=series:<name> 与触发瞬间的卡终态快照。
+                    append_audit({"action": "plan.auto-complete", "plan": ev.get("plan"),
+                                  "ok": True, "agent": "rule", "role": "system",
                                   "source": self.client_address[0],
-                                  "detail": "关联任务全部完成，按规则自动完成"})
+                                  "auto": ev.get("auto") or "task_ids",
+                                  "snapshot": ev.get("snapshot") or {},
+                                  "detail": "自动完成（%s）：关联任务与系列均已完成"
+                                            % (ev.get("auto") or "task_ids")})
                 items = ps.list_plans(tasks_by_id, include_deleted=include_deleted,
                                      status=status)
             except ps.PlanError as exc:
@@ -2085,6 +2089,17 @@ def build_handler(status_path, write_auth="off"):
                 rows[tid] = row
             groups = hs.collect(rows)
 
+            # T-0607：系列完成但没有计划挂它时，给看板一个「可归档到计划」的钩子。
+            # 计划真身仍只在 plan_store；这里只读系列名做反向索引。
+            plan_refs = {}
+            try:
+                ps = plan_module()
+                for plan in ps.list_plans({}, include_deleted=False):
+                    for series_name in (plan.get("series") or []):
+                        plan_refs.setdefault(series_name, []).append(plan["id"])
+            except Exception:  # noqa: BLE001  计划读失败不该拖垮系列只读接口
+                plan_refs = {}
+
             def one(s):
                 item = s.to_dict()
                 item["range"] = s.range_text()
@@ -2094,6 +2109,8 @@ def build_handler(status_path, write_auth="off"):
                 item["progress"] = {"done": s.by_state.get("done", 0),
                                     "total": s.count}
                 item["member_rows"] = hs.detail_rows(s, rows)
+                item["plan_ids"] = list(plan_refs.get(s.name) or [])
+                item["can_archive"] = bool(s.complete and not item["plan_ids"])
                 return item
 
             if name:
@@ -2132,6 +2149,8 @@ def build_handler(status_path, write_auth="off"):
                 self._send_json(500, {"ok": False, "error": "计划模块不可用: %s" % exc})
                 return
 
+            # 展开结果 / 待核验原因都要看当前快照；读失败就按空表算（不拦写）。
+            tasks_by_id = load_status_map(status_path)
             plan_id = str(body.get("plan_id") or body.get("id") or "").strip()
             audit_base = {"action": "plan.%s" % (action or "?"), "plan": plan_id,
                           "agent": who.get("agent"), "role": who.get("role"),
@@ -2144,10 +2163,13 @@ def build_handler(status_path, write_auth="off"):
                         task_ids=body.get("task_ids"),
                         created_by=who.get("agent"),
                         pinned=bool(body.get("pinned")),
-                        auto_complete=body.get("auto_complete") is not False)
+                        auto_complete=body.get("auto_complete") is not False,
+                        series=body.get("series"),
+                        require_series_verify=bool(body.get("require_series_verify")))
                     append_audit({**audit_base, "plan": plan["id"], "ok": True,
                                   "detail": "新建 %s %s" % (plan["prefix"], plan["title"])})
-                    self._send_json(200, {"ok": True, "plan": plan})
+                    self._send_json(200, {"ok": True, "plan": plan,
+                                          "expansion": ps.expansion_of(plan, tasks_by_id)})
                     return
                 if action == "update":
                     fields = body.get("fields")
@@ -2155,11 +2177,25 @@ def build_handler(status_path, write_auth="off"):
                         # 也允许把字段直接铺在顶层（前端表单更省事）
                         fields = {k: body[k] for k in
                                   ("prefix", "title", "description", "task_ids",
-                                   "pinned", "auto_complete", "status") if k in body}
+                                   "pinned", "auto_complete", "status", "series",
+                                   "require_series_verify") if k in body}
                     plan = ps.update_plan(plan_id, who, fields)
                     append_audit({**audit_base, "ok": True,
                                   "detail": "更新 %s" % ",".join(sorted(fields.keys()))})
-                    self._send_json(200, {"ok": True, "plan": plan})
+                    self._send_json(200, {"ok": True, "plan": plan,
+                                          "expansion": ps.expansion_of(plan, tasks_by_id)})
+                    return
+                if action == "link":
+                    # 与留言指令 `@command:plan link P-0001 系列=<name>` 共用
+                    # plan_store.link_series，脚本与按钮不会有两套语义。
+                    plan = ps.link_series(plan_id, who, body.get("series"))
+                    added = plan.pop("series_added", [])
+                    append_audit({**audit_base, "ok": True,
+                                  "detail": "关联系列 %s（新增 %d）"
+                                            % ("、".join(plan.get("series") or []), len(added))})
+                    self._send_json(200, {"ok": True, "plan": plan,
+                                          "expansion": ps.expansion_of(plan, tasks_by_id),
+                                          "series_added": added})
                     return
                 if action == "complete":
                     plan = ps.complete_plan(plan_id, who)
