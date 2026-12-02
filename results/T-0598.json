@@ -1,0 +1,39 @@
+{
+  "task": "T-0598",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0598",
+  "base": "main",
+  "head": "bb1b207bdc3846be1e51bf6a4c819d58a21e3858",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T02:30:27+00:00",
+  "finished_at": "2026-12-02T10:36:35+08:00",
+  "duration_s": 368.5,
+  "verify": [
+    {
+      "cmd": "for i in 1 2 3 4 5; do python -m pytest -q tests/unit/test_R16x_L217_所有权收敛.py::test_P3拼接循环_修后零增长_反跑复原 || exit 1; done",
+      "code": 0,
+      "tail": [
+        "============================ slowest 15 durations =============================",
+        "25.94s call     tests/unit/test_R16x_L217_所有权收敛.py::test_P3拼接循环_修后零增长_反跑复原",
+        "24.25s setup    tests/unit/test_R16x_L217_所有权收敛.py::test_P3拼接循环_修后零增长_反跑复原",
+        "0.01s teardown tests/unit/test_R16x_L217_所有权收敛.py::test_P3拼接循环_修后零增长_反跑复原",
+        "1 passed in 58.77s"
+      ]
+    }
+  ],
+  "summary": "# T-0598 交付说明\n\n## 根因（已定位，ASAN 复现）\nmacOS 上 P3' 反跑 `rc=-10` 是 SIGBUS：**反跑态字符串缓冲没有 header，magic 探测越界读**。\n\n- `DV_L217=0` 时 `dv_strdup` / `dv_tmp_alloc` 走裸 `malloc`，数据前没有 `DvBufHdr`；\n- 但 `转字符串`（`dv_value_to_string`）、拼接等内部路径仍调用 `dv_buf_free_raw` / `dv_buf_free`，\n  它们读 `s - DV_HDR_SIZE(24)` 的 magic 判归属 ⇒ 每轮读一次 `s-24`（越界 8 字节）。\n- FreeBSD/Windows 堆布局下读到的只是邻居字节，侥幸不崩；macOS（尤其 arm64 runner）上\n  该地址落到 malloc 区段前置保护页时，Darwin 以 SIGBUS(10) 交付保护故障，正是 `rc=-10`。\n- 只挂 P3 不挂 P1 也由此解释：P1 走 `长(s)`，不经过 `dv_value_to_string` 的临时串释放。\n\nASAN（FreeBSD 15.1，**未修**版本，`DV_L217=0 C_PROBE_KIND=P3 C_ROUNDS=200000`）：\n```\nERROR: AddressSanitizer: heap-buffer-overflow READ of size 8\n  #0 dv_buf_free_raw runtime_typed.c:408\n  #1 dv_value_to_string runtime_typed.c:5131\n  allocated by dv_tmp_alloc -> dv_tmp_strdup -> dv_deref_value\n```\n\n## 修复（commit bb1b207bd，仅 src/llvm/runtime_typed.c）\n反跑态也统一「带头」：`dv_strdup` 恒走 `dv_owned_dup`；`dv_tmp_alloc` 恒分配 header\n（反跑 tag=OWNED、不登记临时表，登记失败也降级为带头块）。\n释放语义仍由 `dv_reset` / `dv_slot_release` / `dv_temp_release` 的开关决定，反跑斜率照样复原；\n`dv_free`/`dv_buf_free` 对 OWNED 与旧的裸 `free` 逐点等价。正常路径（乙开）零变化。\n\n## 验证\n- **macOS 实机**：192.168.0.109（macOS 12.7.6 x86_64，workbuddy/workbuddy2026，clang 19.1.7）\n  契约命令 5 连：**5/5 passed，rc=0，ALL_GREEN**（47~48s/次，无 rc=-10）。\n- **FreeBSD 15.1**（192.168.0.88）：目标用例 5/5 passed；整文件 10 passed。\n- **Windows**（Python 3.13 / clang）：目标用例 5/5 passed；整文件 8 passed / 2 skipped。\n- **ASAN + UBSan**：修后 P1/P3/P4/P5 正反跑全 0 报错。\n- 同机用未修版本连跑 2 次也 passed（x86_64 + macOS 12 堆布局没踩到保护页），\n  说明该 SIGBUS 是 arm64 CI runner 的概率性故障，本地不稳定复现；根因以 ASAN 为准。\n\n## 提交卡点（hive 侧，非产物问题）\n`hive submit` 在本机（Windows）跑 verify：命令是 `for i in ...; do ... || exit 1; done`，\n被 cmd.exe 当自身语法解析，立即报「此时不应有 i。」rc=1 —— 正是卡面预警的 POSIX 判据 255 假红，\n**不是产物失败**。本卡 `verify_requires: macos`，需在 macOS/FreeBSD 侧（或 land 阶段）跑这条 verify。\n本机已按卡面要求在 macOS 真机跑完 5 连，证据见上。",
+  "error": "",
+  "declared_paths": [
+    "tests/unit/test_R16x_L217_所有权收敛.py",
+    "src/c_backend.py",
+    "src/llvm/runtime_typed.c"
+  ],
+  "changed_files": [
+    "src/llvm/runtime_typed.c"
+  ],
+  "out_of_paths": [],
+  "lease_id": "7239cc71590b4ed18b4f65d3349f9829"
+}
