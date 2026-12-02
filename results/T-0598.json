@@ -1,0 +1,35 @@
+{
+  "task": "T-0598",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "failed",
+  "branch": "task/T-0598",
+  "base": "main",
+  "head": "bb1b207bdc3846be1e51bf6a4c819d58a21e3858",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T01:41:25+00:00",
+  "finished_at": "2026-12-02T09:49:07+08:00",
+  "duration_s": 462.8,
+  "verify": [
+    {
+      "cmd": "for i in 1 2 3 4 5; do python -m pytest -q tests/unit/test_R16x_L217_所有权收敛.py::test_P3拼接循环_修后零增长_反跑复原 || exit 1; done",
+      "code": 1,
+      "tail": [
+        "��ʱ��Ӧ�� i��"
+      ]
+    }
+  ],
+  "summary": "（人工 submit，未写 summary）",
+  "error": "verify 未通过",
+  "declared_paths": [
+    "tests/unit/test_R16x_L217_所有权收敛.py",
+    "src/c_backend.py",
+    "src/llvm/runtime_typed.c"
+  ],
+  "changed_files": [
+    "src/llvm/runtime_typed.c"
+  ],
+  "out_of_paths": [],
+  "lease_id": "9fd45d9420ae4d75814e890590528acf"
+}
