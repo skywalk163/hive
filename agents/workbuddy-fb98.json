@@ -1,0 +1,31 @@
+{
+  "name": "workbuddy-fb98",
+  "host": "fb98",
+  "command": "",
+  "mode": "manual",
+  "manual": true,
+  "abilities": [
+    "docs",
+    "review",
+    "gui",
+    "verify"
+  ],
+  "capabilities": [
+    "gui",
+    "chroot",
+    "linux"
+  ],
+  "repos": {
+    "hive": "/home/skywalk/dswork/hive",
+    "lightharness": "/home/skywalk/dswork/lightharness",
+    "light": "/home/skywalk/dswork/light",
+    "lighthive": "/home/skywalk/dswork/lighthive",
+    "lightplugin": "/home/skywalk/dswork/lightplugin",
+    "lightprism": "/home/skywalk/dswork/lightprism",
+    "dsh-freebsd": "/home/skywalk/github/deepseek-harness"
+  },
+  "launch": "",
+  "worktrees": "/home/skywalk/.hive/wt",
+  "max_concurrency": 1,
+  "created": "2026-12-02T09:16:55+00:00"
+}

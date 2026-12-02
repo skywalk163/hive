@@ -64,6 +64,92 @@ VERSION_RE = re.compile(r"^(\d+)\.(\d{1,2})\.(\d{1,2})$")
 IDENT = ["-c", "user.name=hive-worker", "-c", "user.email=hive@localhost"]
 DEFAULT_STATE = Path.home() / ".hive"
 
+# --------------------------------------------------------------------------- #
+# 项目命名空间（T-0603）：默认组零迁移，非默认项目进子目录 / 子分支。
+#   default : tasks/T-xxxx.md / claim/T-xxxx / res/T-xxxx / status/T-xxxx
+#   <slug>  : tasks/<slug>/T-xxxx.md / claim/<slug>/T-xxxx / ...
+# 所有路径和分支拼接都必须经过这里的函数，不许再散落 f"tasks/{tid}.md"。
+# --------------------------------------------------------------------------- #
+DEFAULT_PROJECT = "default"
+PROJECT_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+PROJECT_RULE = "项目名必须是 1~32 位小写字母/数字/连字符，以字母或数字开头（[a-z0-9][a-z0-9-]{0,31}），不含大写、中文、斜杠"
+
+
+def check_project_slug(value) -> str:
+    """校验并归一化项目名。缺省 = ``default``；非法值明确报错给出规则。"""
+    # CLI 的 --project 是 append 型（list 可多值），new/move 只接受一个值。
+    if isinstance(value, (list, tuple)):
+        if len(value) > 1:
+            raise HiveError("task new/move 的 --project 只能给一个项目名")
+        value = value[0] if value else None
+    project = DEFAULT_PROJECT if value is None or str(value).strip() == "" else str(value).strip()
+    if not PROJECT_SLUG_RE.match(project):
+        raise HiveError(f"非法项目名 {project!r}：{PROJECT_RULE}")
+    return project
+
+
+def project_of_dir(path, root=None) -> str:
+    """从卡文件的父目录推项目名：tasks/<slug>/T-x.md → slug，其余 → default。"""
+    p = Path(path)
+    if p.parent.name and p.parent.name != "tasks" and PROJECT_SLUG_RE.match(p.parent.name):
+        return p.parent.name
+    return DEFAULT_PROJECT
+
+
+def project_of(card) -> str:
+    """卡所属项目（缺省 default，非法 slug 按 default 处理，doctor 会单独报错）。"""
+    card = card or {}
+    project = str(card.get("project") or "").strip()
+    if PROJECT_SLUG_RE.match(project):
+        return project
+    p = card.get("_path")
+    return project_of_dir(p) if p else DEFAULT_PROJECT
+
+
+def card_relpath(tid, project=DEFAULT_PROJECT) -> str:
+    """任务卡相对协调仓的路径（正斜杠，供 git / Path 共用）。"""
+    p = check_project_slug(project)
+    return f"tasks/{tid}.md" if p == DEFAULT_PROJECT else f"tasks/{p}/{tid}.md"
+
+
+def branch_ref(kind: str, tid, project=DEFAULT_PROJECT) -> str:
+    """分支名（不带 refs/heads/）。kind ∈ claim / res / status / task。"""
+    p = check_project_slug(project)
+    if kind not in ("claim", "res", "status", "task"):
+        raise HiveError(f"未知分支类型 {kind!r}（只支持 claim/res/status/task）")
+    return f"{kind}/{tid}" if p == DEFAULT_PROJECT else f"{kind}/{p}/{tid}"
+
+
+def iter_card_paths(root, tid) -> "list[Path]":
+    """本地按 tid 找卡（默认目录优先，再按项目目录），用于没有 project 参数的旧入口。"""
+    root = Path(root)
+    out = [root / card_relpath(tid)]
+    base = root / "tasks"
+    if base.is_dir():
+        for d in sorted(base.iterdir()):
+            if d.is_dir() and PROJECT_SLUG_RE.match(d.name) and d.name != DEFAULT_PROJECT:
+                p = d / f"{tid}.md"
+                if p.exists():
+                    out.append(p)
+    return [p for p in out if p.exists()]
+
+
+def iter_card_files(root) -> "list[Path]":
+    """热卡全集：tasks/T-*.md + tasks/<project>/T-*.md，不递归 archive，不重复。
+
+    默认组走原来的 `tasks/T-*.md`，一个字节都不变；项目子目录只认合法 slug，
+    避免把 `tasks/archive/` 这类管理目录当成项目扫进来。
+    """
+    root = Path(root)
+    base = root / "tasks"
+    out = sorted(base.glob("T-*.md"))
+    if base.is_dir():
+        for d in sorted(base.iterdir()):
+            if d.is_dir() and PROJECT_SLUG_RE.match(d.name) and d.name != DEFAULT_PROJECT:
+                out.extend(sorted(d.glob("T-*.md")))
+    return out
+
+
 # 端口默认值的唯一来源是 hive_ports.py。缺这个模块（例如老协调仓只拷了
 # hive.py）时退回内置默认，不能让所有命令都起不来。
 try:
@@ -182,6 +268,9 @@ FETCH_IF_CHANGED_TTL_S = 10.0  # 进程内 ls-remote 结果缓存秒数
 
 TASK_FIELDS = [
     "id", "title", "repo", "base", "state", "owner", "agent", "fresh",
+    # T-0603：项目命名空间。缺省不写在卡面上；只在非默认项目写这一行，
+    # 老卡的字节不变。位置放在 base 之后、state 之前，diff 好读。
+    "project",
     "priority", "needs", "paths", "locks", "verify", "depends_on",
     "lease_minutes", "timeout_minutes", "created", "retries", "max_retries",
     # T-0188 追加到列表末尾（不动已有顺序）：避免所有旧卡被大面积重写。
@@ -1189,9 +1278,10 @@ def _control_card(tid: str) -> dict:
     """
     try:
         hive_dir = os.environ.get("HIVE_DIR", ".").strip() or "."
-        p = Path(hive_dir) / "tasks" / f"{tid}.md"
-        if not p.exists():
+        paths = iter_card_paths(hive_dir, tid)
+        if not paths:
             return {}
+        p = paths[0]
         data, _ = parse_card(p)
         return data or {}
     except Exception:  # noqa: BLE001  卡面缺失/解析失败都不该打断上报
@@ -1330,15 +1420,26 @@ def card_from_origin(repo: Path, tid: str) -> dict | None:
     fetch 失败还会被吞掉——于是「卡面写了 300、工作区还是 10 分钟之前那一版」
     完全可能。读不到（新卡还没推/没 fetch）一律返回 None，由调用方兜底。
     """
-    rel = f"tasks/{tid}.md"
-    text = read_ref_file(repo, "origin/main", rel)
-    if not isinstance(text, str) or not text.strip():
+    # 默认组先读（零迁移路径，最常见）；本地存在项目目录时再按目录试，
+    # 或者卡面里带 project 字段时直接按该字段定位。
+    projects = [DEFAULT_PROJECT]
+    for p in iter_card_paths(repo, tid):
+        projects.append(project_of_dir(p, repo))
+    text, rel = None, card_relpath(tid)
+    for project in dict.fromkeys(projects):
+        candidate = card_relpath(tid, project)
+        raw = read_ref_file(repo, "origin/main", candidate)
+        if isinstance(raw, str) and raw.strip():
+            text, rel = raw, candidate
+            break
+    if text is None:
         return None
     try:
         data, body = parse_card_text(text, f"origin/main:{rel}")
     except HiveError:
         return None           # 远端卡面坏掉不该让领卡整体崩掉
     data["_body"] = body
+    data["_path"] = Path(repo) / rel
     return data
 
 
@@ -1370,15 +1471,17 @@ def store_lease_minutes_for(repo: Path, tid: str, card: dict | None = None) -> i
 
 
 def local_card_file(repo: Path, tid: str) -> dict | None:
-    """只读工作区里的 ``tasks/<tid>.md``（不做 store 状态覆盖）；没有就 None。"""
-    p = Path(repo) / "tasks" / f"{tid}.md"
-    if not p.exists():
+    """只读工作区里的 ``tasks/<tid>.md`` / ``tasks/<project>/<tid>.md``；没有就 None。"""
+    paths = iter_card_paths(repo, tid)
+    if not paths:
         return None
+    p = paths[0]
     try:
         data, body = parse_card(p)
     except HiveError:
         return None
     data["_body"], data["_path"] = body, p
+    data.setdefault("project", project_of_dir(p, repo))
     return data
 
 
@@ -3380,6 +3483,24 @@ class Hive:
             raise HiveError(f"{self.dir} 不是 git 仓库（先 hive init）")
 
     # -- 基本读写 ---------------------------------------------------------- #
+    def _project_index(self) -> dict[str, str]:
+        """tid → project 的懒缓存（只读文件树，不读卡内容；新建/移动后失效）。"""
+        idx = getattr(self, "_project_idx", None)
+        if idx is None:
+            idx = {}
+            for p in iter_card_files(self.dir):
+                idx[p.stem] = project_of_dir(p, self.dir)
+            self._project_idx = idx
+        return idx
+
+    def _invalidate_project_index(self) -> None:
+        self._project_idx = None
+
+    def _project_for(self, tid: str, card=None) -> str:
+        if card is not None:
+            return project_of(card)
+        return self._project_index().get(str(tid), DEFAULT_PROJECT)
+
     def fetch(self) -> None:
         git_net(["fetch", "--prune", "origin",
                  "+refs/heads/*:refs/remotes/origin/*"], self.dir)
@@ -3478,9 +3599,10 @@ class Hive:
         git_net(["push", "origin", "main"], self.dir)
         return True
 
-    def _card_paths(self, tid: str, owner: str | None = None) -> list[str]:
+    def _card_paths(self, tid: str, owner: str | None = None,
+                    project: str = DEFAULT_PROJECT) -> list[str]:
         """一张卡在协调仓库里涉及的文件：任务卡 + 收件箱信号（+ 归档结果）。"""
-        out = [f"tasks/{tid}.md"]
+        out = [card_relpath(tid, project)]
         if owner:
             out.append(f"inbox/{owner}/{tid}.md")
         out.append(f"results/{tid}.json")
@@ -3501,9 +3623,12 @@ class Hive:
 
     def cards(self) -> dict[str, dict]:
         out = {}
-        for p in sorted((self.dir / "tasks").glob("T-*.md")):
+        for p in iter_card_files(self.dir):
             data, body = parse_card(p)
             data["_body"], data["_path"] = body, p
+            # 卡面没写 project 时按目录补一份（默认组不落盘，只在内存里
+            # 给下游分支拼接用；默认组仍是零迁移）。
+            data.setdefault("project", project_of_dir(p, self.dir))
             out[data["id"]] = self._overlay_store_state(data)
         try:
             self.prime_ref_cache(out)
@@ -3524,17 +3649,18 @@ class Hive:
         会照旧逐个 ``read_ref_file``，行为不比以前差。
         """
         specs = []
-        for tid in cards:
+        for tid, card in cards.items():
+            project = project_of(card)
             for kind in kinds:
                 rel = _REF_FILE_DIRS.get(kind)
                 if rel:
-                    specs.append(f"origin/{kind}/{tid}:{rel}/{tid}.json")
+                    specs.append(f"origin/{branch_ref(kind, tid, project)}:{rel}/{tid}.json")
         batch = read_ref_files_batch(self.dir, specs)
         self._ref_cache = dict(batch) if batch else {}
         return bool(batch)
 
     def card(self, tid: str) -> dict:
-        p = self.dir / "tasks" / f"{tid}.md"
+        p = self.dir / card_relpath(tid, self._project_for(tid))
         if not p.exists():
             # T-0219：冷卡在 tasks/archive/YYYY-MM/ 下。详情按 id 现取时两处都看，
             # 否则归档过的卡 reopen/close 会直接报「没有任务」，看起来像丢卡。
@@ -3594,15 +3720,21 @@ class Hive:
                 out["agent"] = out.get("owner") or ""
                 out["lease_until"] = lease_until_iso(out.get("lease_until"))
                 return out
-        return self._read_ref_cached(f"origin/claim/{tid}", f"claims/{tid}.json")
+        project = self._project_for(tid)
+        return self._read_ref_cached(f"origin/{branch_ref('claim', tid, project)}",
+                                     f"claims/{tid}.json")
 
     def status_info(self, tid: str):
         """agent 主动推送的任务进度（status/<tid> 分支）；没推过则 None。"""
-        return self._read_ref_cached(f"origin/status/{tid}", f"status/{tid}.json")
+        project = self._project_for(tid)
+        return self._read_ref_cached(f"origin/{branch_ref('status', tid, project)}",
+                                     f"status/{tid}.json")
 
     def result_info(self, tid: str):
         # 先看进行中的 res 分支，再看 close 后归档到 main 的 results/
-        data = self._read_ref_cached(f"origin/res/{tid}", f"results/{tid}.json")
+        project = self._project_for(tid)
+        data = self._read_ref_cached(f"origin/{branch_ref('res', tid, project)}",
+                                     f"results/{tid}.json")
         if data is not None:
             return data
         local = self.dir / "results" / f"{tid}.json"
@@ -3615,7 +3747,7 @@ class Hive:
         # 里的 results/<tid>.json，但 git 历史里那份还在；若对 ready/running 卡
         # 也回退，cmd_submit 的「已经有结果」闸门会把重跑永远挡住。
         # 所以第三层只对已关闭的卡生效。
-        p = self.dir / "tasks" / f"{tid}.md"
+        p = self.dir / card_relpath(tid, self._project_for(tid))
         state = ""
         if p.exists():
             try:
@@ -3758,9 +3890,10 @@ class Hive:
         都在 Git 卡面写 `accepted_at` 留审计点（take 在 store 后端不写卡面）。
         """
         self.fetch()
-        p = self.dir / "tasks" / f"{tid}.md"
-        if not p.exists():
+        paths = iter_card_paths(self.dir, tid)
+        if not paths:
             raise HiveError(f"没有任务 {tid}")
+        p = paths[0]
         # 读纯卡面，绕开 store overlay 对 state/owner 的覆盖
         data, _body = parse_card(p)
         target = str(data.get("dispatched_to") or data.get("owner") or "").strip()
@@ -3803,6 +3936,7 @@ class Hive:
         # 路径，用 ff 合并对齐即可，不该被主仓里无关的未提交改动拦住（T-0136）
         self._sync_for_commit()
         card = self.card(tid)
+        project = project_of(card)
         old_state = card.get("state") or "?"
         old_owner = card.get("owner") or ""
         explicit = done is not None
@@ -3846,9 +3980,9 @@ class Hive:
         self.save_card(card, body)
         verb = "close" if done else "cancel"
         self.commit_and_push(f"{verb} {tid}" + (f": {note}" if note else ""),
-                             [f"tasks/{tid}.md", f"results/{tid}.json"])
+                             [card_relpath(tid, project), f"results/{tid}.json"])
         # 收口：删掉 claim/res 分支，Gitea 分支列表里只剩进行中的任务
-        for ref in (f"claim/{tid}", f"res/{tid}"):
+        for ref in (branch_ref("claim", tid, project), branch_ref("res", tid, project)):
             if rev_parse(self.dir, f"origin/{ref}"):
                 try:
                     p = git_net(["push", "origin", f":refs/heads/{ref}"],
@@ -3910,6 +4044,7 @@ class Hive:
         """
         self.fetch()
         card = self.card(tid)
+        project = project_of(card)
         old = card.get("state") or "?"
         if old not in ("done", "closed"):
             raise HiveError(
@@ -3929,7 +4064,7 @@ class Hive:
                     f"{exc}；确认本机集群 / leader store 可用后重试 "
                     f"hive reopen {tid}") from exc
         try:
-            for ref in (f"res/{tid}", f"claim/{tid}"):
+            for ref in (branch_ref("res", tid, project), branch_ref("claim", tid, project)):
                 if rev_parse(self.dir, f"origin/{ref}"):
                     git_net(["push", "origin", f":refs/heads/{ref}"],
                             self.dir, check=False)
@@ -5059,7 +5194,8 @@ class Hive:
         card["dispatched_to"] = new_card["dispatched_to"]
         card["dispatched_at"] = new_card["dispatched_at"]
         self.save_card(card)
-        self.commit_and_push(f"dispatch-mark {tid} -> {who}", [f"tasks/{tid}.md"])
+        self.commit_and_push(f"dispatch-mark {tid} -> {who}",
+                             [card_relpath(tid, project_of(card))])
         log(f"{tid} 已标记推送 -> {who}")
         return {"task": tid, "state": card["state"],
                 "dispatched_to": card["dispatched_to"],
@@ -5432,7 +5568,20 @@ class Hive:
             errors.append("缺少 origin/main")
 
         cards: dict[str, dict] = {}
-        for p in sorted((self.dir / "tasks").glob("T-*.md")):
+        # T-0603：命名空间体检。非法项目目录 / 同 tid 双目录是最危险的分叉，
+        # 必须在读卡前就报出来；Card 的 project 字段与所在目录不一致也要报，
+        # 否则两个视图会指向不同分支。
+        tasks_root = self.dir / "tasks"
+        if tasks_root.is_dir():
+            for d in sorted(tasks_root.iterdir()):
+                if (d.is_dir() and d.name not in ("archive", DEFAULT_PROJECT)
+                        and not PROJECT_SLUG_RE.match(d.name)):
+                    errors.append(
+                        f"tasks/{d.name}/: 非法项目目录名 —— {PROJECT_RULE}")
+        seen_paths: dict[str, str] = {}
+        for p in iter_card_files(self.dir):
+            d = project_of_dir(p, self.dir)
+            rel = p.relative_to(self.dir).as_posix()
             try:
                 data, _body = parse_card(p)
             except HiveError as e:
@@ -5444,9 +5593,23 @@ class Hive:
             for k in ("title", "repo", "state"):
                 if not data.get(k):
                     errors.append(f"{p.name}: 缺字段 {k}")
+            card_proj = str(data.get("project") or "").strip()
+            if card_proj and not PROJECT_SLUG_RE.match(card_proj):
+                errors.append(f"{rel}: 非法 project 字段 {card_proj!r} —— {PROJECT_RULE}")
+            elif card_proj and card_proj != d:
+                errors.append(
+                    f"{rel}: project={card_proj!r} 与所在目录 {d!r} 不一致")
+            if tid in seen_paths and seen_paths[tid] != d:
+                errors.append(
+                    f"任务 {tid} 同时存在于默认目录与项目目录（{seen_paths[tid]} / {d}）："
+                    f"{seen_paths[tid]} → {card_relpath(tid, seen_paths[tid])}，"
+                    f"{d} → {card_relpath(tid, d)}；这是最危险的分叉，必须删掉其中一份")
+            seen_paths[tid] = d
             if tid in cards:
                 errors.append(f"重复 id {tid}")
-            data["_body"] = _body   # 时间预算估算要用正文长度做复杂度信号
+            data["project"] = d
+            data["_path"] = p
+            data["_body"] = _body
             cards[tid] = data
 
             # 机器硬条件（T-0600）：非法键 / 缺值不许静默忽略 —— 静默的后果是
@@ -5701,12 +5864,13 @@ class Hive:
             print("（dry-run，未改动任何东西；加 --apply 生效）")
             return
         for tid in stale:
+            ref = branch_ref("res", tid, self._project_for(tid))
             try:
-                git_net(["push", "origin", f":refs/heads/res/{tid}"], self.dir,
+                git_net(["push", "origin", f":refs/heads/{ref}"], self.dir,
                         check=False)
-                log(f"repair: 已删除残留分支 res/{tid}")
+                log(f"repair: 已删除残留分支 {ref}")
             except HiveError as e:
-                print(f"[WARN] repair: 删 res/{tid} 失败：{e}")
+                print(f"[WARN] repair: 删 {ref} 失败：{e}")
         for tid, done in state_fix:
             if store_close(tid, done=done, note="repair: 对齐 Git 卡面") is None:
                 print(f"[WARN] repair: store 对齐 {tid} 失败（集群不可达？）")
@@ -6103,6 +6267,7 @@ class Hive:
                 "id": tid, "state": c.get("state"),
                 "old_timeout": cur_t, "timeout": new_t,
                 "old_lease": cur_l, "lease": new_l, "note": b["note"],
+                "project": project_of(c),
             })
             if apply:
                 c["timeout_minutes"] = new_t
@@ -6111,7 +6276,8 @@ class Hive:
         if apply and out:
             self.commit_and_push(
                 f"retime: 按复杂度调大 {len(out)} 张卡的时间预算",
-                [f"tasks/{r['id']}.md" for r in out])
+                [card_relpath(r["id"], r.get("project", DEFAULT_PROJECT))
+                 for r in out])
         return out
 
     def cmd_stats(self, as_json: bool = False, days: int = 0) -> None:
@@ -6581,10 +6747,11 @@ class Hive:
             result["pr"] = self.open_pr_for(tid, card, result, repo)
             log(f"{tid} PR: " + (result["pr"].get("url")
                                  or result["pr"].get("error") or "已处理"))
+        project = project_of(card)
         commit_file_to_ref(
             self.dir, f"results/{tid}.json",
             json.dumps(result, ensure_ascii=False, indent=2),
-            f"res/{tid}", "origin/main",
+            branch_ref("res", tid, project), "origin/main",
             f"result {tid}: {result['status']} by {owner} (manual)", force=True,
         )
         if claim:
@@ -6609,7 +6776,7 @@ class Hive:
                     commit_file_to_ref(
                         self.dir, f"results/{tid}.json",
                         json.dumps(result, ensure_ascii=False, indent=2),
-                        f"res/{tid}", "origin/main",
+                        branch_ref("res", tid, project), "origin/main",
                         f"result {tid}: store write failed (marker)", force=True,
                     )
                 except HiveError as e:
@@ -7462,6 +7629,7 @@ class Hive:
 
     def cmd_retry(self, tid: str, agent: str | None = None, fresh: bool = False) -> None:
         card = self.card(tid)
+        project = project_of(card)
         if card.get("state") == SHELVED_STATE:
             raise HiveError(f"{tid} 已搁置，不能重试；先 hive unshelve {tid} 取消搁置")
         if claim_backend() == "store":
@@ -7473,7 +7641,7 @@ class Hive:
             card["fresh"] = True
         self.fetch()
         claim = self.claim_info(tid) or {}
-        for ref in (f"res/{tid}", f"claim/{tid}"):
+        for ref in (branch_ref("res", tid, project), branch_ref("claim", tid, project)):
             if rev_parse(self.dir, f"origin/{ref}"):
                 git_net(["push", "origin", f":refs/heads/{ref}"], self.dir,
                         check=False)
@@ -7522,6 +7690,7 @@ class Hive:
         """
         self.fetch()
         card = self.card(tid)
+        project = project_of(card)
         old_owner = card.get("owner") or ""
         if card.get("state") == SHELVED_STATE:
             raise HiveError(f"{tid} 已搁置；要放回待领取请 hive unshelve {tid}")
@@ -7529,7 +7698,7 @@ class Hive:
             raise HiveError(f"{tid} 已是 {card.get('state')}，无法退回未分配")
         claim = self.claim_info(tid) or {}
         # 清掉 claim / res 分支，让原 agent 失去租约，否则它还会续跑
-        for ref in (f"res/{tid}", f"claim/{tid}"):
+        for ref in (branch_ref("res", tid, project), branch_ref("claim", tid, project)):
             if rev_parse(self.dir, f"origin/{ref}"):
                 git_net(["push", "origin", f":refs/heads/{ref}"], self.dir, check=False)
                 log(f"已删除 {ref}")
@@ -7559,8 +7728,9 @@ class Hive:
         worker 复活后又来续跑、agent 收件箱里还躺着一张没人做的卡。
         删的全是派生物，Git 历史里都在，审计不丢。
         """
+        project = self._project_for(tid)
         # 远端分支：租约 / 结果 / agent 主动上报的进度
-        for ref in (f"claim/{tid}", f"res/{tid}", f"status/{tid}"):
+        for ref in (branch_ref("claim", tid, project), branch_ref("res", tid, project), branch_ref("status", tid, project)):
             if not rev_parse(self.dir, f"origin/{ref}"):
                 continue
             try:
@@ -7650,7 +7820,7 @@ class Hive:
                      + summary_text + "\n\n</details>\n")
         self.save_card(card, body)
         self.commit_and_push(f"shelve {tid}" + (f": {reason}" if reason else ""),
-                             [f"tasks/{tid}.md", *paths])
+                             [card_relpath(tid, project_of(card)), *paths])
         if claim_backend() == "store":
             # requeue=False：别让 store 把卡顺手改回 ready/blocked，覆盖卡面的 shelved。
             # agent 取 claim 里的持有者（store.release 会校验租约归属，传错会静默失败）。
@@ -7685,7 +7855,7 @@ class Hive:
                 + f"{reason or '（未填原因）'}，从 {old_from} 放回待领取（ready）。\n")
         self.save_card(card, body)
         self.commit_and_push(f"unshelve {tid}" + (f": {reason}" if reason else ""),
-                             [f"tasks/{tid}.md"])
+                             [card_relpath(tid, project_of(card))])
         log(f"{tid} 已取消搁置，回到 ready（搁置前状态 {old_from}）")
         return tid
 
@@ -7698,7 +7868,7 @@ class Hive:
         """
         tid = str(card.get("id") or "")
         ids = [int(p.stem.split("-")[1])
-               for p in (self.dir / "tasks").glob("T-*.md")
+               for p in iter_card_files(self.dir)
                if p.stem.split("-")[1].isdigit()]
         new_id = f"T-{max(ids, default=0) + 1:04d}"
         new_title = (title or "").strip() or f"（由 {tid} 拆分）{card.get('title') or ''}"
@@ -7717,7 +7887,7 @@ class Hive:
             "owner": None, "agent": None, "fresh": False, "created": iso(),
             "retries": 0, "dispatch_miss": 0,
         })
-        write_card(self.dir / "tasks" / f"{new_id}.md", new_card, body)
+        write_card(self.dir / card_relpath(new_id, project_of(card)), new_card, body)
         # 原卡上留一笔，日后翻到旧卡时知道它已经裂变过，不是被忘了
         note = (str(card["_body"])
                 + f"\n\n---\n\n**另立新卡（{iso()}，by {who}）**："
@@ -7725,7 +7895,8 @@ class Hive:
                 + f" 本卡仍搁置，确认不再需要请 `hive close {tid}`。\n")
         self.save_card(card, note)
         self.commit_and_push(f"respawn {tid} -> {new_id}",
-                             [f"tasks/{new_id}.md", f"tasks/{tid}.md"])
+                             [card_relpath(new_id, project_of(card)),
+                              card_relpath(tid, project_of(card))])
         log(f"{tid} 已派生新卡 {new_id}（原卡仍搁置）：{new_title}")
         return new_id
 
@@ -7742,7 +7913,8 @@ class Hive:
             claimed = info.get("claimed_at")
             if not claimed or parse_iso(claimed) > cutoff:
                 continue
-            git_net(["push", "origin", f":refs/heads/claim/{tid}"], self.dir,
+            short = ref.split("/origin/", 1)[-1] if "/origin/" in ref else ref
+            git_net(["push", "origin", f":refs/heads/{short}"], self.dir,
                     check=False)
             log(f"回收过期租约 {tid}（{info.get('agent')} @ {claimed}）")
             removed += 1
@@ -7821,8 +7993,10 @@ class Hive:
         claim = self.claim_info(tid) or {}
         if claim_backend() == "store":
             store_release(tid, str(claim.get("agent") or ""), requeue=True)
-        if rev_parse(self.dir, f"origin/claim/{tid}"):
-            git_net(["push", "origin", f":refs/heads/claim/{tid}"], self.dir,
+        project = self._project_for(tid)
+        ref = branch_ref("claim", tid, project)
+        if rev_parse(self.dir, f"origin/{ref}"):
+            git_net(["push", "origin", f":refs/heads/{ref}"], self.dir,
                     check=False)
         archived = self.dir / "results" / f"{tid}.json"
         if archived.exists():
@@ -8584,6 +8758,7 @@ class Worker:
         # fencing token：每次领取生成唯一 lease_id，并把卡面 fence 推进一格。
         # 结果里带上它；旧 worker 的 lease_id 对不上当前 claim 时，写入直接被拒。
         card = self.h.card(tid)
+        project = project_of(card)
         fence = Hive._fence_of(card) + 1
         lease_id = uuid.uuid4().hex
         payload = json.dumps({
@@ -8625,7 +8800,7 @@ class Worker:
             for attempt in range(cfg["retries"] + 1):
                 try:
                     commit_file_to_ref(self.dir, f"claims/{tid}.json", payload,
-                                       f"claim/{tid}", "origin/main",
+                                       branch_ref("claim", tid, project), "origin/main",
                                        f"claim {tid} by {self.name}")
                 except HiveError as e:
                     last_err = e
@@ -8831,10 +9006,12 @@ class Worker:
         payload["lease_until"] = iso(now() + timedelta(minutes=lease))
         payload["refreshed_at"] = iso()
         self.h.fetch()
+        project = self.h._project_for(tid)
+        ref = branch_ref("claim", tid, project)
         commit_file_to_ref(
             self.h.dir, f"claims/{tid}.json",
             json.dumps(payload, ensure_ascii=False, indent=2),
-            f"claim/{tid}", f"origin/claim/{tid}",
+            ref, f"origin/{ref}",
             f"lease {tid} by {self.name}")
         self._lease[tid] = payload
         save_local_lease(tid, payload)
@@ -8881,14 +9058,16 @@ class Worker:
                     merged = dict(prev) if isinstance(prev, dict) else {}
                     merged.update(payload)
                     payload = merged
-                    parent = (f"origin/status/{tid}"
-                              if rev_parse(self.dir, f"origin/status/{tid}")
+                    project = self.h._project_for(tid)
+                    ref = branch_ref("status", tid, project)
+                    parent = (f"origin/{ref}"
+                              if rev_parse(self.dir, f"origin/{ref}")
                               else "origin/main")
                     self.h.fetch()
                     commit_file_to_ref(
                         self.h.dir, f"status/{tid}.json",
                         json.dumps(payload, ensure_ascii=False, indent=2),
-                        f"status/{tid}", parent,
+                        ref, parent,
                         f"status {tid} by {self.name}", force=True)
                 except Exception as e:  # noqa: BLE001  写 Git 失败不影响集群通道
                     log(f"{tid} 状态写 Git 失败（继续推集群）: {e}")
@@ -9393,10 +9572,11 @@ class Worker:
         for key in ("lease_id", "fence"):
             if result.get(key) in (None, "") and lease.get(key) not in (None, ""):
                 result[key] = lease[key]
+        project = self.h._project_for(tid)
         commit_file_to_ref(
             self.dir, f"results/{tid}.json",
             json.dumps(result, ensure_ascii=False, indent=2),
-            f"res/{tid}", "origin/main",
+            branch_ref("res", tid, project), "origin/main",
             f"result {tid}: {result['status']} by {self.name}", force=True,
         )
         if lease.get("lease_id") or lease.get("fence") is not None:
@@ -9860,6 +10040,10 @@ def cmd_task(args) -> None:
         # 只读卡面就会把「已交付待合入」显示成 assigned（主控因此误判过三回）。
         # 批量读与 cmd_status 同源：一次 cat-file 读回，缺失的退回逐个 git show。
         cards = h.cards()
+        projects = {check_project_slug(p) for p in (getattr(args, "project", None) or [])}
+        if projects:
+            cards = {tid: c for tid, c in cards.items()
+                     if project_of(c) in projects}
         # T-0601：`machine_ok` 是「对**当前 agent** 的可领性」。默认取
         # $HIVE_AGENT（agent 自己的 shell 里就有），也可以用 --agent 显式指定；
         # 两者都没有时该字段为 None（「不适用」），老输出逐字节不变。
@@ -9904,12 +10088,60 @@ def cmd_task(args) -> None:
             print(f"（另有 {closed_short} 张已关闭卡当时预算低于复杂度建议，"
                   f"历史卡不改动；新卡请用不传 --timeout 的自动估算）")
         return
+    if args.action == "move":
+        tid = str(args.id or "").strip()
+        if not tid:
+            raise HiveError("task move 需要 --id <T-xxxx> 和 --project <slug>")
+        project = check_project_slug(getattr(args, "project", None))
+        card = h.card(tid)
+        current = project_of(card)
+        src = h.dir / card_relpath(tid, current)
+        dst = h.dir / card_relpath(tid, project)
+        if not src.exists():
+            raise HiveError(f"没有任务 {tid}（{src.relative_to(h.dir)} 不存在）")
+        if dst.exists() and src.resolve() != dst.resolve():
+            raise HiveError(
+                f"{tid} 已存在于 {dst.relative_to(h.dir)}：同一个 tid 不允许在两个项目同时存在")
+        if project == current:
+            log(f"{tid} 已在项目 {project}，无需移动")
+            return
+        data, body = parse_card(src)
+        if project == DEFAULT_PROJECT:
+            data.pop("project", None)   # 默认组卡面不写这一行（零迁移）
+        else:
+            data["project"] = project
+        # 先写卡面字段，再用 git mv 保留重命名跟踪；git mv 会拒绝覆盖。
+        write_card(src, data, body)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        git(["mv", str(src.relative_to(h.dir)), str(dst.relative_to(h.dir))], h.dir)
+        h._invalidate_project_index()
+        h.commit_and_push(f"task move {tid} -> {project}",
+                          [card_relpath(tid, project), card_relpath(tid, current)])
+        # 提示远端分支需要重命名（不自动改写远端历史）。
+        hints: list[str] = []
+        for kind in ("claim", "res", "status"):
+            old_ref = branch_ref(kind, tid, current)
+            new_ref = branch_ref(kind, tid, project)
+            if rev_parse(h.dir, f"origin/{old_ref}"):
+                hints.append(
+                    f"  {old_ref} → {new_ref}: "
+                    f"git push origin origin/{old_ref}:refs/heads/{new_ref} "
+                    f":refs/heads/{old_ref}")
+        if hints:
+            log(f"{tid} 已移到项目 {project}；以下远端分支需人工改名（不自动改写远端）：")
+            for line in hints:
+                log(line)
+        else:
+            log(f"{tid} 已移到项目 {project}（无远端 claim/res/status 分支需改名）")
+        return
     if not args.title or not args.repo:
         raise HiveError("task new 需要 --title 和 --repo")
     ids = [int(p.stem.split("-")[1]) for p in (h.dir / "tasks").glob("T-*.md")
            if p.stem.split("-")[1].isdigit()]
     tid = args.id or f"T-{max(ids, default=0) + 1:04d}"
-    if (h.dir / "tasks" / f"{tid}.md").exists():
+    project = check_project_slug(getattr(args, "project", None))
+    rel = card_relpath(tid, project)
+    if (h.dir / rel).exists():
         raise HiveError(f"{tid} 已存在")
     body = ""
     if args.body_file:
@@ -9929,6 +10161,7 @@ def cmd_task(args) -> None:
     card = {
         "id": tid, "title": args.title, "repo": args.repo, "base": args.base,
         "state": "ready", "owner": None, "agent": None, "priority": args.priority,
+        **({"project": project} if project != DEFAULT_PROJECT else {}),
         "needs": args.needs or [], "paths": args.paths or [], "verify": args.verify or [],
         "depends_on": args.depends or [], "fresh": False, "lease_minutes": lease,
         "timeout_minutes": timeout, "created": iso(),
@@ -9951,8 +10184,10 @@ def cmd_task(args) -> None:
             raise HiveError(str(e)) from e
         if machine_reqs:
             card["machine_requirements"] = machine_reqs
-    write_card(h.dir / "tasks" / f"{tid}.md", card, body or f"# {args.title}\n")
-    h.commit_and_push(f"task: add {tid} {args.title}", [f"tasks/{tid}.md"])
+    (h.dir / rel).parent.mkdir(parents=True, exist_ok=True)
+    write_card(h.dir / rel, card, body or f"# {args.title}\n")
+    h.commit_and_push(f"task: add {tid} {args.title}", [rel])
+    h._invalidate_project_index()
     log(f"已创建 {tid}；时间预算 timeout={timeout}m lease={lease}m "
         f"（{budget['note']}）")
     if machine_reqs:
@@ -11263,7 +11498,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_draft)
 
     s = sub.add_parser("task", help="任务卡")
-    s.add_argument("action", choices=["new", "list", "retime"])
+    s.add_argument("action", choices=["new", "list", "retime", "move"])
     s.add_argument("--json", action="store_true",
                    help="list 才用：输出 JSON（含 card_state / result / owner）")
     s.add_argument("--agent", default=None,
@@ -11271,6 +11506,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "（默认取 $HIVE_AGENT；都没有时该字段为 null）")
     s.add_argument("--state", nargs="*", metavar="STATE",
                    help="list 才用：只列这些显示态，如 submitted failed（可多值）")
+    s.add_argument("--project", action="append", metavar="SLUG",
+                   help="项目命名空间（缺省 default）：new/move 单个，list 可多值；"
+                        f"规则 {PROJECT_RULE}")
     s.add_argument("--apply", action="store_true",
                    help="retime 才用：真正写回卡面（默认只预演）")
     s.add_argument("--id")

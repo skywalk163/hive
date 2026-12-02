@@ -1,0 +1,49 @@
+{
+  "task": "T-0609",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0609",
+  "base": "main",
+  "head": "3823599a89b33ac41c78e650d17e00af358671d4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T06:58:11+00:00",
+  "finished_at": "2026-12-02T16:48:23+08:00",
+  "duration_s": 6612.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py tests/unit/test_llvm_bytes_split.py tests/unit/test_native_leg_capability.py",
+      "code": 0,
+      "tail": [
+        "13.00s call     tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py::test_O0_向量_叉积模夹角_对拍",
+        "12.85s call     tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py::test_O0_向量_归一化缩放相等_对拍",
+        "12.36s call     tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py::test_O0_编码解码_Unicode实体_对拍",
+        "12.29s call     tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py::test_O0_向量_加减点积_对拍",
+        "45 passed in 329.11s (0:05:29)"
+      ]
+    }
+  ],
+  "summary": "# T-0609 交付：原生腿一等 bytes（LV_TYPE_BYTES=27）\n\n## 做了什么（方案 A，卡内推荐路线）\n\n- `runtime_typed.c` 新增类型 27：`str` 指向带头缓冲、`i64` 为**权威字节长度**（尾 NUL 仅为兼容只读 C 串），与原 STR 一样走 ARENA/OWNED 双轨。\n- 新原语：`dv_bytes_raw`（`b\"...\"` 字面量）、`dv_bytes_from_hex`、`dv_bytes_encode`、`dv_bytes_decode`、`dv_bytes_get`、`dv_bytes_len`。\n- 中枢逐条接线：`dv_to_string`（Python 对齐 repr `b'...'`，含引号选择与 `\\xNN` 转义）、`dv_len`、`dv_eq`（长度+memcmp，bytes 与 str 恒不等）、`dv_add`（bytes+bytes 拼接）、`dv_isinstance`/`dv_get_type_name`（`bytes`）、`dv_free`/`dv_clone`（按长度复制）、L-217 所有权闸门（`dv_own`/`dv_slot_release`/`dv_slot_set`/`dv_ret_finalize`/`dv_temp_release`）、`dv_deref_value`、对象字段自描述序列化（新 `Y<len>:<raw>`，`dv_typed_value_end`/`dv_class_get_member` 同步）、`dv_bytes_split`（bytes 入参返 bytes 分段，str 入参保留旧口径）、`dv_decode_str`。\n- `codegen_typed.py`：`StringLiteral.is_bytes` → `dv_bytes_raw`；方法调用位拦截 `bytes.fromhex(...)`（避免「未定义变量 bytes」）；`_gen_typed_builtin` 注册 `编码/encode`、`解码/decode`；下标分派加 type 27；`_infer_expr_type` 不再把字节字面量当 STRING。\n- `docs/原生腿能力清单.json`：内置名 +4（`编码/解码/encode/decode`），运行时符号 +5（`dv_bytes_raw/from_hex/encode/decode/get`），count 599→603 / 新增 Bytes 类。\n- `docs/原生腿能力边界.md`：§11.2 新增 bytes 条目并更正 `随机字节` 说明；§12.2 标注旧状态、新增 **§12.3 T-0609 落点 + 5 条剩余边界**；§14 两条「无一等 bytes / 是字节恒假」改为已推翻（保留历史）。\n- `stdlib/编码解码.light`：只改注释（节首口径 + `编码hex转字节` 说明），**导出名与返回语义未动**。\n- 测试：T6C 两条哨兵改为**真值对拍**（`十六进制转二进制(\"68656C6C6F\")`→`b\"hello\"`；`字符串转字节(\"你好\")`→6 字节 UTF-8），并新增 `test_O0_字节类型可判别_对拍`（`是字节(b\"hi\")`=真 / `是字节(\"hi\")`=假 / 与 `bytes.fromhex` 相等）；`test_llvm_bytes_split.py` 断言随 bytes 分段更新（`b'a'` 形态），端到端字节缓冲仍绿。\n\n## 验证\n\n- **Windows 本机**：卡面 verify 三文件 `45 passed in 273.80s`。\n- **Windows 全量** `tests/unit`：`1 failed, 5805 passed, 97 skipped, 2 xfailed`。唯一红是 `test_R148_凭证防泄露::test_pre_push_mode_blocks_secret`，已在**干净 base `1f517422a`**（独立 worktree）复现同样失败 → 既有红，非本卡引入；无新增失败。\n- **FreeBSD 15.1（192.168.0.88）**：`~/t0609_tree` @ `3823599a8`，T6C `26 passed`、capability+bytes_split `19 passed`，clang 19.1.7 真跑。\n- 反作弊核对：`是字节([104,105])`=假、`是字节(\"abc\")`=假；两条哨兵已改真值断言（未删/skip/xfail）；`编码解码` 对外契约未改；`随机字节`/`读二进制文件` 整数列表口径原样保留并写进边界。\n\n## 遗留风险（已登记 §12.3）\n\n1. 编码名只接受不转换（GBK/Big5 仍返回空占位）。\n2. `随机字节` / `读二进制文件` 仍是 0..255 整数列表（迁移是独立决策）。\n3. bytes→str 遇内嵌 NUL 按 C 串截断。\n4. 非法 hex 返回空 bytes（CPython 抛 ValueError）。\n5. bytes 切片 `b[1:3]` 未接线（不可变类型，仅缺切片分派）。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "stdlib/编码解码.light",
+    "docs/原生腿能力边界.md",
+    "docs/原生腿能力清单.json",
+    "tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py",
+    "tests/unit/test_llvm_bytes_split.py"
+  ],
+  "changed_files": [
+    "docs/原生腿能力清单.json",
+    "docs/原生腿能力边界.md",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "stdlib/编码解码.light",
+    "tests/unit/test_llvm_bytes_split.py",
+    "tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "7ab02bfaa74d41529da6d6764f28c629"
+}
