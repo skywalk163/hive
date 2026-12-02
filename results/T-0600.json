@@ -1,0 +1,39 @@
+{
+  "task": "T-0600",
+  "agent": "deepseek-harness",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0600",
+  "base": "main",
+  "head": "488c5271ec0022d7ba47cfa9baa5bd6f265038e5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T06:23:21+00:00",
+  "finished_at": "2026-12-02T14:28:15+08:00",
+  "duration_s": 294.4,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_machine_requirements.py tests/test_core.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 75%]",
+        "........................                                                 [100%]",
+        "96 passed in 260.18s (0:04:20)"
+      ]
+    }
+  ],
+  "summary": "# T-0600 机器硬条件 machine_requirements —— 复跑（verify 补跑）说明\n\n本卡产物来自 workbuddy-win11（task/T-0600 head `488c5271`），**代码一行未改**。\n本次由 deepseek-harness 在 fb98（FreeBSD 15.1 / Python 3.12.13）复跑卡面 verify，\n把首轮 `failed` 的成因从「环境撞 1800s 上限」纠正为「判据在 POSIX 上通过」。\n\n## 首轮为什么是 failed：环境，不是判据\n\n- 首轮结果 `results/T-0600.json`（workbuddy-win11，Windows）：\n\n  ```\n  \"status\": \"failed\", \"timed_out\": true,\n  \"verify\": [{\"cmd\": \"python3 -m pytest -q tests/test_machine_requirements.py tests/test_core.py\",\n              \"code\": 124, \"timed_out\": true}]\n  \"error\": \"verify 超时，已终止: ...\"\n  ```\n\n- 该 Windows 机器上 `test_core.py` 单跑约 50–60 分钟（每条用例 spawn 十几次\n  `hive.py` + `git`），任何人在本机都会撞 `HIVE_VERIFY_TIMEOUT` 的 1800s 上限；\n  卡面自己也写着 `verify_requires: [posix]`。\n- 产出物本身没问题：首轮摘要记录同一命令在 192.168.0.88 上 `96 passed in 282.86s`。\n\n## 本次复跑（同一 head，同一命令）\n\n- 工作目录：`/home/skywalk/.hive/wt/T-0600`（`git worktree`，HEAD = `488c5271`，\n  相对 `origin/main` 的改动就是 `hive.py` / `hive_machine.py` /\n  `tests/test_machine_requirements.py` 三个文件，与卡面 `paths` 完全一致）\n- 预演（独立 detached worktree `/home/skywalk/.hive/wt/T-0600-verify`，\n  先于领取做的一次干净复跑）：\n  - `python3 -m pytest -q tests/test_machine_requirements.py tests/test_core.py`\n  - **96 passed in 258.26s (0:04:18)，EXIT=0**\n  - 其中新判据 `tests/test_machine_requirements.py` 单独跑：**27 passed in 13.81s**\n- 正式 verify：由 `hive submit` 在本 worktree 现场重跑卡面那条命令，结果见\n  `results/T-0600.json` 的 `verify` 段（本次复跑的真实退出码，未沿用任何旧记录）。\n\n## 未做的事（刻意的）\n\n- **没有改弱判据**：卡面 `verify` / `verify_requires` / `paths` 一字未动。\n- **没有改代码**：head 仍是 `488c5271`，本 worktree 相对它零改动。\n- **没有删 `res/T-0600` 重提了事**：走的正规 `hive retry` + `hive take` + `hive submit`\n  链路，首轮 `failed` 记录在 Git 历史里仍可追溯（工作区留存\n  `/tmp/T-0600-result-old.json` 副本，首轮 `code=124 / timed_out=true`）。\n- 未接线 claim / dispatch / work 三条主链路（按卡面红线，拦截在 T-0601）。\n\n## 风险与遗留（沿用首轮，未新增）\n\n- 软口径下 `gpu=required` 对**没声明 gpu** 的机器同样放行（与 `verify_requires`\n  同一口径）；真正的拦截依赖 T-0601 的预检与齐全的机器档案。\n- `pyproject.toml` 的 `py-modules` 未列 `hive_machine`（不在本卡允许路径内），\n  pipx 安装包装出来会缺这个文件 —— 建议 T-0601 / 发布卡顺手补一行。",
+  "error": "",
+  "declared_paths": [
+    "hive_machine.py",
+    "hive.py",
+    "tests/test_machine_requirements.py"
+  ],
+  "changed_files": [
+    "hive.py",
+    "hive_machine.py",
+    "tests/test_machine_requirements.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "6fb3615acc5947ce94c85c3aea2310f1"
+}
