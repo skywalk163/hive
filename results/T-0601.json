@@ -1,0 +1,41 @@
+{
+  "task": "T-0601",
+  "agent": "deepseek-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0601",
+  "base": "main",
+  "head": "7737a4f8fa448cf03b634b3b7231b632bbdfb0f7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T06:53:02+00:00",
+  "finished_at": "2026-12-02T18:22:11+08:00",
+  "duration_s": 12549.9,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_machine_preflight.py tests/test_pending_matcher.py tests/test_dispatch_prompt.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 63%]",
+        ".........................................                                [100%]",
+        "113 passed in 710.93s (0:11:50)"
+      ]
+    }
+  ],
+  "summary": "# T-0601 工作总结：claim 前机器预检 + 派单硬过滤 + store 锁上二次复核（止血）\n\n## 做了什么\n\nT-0600 只把机器条件写进了卡面；真正造成损失的是**领取发生在校验之前**\n（抢卡 = `git push claim/<tid>`，push 成功即归属，此时已经 checkout / 建\nworktree / `sync_main`，大文件仓 fetch 完就收不回来了）。这一卡把闸门前移到\n**锁之前**，并在锁上补一道复核，共四层：\n\n### 1. 锁前预检（`hive.py`）\n\n- `machine_preflight(card, agent) -> (ok, reasons)`：纯读、零副作用。没有\n  `machine_requirements` 的卡恒 `(True, [])`（红线：老卡行为逐字不变）。\n- `Worker.preflight_pending()`：`work --once` 与常驻循环**共用**的入口，\n  在 `self.pending()` 之后、`self.claim()` 之前把不合格的卡剔出本轮。\n- `Worker.claim()` **函数体第一件事**也做预检（`hive claim` / `hive take` /\n  MCP `hive_claim` 走的是这条路，只挂在循环上等于留后门）。\n- `Hive.cmd_take()` 在 `Worker` 构造**之前**预检 —— `Worker.__init__` 会\n  `sync_main`（fetch），不合格的机器不该为领不了的卡付网络代价。\n- 开关 `HIVE_MACHINE_PREFLIGHT=0`：预检整条关掉，只剩总控过滤（排障用）。\n- 跳过记录写 `~/.hive/skip.jsonl`（`HIVE_MACHINE_SKIP_LOG` 可覆盖），字段\n  `tid / reasons / at`，另带 `agent / host` 便于归因。选 JSONL 而不是 status\n  通道：跳过是**本机**事实，不该推到共享 `status/<tid>` 分支冒充任务进度。\n\n### 2. 总控硬过滤（`pending_matcher.py` + `hive.py:cmd_dispatch`）\n\n- `pending_matcher` 新增第 3 条规则（machine），**硬过滤**：不满足直接\n  `matched=False`、不进候选集（不是降权），reasons 点名缺哪个键。\n- 判定内核仍留在 `hive_machine.py`：`pending_matcher` 的依赖面被测试钉死为\n  「标准库 + conflict」，所以这一维是**注入**的（`machine=` 参数，接受\n  `None` / dict / callable）。`None` 时输出与加这一维之前逐字一致。\n- `cmd_dispatch` 在能力软匹配**之前**先做机器硬过滤；全员被筛掉时 skip 原因\n  点名「哪个 agent 缺哪个键、卡面要什么」。\n\n### 3. store 锁上二次复核（`hive_store.py`）\n\n- `Store.claim(..., machine_digest=\"\")`：卡有硬条件且不匹配 → 抛\n  `StoreError(code=\"E_MACHINE_MISMATCH\", reasons=[...])`，**不写租约**\n  （`claim_info` 仍 None、`last_seq` 不增长），位置在 CAS 之前。\n- `Store.__init__(machine_checker=..., hive_dir=..., agents=...)`：\n  默认装 `default_machine_checker()`，读 `agents/<name>.json` + `hive_machine`。\n  `hive_cluster.py` 不在本卡允许改的路径里，所以复核器自己按\n  `hive_dir` → `$HIVE_DIR` → cwd 找协调仓，**集群侧零改动**即可生效。\n- 缺 `machine_digest` 的旧 worker：按 agent 名反查配置；仍查不到则放行并留\n  warn（兼容优先）。digest 与配置不符时也留 warn、以**配置**为准。\n- 复核器自身抛异常 → 放行 + warn，绝不把队列判死。\n- `StoreCallError` 新增 `kind=\"machine\"`，`_classify_store_error` 把\n  `E_MACHINE_MISMATCH` **先于** `taken` 判定（否则文案里的「领取」二字会被\n  误判成「被抢」，让人去查一个不存在的持有者）。\n- `store_claim()` 透传 `machine_digest`；旧 leader 忽略未知键，向前兼容。\n\n### 4. git claim 路径的 push 后复核（`Worker._post_claim_machine_recheck`）\n\n预检到 push 之间有窗口（指数退避重试可能几十秒），期间有人改了\n`agents/<name>.json` 的机器声明，预检结论就过期了。push 成功后重读配置再判：\n不通过就删远端 `claim/<tid>`、清本地租约留底、在卡面正文追加一条留痕，并把\n这次领取判成失败（不会去建 worktree）。**不动 state/owner**。\n\n### 5. 可观测\n\n- `task list --json` / `status --json` 每张卡带 `machine_ok` /\n  `machine_reasons`（对 `--agent` 或 `$HIVE_AGENT` 指定的机器；没指定时是\n  `null` / `[]`，不伪造成 True）。\n- `hive agent show --name <n> [--json]`：配置 + `machine_digest` +\n  「本机不可领的卡」清单（逐条列卡面要求与本机声明）。\n- `hive stats` 增加 `machine_skip_today` / `machine_skip_total` /\n  `machine_skip_tasks`，让「卡一直没人领」有归因。\n\n## 红线逐条对照\n\n| 红线 | 怎么保证 | 对应测试 |\n|---|---|---|\n| 机器不合格 ≠ 卡有问题，不得标 blocked/failed/shelved | 预检路径只读卡、只写 skip 记录；`_note_machine_drift` 只追加正文备注不动 state/owner | `test_machine_mismatch_never_marks_card_broken`（连跑 3 轮，卡面快照全等） |\n| 预检失败时无任何远端副作用（claim/res/status 分支、worktree、fetch） | 预检在 `claim` 第一行、在 `Worker` 构造之前；纯读 | `test_worker_skips_card_when_machine_unfit`（裸仓 for-each-ref + 代码仓 refs + worktree 目录三重断言） |\n| 没有 `machine_requirements` 的卡行为与今天完全一致 | `machine_requirements_of()` 空 → 恒放行；`pending_matcher` 的 `machine=None` | `test_preflight_passes_card_without_machine_field`、`test_store_claim_without_machine_requirements_is_unchanged`、`test_pending_matcher_without_machine_behaves_exactly_as_before` |\n| 不得用预检替代 claim 原子性，push 仍是最终锁 | 预检只做前置筛选，`commit_file_to_ref` 的非快进语义一字未改 | `test_worker_claims_normally_when_machine_fits` |\n\n## 验收\n\n```\npython3 -m pytest -q tests/test_machine_preflight.py tests/test_pending_matcher.py tests/test_dispatch_prompt.py\n113 passed in 588.09s (0:09:48)\n```\n\n连跑两遍都是 113 passed（第一遍 1027s，第二遍 588s，差异只是 Windows 上\ngit 子进程的抖动）。\n\n- 本机（Windows 10 / Python 3.14.7）**裸 `python3` 不存在**（`python3.exe` 只是\n  WindowsApps 的占位 stub，exit 9009）。但 hive 的 verify 通道是通的：\n  `run_verify()` 先过 `verify_python_exe` + `hive_compat`，把 `python3` 映射到\n  `sys.executable`；实测 `hive.run_verify(\"python3 -m pytest …\")` rc=0。所以这条\n  判据在本机不是环境性假红，无需换 0.88（0.88 上只有\n  `/home/workbuddy/t0535/hive.py` 的旧快照，没有本卡的 worktree）。\n- 手工证据（等价于卡面要求的「无 GPU 机器上 `work --once`」）：\n  `test_worker_skips_card_when_machine_unfit` 用 `gpu>=24` 的卡 + 声明\n  `gpu=9` 的 agent 跑完整 `work --once`，断言卡原地不动、远端零分支、\n  无 worktree、skip 记录带 reasons、`task list` 上 `machine_ok=false` + 原因。\n- 回归：`tests/test_store_claim_errors.py`（34 passed，全部绿）、\n  `tests/test_core.py`、`tests/test_task_list_result.py`、\n  `tests/test_host_routing.py`、`tests/test_verify_env_failure.py`、\n  `tests/test_dispatch_miss.py`、`tests/test_worker_guard.py`、\n  `tests/test_store.py` 均在本机跑过；其中两处红灯已确认与产物无关：\n  * `test_take_and_submit_manual`：本会话 shell 里导出了 `HIVE_WORKTREES`，\n    夹具会继承它 → worktree 落到别处。`Remove-Item Env:HIVE_WORKTREES` 后单跑\n    通过（1 passed）。**环境问题，不是回归。**\n  * 首次回归跑出的 6 个 `Worker`/`store` 红灯是真实回归：`Worker.claim` 里\n    新增的预检用了 `self.cfg`，而 `tests/test_store_claim_errors.py` 的\n    `_stub_worker` 用 `object.__new__(Worker)` 只挂 `name`/`h`。已改成\n    `getattr(self, \"cfg\", None) or {}`，并把 `machine_digest` 改成**只在卡上\n    真有机器条件时**才传（老卡的三参数 `store_claim` 存根不受影响）。\n    修完 `test_store_claim_errors.py` 34 passed。\n- 改动路径：`hive.py`、`pending_matcher.py`、`hive_store.py`、\n  `tests/test_machine_preflight.py`（全部在卡面允许范围内；\n  `hive_cluster.py` 曾尝试改动后**已回退**，改为在 `hive_store.py` 侧自解析\n  配置，集群零改动）。\n\n## 遗留与风险\n\n1. **`mcp_server.py` 的 `hive_list_pending` 尚未接 machine 维度**：它不在本卡\n   允许改的路径里。`hive_claim` 本身已经拦得住（走 `Worker.claim`），只是\n   MCP 的「可领列表」还会把不合格的卡列出来。建议另开一卡接\n   `pm.match_tasks_for_agent(..., machine=lambda c, a: hive.machine_preflight(c, a))`。\n2. **`hive_cluster.py` 没透传 `machine_digest`**：leader 的 store 拿到的\n   digest 是空串，会走「按 agent 名反查配置」的兼容分支 —— 判定结果正确，\n   只是少了「worker 自述 vs 配置」的漂移告警。补这一行属于 `hive_cluster.py`\n   的范围，同样建议另开卡。\n3. **Windows 上 e2e 用例很慢**（单条 35–120s，主要耗在 git 子进程创建）：\n   17 分钟跑完 113 条。判据本身没问题，但后续若要进 CI，建议在 0.88 上跑。\n4. `~/.hive/skip.jsonl` 只增不删，长期会慢慢长；目前没有轮转。量级很小\n   （一行一次跳过），先不做。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "pending_matcher.py",
+    "hive_store.py",
+    "tests/test_machine_preflight.py"
+  ],
+  "changed_files": [
+    "hive.py",
+    "hive_store.py",
+    "pending_matcher.py",
+    "tests/test_machine_preflight.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "93cade791bde429484dffef824ebe609"
+}
