@@ -1,0 +1,39 @@
+{
+  "task": "T-0604",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0604",
+  "base": "main",
+  "head": "ffd579c96314d3d92f45012421384c4c9482ffb4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T14:34:39+00:00",
+  "finished_at": "2026-12-02T22:45:00+08:00",
+  "duration_s": 621.5,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_agent_projects_fetch.py tests/test_cluster.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 61%]",
+        ".............................................                            [100%]",
+        "117 passed in 532.53s (0:08:52)"
+      ]
+    }
+  ],
+  "summary": "T-0604 工作说明：agent 绑 projects + 组内稀疏 fetch + work 组过滤（含面板异常的平台用例修复）。\n\n做了什么：agent 配置新增 projects（缺省/老配置=[\"default\"]），`hive agent add --projects light,stream-workbench` 可登记，`agent show` 打印所属项目、每项目可见卡数和上次组内 fetch 时间；Hive.fetch 按项目生成 main + claim/res/status refspec，Worker 在 sync_main 前注入 scope，失败一次告警后回退全量；HIVE_FETCH_ALL=1 / --all-projects 一次全量；空命名空间但 main 有卡时告警；work 的 pending/preflight/claim 三处做项目闸门，跨项目 assign 拒绝并说明原因，跨项目 depends_on 显式告警；心跳/节点上报 projects。\n额外修复：首次后台 verify 因 Windows 上 test_stronger_reachable_peer_blocks_self_election 失败被判 failed（面板因此显示异常）。根因是拉票的 HTTP 等待（0.8s/peer）会让刚还 alive 的高权重邻居滑进 suspect，等回来再判「更强的可达节点」就变成空。改为在拉票前定格 stronger_at_start，决策时取「当前更强 or 开局更强」，被更强节点明确投票仍按原例外放行；语义更稳，也让 Windows 验收通过。\n改了哪些文件：hive.py（项目工具、fetch scope/降级/清理、Worker 闸门、CLI 与 parser）、hive_cluster.py（agent/节点 projects 上报 + 选举让位快照）、tests/test_agent_projects_fetch.py（新增 11 条验收）。\n验证：修复后 Windows 本机 `python3 -m pytest -q tests/test_agent_projects_fetch.py tests/test_cluster.py` = 117 passed in 539.69s；192.168.0.88（FreeBSD 15.1）同命令 = 117 passed in 103.78s；加跑 test_project_namespace / test_machine_preflight / test_accept_mode / test_core 共 120 passed。\n兼容性：无 projects 字段的 agent 仍只见并可领全部 default 卡；T-0603 原有项目卡 CLI claim 路径保留（人工显式领取带告警），自动 work 循环仍按项目闸门过滤；claim 协议与分支类型未改。\n遗留风险：default 的 `claim/*` refspec 在线上仍会跨 '/' 匹配项目分支（git 通配语义），本地远端跟踪引用在 fetch 后按项目清理，网络层未做负向排除；稀疏 fetch 失败回退的那一次仍会全量传输，但有明确告警；组内空命名空间提示只对非 default 项目生效。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_cluster.py",
+    "tests/test_agent_projects_fetch.py"
+  ],
+  "changed_files": [
+    "hive.py",
+    "hive_cluster.py",
+    "tests/test_agent_projects_fetch.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "0bd42d8b2c02487a98c9c3ebffa5ae70"
+}
