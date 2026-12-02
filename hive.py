@@ -302,6 +302,10 @@ TASK_FIELDS = [
     # 列表形态，复用 parse_card_text 既有的 `key:` + `  - item` 分支，不新增
     # 嵌套映射解析；解析与判定在 hive_machine.py，本卡只落字段与展示。
     "machine_requirements",
+    # 本机产物卡（T-0602）：`manual: true` 表示「需人工 / 指定 agent 接单」，
+    # 不参与普通自动派单竞争。只是建议值，出题人可以用 --no-manual 关掉。
+    # 缺省不写这一行，老卡字节不变。
+    "manual",
 ]
 
 # --------------------------------------------------------------------------- #
@@ -2390,6 +2394,112 @@ def render_machine_block(card: dict) -> str:
     lines = [f"机器条件：{head}" if head else "机器条件："]
     lines += [f"  - {x}" for x in items]
     return "\n".join(lines) + "\n\n"
+
+
+# --------------------------------------------------------------------------- #
+# 本机产物归属（T-0602）：`artifacts_on` 的展示、CLI 折字段与误领退出
+#
+# 判定本身在 hive_machine.check_requirements（T-0601 已接进 claim 预检与派单），
+# 这里只补三件判定表达不了的事：
+#   1. 派发指令顶部的醒目提示（接卡前就知道「结果物不在这台机器」）；
+#   2. `task new --local-artifacts` 一次性折出三个字段；
+#   3. `--force` 接走本机产物卡时的二次确认文案。
+# --------------------------------------------------------------------------- #
+
+def artifacts_on_of(card: dict) -> str:
+    """卡面 `artifacts_on` 指定的机器名；没有（或写坏）返回 `""`。
+
+    只取机器名，不保留运算符：`artifacts_on=fb98-dsh` 与裸值 `fb98-dsh`
+    在展示与提示里是同一件事。
+    """
+    req = machine_requirements_of(card)
+    value = str(req.get("artifacts_on") or "").strip()
+    for op in ("!=", ">=", "="):
+        if value.startswith(op):
+            return value[len(op):].strip()
+    return value
+
+
+def render_artifact_warning(card: dict) -> str:
+    """`hive prompt` 顶部那句醒目提示；不是本机产物卡返回 `""`。
+
+    放在最前面而不是「机器条件」段里：接卡的 agent 往往只看头两行，
+    等翻到契约才看到「产物在别的机器」就已经建好 worktree 了。
+    """
+    who = artifacts_on_of(card)
+    if not who:
+        return ""
+    return (f"⚠ **本卡结果物只存在于 {who}，其他机器领取将无法验收。**\n\n")
+
+
+def local_artifacts_card_fields(agent: str, manual: bool = True) -> dict:
+    """`task new --local-artifacts <agent>` 折算出的卡面字段（纯函数）。
+
+    三件事一次补齐，不让出题人手工拼：`storage=local_only`、`artifacts_on=<agent>`、
+    `manual: true`（`--no-manual` 时置 False）。`hive_machine` 缺失时抛
+    `HiveError`，与 `--machine` 同一口径：建卡阶段就该报错。
+    """
+    if hive_machine is None:
+        raise HiveError("缺少 hive_machine.py：把它拷到 hive.py 同目录再试")
+    try:
+        entries = hive_machine.local_artifacts_flags(agent)
+    except hive_machine.MachineError as e:
+        raise HiveError(str(e)) from e
+    return {"machine_requirements": entries, "manual": bool(manual)}
+
+
+def artifact_force_notice(card: dict, agent: str) -> str:
+    """`--force` 接走本机产物卡之前必须打印的风险文案（纯函数，可断言）。
+
+    这段文字同时承担「二次确认」的说明责任：调用方必须先打印它，再要求
+    `--yes`；只有两个条件都满足才允许继续 claim。
+    """
+    tid = str(card.get("id") or "?")
+    who = artifacts_on_of(card) or "另一台机器"
+    return (
+        f"⚠ 风险：{tid} 的结果物只存在于 {who}。\n"
+        f"   {agent} 领取后，验收会找不到这些结果物，必然无法验收。\n"
+        f"   这是二次确认：确认风险请再加 --yes；本次会写一条 task:{tid} 的 chat 记录。\n"
+    )
+
+
+def artifact_force_allowed(card: dict, agent: str, force: bool, yes: bool) -> bool:
+    """`--force` 是否放行：只有 `force` + 二次确认 `yes` 同时给足才放行。
+
+    本来就在属主机上（或卡上没有 artifacts_on）时不需要 force，直接放行。
+    """
+    who = artifacts_on_of(card)
+    if not who or who.lower() == str(agent or "").strip().lower():
+        return True
+    return bool(force) and bool(yes)
+
+
+def chat_artifact_force(tid: str, agent: str, who: str) -> None:
+    """`--force` 接走本机产物卡时留痕（谁、为什么能接、产物在哪）。"""
+    text = (f"{agent} 用 --force 接走本卡（artifacts_on={who}）："
+            f"风险已确认，验收可能找不到结果物")
+    try:
+        code, _data = chat_cluster_post(text, f"task:{tid}", "note", agent)
+        if code != 200:
+            log(f"{tid} chat 记录没发出去（HTTP {code}），卡面仍保留 force 记录")
+    except Exception as exc:  # noqa: BLE001
+        log(f"{tid} chat 记录没发出去（{type(exc).__name__}: {exc}），卡面仍保留 force 记录")
+
+
+def chat_artifact_bounce(tid: str, actor: str, reason: str, who: str = "") -> None:
+    """误领退出 / force 接走时在 `task:<tid>` 频道留一条记录。
+
+    best-effort：集群没起时只告警 —— 退出本身不能因为「留言发不出去」而失败；
+    卡面备注仍然会把原因写进审计历史（见 cmd_bounce）。
+    """
+    text = (f"{actor} 误领退出（bounce）：{reason}"
+            + (f"；本卡结果物只在 {who}" if who else ""))
+    try:
+        code, _data = chat_cluster_post(text, f"task:{tid}", "note", actor)
+        if code != 200:
+            log(f"{tid} chat 记录没发出去（HTTP {code}），卡面备注仍保留原因")
+    except Exception as exc:  # noqa: BLE001 —— 留言是增强，不能拖累退出
+        log(f"{tid} chat 记录没发出去（{type(exc).__name__}: {exc}），卡面备注仍保留原因")
 
 
 # --------------------------------------------------------------------------- #
@@ -4965,6 +5075,14 @@ class Hive:
                      f"连续 {miss} 次派发无人领取，转人工（不再自动派发）"))
                 log(f"{c['id']} 连续 {miss} 次派发无人领取，跳过自动派发")
                 continue
+            # T-0602：本机产物卡（manual: true）不参与普通派单竞争。条件都满足也
+            # 没有意义 —— 结果物只在那一台机器上。要派就用 `dispatch --agent <属主>`。
+            if c.get("manual") and not only_agent:
+                skipped.append(
+                    (c["id"],
+                     "指定 agent 接单（manual 卡不参与自动派单；"
+                     "用 dispatch --agent <属主> 或 hive take 领取）"))
+                continue
             # T-0220：store 模式下先核对 store 的 state 与 Git 卡面 —— 不一致时
             # claim 的 CAS 注定失败（T-0196：卡面 ready、store 还是 blocked），
             # 与其派一张领不走的卡，不如跳过后记一行日志。
@@ -5152,6 +5270,11 @@ class Hive:
             block = render_machine_block(card)
             if block:
                 text = _insert_before(text, block, "执行契约：")
+            # 本机产物卡（T-0602）：最顶部先喊一句，别等建完 worktree 才发现
+            # 结果物在另一台机器上。无 artifacts_on 的卡返回 ""，输出逐字节不变。
+            warn = render_artifact_warning(card)
+            if warn:
+                text = warn + text
         else:
             raise HiveError(f"不支持的 --format {fmt!r}（可选 markdown/json）")
 
@@ -6515,12 +6638,17 @@ class Hive:
         return data
 
     # -- 手工领取 / 提交 ---------------------------------------------------- #
-    def cmd_take(self, tid: str, agent: str) -> None:
+    def cmd_take(self, tid: str, agent: str, force: bool = False,
+                 confirm: bool = False) -> None:
         """人工领取：claim + assign + 准备 worktree，不启动 worker。
 
         顺序很关键：**先抢 claim 锁，抢到才 assign**。旧顺序是先写 assign 再 claim，
         抢锁失败时卡已经变成「owner=A、租约却在 B 手上」的半 assigned 状态。claim
         现在带退避重试，失败路径更长了，更不能在重试之前改卡（T-0146）。
+
+        `force=True` 只对本机产物卡（artifacts_on）有意义：机器条件本身可能全部
+        满足，拦它的只有「产物在某台机器」。放行必须同时给 `confirm=True`
+        （CLI 的 --yes），先打印风险、再写一条 chat 记录（T-0602 红线）。
         """
         self.fetch()
         card = self.card(tid)
@@ -6532,11 +6660,22 @@ class Hive:
         # 会 sync_main（fetch），不合格的机器不该为一张领不了的卡付网络代价。
         pre_ok, pre_reasons = machine_preflight(card, agent_cfg_or_empty(self, agent))
         if not pre_ok:
-            why = "；".join(pre_reasons) or "本机不满足卡面机器条件"
-            record_machine_skip(tid, pre_reasons, agent=agent)
-            raise HiveError(
-                f"{tid} 领不了：这台机器不满足卡面的机器硬条件（{why}）。"
-                f"卡仍然 ready，换一台合格的机器照常能领。")
+            who = artifacts_on_of(card)
+            # 本机产物卡是唯一允许 force 的情形：产物归属不是「能力」，
+            # 人明确接受风险时仍应能在别的机器上调试（T-0602）。
+            if force and who:
+                print(artifact_force_notice(card, agent), flush=True)
+                if not artifact_force_allowed(card, agent, force, confirm):
+                    raise HiveError(
+                        f"{tid} 的结果物只存在于 {who}，--force 需要二次确认："
+                        f"确认风险后加 --yes 再执行。卡仍然 ready。")
+                chat_artifact_force(tid, agent, who)
+            else:
+                why = "；".join(pre_reasons) or "本机不满足卡面机器条件"
+                record_machine_skip(tid, pre_reasons, agent=agent)
+                raise HiveError(
+                    f"{tid} 领不了：这台机器不满足卡面的机器硬条件（{why}）。"
+                    f"卡仍然 ready，换一台合格的机器照常能领。")
         claim_holder = _claim_holder(self.claim_info(tid))
         if claim_holder and claim_holder != agent:
             raise HiveError(f"{tid} 已被 {claim_holder} 领取")
@@ -7718,6 +7857,79 @@ class Hive:
                              self._card_paths(tid))
         cluster_release_lease(tid)
         log(f"{tid} 已退回 ready 并未分配（原 owner={old_owner or '无'}）")
+
+    # -- 误领零成本退出（T-0602） ------------------------------------------- #
+    def cmd_bounce(self, tid: str, reason: str = "", agent: str = "",
+                   who: str = "") -> dict:
+        """误领退出：只清 claim 租约与 store 占位，**不 fetch 代码仓、不碰 worktree/结果物**。
+
+        与 unassign 的区别（为什么需要第二个命令）：
+          * unassign 会 fetch 协调仓、删 `res/<tid>`、删归档结果 —— 对「领错了机器」
+            来说这些都过头了：结果物可能正是那张卡的全部价值，删了就找不回来；
+          * bounce 只做「还锁」：删 claim 分支、清本机租约、store 占位回 ready，
+            worktree 原样留着（人还要去里面收拾），`res/<tid>` 与 `results/<tid>.json`
+            一律不动，也绝不 `sync_main` 代码仓（避免一次大仓 fetch）。
+        必须写清原因并留一条 chat：退出不该是「悄悄退掉」。
+
+        `who="controller"` 是总控入口（可退别人的卡）；普通调用必须是当前 owner。
+        """
+        reason = str(reason or "").strip()
+        if not reason:
+            raise HiveError(
+                "bounce 需要 --reason：把「为什么领错、卡在哪」写清楚"
+                "（会写进卡面备注与 task:<tid> 的 chat）")
+        card = self.card(tid)          # 只读本地卡面，不 fetch
+        state = str(card.get("state") or "")
+        if state == SHELVED_STATE:
+            raise HiveError(f"{tid} 已搁置；搁置卡没有租约，要复活请 hive unshelve {tid}")
+        if state in ("done", "closed"):
+            raise HiveError(f"{tid} 已是 {state}（终态），不能 bounce")
+
+        owner = str(card.get("owner") or "")
+        claim = self.claim_info(tid) or {}
+        holder = _claim_holder(claim) or owner
+        actor = str(agent or who or os.environ.get("HIVE_AGENT") or "").strip()
+        if not actor:
+            raise HiveError("bounce 需要 --agent <谁在退>（或设置 HIVE_AGENT）")
+        if holder and actor.lower() != holder.lower() and who != "controller":
+            raise HiveError(
+                f"{tid} 的租约/owner 是 {holder}，{actor} 不是当前 owner；"
+                f"只有 owner 或总控（--controller）可以 bounce")
+
+        project = project_of(card)
+        claim_ref = branch_ref("claim", tid, project)
+        deleted: list[str] = []
+        # 只删 claim 分支：res（结果物）与 status（进度）都不动。
+        if rev_parse(self.dir, f"origin/{claim_ref}"):
+            git_net(["push", "origin", f":refs/heads/{claim_ref}"], self.dir,
+                    check=False)
+            deleted.append(claim_ref)
+
+        clear_local_lease(tid)
+        if claim_backend() == "store":
+            # 占位回 ready；不 requeue=False —— 这里要的正是「让别人能领」。
+            store_release(tid, str(claim.get("agent") or owner or actor),
+                          requeue=True)
+        self._bump_fence(card, claim)  # 旧 worker 复活写的结果一律作废
+        card["state"] = "ready"
+        card["owner"] = None
+        # 刚被推给某人的痕迹清掉，否则 re-dispatch 会被 TTL 挡住，卡看起来「没人要」。
+        for k in ("dispatched_to", "dispatched_at"):
+            card.pop(k, None)
+        art = artifacts_on_of(card)
+        note = (f"\n\n---\n\n**误领退出 bounce（{iso()}，by {actor}）**：{reason}\n\n"
+                f"> 只清了 claim 租约与 store 占位；worktree、结果物（res/{tid}）"
+                f"与 results/{tid}.json 均未删除，代码仓也没有 fetch。"
+                + (f" 本卡结果物只在 {art}。" if art else "") + "\n")
+        self.save_card(card, card["_body"] + note)
+        self.commit_and_push(
+            f"bounce {tid}" + (f": {reason}" if reason else ""),
+            self._card_paths(tid, project=project))
+        cluster_release_lease(tid)
+        chat_artifact_bounce(tid, actor, reason, who=art)
+        log(f"{tid} 已误领退出（bounce）→ ready；worktree 与结果物未动")
+        return {"task": tid, "state": card["state"], "owner": None,
+                "deleted": deleted, "worktree_kept": True, "result_kept": True}
 
     # -- 搁置：当前做不了、但不想删的卡 ------------------------------------ #
     def _release_card_files(self, tid: str) -> list[str]:
@@ -10184,6 +10396,20 @@ def cmd_task(args) -> None:
             raise HiveError(str(e)) from e
         if machine_reqs:
             card["machine_requirements"] = machine_reqs
+    # 本机产物卡（T-0602）：一条 --local-artifacts 补齐三个字段，不让出题人手工拼。
+    # manual: true 只是建议值（--no-manual 可关）；同键与 --machine 冲突时以本参数为准。
+    if getattr(args, "local_artifacts", None):
+        fields = local_artifacts_card_fields(
+            args.local_artifacts, manual=not getattr(args, "no_manual", False))
+        if hive_machine is None:
+            raise HiveError("缺少 hive_machine.py：把它拷到 hive.py 同目录再试")
+        try:
+            machine_reqs = hive_machine.requirements_from_flags(
+                list(machine_reqs or []) + list(fields["machine_requirements"]))
+        except hive_machine.MachineError as e:
+            raise HiveError(str(e)) from e
+        card["machine_requirements"] = machine_reqs
+        card["manual"] = bool(fields["manual"])
     (h.dir / rel).parent.mkdir(parents=True, exist_ok=True)
     write_card(h.dir / rel, card, body or f"# {args.title}\n")
     h.commit_and_push(f"task: add {tid} {args.title}", [rel])
@@ -10192,6 +10418,9 @@ def cmd_task(args) -> None:
         f"（{budget['note']}）")
     if machine_reqs:
         log(f"{tid} 机器条件：{machine_text_of(card)}")
+    if getattr(args, "local_artifacts", None):
+        log(f"{tid} 本机产物卡：结果物只存在于 {args.local_artifacts}，"
+            f"manual={'true' if card.get('manual') else 'false'}")
 
 
 DRAFT_TEMPLATE = """---
@@ -10369,7 +10598,9 @@ def cmd_assign(args) -> None:
 
 
 def cmd_take(args) -> None:
-    Hive(args.dir).cmd_take(args.task, args.agent)
+    Hive(args.dir).cmd_take(args.task, args.agent,
+                            force=bool(getattr(args, "force", False)),
+                            confirm=bool(getattr(args, "yes", False)))
 
 
 def cmd_accept(args) -> None:
@@ -10892,6 +11123,12 @@ def cmd_retry(args) -> None:
 
 def cmd_unassign(args) -> None:
     Hive(args.dir).cmd_unassign(args.task, args.reason or "", who="controller")
+
+
+def cmd_bounce(args) -> None:
+    Hive(args.dir).cmd_bounce(args.task, args.reason or "",
+                              agent=args.agent or "",
+                              who="controller" if args.controller else "")
 
 
 def cmd_shelve(args) -> None:
@@ -11525,6 +11762,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="机器硬条件（T-0600），可重复传参或写成逗号串："
                         "os=linux / gpu>=24 / storage=local_only / "
                         "artifacts_on=<agent>；写进卡面 machine_requirements")
+    s.add_argument("--local-artifacts", dest="local_artifacts", metavar="AGENT",
+                   help="本机产物卡（T-0602）：一次写入 storage=local_only、"
+                        "artifacts_on=AGENT 与 manual: true（--no-manual 可关）")
+    s.add_argument("--no-manual", dest="no_manual", action="store_true",
+                   help="配合 --local-artifacts：不写 manual: true"
+                        "（卡仍参与普通派单，但 artifacts_on 仍只允许该机器领）")
     s.add_argument("--depends", nargs="*")
     s.add_argument("--lease", type=int, default=None,
                    help="租约分钟；不传按任务复杂度自动估算")
@@ -11543,6 +11786,11 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("take", help="手工领取并准备 worktree（不启动 worker）")
     s.add_argument("task")
     s.add_argument("--agent", required=True)
+    s.add_argument("--force", action="store_true",
+                   help="机器条件不满足时仍领取（仅 artifacts_on 本机产物卡；"
+                        "必须再加 --yes 二次确认，会打印风险并写 chat）")
+    s.add_argument("--yes", action="store_true",
+                   help="--force 的二次确认：明确接受「结果物不在本机、验收会失败」")
     s.set_defaults(func=cmd_take)
 
     s = sub.add_parser("accept", help="接单：领走派给自己的卡（派单—接单模式）")
@@ -11828,6 +12076,17 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("task")
     s.add_argument("--reason", default="", help="为什么退回（写进卡面备注）")
     s.set_defaults(func=cmd_unassign)
+
+    s = sub.add_parser("bounce",
+                       help="误领退出：只清 claim 租约与 store 占位，"
+                            "不 fetch、不删 worktree/结果物（T-0602）")
+    s.add_argument("task")
+    s.add_argument("--reason", required=True,
+                   help="为什么领错了（写进卡面备注与 task:<tid> 的 chat）")
+    s.add_argument("--agent", help="谁在退（默认 $HIVE_AGENT）；必须是当前 owner")
+    s.add_argument("--controller", action="store_true",
+                   help="总控视角：允许退别人持有的卡")
+    s.set_defaults(func=cmd_bounce)
 
     s = sub.add_parser("shelve", help="搁置：释放租约/结果/进度/信号，退出派发池，但保留卡面")
     s.add_argument("task")
