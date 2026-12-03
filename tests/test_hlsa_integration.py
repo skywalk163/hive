@@ -203,6 +203,17 @@ class MulticastListener:
         sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM,
                                socket.IPPROTO_UDP)
         try:
+            # 探测必须按真实发送口径：SocketTransport 的发送 socket 显式设了
+            # IP_MULTICAST_TTL=1 / IP_MULTICAST_LOOP=0。若探测用 LOOP=1，会在
+            # 「LOOP=1 能收、真实 LOOP=0 收不到」的机器（实测 macOS 21.6 /
+            # Darwin 21.6.0）上误判为可用，导致 3 个 listener 断言假红。
+            sender.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
+            sender.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 0)
+        except OSError:
+            sender.close()
+            s.close()
+            return False
+        try:
             deadline = _t.monotonic() + 1.5
             sent = False
             while _t.monotonic() < deadline:
