@@ -1,0 +1,41 @@
+{
+  "task": "T-0607",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0607",
+  "base": "main",
+  "head": "13f00d6e83fec0851ae1698ffd19f518b2b05315",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T23:09:16+00:00",
+  "finished_at": "2026-12-03T07:28:10+08:00",
+  "duration_s": 1134.8,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_plan_series_link.py tests/test_dashboard_plans.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 80%]",
+        "..................                                                       [100%]",
+        "90 passed in 46.98s"
+      ]
+    }
+  ],
+  "summary": "## T-0607 交付摘要\n\n- 计划新增可选字段 `series` / `require_series_verify`：有效任务集 = `task_ids ∪ 系列成员`，成员每次从快照现算，计划文件只存系列名，不复制成员、不加数据库、不加后台进程。\n- 完成判定改为 `pending_reasons()` 单一出处：手工散卡逐张要求 done；系列按 T-0606 的 `series_complete`（含 verify 卡全 done、closed 需理由）；`require_series_verify` 缺核验卡时明确「缺少收尾核验卡」，不完成并给看板「待核验 N 项」。\n- 自动完成写审计：计划内 `auto_complete_audit`（auto=series:<name>、触发时间、各卡终态快照），同时 `/api/plans` 写一行 `plan.auto-complete` 审计日志；不会静默改状态。\n- 计划详情 `series_briefs` 直接来自 `hive_series.brief()`；`/api/series` 新增 `plan_ids` / `can_archive`，系列页可一键归档成计划（标题取系列名、只存 series）。\n- `hive plan link` 无 CLI 子命令（hive.py 不在允许路径），以两条等价路径实现同一语义：留言 `@command:plan link P-0001 系列=<name>` 与 `POST /api/plans {action:\"link\"}`，共用 `plan_store.link_series`。\n- 改动文件：`dashboard/plan_store.py`、`dashboard/serve.py`、`dashboard/index.html`、新增 `tests/test_plan_series_link.py`；未越界。\n- 验证：`python3 -m pytest -q tests/test_plan_series_link.py tests/test_dashboard_plans.py` → 90 passed；`tests/test_series.py` 17 passed（plans-ui 因本机无 jsdom 跳过）。\n- 手工截图：`G:\\dswork\\duan-light-merge\\T0607_计划页截图.png`（系列简报、待核验 1 项、进度 8/9 可见）。\n- 风险：系列成员 closed 且有理由时按 T-0606 视为终态（手工 task_ids 仍严格要求 done）；app.js 不在允许路径内，简报/待核验用 index.html 内联脚本旁路渲染，不改计划卡片 DOM。",
+  "error": "",
+  "declared_paths": [
+    "dashboard/plan_store.py",
+    "dashboard/serve.py",
+    "dashboard/index.html",
+    "tests/test_plan_series_link.py"
+  ],
+  "changed_files": [
+    "dashboard/index.html",
+    "dashboard/plan_store.py",
+    "dashboard/serve.py",
+    "tests/test_plan_series_link.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "d6fe01355fea4e7b8c2487a00f5aa6a7"
+}
