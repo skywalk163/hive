@@ -35,6 +35,8 @@ class World:
         for p in [self.hive, self.light]:
             p.mkdir(parents=True, exist_ok=True)
             git(p, "init")
+            # 验证机可能把 init.defaultBranch 配成 master；测试固定 main，别赌环境
+            git(p, "symbolic-ref", "HEAD", "refs/heads/main")
             git(p, "config", "user.name", "hive-test")
             git(p, "config", "user.email", "test@hive")
             (p / "README.md").write_text("# " + p.name + "\n")

@@ -138,6 +138,10 @@ def short_sock():
     yield str(path)
     try:
         os.unlink(path)
+    except IsADirectoryError:
+        os.rmdir(path)
+    except FileNotFoundError:
+        pass
     except OSError:
         pass
     try:
@@ -296,10 +300,13 @@ def test_stop_is_idempotent_and_stops_every_child(short_sock):
 
 @requires_af_unix
 def test_start_tolerates_busy_worker_socket(short_sock):
-    """socket/端口起不来要记账，而不是把 serve 一起拖死。"""
-    blocker = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    blocker.bind(short_sock)
-    blocker.listen(1)
+    """socket/端口起不来要记账，而不是把 serve 一起拖死。
+
+    WorkerSocket.start() 会先 unlink 旧路径再 bind，所以「先占一个 live socket」
+    制造不出忙（路径会被删掉重建）。这里用目录占位：unlink 失败、bind 也失败，
+    覆盖真实的「路径不可用」分支，且不依赖 SO_REUSEADDR 的平台差异。
+    """
+    os.mkdir(short_sock)
     plane, _transport, _clock = make_plane(sock_path=short_sock)
     try:
         plane.start()  # 不抛
@@ -308,7 +315,10 @@ def test_start_tolerates_busy_worker_socket(short_sock):
         assert any("worker-sock" in item for item in status["errors"])
     finally:
         plane.stop()
-        blocker.close()
+        try:
+            os.rmdir(short_sock)
+        except OSError:
+            pass
 
 
 def test_report_entry_before_start_still_installs(short_sock):

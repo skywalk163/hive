@@ -852,7 +852,7 @@
   /** 待合入但受阻（分支没同步 / 依赖没关）时复制的说明：不给合入命令，只给下一步 */
   function blockedMergeText(t) {
     return t.id + ' 结果已 done，暂不能合入：' + (t.land_block || '原因未知') + '\n' +
-      '下一步：主控机先跑 hive sync-repos 再刷新看板；确认分支确实缺失时，' +
+      '下一步：刷新看板，看板会按状态自动同步；确认分支确实缺失时，' +
       '请交付机补推 git push <远端> HEAD:refs/heads/task/' + t.id + '。';
   }
 
