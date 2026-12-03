@@ -1,0 +1,57 @@
+{
+  "task": "T-0619",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0619",
+  "base": "main",
+  "head": "5743929edeaf5360ca56e945b0791dafbfb5e299",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-03T23:48:57+08:00",
+  "finished_at": "2026-12-04T00:02:05+08:00",
+  "duration_s": 788.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0610_底栏定宽.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 5.66s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0581_状态栏三弹层.py tests/test_T0581_状态栏行为.py tests/test_T0551_沙箱前端.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...........                                                              [100%]",
+        "11 passed in 30.15s"
+      ]
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0619 工作总结：webui 状态栏三修\n\n## 改动点清单（三文件，全在卡面允许路径内）\n\n1. **webui/app.js**（弹层误关，:761-773）：\n   window capture scroll 监听的条件豁免从 `t.closest(\"#sb-dialog\")` 扩为\n   `(t.closest(\"#sb-dialog\") || t.closest(\"#messages\"))`——消息区（#messages）自动滚动\n   （messages.js:347/359 的 scrollTo/scrollTop=scrollHeight，scroll 事件不冒泡但捕获可达 window）\n   不再触发弹层关闭。理由：弹层是 fixed 定位、锚点贴状态栏，消息区滚动**不移动锚点**，\n   原设计\"滚动即关\"针对的是会移动锚点的页面级滚动。其余关闭路径（resize/外部点击/Esc）一律未动。\n\n2. **webui/style.css**（两处）：\n   - `.sb-phase` 三方定宽 9ch → **14ch**（T-0610 修订：「执行 读取文件」实测 78px/13ch，\n     旧 9ch=54px 腰斩成省略号；ellipsis 兜底保留；合计 57ch ≤ 60ch 预算）。段①注释同步。\n   - 新增独立规则 `.sb-unit { margin-left: 4px; }`（段② 防贴死：#sb-total 定宽右对齐，\n     满槽读数与右邻「tok」实测 gap=0.0px；独占规则便于判据逐槽核对）。\n\n3. **tests/test_T0610_底栏定宽.py**（判据同步）：\n   - `FIXED_SLOTS['.sb-phase']` (9,'left') → (14,'left')，附修订依据注释；\n   - `SAMPLES` 增 `.sb-phase: ['就绪','思考中','等待响应','执行 读取文件']`（13ch ≤ 14ch）；\n   - 新增 `test_数字与单位防贴死`（断言 .sb-unit 独立规则含 margin-left 且只含防贴死声明）；\n   - 合计注释 52ch → 57ch（断言 total_ch ≤ 60 不变，仍成立）。\n\n   判据修改属设计参数修订（实测依据 78px vs 54px），非迁就实现——本总结即留档该依据。\n\n## Edge headless 实测（改后 webui 真实 CSS，1400px 视口）\n\n```\n满槽读数 999.9k：gap_total_unit = 4.0px（改前 0.0px）；marginLeft 实算 4px\n阶段「执行 读取文件」：boxW=84.0px，scroll=84 == client=84 → 装得下（改前 78>54 被截断）\n阶段文案切换（就绪 ↔ 执行 读取文件）：右侧速率槽 tps_left 恒 260.0 → 邻居零位移\n```\n\n## 判据结果\n\n- `python -m pytest -q tests/test_T0610_底栏定宽.py` → **6 passed**（含新增防贴死断言）\n- `python -m pytest -q tests/test_T0581_状态栏三弹层.py tests/test_T0581_状态栏行为.py tests/test_T0551_沙箱前端.py` → **11 passed**\n- `node --check webui/app.js` → **OK**\n\n## 红线自查\n\n- statusbar-format.js 零改动；数字槽保持三方定宽且未加 overflow:hidden；\n- 弹层只做消息区滚动豁免，关闭路径未删减；\n- messages.js 自动滚行为未动（既有设计）；\n- 探针 HTML 用完即删（.temp/ 未进提交，吸取 T-0606 教训），提交只含三个允许路径。\n\n> AI生成",
+  "error": "",
+  "declared_paths": [
+    "webui/app.js",
+    "webui/style.css",
+    "tests/test_T0610_底栏定宽.py"
+  ],
+  "changed_files": [
+    "tests/test_T0610_底栏定宽.py",
+    "webui/app.js",
+    "webui/style.css"
+  ],
+  "out_of_paths": [],
+  "lease_id": "ba769a5eda9047f093d0b99f3144440c"
+}
