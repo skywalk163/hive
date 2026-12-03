@@ -1,0 +1,51 @@
+{
+  "task": "T-0617",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0617",
+  "base": "main",
+  "head": "b386a05a7c246cb19a5c98b86430ce55c40302da",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-03T15:03:37+00:00",
+  "finished_at": "2026-12-03T23:47:00+08:00",
+  "duration_s": 2603.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0617_静态缓存头.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 49.05s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0583_底栏统计接线.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 17.55s"
+      ]
+    }
+  ],
+  "summary": "# T-0617 工作总结：静态资源缓存头（ETag + Cache-Control + 304）\n\n## 改动点清单\n\n唯一产品文件 `src/web服务器.light`，三处：\n\n1. **导入**（:74）：`从 哈希 导入 SHA256`（stdlib 哈希模块，`截取` 原本已从 内置核心字符串 导入）。\n2. **处理静态（:407 附近）**：签名 `处理静态(路径)` → `处理静态(路径, 请求头 = 空)`（可选参，旧调用兼容）；\n   响应头从只有 Content-Type 扩为三键：`Content-Type` / `Cache-Control: no-cache` / `ETag`；\n   请求头非空时按 If-None-Match 协商，命中 → `[\"状态\": 304, \"头\": 新头, \"体\": \"\"]`（空体）。\n3. **路由层（:4090 附近）**：静态 GET 分派从 `服务.处理静态(路径)` 改为 `服务.处理静态(路径, 请求[\"头\"])`，\n   把请求头透传进协商。\n\n未触碰其它文件（`src/web_请求辅助.light` 最终不需要改动——加跨域 直接往 `响应[\"头\"]` 字典加键，多键无冲突）。\n\n## ETag 计算式\n\n```\nETag := '\"' + 截取(SHA256(文件内容), 0, 16) + '\"'     # 两侧引号 + 16 位十六进制，总长 18 字符\n```\n\n- 只认**内容**：git 检出/复制/worktree 都会扰动 mtime，文件属性一律不入指纹（卡面红线）。\n- 读取文件 返回 str（文本模式 utf-8），SHA256 为 stdlib `_sha256`（strlen 版 C 实现，\n  静态资源全是文本、无 NUL，与 hashlib 对拍逐位一致——测试 test_首次请求200并带缓存头 有对拍断言）。\n- If-None-Match 匹配走弱比较：`取头值(请求头, \"If-None-Match\", \"\")`（大小写不敏感）后\n  `条件值.查找(校验标识) >= 0`——W/ 前缀、逗号列表值同样命中（RFC 7232 弱比较语义）。\n\n## 304 链路实测结论：stdlib 完整支持，无需退化方案\n\n实测证据（e2e：子进程起真服务 + urllib 真套接字，tests/test_T0617_静态缓存头.py）：\n\n- `HTTP/1.1 304` 响应头带同值 ETag + Cache-Control，响应体为空（`Content-Length: 0` 由\n  stdlib 编码响应 自动补：`b\"Content-Length: \" + 转字符串(长(体字节))`，空体 → 0）；\n- keep-alive 未被破坏：304 之后同源再取仍 200 全量（test_cors头不受影响 复用了连接序）；\n- urllib 客户端把 304 作为 HTTPError 返回，`e.read()` 为 `b''`——浏览器同口径无兼容问题。\n\n卡面预留的\"退化为 no-store\"路径不需要启用。\n\n## 测试\n\n新增 `tests/test_T0617_静态缓存头.py`（6 用例，模块级 fixture 只起一次服务）：\n1. 首次 GET → 200 + Cache-Control + ETag，且 ETag 与 hashlib 对拍（锁\"只认内容\"红线）；\n2. 同资源 ETag 稳定、不同资源不同；\n3. If-None-Match 强命中 / W/ 弱前缀 / 小写头名 → 均 304 空体；\n4. 错误 ETag → 200 完整内容；\n5. 404 路径不带 ETag/Cache-Control；\n6. CORS 头（加跨域）不受影响。\n\n静态目录用受控临时目录（HARNESS_WEB_UI_DIR 指向 tmp，内容已知），不依赖仓库 webui 文件内容变化。\n\n## 判据结果\n\n- `python -m pytest -q tests/test_T0617_静态缓存头.py` → **6 passed**\n- `python -m pytest -q tests/test_T0583_底栏统计接线.py` → **5 passed**（直调 处理静态 的既有断言无回归）\n\n## 红线自查\n\n- 静态白名单 11 个文件一个未增（只改既有资源的响应头）；首次无条件 GET 仍 200，Content-Type 语义不变。\n- 鉴权/放行逻辑零改动。\n- ETag 无 mtime/inode/路径成分（有对拍断言钉死）。\n- 出过一次自伤已自愈：第一次编辑误把 内置核心字符串 导入行带上 2 空格缩进（光明语法非法），\n  当次启动报语法错误；已修正为顶格，重跑全绿。此教训已记：从 Format-Table 输出复制代码行会沾列填充空格。\n\n> AI生成",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "tests/test_T0617_静态缓存头.py",
+    "src/web_请求辅助.light"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "tests/test_T0617_静态缓存头.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "d74d746089d942e98bcb60104ea745dc"
+}
