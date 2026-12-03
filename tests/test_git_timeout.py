@@ -157,6 +157,7 @@ def test_fetch_timeout_names_remote_and_connectivity(monkeypatch, tmp_path):
     monkeypatch.setattr(hive, "run", fake_run)
     h = object.__new__(hive.Hive)   # 绕过 __init__ 的 .git 目录检查
     h.dir = tmp_path
+    h._fetch_projects = []          # T-0604：fetch 按 agent 的组稀疏拉取
     with pytest.raises(hive.HiveError) as excinfo:
         h.fetch()
     msg = str(excinfo.value)

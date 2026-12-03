@@ -1218,6 +1218,9 @@ def test_follower_reports_renewals_uplink(short_sock):
 # --------------------------------------------------------------------------- #
 
 def test_started_plane_runs_named_daemon_threads(short_sock):
+    # 只看「本用例新起的线程」：整仓跑时别的用例/组件可能还有同名线程，
+    # 按全局名字断言会把别人的泄漏算到这张卡头上（T-0608 实测）。
+    before = set(threading.enumerate())
     plane, _transport, _clock = make_plane(
         sock_path=short_sock, start_threads=True)
     try:
@@ -1229,7 +1232,14 @@ def test_started_plane_runs_named_daemon_threads(short_sock):
         assert names <= alive
     finally:
         plane.stop()
-    leftover = {t.name for t in threading.enumerate()}
+    # stop() 对后台线程 join(timeout=2.0)；负载高的机器上线程可能刚过 2s 才真正退出，
+    # 给一个短宽限再断言，避免把「停得慢」误判成「没停」。
+    deadline = time.time() + 5.0
+    while time.time() < deadline and any(
+            t not in before and t.name in {"control-election", "control-lease"}
+            for t in threading.enumerate()):
+        time.sleep(0.05)
+    leftover = {t.name for t in threading.enumerate() if t not in before}
     assert "control-election" not in leftover
     assert "control-lease" not in leftover
 

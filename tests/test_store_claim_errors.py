@@ -431,7 +431,8 @@ def test_cmd_take_reports_missing_card_instead_of_taken(monkeypatch, tmp_path):
             "没有任务 T-0257", kind="no_task", code="E_NO_TASK")
     monkeypatch.setattr(hive.Worker, "__init__", fake_worker_init)
     monkeypatch.setattr(hive.Worker, "_reload_cfg", lambda self: {})
-    monkeypatch.setattr(hive.Worker, "claim", lambda self, tid: False)
+    # T-0604：Worker.claim 增加 project_check 参数，桩要能吃下关键字参数
+    monkeypatch.setattr(hive.Worker, "claim", lambda self, tid, **kw: False)
 
     with pytest.raises(hive.HiveError) as e:
         h.cmd_take("T-0257", "deepseek-win")
