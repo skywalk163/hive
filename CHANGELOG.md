@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased — 2026-12-03（T-0600 ~ T-0608）
+
+> 项目组 / 系列任务 / 机器条件三改收尾。版本号未动（仍 0.16.10），发版时统一改；
+> 上线顺序、开关与回滚见 [`docs/升级-项目组与机器条件-v1.md`](docs/升级-项目组与机器条件-v1.md)。
+
+### Added
+
+- **机器硬条件 `machine_requirements`**（T-0600/T-0601/T-0602）：卡面支持
+  `os` / `arch` / `gpu` / `gpu_memory_gb` / `storage` / `repo_present` /
+  `artifacts_on` / `inet` / `disk_free_gb` 九个键；`take` / worker 的锁前预检与
+  `dispatch` 硬过滤共用 `hive_machine.check_requirements`，口径是「未声明不拦 +
+  `storage=local_only` / `artifacts_on` 两个硬例外」；误领用 `hive bounce`
+  零成本退出（不 fetch、不碰 worktree / 结果）。
+- **项目命名空间**（T-0603 ~ T-0605）：非默认项目卡进 `tasks/<slug>/`，分支带组名；
+  `default` 零迁移。agent 用 `projects` 绑定可见组并做组内稀疏 fetch，
+  `HIVE_FETCH_ALL=1` / `--all-projects` 供总控与看板看全量；看板增加项目组视图与
+  组维度统计。
+- **系列任务与计划联动**（T-0606/T-0607）：`series` / `series_role` 卡面字段、
+  `hive series list|show|tag` 只读聚合（跳号只展示、绝不补成员）；系列完成判定
+  只看终态与 `verify` 卡，计划挂系列后有效集实时聚合，最后一张卡 `done` 自动置
+  `completed`，审计记 `auto=series:<name>` 与终态快照。
+
+### Docs
+
+- 新增 [`docs/项目组与系列任务.md`](docs/项目组与系列任务.md)、
+  [`docs/升级-项目组与机器条件-v1.md`](docs/升级-项目组与机器条件-v1.md)；
+  补全 [`docs/机器条件与产物归属.md`](docs/机器条件与产物归属.md) 的全键表与
+  判定口径；[`docs/任务卡模板.md`](docs/任务卡模板.md) 增加四个新字段与模板 E；
+  README、使用指南 §11 加索引。
+
+### Tests
+
+- `tests/compat_baseline_T0608.py`：升级前后 `task list --json` 快照比对
+  （数量 / 顺序 / 旧字段值必须一致，只允许白名单新字段），
+  配 `tests/test_T0608_compat_baseline.py` 钉住判据。
+- 实测：492 张卡，仅新增 `machine` / `machine_text` / `machine_ok` /
+  `machine_reasons` / `series` / `series_role` 六个字段，无值变更；
+  `claim/*` 分支前后一字不差。
+
 ## 0.16.10 — 2026-11-26
 
 > 修后台 verify 的解释器解析：**要生效必须逐节点升级并重启各自 hived**。

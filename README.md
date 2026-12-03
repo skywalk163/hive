@@ -474,7 +474,10 @@ python3 hive/hive.py mcp --agent workbuddy --dir hive
 - **[AGENT 快速上手](docs/AGENT快速上手.md)：第一次接 hive 的 agent 从这里开始（agent 视角，含实测输出和踩坑）**
 - [操作手册](docs/操作手册.md)：每天的命令、总控流程、故障处理
 - **[主控与分发](docs/主控与分发.md)：任务卡怎么跑到某台机器的某个 AI 手上；`master.sh` / `worker.sh` / `join-agent` 三个脚本怎么用**
-- [任务卡模板](docs/任务卡模板.md)：代码卡 / 验收卡 / 诊断卡 / 手动卡
+- [任务卡模板](docs/任务卡模板.md)：代码卡 / 验收卡 / 诊断卡 / 手动卡，含项目组 / 系列 / 机器条件四个新字段
+- [项目组与系列任务](docs/项目组与系列任务.md)：project 与 series 的区别、建组/绑 agent/打标/挂计划、常见误区
+- [机器条件与产物归属](docs/机器条件与产物归属.md)：`machine_requirements` 全键表、判定口径（未声明不拦 + 两个硬例外）、误领 SOP
+- [升级 runbook（项目组 / 系列 / 机器条件）](docs/升级-项目组与机器条件-v1.md)：A/B/C 分段上线、开关清单、回滚与非默认项目卡搬回
 - [迁移指南](docs/迁移指南.md)：从聊天里手工分发迁到蜂巢
 - [多机并行开发](docs/多机并行开发.md)：多台机器 + 多个 agent 并行的部署、host 路由、防冲突、合流
 - [Windows 接入](windows/README.md)：bootstrap.ps1 + 计划任务
