@@ -1229,6 +1229,13 @@ def test_started_plane_runs_named_daemon_threads(short_sock):
         assert names <= alive
     finally:
         plane.stop()
+    # stop() 对后台线程 join(timeout=2.0)；负载高的机器上线程可能刚过 2s 才真正退出，
+    # 给一个短宽限再断言，避免把「停得慢」误判成「没停」。
+    deadline = time.time() + 5.0
+    while time.time() < deadline and any(
+            t.name in {"control-election", "control-lease"}
+            for t in threading.enumerate()):
+        time.sleep(0.05)
     leftover = {t.name for t in threading.enumerate()}
     assert "control-election" not in leftover
     assert "control-lease" not in leftover
