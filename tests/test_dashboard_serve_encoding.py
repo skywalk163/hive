@@ -64,6 +64,9 @@ def test_refresh_uses_utf8_and_current_interpreter():
     assert "sys.executable" in src
     assert "PYTHONIOENCODING" in src and "PYTHONUTF8" in src
     assert 'encoding="utf-8-sig"' in src, "状态文件读取要兼容 BOM"
-    # refresh_loop 的两个 subprocess.run 都要带 env + encoding
-    assert src.count("env=PYTHON_ENV") >= 2
+    # refresh_loop 的两个 subprocess.run 都要带 env + encoding。
+    # T-0538 之后两处都用 DETACHED_PYTHON_ENV（= PYTHON_ENV + DETACHED_ENV），
+    # 不能只数 PYTHON_ENV 字面量，否则会把已经修好的代码判红。
+    assert (src.count("env=PYTHON_ENV")
+            + src.count("env=DETACHED_PYTHON_ENV")) >= 2
     assert src.count('encoding="utf-8"') >= 2
