@@ -1,0 +1,58 @@
+{
+  "task": "T-0623",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0623",
+  "base": "main",
+  "head": "cedb1cbae97a8a1b390d8390e327aef47605ac8d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-04T13:34:11+08:00",
+  "finished_at": "2026-12-04T14:56:24+08:00",
+  "duration_s": 4933.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0623_流态单一真源.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 10.74s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0454_前端可观测.py tests/test_T0581_状态栏三弹层.py tests/test_T0551_沙箱前端.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".................                                                        [100%]",
+        "17 passed in 31.92s"
+      ]
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0623 交付摘要\n\n## 结论\n前端流态改为单一真源 `isRunning = streaming || serverBusy`：看门狗（现为「流静默探测器」）不再单方面结束本轮，「停止」在服务端仍在跑时恒可用。三条 verify 全绿。\n\n## 改动\n`webui/app.js`（+299/-42）\n- 新增 `serverBusy`（真源二）：`pollQueueOnce` 的 `忙`/`深度>0` 为主信号，`/api/task/tools` 的 running/paused 为辅助；`setServerBusy(on,why)` 统一入口，`isRunning()`、`applyRunButtons()` 唯一派生按钮/活动条/文案（停止/停止任务），`sendBtn` 不再禁用。\n- 静默探测（原 `checkStreamWatchdog` 保留为 `checkStreamSilence` 的旧名别名）：30s 只出**黄色**提示（`.sys.warn` + 内联黄带，因 style.css 不在改动范围），随后 5s/拍探 `/queue`；`/queue` 忙 → `silentIdleStreak=0` 并把阶段/步号/工具/心跳补进提示；连续 3 拍「queue 空闲 + 无 running 工具」才 `finalizeSilentTurn`（红字含「已结束本轮」）。无 session_id 时按红线**不收口**（无空闲证据）。\n- 真断才叫断：`readStream` 记录 `sawDone/truncated`（`res.done` 未见 `[DONE]`）；`sendMessage` 的 then/catch 遇截断先 `handleStreamBreak()` 探 `/queue`，忙 → 黄字「连接中断，任务仍在服务端执行」+ 保留 `serverBusy`/活动条/停止；真空闲才收口。\n- 202 排队即 `setServerBusy(true)`；`selectSession` 载入后 `/queue` 忙（或工具在跑）立刻点亮，切走时清旧会话忙态；`stopStreaming()` = abort + `taskControl(\"stop\")`（幂等，无流也发），停完再探 `/queue` 决定是否继续保持忙态。\n- `flushLocalQueue` 改为 `isRunning()` 门禁，避免服务端忙时抢跑；`setServerBusy(false)` 后再放行。\n- `__lhTest` 增加 `isRunning/setServerBusy/probeSilenceOnce/probeTaskTools/checkStreamSilence`，`state()` 增 `serverBusy/running/busyWhy/silentWarned/idleStreak/stopDisabled/stopText/sendDisabled/runningBarHidden`。\n\n`tests/test_T0454_前端可观测.py`\n- watchdog 用例改新语义：31s 静默 + `/queue` 忙 → 无红字、`streaming` 仍 true、停止可点、本地队列不被 flush。\n\n`tests/test_T0623_流态单一真源.py`（新增，8 用例）\n- 静态契约（真源/停止恒可用/阈值 30000 未调大/空闲证据文案）；a 静默忙 5 拍不收口；b 连续 3 拍空闲恰好收口一次；c 202 → 停止可点且真发 `POST /api/task/stop`；d 载入即点亮；e 截断+忙保留本轮、f 截断+空闲正常收口；反跑 `serverBusy=next → false` 使 a/c/d 全红。\n\n## 验证\n- `pytest -q tests/test_T0623_流态单一真源.py` → 8 passed（15.37s）\n- `pytest -q tests/test_T0454_前端可观测.py tests/test_T0581_状态栏三弹层.py tests/test_T0551_沙箱前端.py` → 17 passed（33.47s）\n- `node --check webui/app.js` → 0\n- 附加回归：T0421/T0490/T0621/T0571/T0572 + 前端相关 37 passed；T0554/T0555 的 7 条失败已在基线 `2b1aef0` 同跑复现（与本卡无关）。\n- 环境：Windows 深 worktree 需 `TEMP=TMP=C:\\t`（已按偏好设置）。\n\n## 备注\n- 工作区 base 为 main `2b1aef0`，未含 T-0622 提交 `e57c1fd`（仍在其分支）；本卡只消费 `/queue` 既有的 `阶段/步号/工具/心跳年龄秒`，无硬依赖。落库合并时与 T-0622 在 `src/web服务器.light` 无交集。\n- 未改 `webui/style.css`（不在允许路径），黄色提示用 app.js 内联样式。",
+  "error": "",
+  "declared_paths": [
+    "webui/app.js",
+    "webui/index.html",
+    "tests/test_T0454_前端可观测.py",
+    "tests/test_T0623_流态单一真源.py"
+  ],
+  "changed_files": [
+    "tests/test_T0454_前端可观测.py",
+    "tests/test_T0623_流态单一真源.py",
+    "webui/app.js"
+  ],
+  "out_of_paths": [],
+  "lease_id": "8f51b7bf8bf3443f9457b80b0f06de0a"
+}
