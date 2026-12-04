@@ -1,0 +1,55 @@
+{
+  "task": "T-0621",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0621",
+  "base": "main",
+  "head": "2b1aef0e787f1d99ca4c9eaedf7843f7a84d7f09",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-04T09:20:58+08:00",
+  "finished_at": "2026-12-04T09:36:35+08:00",
+  "duration_s": 937.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0454_前端可观测.py tests/test_T0490_继续排队可见.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "................                                                         [100%]",
+        "16 passed in 72.49s (0:01:12)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0621_前端桩健康自检.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 7.55s"
+      ]
+    }
+  ],
+  "summary": "# T-0621 交付小结\n\n## 做了什么\n- 抽出共用前端桩 `tests/webui_harness.py`：DOM 桩、假时钟、fetch/SSE 桩、最小浏览器 API 面单一实现，T-0454 / T-0490 复用，不再各写一份。\n- 补齐桩缺的最小 API 面：`window.addEventListener/removeEventListener`、`window.scrollTo`、`ResizeObserver`/`IntersectionObserver` 空实现类、`getComputedStyle`（带 `getPropertyValue` 壳）、`performance.now`、`window.history.replaceState`、`window.innerWidth/innerHeight`、`FileReader` 桩。\n- 修加载顺序：`statusbar-format.js → messages.js → tool-card.js → app.js`，`LHStatusFormat` 先就位，不再走「未加载」降级分支。\n- 元素桩 `querySelector/querySelectorAll` 沿桩内真实子树按 class/tag 查找（`closest` 仍恒返回 null，不伪造 DOM 树）。\n- 新增 `tests/test_T0621_前端桩健康自检.py`：四文件零异常 + `__lhTest` 钩子存在；控制台无「未加载」告警；反跑摘掉 `addEventListener` 后自检立红且错误信息点名 `window.addEventListener`。\n\n## 改动文件（均在卡面允许路径内）\n- `tests/webui_harness.py`（新建，共用桩）\n- `tests/test_T0621_前端桩健康自检.py`（新建，自检）\n- `tests/test_T0454_前端可观测.py`（内嵌桩改为复用 webui_harness，场景断言未改）\n- `tests/test_T0490_继续排队可见.py`（内嵌桩改为复用 webui_harness，场景断言未改）\n\n## 验证结果（Windows，Python 3.13.18 / node v22.23.2）\n- `python -m pytest -q tests/test_T0454_前端可观测.py tests/test_T0490_继续排队可见.py` → **16 passed**（85.09s）。\n- `python -m pytest -q tests/test_T0621_前端桩健康自检.py` → **3 passed**（7.99s）。\n- 回归：`test_流式推流接线契约.py / test_任务控制.py / test_T0421_流式切换会话.py` → **22 passed**，未增红。\n\n## 基线对比\n- 基线 main = be62854：卡面实测 T-0454 5 红 / 2 绿、T-0490 7 红 / 1 错；本轮开工前本机复跑 T-0454 同为 5 failed / 2 passed，根因为 eval 在 `window.addEventListener is not a function` 处中断、`statusbar-format.js` 未加载。\n- 修复后上述两组清零（16 passed），其余既有绿色用例 22 passed 保持绿色，只减红未增红。\n\n## 遗留风险 / 备注\n- 未改 `app.js` 行为；未移动 `initStatDialog()` 调用位置（补齐桩 API 后顶层执行顺序无需调整）。\n- 零依赖红线遵守：未 `npm install`，未引 jsdom/playwright/happy-dom；未用 try/catch 吞 eval 异常；未改既有断言适配坏桩；T-0454「31s 静默 → setStreaming(false)」断言原样保留。\n- 桩仍为手写最小实现：`Element.closest` 恒 null；`navigator.clipboard` 在桩上不可用，复制走 legacy 分支（`document.execCommand` 桩返回 false），不影响本卡行为断言。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_T0454_前端可观测.py",
+    "tests/test_T0490_继续排队可见.py",
+    "tests/webui_harness.py",
+    "tests/test_T0621_前端桩健康自检.py"
+  ],
+  "changed_files": [
+    "tests/test_T0454_前端可观测.py",
+    "tests/test_T0490_继续排队可见.py",
+    "tests/test_T0621_前端桩健康自检.py",
+    "tests/webui_harness.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "e527a85eec174493a500c6917b5b85d6",
+  "fence": 1
+}
