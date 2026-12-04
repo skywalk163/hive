@@ -1,0 +1,36 @@
+{
+  "task": "T-0628",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0628",
+  "base": "main",
+  "head": "a41f4116a714ed10068e2ebb08db69cfda9fc813",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-04T12:11:54+08:00",
+  "finished_at": "2026-12-04T12:32:36+08:00",
+  "duration_s": 1242.5,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest tests/test_cluster_pid_liveness.py -q",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 0.37s"
+      ]
+    }
+  ],
+  "summary": "# T-0628 完成总结\n\n- 根因：macOS 中文 locale 下 `ps lstart` 输出本地化日期（如 `二 12/ 1 ...`），`_proc_info_posix` 仅接受英文星期/月份，导致存活 hived 被误判为“已不存在”；`restart` / `stop --restart` 还忽略 stop 失败并继续启动。\n- 修改 `hive_cluster.py`：ps 子进程固定 `LC_ALL=C`，保留原英文输出解析；停止返回非 0 时立即返回，不再 spawn。未改 Windows 与无关 PID 不发信号的安全约束。\n- 修改 `tests/test_cluster_pid_liveness.py`：新增 C locale 探针测试，以及 `restart`、`stop --restart` 停止失败不 spawn 的参数化测试。\n- Red 证据：3 个新断言在未修复代码上连续 3 次失败；stash 修复后再次 3 failed，恢复后 9 passed。\n- 验证：`python3 -m pytest tests/test_cluster_pid_liveness.py -q` → 9 passed；`tests/test_cluster.py` → 106 passed；相关 cluster 套件 → 31 passed；`git diff --check` 通过。\n- 真实验证：现有 PID 58726 的 `_proc_info` 正确返回、`_pid_identity` 通过；另用独立端口/state-dir 在 macOS zh_CN 环境跑通 start→restart→stop，PID 30501→30584，停止后进程退出。未重启现有 8788 主控。\n- 现场恢复：原 pid 文件已被上次失败逻辑删除，已依据真实 hived 的命令行、state-dir 和启动时间重建身份记录，未向进程发信号。\n- 遗留：若 pid 文件丢失且 health 仍可通，`stop` 仍要求人工确认；本次未扩展自动发现/杀进程范围，避免误杀风险。",
+  "error": "",
+  "declared_paths": [
+    "hive_cluster.py",
+    "tests/test_cluster_pid_liveness.py"
+  ],
+  "changed_files": [
+    "hive_cluster.py",
+    "tests/test_cluster_pid_liveness.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "65bfecf5494140df8955462d5147b643"
+}
