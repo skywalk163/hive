@@ -1,0 +1,62 @@
+{
+  "task": "T-0625",
+  "agent": "deepseek-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0625",
+  "base": "main",
+  "head": "5fdd0adac8141030174a39820c0f6dd63961a008",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-04T16:32:31+08:00",
+  "finished_at": "2026-12-04T18:02:47+08:00",
+  "duration_s": 5416.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0625_插话步内生效.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 52.32s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0625_插话气泡.py tests/test_任务控制.py tests/test_T0405_会话队列.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....................                                                    [100%]",
+        "21 passed in 40.67s"
+      ]
+    }
+  ],
+  "summary": "# T-0625 工作说明\n\n## 结论\n\n插话（steer）已从「轮首取一次 + 前端只 addSystem」改成 **步边界生效 + 结局必有**：\n\n- 服务端两级投递：有代理句柄 → 收件箱（`代理.驱动` 每个步骤之前排空，**同轮下一步生效**）；\n  无句柄 → 插入列表回落；\n- 轮末仍未消费的插入 **落库为 `状态=未生效`** 并推 `{\"种类\":\"插话\",\"状态\":\"未生效\"}` 帧，\n  接口回 `{\"ok\":true,\"生效\":false}` —— 绝不静默丢弃；\n- 前端插入即出 **插话气泡**（正文当场可见 + 徽标「已插话 · 等待下一步」），\n  收到结局帧改「已生效」或变红「未生效，请重发」并提供一键重发；同 id 只一份（幂等）；\n- 运行中 `Enter` = 插话，`Shift+Enter` 换行（对标 dsh）。\n\n## 根因与修法（逐条对齐任务卡）\n\n| 任务卡要点 | 落地 |\n|---|---|\n| 1. `取插入` 只在 `当` 循环顶部取一次 → 轮内多步循环后原地丢弃 | `src/代理.light` 的 `驱动` `当` 循环顶部加 `己.注入收件消息()`（与 `驱动异步` 同一代码路径）；轮首内联三行也统一改成调该方法，语义不再分叉 |\n| 1. 优先 `任务控制.取运行(会话)` → `句柄.推入收件(文本)` | `src/web服务器.light` 新增 `处理插话投递`：有代理句柄 → `代理.推入收件({文本,id,来源:\"steer\"})`，回 `方式=收件箱` |\n| 1. 回落插入列表；轮末未消费落库 `未生效` + 推帧 + `生效=false` | 无句柄 → `插入项提示`；`后台跑一轮` 收尾（`队列.关闭()` 之前）调 `收尾未生效插话` 落库 + `发插话帧(未生效)` |\n| 2. id 对齐（与 T-0624 `u-…` 同规则），落库用同一 id | 前端 `newUserMsgId()` 生成并随请求带上；`补全用户消息id` 校验；`插入项提示(会话,文本,id)` 带 id 入列表；`后台跑一轮` 的 `steered` 落库改用 `当轮插入id`；`注入收件消息` 把 id 写进 `user/message` 事件的消息 id |\n| 3. 前端气泡 / 三种徽标 / 一键重发 / 按 id 去重 | `webui/messages.js` 新增 `addSteer` / `markSteerApplied` / `markSteerFailed` / `findSteerRow`；`webui/app.js` `steerIntoRunning` 先出气泡再发请求，`handleFrame` 消费 `种类=插话` 帧，`retrySteer` 一键重发 |\n| 4. 输入框意图 | `inputEl` keydown：`isRunning() && 有内容` → `steerIntoRunning()`，否则 `sendMessage()`；Shift+Enter 仍是换行 |\n| 5. `docs/插话语义.md` | 新增：queue vs steer、三条投递路径、何时未生效、如何重发、与 202 排队的关系、排查清单、回归护栏 |\n\n## 红线遵守\n\n- **绝不允许静默丢弃**：三条结局都有落点（生效 / 排队到下一轮 / 未生效且可见可重发）。\n  反跑用例（`test_反跑_只addSystem必须立红`、`test_反跑_去掉每步排空必须立红`）钉住了这两条。\n- **不再用 `当轮文本 = 插入文本` 覆盖原 prompt**：插入列表消费处仍走 `当轮文本`，但落库侧\n  用插入项自己的 id + 状态 `steered`，原 prompt 的 `sent` 记录不动；用例 a 断言\n  「第二步含原prompt=True」。\n- **不只 addSystem**：插入受理第一步就是 `Messages.addSteer(...)`；反跑把这一行换成\n  `addSystem` 后用例 a 立红。\n- **收件箱跨线程推入只做列表追加**：`推入收件` 仍是 `双端队列.队尾推入`（单条 Python 级\n  原子追加），代理线程里不加锁、不等待。\n\n## 允许路径之外**没有**改动\n\n- `webui/style.css` 曾加过插话样式，但不在本卡允许路径内，**已回退**；\n  视觉区分改为 `messages.js` 内联样式（虚线边框 + 徽标胶囊 + 红色未生效），功能等价且自足。\n- `git status` 仅含允许路径内的 5 改 + 3 新增。\n\n## 验证\n\n```\npython -m pytest -q tests/test_T0625_插话步内生效.py\n5 passed\n\npython -m pytest -q tests/test_T0625_插话气泡.py tests/test_任务控制.py tests/test_T0405_会话队列.py\n21 passed\n```\n\n回归（相邻卡，全绿）：\n\n```\ntests/test_T0624_用户消息即时落库.py tests/test_T0624_刷新不抹气泡.py\ntests/test_T0623_流态单一真源.py tests/test_T0621_前端桩健康自检.py        → 18 passed\ntests/test_T0407_收口接线.py tests/test_T0556_后台轮次可停止.py\ntests/test_T0454_前端可观测.py tests/test_T0490_继续排队可见.py            → 全绿\nexamples/test_编排装配.light（#269 inbox 异步消费）                        → 通过\n```\n\n## 已知的既有失败（与本卡无关，已确认在干净 HEAD 上同样红）\n\n`tests/test_T0472_任务控制.py::test_webui任务条与工具控制条齐全`\n断言 `runningBarEl.hidden = !on`，而 T-0623 已把运行条改由 `isRunning` 派生\n（`applyRunButtons` 里是 `runningBarEl.hidden = !isRunning()`）。\n用 `git stash` 把本卡改动全部收走后重跑，该用例同样失败 —— 属 T-0623 落地时\n未同步的旧断言，不在本卡允许路径内（`tests/test_T0472_任务控制.py` 不可改），\n故未动它。建议另开卡把该断言更新为 `applyRunButtons` 口径。\n\n## 判据覆盖对照\n\n- a. 第 1 步执行中插入 → 第 2 步请求 messages 含该文本：`test_插话在下一步请求里生效`\n  （同时断言第 1 步不含、原 prompt 仍在、事件层带同 id）。\n- b. 最后一步之后插入 → 落库 `未生效` + 接口 `生效=false`：`test_轮末未消费落库未生效`\n  （一级/二级投递方式、落库条数、正文保留、重复收尾幂等）。\n- c. 同 id 不重复落库；连续两条 FIFO 各生效一次：`test_连续插两条FIFO各生效一次`\n  + `test_轮末未消费落库未生效` 的「再落数=0」。\n- d. 反跑：`test_反跑_去掉每步排空必须立红`（遮蔽目录注入变异版 `代理.light`，src 原文件不动）。\n- 前端：`test_T0625_插话气泡.py` 四行为用例 + 静态契约 + 反跑。\n- 附加：`test_空inbox不增加用户事件`（空 inbox 零成本，任务卡明确要求）。",
+  "error": "",
+  "declared_paths": [
+    "src/代理.light",
+    "src/任务控制.light",
+    "src/web服务器.light",
+    "webui/app.js",
+    "webui/messages.js",
+    "tests/test_T0625_插话步内生效.py",
+    "tests/test_T0625_插话气泡.py",
+    "docs/插话语义.md"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/代理.light",
+    "src/任务控制.light",
+    "webui/app.js",
+    "webui/messages.js",
+    "docs/插话语义.md",
+    "tests/test_T0625_插话步内生效.py",
+    "tests/test_T0625_插话气泡.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "4fdd090e2a284728896afadbf9994ed1"
+}
