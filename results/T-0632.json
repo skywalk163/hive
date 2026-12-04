@@ -1,0 +1,63 @@
+{
+  "task": "T-0632",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0632",
+  "base": "main",
+  "head": "6c61146dc666f88c7a12d85dcf991f7338c6863c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-04T21:51:15+08:00",
+  "finished_at": "2026-12-04T22:08:03+08:00",
+  "duration_s": 1008.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0555_前台排队可见.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 9.68s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0557_排队全链路E2E.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".x.xxx...                                                                [100%]",
+        "5 passed, 4 xfailed in 77.10s (0:01:17)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0621_前端桩健康自检.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 7.47s"
+      ]
+    }
+  ],
+  "summary": "# T-0632 交付摘要：T-0555/T-0557 内联 DOM 桩迁公共桩\n\n## 结果\n`tests/webui_harness.py` 成为唯一前端桩来源，两个历史测试文件的内联 DOM 桩全部删除（-302 行 / +149 行）。\n清零的技术债：`T-0555` 6 条 + `T-0557` 2 条 `window.addEventListener` 缺失导致的加载即崩（`webui/app.js:794` T-0619 状态栏接线）。\n\n## 改动（仅卡面允许的 3 个文件）\n### tests/webui_harness.py\n- `compose_harness(cases_js, omit_apis=(), pre_case_js='')`：新增「用例前置」段，插在 prelude 之后、`__lhLoad` 之前；\n- `run_case(..., pre_case_js='')` 透传。\n- 用途：让「刷新页面」这类语义能在 app.js 加载前预置 `lh.session` 与 fetch 桩（此前只能靠各文件内联桩自己拼）。\n\n### tests/test_T0555_前台排队可见.py\n- 删整套内联 DOM 桩，改 `from tests.webui_harness import run_case`；\n- `test_node语法检查`、`test_静态契约` **一字未改**（含 `BRANCH_202_HEAD/TAIL` 切片断言、两条唯一性锚点）；\n- 新增 `_PRE_JS`（JSON 注入 `BUSY_SNAP`/`IDLE_SNAP` + `__lhSnapshot`/`__lhDetail`；仅当 case 为 `bootRestoresBusySession` 时写 `lh.session='t0555-boot'` 并装 boot fetcher）+ `_CASES_JS` 四场景（`queued202KeepsBubble`/`activityBar`/`bootRestoresBusySession`/`systemReplay`），走 `run_case(..., pre_case_js=_PRE_JS)`。\n- 反跑判据两处被迫改判（已写注释解释，均为「公共桩让原锚点不再唯一承载该行为」）：\n  - `LOAD_PROBE_ANCHOR`（`pollQueueOnce(id);  // 立即探一次…`）删掉后用例5 仍绿 —— 启动链路 `resumeLastSession → selectSession` 里既 `startQueuedPoll(id, list.length)` 又 `maybeResumeStream(id)`，且公共桩假时钟让轮询提前；\n  - `BOOT_SUBSCRIBE_ANCHOR='startQueuedPoll(id, list.length);'` 同样被 `maybeResumeStream` 兜住；\n  - 最终定为 `BOOT_RESTORE_ANCHOR='selectSession(wanted);'`（全文 1 次，在 `resumeLastSession()` 内），用例更名 `test_反跑_删掉刷新恢复会话_用例5立红`。\n\n### tests/test_T0557_排队全链路E2E.py\n- 删内联 `_HARNESS`，改 `run_case(..., timeout=90, pre_case_js=_PRE_JS)`；`_PRE_JS` 写 `lh.session='t0557-refresh'`、`phase`/`calls`/`snap()`/`__snapResp()`/`__lhSetFetcher(...)`，末尾 `global.__lhT0557 = {calls, phaseNow}`；`_CASES_JS` 用 `const t557 = global.__lhT0557.calls;` 规避与 pre 段 `calls` 重名（曾报 `SyntaxError: Identifier 'calls' has already been declared`）。\n- **反跑根本原因（重点）**：此文件前端现场是「刷新后服务端仍在跑」→ 发第二条走的是 T-0631 新增的**运行中通道 `sendWhileRunning`**，其 202 分支用别名 `挂徽标(userBubble, 位置, text);` 挂徽标，**不经过** `sendMessage` 里的 `markUserBubbleQueued(...)`。所以原钉 `markUserBubbleQueued` 的反跑改多少轮都仍绿（判据假绿）。\n- 反跑改为钉 `SEND_WHILE_BADGE_ANCHOR='挂徽标(userBubble, 位置, text);'`（全文 1 次），替换为 `rollbackTurn(\"\");`（退回修复前「吞消息」行为）→ 用例立红。`QUEUED_MARK_ANCHOR` 常量保留，由 `test_T0555_前台排队可见.py::test_静态契约` 继续守护。\n\n## 验收（本 worktree 实测）\n- `tests/test_T0555_前台排队可见.py`：**8 passed**（4.8s）\n- `tests/test_T0557_排队全链路E2E.py`：**5 passed, 4 xfailed**（74.8s；4 条 xfail 为原有 `strict=False` 现状记录，非本次引入）\n- `tests/test_T0621_前端桩健康自检.py`：**3 passed**（反跑摘 `addEventListener` 仍点名 API）\n- 前端回归（T0454/T0490/T0622/T0623/T0624/T0625/T0626/T0631）：**53 passed**（278.6s）\n- 三条互斥锚点保持原样：`markUserBubbleQueued(userBubble, 位置, text);`×1、`startQueuedPoll(qsid);`×1、202 切片不含 `rollbackTurn` —— 由 T-0555 静态契约验证通过。\n- `webui/app.js` 零改动（`git status` 仅 3 个测试文件）。\n\n## 关于「公共桩新增 API 同步 T-0621」\n`test_T0621` 实际不含 API 清单（用 harness `_KNOWN_APIS`），本次新增的只是 `pre_case_js` 参数、未新增任何 `window.*` 宿主 API，故无需同步；其反跑（摘 `addEventListener`）仍绿。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_T0555_前台排队可见.py",
+    "tests/test_T0557_排队全链路E2E.py",
+    "tests/webui_harness.py"
+  ],
+  "changed_files": [
+    "tests/test_T0555_前台排队可见.py",
+    "tests/test_T0557_排队全链路E2E.py",
+    "tests/webui_harness.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "1db53fd271934ffb934877cdcc685e67"
+}
