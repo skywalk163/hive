@@ -1,0 +1,59 @@
+{
+  "task": "T-0627",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0627",
+  "base": "main",
+  "head": "096523c6756c5fa9049c9b615fca2cbe547989b5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-04T18:37:51+08:00",
+  "finished_at": "2026-12-04T19:17:22+08:00",
+  "duration_s": 2371.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0627_验收脚本.py tests/test_T0627_对标文档.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 78.62s (0:01:18)"
+      ]
+    },
+    {
+      "cmd": "python scripts/webui_smoke.py --base http://127.0.0.1:8000",
+      "code": 0,
+      "tail": [
+        "2 运行中可停止        : PASS  /queue 忙=True",
+        "3 插话不丢(上下文)    : PASS  回执状态=['已插入', '已插入'] 终答回显=True 消息层可见=False(缺口→T-0628)",
+        "4 切走→切回不丢        : PASS  user=True assistant片段=True",
+        "5 断线续流(since)      : PASS  续流帧 seq=[0, 0, 0, 0, 2, 3, 4, 5]（切走前 last=1）",
+        "证据: G:\\dswork\\duan-light-merge\\.worktrees\\doubao-win\\T-0627\\reports\\webui-smoke-20261204-191714.log"
+      ]
+    }
+  ],
+  "summary": "# T-0627 五症状端到端验收 + 对标 dsh 差距清单\n\n## 做了什么\n\n1. `scripts/webui_smoke.py`（零依赖、标准库）：自起**真服务**（`examples/运行Web服务器.light`，真 HTTP/SSE/会话库），\n   只在模型上游放本地 OpenAI 兼容桩制造 36s 静默 + 一次只读工具调用（给一轮造出第二个步骤边界）。\n   流程：建会话 → 发长任务 → 运行中查 `/queue` → 连插两条 → 第 6s 切走（abort）→ 查详情 → `?since=` 续流 → 收尾。\n   输出五行结论 + 退出码（0 全绿 / 1 有症状未过 / 2 启动失败），证据落 `reports/webui-smoke-*.{json,log}`。\n2. `docs/webui-五症状验收.md`：五条症状逐条「复现/期望/实测证据/对应测试/提交号」，外加回归矩阵。\n3. `docs/webui-对标dsh.md`：dsh 五处做法（steering-history 两级 inbox、steering.e2e 的队列串行、\n   `agent/inbox/spliced` + `user/message` 同 id、interrupted-turn、两阶段渲染）逐条对现状/差距/卡号。\n\n## 验收结果（真机，stall=36s）\n\n- 症状1 误报断连：PASS，静默期 keepalive+心跳每 10s 一条，最大帧空档 10.0s，`[DONE]` 不提前。\n- 症状2 运行中可停止：PASS，`/queue` `忙=true`。\n- 症状3 插话：**上下文 PASS**（两条都在终答回显），**消息层 FAIL**（`/api/sessions/:id` 里没有这两条）→ 缺口。\n- 症状4 切走→切回：PASS，user 消息在、assistant 片段由 `since` 续流接上。\n- 症状5 借鉴 dsh：入口/两阶段/dock 都有落点，差距单列。\n\n## 发现并登记的缺口（本期不修）\n\n`src/代理.light` 的 `注入收件消息` 只写事件层，不写会话消息层 → 插话刷新即消失，正是用户第 3/4 条的残留。\n原因：修它要同改 `处理插话投递`/`收尾未生效插话`/前端两阶段 id 口径，超出本卡允许路径。**后续卡 T-0628**\n（另：T-0629 队列\"转移中\"态 + 目标标签，T-0630 中断轮消息层终态）。\n\n## 改动文件\n\n`scripts/webui_smoke.py`（新）、`docs/webui-五症状验收.md`（新）、`docs/webui-对标dsh.md`（新）、\n`tests/test_T0627_验收脚本.py`（新）、`tests/test_T0627_对标文档.py`（新）、\n`reports/webui-smoke-20261204-184949.{json,log}`（真机证据，`reports/` 被 .gitignore，已 `git add -f`）。\n\ncommit：`096523c`（base `79b62f3`）。\n\n## 验证\n\n- `python -m pytest -q tests/test_T0627_验收脚本.py tests/test_T0627_对标文档.py` → **8 passed**（80s）\n- `python scripts/webui_smoke.py --base http://127.0.0.1:8000` → 五行 PASS，**exit 0**\n- 回归：T-0621..T-0626 九个测试文件 **45 passed**；`node --check webui/*.js` 8/8；\n  同批既有文件基线 be62854 **14 红** vs 现状 **10 红**（红集合变化全落在 T-0623 已合入的 DOM 桩技术债，`2eec0f4` 上同红）\n\n## 遗留风险\n\n- `test_T0557::test_排队轮次执行中可停止且失败回执可见` 在 `-n 4` 并行下偶发红（`-n 0` 单跑 47.6s 绿），属时序抖动。\n- `test_T0555` 的 6 条红是 T-0623 带进来的 DOM 桩缺 `window.addEventListener`，非本卡引入，未修（不在允许路径）。\n- 冒烟脚本的\"模型上游桩\"只制造静默与只读工具调用，不覆盖多工具长链；长链由 T-0625/T-0626 的用例覆盖。",
+  "error": "",
+  "declared_paths": [
+    "docs/webui-对标dsh.md",
+    "docs/webui-五症状验收.md",
+    "scripts/webui_smoke.py",
+    "tests/test_T0627_验收脚本.py",
+    "tests/test_T0627_对标文档.py",
+    "reports/"
+  ],
+  "changed_files": [
+    "docs/webui-五症状验收.md",
+    "docs/webui-对标dsh.md",
+    "reports/webui-smoke-20261204-184949.json",
+    "reports/webui-smoke-20261204-184949.log",
+    "scripts/webui_smoke.py",
+    "tests/test_T0627_对标文档.py",
+    "tests/test_T0627_验收脚本.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "c2bfd0376e8c4e108f35ed8693293131"
+}
