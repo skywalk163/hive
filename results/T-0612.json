@@ -1,0 +1,56 @@
+{
+  "task": "T-0612",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0612",
+  "base": "main",
+  "head": "bb0b90e14c9a63800182164552e9e10d226c1e5f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-02T12:03:35+00:00",
+  "finished_at": "2026-12-04T08:00:08+08:00",
+  "duration_s": 129393.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_stageb_ablation.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/build_stageb_ablation.py --selftest",
+      "code": 0,
+      "tail": [
+        "selftest OK：S0/S1/S2 形态、FAIL 比例、缺负例拒绝、控制字符红线"
+      ]
+    }
+  ],
+  "summary": "## 做了什么\n\n完成 Stage B 形态消融，并在三臂基础上追加 S3（真实决策日志监督）臂，四臂同 base、同 token 预算、同 seed：\n\n| 臂 | 结构 ALL | L0 | L1 | L2 | L3 | 语义 | 盲 PASS | 控制密度 | decision_density |\n|---|---|---|---|---|---|---|---|---|---|\n| S0 | 0/220 | 0/60 | 0/60 | 0/40 | 0/60 | 0/220 | 211 | 39.9% | — |\n| S1 | 6/220 | 0/60 | 3/60 | 3/40 | 0/60 | 0/220 | 186 | 38.7% | 0.0392 |\n| S2 | 2/220 | 0/60 | 2/60 | 0/40 | 0/60 | 0/220 | 220 | 33.6% | 0.0 |\n| S3 | 0/220 | 0/60 | 0/60 | 0/40 | 0/60 | 0/220 | 193 | 44.1% | 0.0825 |\n\n预注册规则判定：四臂 L0 结构全 <10%，判「形态修正不足以抬结构」，不进入 T-0580。\n\n## 改了哪些文件\n\n- `scripts/build_stageb_ablation.py`：新增 `--decisions` 与 S3 臂，记 `decisions_rows`\n- `src/lightprism/demo/train_demo.py`：`render_decision_sequence/samples` 支持 `prompt_style=task`\n- `src/lightprism/infer.py`：`_check_structure(pieces, task)` 拼回真实题面\n- `lightprism_runs/stageb_ablation/run_ablation.sh`：`DECISIONS` 变量、S1/S2/S3 走 `STYLE=task`\n- `tests/test_stageb_ablation.py`、`tests/test_demo_constrained.py`：回归用例\n- `reports/StageB_消融_2026-12.md`：全部数字、审计、根因、事故记录\n\n## 验证\n\n- `python -m pytest -q tests/test_stageb_ablation.py` → 11 passed\n- `python scripts/build_stageb_ablation.py --selftest` → OK\n- 集群作业 1310223（三臂，6.55 h）、1313036（口径重跑对照）、1314708（S3，5,962 s）\n\n## 遗留风险\n\n- 修 `_check_structure` 只影响逐条 `structure_ok` 明细，不改门禁口径（`eval_ladder` 汇总取 `check_pass`），已用 1313036 复跑证伪「口径钉死」假设。\n- `run_ablation.sh` 的 `STEPS_A = 240M/TPS` 随卡数变化：1 DCU 时必须把 `STAGE_A_TOKENS` 折算成 3,663 步的量，否则臂预算被静默放大 4 倍（1313642 因此撞墙钟）。\n- S1/S2/S3 正例占比 1.000，违反 T-0576 的 `PASS_MAX_RATIO=0.70`，如实记；S2 的负例对照因正例下采样到 4,666 条而不可直接归因。\n- T-0580 继续 blocked：G2 要 L0 结构 ≥85% 且 L1 语义 ≥25%，四臂结构 0–2.7%、语义 0/220。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_stageb_ablation.py",
+    "src/lightprism/demo/train_demo.py",
+    "tests/test_stageb_ablation.py",
+    "reports/StageB_消融_2026-12.md",
+    "lightprism_runs/stageb_ablation/run_ablation.sh"
+  ],
+  "changed_files": [
+    "lightprism_runs/stageb_ablation/run_ablation.sh",
+    "reports/StageB_消融_2026-12.md",
+    "scripts/build_stageb_ablation.py",
+    "src/lightprism/demo/train_demo.py",
+    "src/lightprism/infer.py",
+    "src/lightprism/model.py",
+    "tests/test_demo_constrained.py",
+    "tests/test_stageb_ablation.py"
+  ],
+  "out_of_paths": [
+    "src/lightprism/infer.py",
+    "src/lightprism/model.py",
+    "tests/test_demo_constrained.py"
+  ],
+  "lease_id": "4f9067e65733423bb1d272de5f196272",
+  "store_write_error": "T-0612 结果写入 leader store 失败（已尝试 4 次）：T-0612 的租约已过期，结果被拒（lease lost）"
+}
