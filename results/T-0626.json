@@ -1,0 +1,56 @@
+{
+  "task": "T-0626",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0626",
+  "base": "main",
+  "head": "f1313c1b04fd041edf2a160b354fe55acdd75c8d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-04T16:32:24+08:00",
+  "finished_at": "2026-12-04T17:57:06+08:00",
+  "duration_s": 5082.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0626_续流.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 143.10s (0:02:23)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0626_切回续流.py tests/test_T0421_流式切换会话.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...........                                                              [100%]",
+        "11 passed in 12.70s"
+      ]
+    }
+  ],
+  "summary": "# T-0626 断线续流：切走/刷新接上正在跑的一轮（帧序号 + since 重放）\n\n## 结论\n\n已交付。SSE 每一帧带 `id: <seq>`，服务端按会话保留一轮尾部帧，`GET /api/sessions/<id>/stream?since=N`\n先重放 `seq > N` 的帧再接实时；前端切回会话 / 刷新 / reader 断裂时用 `since=lastSeq` 重订阅，\n按 `seq` 幂等渲染，缺口（缓冲被挤掉）首帧明示 `{\"种类\":\"流缺口\"}` 并整段刷新。\n「整段历史重放」不再冒充续流。\n\n## 做了什么\n\n服务端：\n\n1. `src/实时流.light` 新增 `流帧缓冲`（每会话一个）：`开轮` 清空条目但不重置序号；\n   `投递(帧)` 分配 seq 并拼成 `id: N\\n<帧文本>`；双硬上限 `LH_STREAM_BUF_FRAMES`（默认 2000）\n   与 `LH_STREAM_BUF_BYTES`（默认 2MiB），先到先弃并置缺口标记；`取后(起点)` 返回\n   `{帧, 缺口, 首号, 尾号, 结束}`；`标记结束/是否过期` 配合 `LH_STREAM_RETAIN_SEC`（默认 120s）。\n   模块级 `流缓冲总表` + `互斥锁`，`查会话流/取或建会话流/清理过期流`。\n2. `src/web服务器.light`：`造流式响应` 增加 `流标识` 末参（默认空，空则同会话标识）并 `开轮`；\n   `投递流帧` 统一出口——有缓冲走缓冲、无缓冲保持原 `data: ...\\n\\n` 形状（T-0622 旧用例不受影响）；\n   `推流实现` 在客户端断开后不再停，继续把整轮灌进缓冲直到 `队列.是否结束()`；\n   新增 `处理续流`（无缓冲 / 过期 → `410 {\"种类\":\"流已过期\"}`）、`续流实现`（重放 → 转实时，\n   含 10ms 空轮询、保活注释 + 心跳帧、兜底超时帧）；\n   路由 `GET /api/sessions/<id>/stream` 放在 `/queue`、`/export`、通用 `<id>` 之前；\n   支持 `?since=`，缺省回退 `Last-Event-ID` 请求头。\n\n前端 `webui/app.js`：\n\n- `readStream` 解析 `id:` 行，`seq <= lastSeq` 的帧整帧跳过（幂等，assistant 增量不重复追加）；\n  `流缺口` 帧 → 结束本次 reader 并标记 gap。\n- `handleStreamBreak`：`/queue` 忙 → 用 `since=lastStreamSeq` 调 `resumeStream`；\n  退避 `0.5/1/2/4/8s`、最多 5 次，全失败才降级为 `/queue` 轮询并常驻提示。\n- `maybeResumeStream(id)`：`selectSession` 后若服务端仍忙则自动接上（刷新/切回同一入口）。\n- `resumeStream` 首次接上提示「已重新接上正在执行的任务」；`expired`/`gap` 分别提示并\n  `refreshCurrentSession`；`sendMessage` 开头清理旧 controller 与 lastSeq，避免两条 reader 抢同一条流。\n\n## 改动文件\n\n- `src/实时流.light`（+226）\n- `src/web服务器.light`（+211/-23）\n- `webui/app.js`（+196）\n- `tests/test_T0626_续流.py`（新，5 用例）\n- `tests/test_T0626_切回续流.py`（新，4 用例）\n\ncommit：`f1313c1 feat(webui): T-0626 断线续流——SSE 帧序号 + since 重放缓冲，切走/刷新可接上正在输出的文本`\n（base = main `2eec0f4`）\n\n## 验证\n\n- `python -m pytest -q tests/test_T0626_续流.py` → **5 passed**（118s）\n- `python -m pytest -q tests/test_T0626_切回续流.py tests/test_T0421_流式切换会话.py` → **11 passed**（10.65s）\n- 相关回归 `test_T0622_SSE保活 + test_T0421 + 两个 T-0626 + test_T0557`：22 passed；\n  失败项全部在干净基线 `2eec0f4` 上同样失败（见下）。\n- **真实 HTTP 端到端冒烟**（`examples/运行Web服务器.light`，`HARNESS_WEB_MOCK=1`，真 socket）：\n  - `POST /v1/chat/completions` → 3 帧，`id: 1/2/3`，第 2 帧给出 `session_id`；\n  - `GET /api/sessions/<sid>/stream?since=2` → 200 `text/event-stream`，重放 `id: 3` + `[DONE]`，无缺口；\n  - `since=0` 且 `LH_STREAM_BUF_FRAMES=2` → 首帧 `流缺口`（`缺口:true`、`最早:2`），随后 `id: 2/3`；\n  - 不带 `since`、只带 `Last-Event-ID: 2` → 同样只回 `id: 3`；\n  - 不存在/无缓冲会话 → `410 {\"种类\":\"流已过期\"}`。\n\n冒烟期间发现并修掉一个静态测试测不到的缺陷：路由最初写成 `服务.处理续流(...)`，\n而 `处理续流` 是模块级段落、`服务` 是 `Web服务端` 实例 → 真实 HTTP 一律\n`RemoteDisconnected`（编译过、模块级直调也过）。已改为裸名调用，并在\n`test_路由与帧形状静态约束` 里加了回归断言（`服务.处理续流(` 不得出现）。\n\n## 遗留风险 / 已知失败（均非本卡引入）\n\n- `tests/test_T0622_SSE保活.py::test_心跳帧喂前端看门狗`：在 base `2eec0f4` 上同样失败\n  （T-0623 后看门狗语义变化 + DOM 桩缺 `window.addEventListener`）。\n- `tests/test_T0557_排队全链路E2E.py::test_前端_刷新后排队不重复`、\n  `::test_反跑_202改回rollback_前端用例立红`：base 上同样失败（同一 DOM 桩缺 `window.addEventListener`）。\n- T-0624（消息 id 对齐）未合入 main，本卡按 `2eec0f4` 交付：续流幂等只靠 `seq`，不依赖消息 id；\n  后续 T-0624 合入后 `finalizeTurn` 侧的 id 去重会再叠一层，语义兼容。\n- 内存约束靠 `LH_STREAM_*` 环境变量：默认每会话 2000 帧 / 2MiB / 保留 120s，超出即挤出并置缺口；\n  会话数量本身由 `清理过期流` 在每轮开始时回收。\n- 真实 HTTP 冒烟只覆盖 mock 单轮（无长工具静默），长工具期间切走再切回靠\n  `tests/test_T0626_续流.py` 的缓冲重放用例 + 保活用例覆盖，未做真模型长跑。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "src/实时流.light",
+    "webui/app.js",
+    "tests/test_T0626_续流.py",
+    "tests/test_T0626_切回续流.py"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/实时流.light",
+    "tests/test_T0626_切回续流.py",
+    "tests/test_T0626_续流.py",
+    "webui/app.js"
+  ],
+  "out_of_paths": [],
+  "lease_id": "99dfcbbd639443d5aba4e90b97e8486e"
+}
