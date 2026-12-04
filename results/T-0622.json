@@ -1,0 +1,50 @@
+{
+  "task": "T-0622",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0622",
+  "base": "main",
+  "head": "e57c1fd9fcf92800f4643f88c465812c3240f041",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-04T12:08:11+08:00",
+  "finished_at": "2026-12-04T12:16:18+08:00",
+  "duration_s": 487.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0622_SSE保活.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 136.87s (0:02:16)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_流式推流接线契约.py tests/test_T0407_收口接线.py tests/test_T0423_长任务连贯性.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........................                                                 [100%]",
+        "24 passed in 62.84s (0:01:02)"
+      ]
+    }
+  ],
+  "summary": "# T-0622 交付摘要（SSE 保活 + 时间制兜底）\n\n- 服务端保活落地：`src/web服务器.light` 推流循环改按「距上一帧真实秒数」补心跳帧 `{\"种类\":\"心跳\",\"阶段\":…,\"步号\":…,\"工具\":…,\"ts\":…}`，阶段/步号/工具名直接取自闸门执行项里已有的心跳（T-0556），零副作用（不写会话/不计轮次/不动统计）；只在队列空闲时补，正常流不被淹没。\n- 同帧旁写 `: keepalive <ts>` SSE 注释行防中间代理掐空闲连接；JSON 心跳帧能被前端 `handleFrame` 消费并喂 T-0621 看门狗（`[DONE]` 仍唯一且在最后，收尾顺序压缩→统计→审批→会话→`[DONE]` 未动）。\n- 兜底改时间制：`LH_SSE_KEEPALIVE_SEC` 默认 10s（下限夹 2s）、`LH_SSE_IDLE_TIMEOUT_SEC` 默认 900s；超时且队列未关时先推 `{\"种类\":\"心跳\",\"状态\":\"超时断开\",\"静默秒\":N}` 再收场，不许静默断开。\n- `/api/sessions/:id/queue` 执行项补 `最后心跳时刻` / `静默秒`（视图层派生自 `心跳时刻`/`心跳年龄秒`，只增不改闸门存储；无执行项时仍为空）。\n- 验证实测（本 worktree，短 TMP 规避 Windows 深路径）：`pytest -q tests/test_T0622_SSE保活.py` → **7 passed（136.72s）**；三组回归 → **24 passed（63.36s）**。\n- 风险/遗留：T0423 `test_压缩遮蔽位可落盘可读回` 在 `T-0622` 这种深路径 + 默认 `C:\\Users\\…\\Temp` 下必 WinError 206（与本卡无关的既有环境坑，短 TMP 即绿）；前端零改动；T-0623 阈值联动本卡未碰。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "tests/test_T0622_SSE保活.py"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "tests/test_T0622_SSE保活.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "b9cd3853e1e14406b835ea62f34abbe2"
+}
