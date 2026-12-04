@@ -1,0 +1,68 @@
+{
+  "task": "T-0631",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0631",
+  "base": "main",
+  "head": "6ccd614b20f850c2432821708a7700a174235e81",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-04T21:42:04+08:00",
+  "finished_at": "2026-12-04T21:48:07+08:00",
+  "duration_s": 363.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0631_运行中发送与插入.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 56.30s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0625_插话步内生效.py tests/test_T0625_插话气泡.py tests/test_T0624_用户消息即时落库.py \"tests/test_T0555_前台排队可见.py::test_静态契约\"",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...............                                                          [100%]",
+        "15 passed in 88.28s (0:01:28)"
+      ]
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0631 交付摘要\n\n**一句话**：运行中按 Enter 不再隐式插话，改为「排下一轮」；插话只由「插入」按钮显式触发，且语义从「替换」改回「补充」，两条通道都落消息层（状态 `steered`）。\n\n## 改了什么\n\n- `webui/app.js`：`keydown` 的 Enter 恢复 `sendMessage()`；新增 `sendWhileRunning` / `takeoverStream`（202 → 「排队中 · 第 N 位」+ 起轮询 + 置忙；200 → 接管新流，作废旧 serial）；`enqueueLocal` 兜底队列的气泡画「等待中 · 上一轮结束后发送」，回放带同 id 不重复；`appendRecord` / `renderHistory` 认 `状态=steered` 并回放成插话气泡；「插入」按钮在 `isRunning() && 输入框非空` 时才可点。\n- `webui/index.html`：运行条 / 按钮 title / placeholder / 快捷键提示写明「Enter=排下一轮，插入=进当前任务」。\n- `src/web服务器.light`：插话包装前缀（`LH_STEER_PREFIX` 可覆盖）只进模型上下文；收件项带 `原文`；新增 `插话取用决策` 三态（无插入 / 回插 / 替换），**删除**「当轮文本 = 插入文本」的覆盖语义；一级投递预落消息层。\n- `src/代理.light`：模块级 `设收件落库器` setter；`注入收件消息` 按同 id 把**原文**以 `steered` 落消息层（不跨层 import）。\n- `docs/插话语义.md`：补 §2.1「插话是补充不是替换」与「Enter / 插入 / 排队」手势二分、包装与消息层口径、本卡护栏清单。\n- `docs/webui-五症状验收.md`：症状 3 改闭环（消息层由 T-0631 补齐，附 `steer_in_session_store` 复核口径），症状 5 改手势口径，补本卡回归数。\n\n## 验证\n\n- `tests/test_T0631_运行中发送与插入.py`：**8 passed / 42s**（静态契约、运行中回车→202 排队、插入按钮走 steer、兜底气泡、steered 回放、收件箱落库、回落不覆盖、反跑 Enter 改回 steer 立红）。\n- 卡面第 2 条（T-0625×2 + T-0624 + `T-0555::test_静态契约`）：**15 passed / 121s**。\n- `node --check webui/app.js`：通过。\n- 三条互斥锚点仍唯一：`markUserBubbleQueued(userBubble, 位置, text);` 与 `startQueuedPoll(qsid);` 各 1 次、都在第一个 202 分支内；运行中通道用别名（`挂徽标` / `起轮询`）调用，不破坏反跑断言。\n\n## 已知边界（不在本卡）\n\n`tests/test_T0555_前台排队可见.py` 其余 6 条因**该文件自带内联 DOM 桩缺 `window.addEventListener`**（`be62854` 起即红）未纳入本卡 verify；主控已确认，桩债迁移由 **T-0632** 承接。",
+  "error": "",
+  "declared_paths": [
+    "webui/app.js",
+    "webui/messages.js",
+    "webui/index.html",
+    "src/web服务器.light",
+    "src/代理.light",
+    "src/任务控制.light",
+    "docs/插话语义.md",
+    "docs/webui-五症状验收.md",
+    "tests/test_T0631_运行中发送与插入.py"
+  ],
+  "changed_files": [
+    "docs/webui-五症状验收.md",
+    "docs/插话语义.md",
+    "src/web服务器.light",
+    "src/代理.light",
+    "tests/test_T0631_运行中发送与插入.py",
+    "webui/app.js",
+    "webui/index.html",
+    "webui/messages.js"
+  ],
+  "out_of_paths": [],
+  "lease_id": "d5392f7f3eda4f4eb6a0df455d25f549"
+}
