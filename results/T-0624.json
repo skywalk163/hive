@@ -1,0 +1,56 @@
+{
+  "task": "T-0624",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0624",
+  "base": "main",
+  "head": "3ab5c8b406736d8b2c7053488aa0e60b64f970a7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-04T15:21:58+08:00",
+  "finished_at": "2026-12-04T16:04:31+08:00",
+  "duration_s": 2553.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0624_用户消息即时落库.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 45.84s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0624_刷新不抹气泡.py tests/test_T0408_会话读取三个缺陷.py tests/test_T0404_会话细节.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..................                                                       [100%]",
+        "18 passed in 84.05s (0:01:24)"
+      ]
+    }
+  ],
+  "summary": "# T-0624 用户消息即时落库\n\n## 做了什么\n- 服务端：user 消息改成**请求受理即落库**（直跑 `状态=sent`，202 入队 `状态=queued`），assistant 仍在本轮结束写；user 记录带 `id=\"u-<毫秒>-<4位>\"`（幂等键）与 `状态`。\n- 幂等：`会话存储.追加消息唯一` 按 id 判重（`消息id存在`），重复写不加行、不动「消息数」；`/api/sessions/:id` 读侧按 id 去重。\n- 修掉首轮流式落库写进空 session_id 的缺陷：`造流式响应` 改为接收 `实际会话标识`，并把 `用户消息id` 透给后台线程。\n- 执行侧去重：排队项优先按 `待办项.用户消息id` 判定，老的 `[排队#N@ts]` 文本标记降为兜底。\n- 前端：`refreshCurrentSession` 流中只把 `list[renderedCount:]` 追加到末尾、不清屏；非流式才全量对齐；`sendMessage` 生成并上送 `用户消息id`，气泡挂 `dataset.msgId`，失败回滚同步回退基线。\n- 写库失败一律冒泡：直跑 500、流内 `{\"error\":…}` 帧（前端渲染成可见错误），不静默吞。\n\n## 改动文件\n- `src/会话存储.light`：`消息id存在`、`追加消息唯一`\n- `src/web服务器.light`：`生成用户消息id/补全用户消息id/造用户消息/按id去重消息表/记用户消息/用户消息id已存在`、`记排队原文`（加 id+状态、返回 ok）、202/直跑受理落库、两条后台落库路径、详情端点去重\n- `webui/app.js`：`renderedCount/renderedIds`、`appendRecord/appendSessionTail/noteRenderedCount`、合并式刷新、`newUserMsgId`\n- `tests/test_T0624_用户消息即时落库.py`（新，E2E）、`tests/test_T0624_刷新不抹气泡.py`（新，node 桩）\n\n## 验证\n- `pytest -q tests/test_T0624_用户消息即时落库.py` → 3 passed（a/b/c/d/e）\n- `pytest -q tests/test_T0624_刷新不抹气泡.py tests/test_T0408_会话读取三个缺陷.py tests/test_T0404_会话细节.py` → 18 passed（含反跑：抽掉流中合并分支即变红）\n- 回归：T-0554/T-0556/T-0405/T-0622/T-0454/T-0490 → 43 passed；T-0557 服务端 E2E 全绿\n- `node --check webui/app.js` 通过\n\n## 遗留风险 / 说明\n- 卡面第 6 条要求写 `docs/`，但 `docs/` 不在允许路径，口径只落在 `web服务器.light` 的模块注释与本节。\n- T-0555 / T-0557 的前端用例在 base `e57c1fd` 上就因自有 DOM 桩缺 `window.addEventListener`（`initStatDialog` 处 TypeError）而失败，与本卡改动无关，未修（不在允许路径）。\n- T-0623 未合 main：本分支的 `refreshCurrentSession/sendMessage` 与 T-0623 的流态真源改动需人工黏合。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "src/会话存储.light",
+    "webui/app.js",
+    "tests/test_T0624_用户消息即时落库.py",
+    "tests/test_T0624_刷新不抹气泡.py"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/会话存储.light",
+    "tests/test_T0624_刷新不抹气泡.py",
+    "tests/test_T0624_用户消息即时落库.py",
+    "webui/app.js"
+  ],
+  "out_of_paths": [],
+  "lease_id": "7f7f43c9948d494ebbb662b725847184"
+}
