@@ -6324,10 +6324,15 @@ def _proc_info_windows(pid: int) -> dict | None:
 
 
 def _proc_info_posix(pid: int) -> dict | None:
+    # macOS 的 ps 按 LC_TIME 本地化 lstart：zh_CN 下会输出「二 12/ 1 ...」，
+    # 英文月份正则失配后，活 hived 会被误判为「已不存在」（T-0628）。
+    # LC_ALL=C 同时覆盖星期/月份格式，且不改变被探测进程的环境。
+    env = dict(os.environ)
+    env["LC_ALL"] = "C"
     try:
         out = subprocess.run(["ps", "-p", str(int(pid)), "-o", "lstart=", "-o", "args="],
                              capture_output=True, text=True, encoding="utf-8",
-                             errors="replace", timeout=5,
+                             errors="replace", timeout=5, env=env,
                              **no_window_kwargs())
     except (OSError, subprocess.SubprocessError):
         return None
@@ -7052,12 +7057,16 @@ def run_cli(args) -> int:
 
     if action == "stop":
         rc = _stop_background(config)
+        if rc != 0:
+            return rc
         if getattr(args, "restart", False):
             return _spawn_background(config, args)
         return rc
 
     if action == "restart":
-        _stop_background(config)
+        rc = _stop_background(config)
+        if rc != 0:
+            return rc
         rc = _spawn_background(config, args)
         if rc == 0 and getattr(args, "leader", False):
             _claim_leadership_after_start(config)

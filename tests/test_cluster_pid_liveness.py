@@ -182,6 +182,52 @@ def test_start_time_mismatch_is_stale(monkeypatch, tmp_path):
     assert "容差" in reason
 
 
+def test_posix_ps_probe_requests_c_locale(monkeypatch):
+    """macOS 中文 locale 会把 lstart 输出成中文；探针必须固定 C locale。"""
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append((list(argv), dict(kwargs)))
+        env = kwargs.get("env") or {}
+        if env.get("LC_ALL") == "C":
+            stdout = "Tue Dec  1 20:12:44 2026     /usr/bin/python hive.py cluster serve\n"
+        else:
+            # 复现 macOS zh_CN.UTF-8 的真实输出形状：`二 12/ 1 ...`。
+            stdout = "二 12/ 1 20:12:44 2026     /usr/bin/python hive.py cluster serve\n"
+        return subprocess.CompletedProcess(argv, 0, stdout, "")
+
+    monkeypatch.setattr(hc.subprocess, "run", fake_run)
+    info = hc._proc_info_posix(58726)
+
+    assert info is not None, "非 C locale 的 ps 输出不能导致进程身份探测失败"
+    assert info["pid"] == 58726
+    assert info["command_line"].endswith("hive.py cluster serve")
+    assert info["started_at"] > 0
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("action", ["restart", "stop"])
+def test_restart_does_not_spawn_when_stop_fails(
+        monkeypatch, tmp_path, capsys, action):
+    """停止失败且服务仍健康时，restart 不得继续拉起并掩盖失败。"""
+    cfg = _cfg(tmp_path, f"restart-{action}", port=18788)
+    monkeypatch.setattr(hc, "_config_from_args", lambda args: cfg)
+    monkeypatch.setattr(hc, "config_source_lines", lambda config: [])
+    monkeypatch.setattr(hc, "_stop_background", lambda config: 1)
+    spawns = []
+    monkeypatch.setattr(hc, "_spawn_background",
+                        lambda config, args: spawns.append(action) or 0)
+
+    args = argparse.Namespace(action=action, leader=False)
+    if action == "stop":
+        args.restart = True
+    rc = hc.run_cli(args)
+
+    assert rc == 1
+    assert spawns == [], "旧进程身份/停止状态未确认时不能再 spawn"
+    capsys.readouterr()
+
+
 def test_stop_never_kills_unrelated_pid(monkeypatch, tmp_path, capsys):
     """验收 4：strip 面对无关 PID 不 os.kill，只清 pid 文件（本卡最高优先安全项）。"""
     child = _spawn_sleeper()
