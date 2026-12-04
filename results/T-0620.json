@@ -1,0 +1,55 @@
+{
+  "task": "T-0620",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0620",
+  "base": "main",
+  "head": "884996b481d7986dc387b2dfeacd5ebcfae95df7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-04T09:11:59+08:00",
+  "finished_at": "2026-12-04T18:47:18+08:00",
+  "duration_s": 34519.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_demo_constrained.py",
+      "code": 0,
+      "tail": [
+        "............                                                             [100%]"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_stageb_ablation.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-0620 提交摘要\n\n## 结论\n\n三向归因收口：**解码/闭合契约是 0% 结构率的直接原因（主因），词表 UNK 是语义次因，底座容量排除**。\n数据形态（T-0612）与本卡三向合起来，把 Stage B 路线的四条候选解释都验证完了。\n\n| 方向 | 证据 | 判定 |\n|---|---|---|\n| C 解码 | S3 ckpt × 20 道 L0：约束开 = 6 token / 代码 3 字符 / 0/20；约束关 = 写满 160/480 token 的真代码但从不 `</CODE>` / 0/20 | 主因 |\n| A 词表 | 真实 Stage B 语料 35,325 条：UNK 3.529%（1,195,819 字），ASCII 缺口 0，98%+ 是干支 16 字；与训练日志 0.03554 对上 | 次因 |\n| B 底座 | base 3,663 → 8,000 步，同语料/seed，再跑 S1 臂：结构 6/220 → 1/220，L0 均 0/60 | 排除 |\n\n## 新增文件\n\n- `reports/能力地板归因_2026-12.md` —— 三向证据、口径、Wilson 95%、复现命令、下一步建议\n- `scripts/attr_vocab_unk.py` —— 字符级 UNK 归因（按 code/task 分段、ASCII/CJK 拆分、缺字 top-N）\n- `scripts/attr_decode_ab.py` —— 约束 × 预算解码 A/B（含 closed/empty/截断统计）\n- `scripts/attr_decode_diag.py` —— 约束首 token 诊断（钩 `_apply_constraint` 抓掩码后 top-10）\n- `lightprism_runs/stageb_ablation/run_base_scale.sh` —— 底座 8,000 步续训 + S1 臂 + 220 题评测\n\n## 关键数字（全部来自实机）\n\n- 作业 `1317899` / `1317915`：解码 A/B，0/20 四臂，`closed` 20 vs 1，`empty` 0 vs 19\n- 作业 `1317904`：UNK 3.529%、ASCII 缺口 0、含 UNK 样本 99.52%\n- 作业 `1317956`：掩码后 `<CODE>` logit -4.603 最高，`<D:PLAN=DIRECT>` -5.786\n- 作业 `1317949`：base8k 8,000 步 final loss 1.04998；S1_base8k 结构 1/220（[0.08%, 2.53%]）vs S1 6/220（[1.26%, 5.82%]）\n\n## 偏差与边界\n\n- 续训 LR 按总 8,000 步重新衰减（1.5e-4 → 0），不是严格「只多训 4,337 步」；方向对容量有利，未换来提升。\n- B 向单 seed、单臂；结论是「该口径下未观察到提升」。\n- 未改评测题 / checker / G2 门槛；空代码留分母；未用约束解码后重打分冒充能力。\n\n## 验证\n\n- `python -m pytest -q tests/test_demo_constrained.py` → 12 passed\n- `python -m pytest -q tests/test_stageb_ablation.py` → 11 passed\n\n## 后续（另开卡）\n\n1. 修 `</TASK>` 后换行被禁的格式对齐（二选一，需重跑四臂基线）\n2. 补 `</CODE>` 闭合监督（structure weight / 尾部截断）\n3. 干支 16 字进词表（只影响语义）",
+  "error": "",
+  "declared_paths": [
+    "src/lightprism/infer.py",
+    "src/lightprism/demo/train_demo.py",
+    "src/lightprism/demo/eval_ladder.py",
+    "src/lightprism/demo/infer_demo.py",
+    "scripts/attr_*.py",
+    "lightprism_runs/stageb_ablation/run_base_scale.sh",
+    "reports/能力地板归因_2026-12.md"
+  ],
+  "changed_files": [
+    "lightprism_runs/stageb_ablation/run_base_scale.sh",
+    "reports/能力地板归因_2026-12.md",
+    "scripts/attr_decode_ab.py",
+    "scripts/attr_decode_diag.py",
+    "scripts/attr_vocab_unk.py"
+  ],
+  "out_of_paths": [
+    "scripts/attr_decode_ab.py",
+    "scripts/attr_decode_diag.py",
+    "scripts/attr_vocab_unk.py"
+  ],
+  "lease_id": "6f90b5e7e1264644ac4b0319a5bc3eb0",
+  "store_write_error": "T-0620 结果写入 leader store 失败（已尝试 4 次）：T-0620 的租约已过期，结果被拒（lease lost）"
+}
