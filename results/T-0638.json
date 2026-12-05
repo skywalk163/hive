@@ -1,0 +1,47 @@
+{
+  "task": "T-0638",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0638",
+  "base": "main",
+  "head": "4acb2b5ecc47ccbdbff8516a3e131f3bed9655f4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-05T15:04:49+08:00",
+  "finished_at": "2026-12-05T15:28:47+08:00",
+  "duration_s": 1438.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0638_添加提供商.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 158.39s (0:02:38)"
+      ]
+    },
+    {
+      "cmd": "node --check webui/settings.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "T-0638 已完成：「添加模型提供商」从死按钮变成真实闭环（登记 → 持久化 → 重连 → 设为当前）。\n改动文件仅三处：src/web服务器.light（新增 providers.json 读写、POST /api/settings/providers 路由+handler、GET 合并已登记行、discover 真实 HTTP 10s 超时与逐字 400）、webui/settings.js（onProviderSubmit + onContentClick submit 分支、「保存中…」禁用态、提交错误逐字回显）、tests/test_T0638_添加提供商.py（静态契约+反跑+真服务行为+负例+密钥红线）。src/模型目录.light 未改（既有纯函数仅被调用）；删除分支保持只弹 confirm 的现状。\n真实 POST 请求体（密钥打码）：{\"provider\":\"my-route\",\"baseURL\":\"http://127.0.0.1:9/v1\",\"api\":\"openai-completions\",\"apiKey\":\"sk-***\",\"显示名\":\"我的模型\",\"models\":[\"m1\"]} → 200 {\"状态\":\"ok\",\"provider\":\"my-route\",\"凭据引用\":\"MY_ROUTE_API_KEY\",\"已设为当前\":false,\"模型数\":1}。\nGET 列表快照（重启后）：提供商行 = deepseek-official(内置) / my-route / current-route，三行 活动=true，自定义行 已声明=true、可删除=false，凭据引用分别为 DEEPSEEK_OFFICIAL_API_KEY、MY_ROUTE_API_KEY、CURRENT_ROUTE_API_KEY。\nproviders.json 快照：{\"提供商\":[{\"provider\":\"my-route\",\"显示名\":\"我的模型\",\"baseURL\":\"http://127.0.0.1:9/v1\",\"api\":\"openai-completions\",\"凭据引用\":\"MY_ROUTE_API_KEY\",\"模型\":[\"m1\"]},{\"provider\":\"current-route\",\"显示名\":\"当前模型\",\"baseURL\":\"http://127.0.0.1:9/v1\",\"api\":\"openai-completions\",\"凭据引用\":\"CURRENT_ROUTE_API_KEY\",\"模型\":[\"chosen-model\"]}]} —— 严格六字段，无 apiKey 明文，密钥只写 tmp 的 .env（OPENAI_API_KEY）并热更新客户端（配置元数据 model=chosen-model）。\n负例实测：大写 route → {\"错误\":\"需以小写字母开头，之后可用小写字母、数字和短横线。\"}；空 baseURL → {\"错误\":\"请先填写 API 地址，再添加。\"}；重复 route → {\"错误\":\"已有提供商使用了这个 ID。\"}；非法协议 → {\"错误\":\"API 协议须为 anthropic-messages / openai-completions / openai-responses 之一。\"}；discover 连接被拒 → {\"错误\":\"获取可用模型失败: URL 错误: [WinError 10061] …\"}；注入 mock /models 时返回候选 mock-model-1 且不回显密钥。\n验证：python -m pytest -q tests/test_T0638_添加提供商.py → 5 passed（本机需用系统 Python 3.12；WorkBuddy 内置 3.13 未装 pytest）；node --check webui/settings.js → 通过；tests/test_T0631_运行中发送与插入.py → 8 passed（未增红）。\n回归口径说明：仓库中不存在 test_R108_设置前端.py，tests/**/*设置* 命中 0 个文件，因此无法给出「前后对比」的 *设置* 用例清单；改以 T0631 作相邻设置前端回归，结果全绿。\n遗留风险：① discover 用 stdlib HTTP获取（urllib）同步请求，最坏 10s 内会占住事件循环，未改成线程池；② 未装配根（根=\"\"）时写入返回 400，不会落盘；③ 前端「设为当前」按「填了密钥」隐式判定，没有独立勾选框；④ 删除按钮按要求未接线，另立卡。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "src/模型目录.light",
+    "webui/settings.js",
+    "tests/test_T0638_添加提供商.py"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "tests/test_T0638_添加提供商.py",
+    "webui/settings.js"
+  ],
+  "out_of_paths": [],
+  "lease_id": "8536593e2d71410cabab2458f00529f5"
+}
