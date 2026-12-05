@@ -526,3 +526,23 @@ def test_old_snapshot_without_stage_renders_no_badge():
     body = js_function("stageBadge")
     assert "if (s) {" in body
     assert "var s = t.stage || '';" in body
+
+
+# --------------------------------------------------------------------------- #
+# 4. 项目命名空间：tasks/<slug>/T-x.md 也要能复制派发指令（T-0648 回归）
+# --------------------------------------------------------------------------- #
+
+def test_dispatch_prompt_project_scoped_card(tmp_path, monkeypatch, status_file):
+    """项目卡不在 tasks 根目录时，接口不能回 404。"""
+    d = tmp_path / "tasks"
+    (d / "hiveteam").mkdir(parents=True)
+    (d / "hiveteam" / "T-0648.md").write_text(
+        CARD_MD.replace("T-0001", "T-0648"), encoding="utf-8")
+    monkeypatch.setattr(serve, "TASKS_DIR", d)
+
+    with board(status_file) as base:
+        code, body, _ = get(base, "/api/dispatch-prompt?task=T-0648")
+
+    assert code == 200, body
+    assert body["task"] == "T-0648"
+    assert "T-0648" in body["text"]

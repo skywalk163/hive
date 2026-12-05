@@ -1492,7 +1492,17 @@ def build_handler(status_path, write_auth="off"):
                 self._send_json(400, {"error": "format 只支持 %s，收到: %s"
                                              % ("/".join(DISPATCH_FORMATS), fmt)})
                 return
-            card_path = Path(TASKS_DIR) / ("%s.md" % tid)
+            # 项目卡在 tasks/<slug>/T-x.md，不能只拼 tasks/T-x.md（T-0648 起踩过）。
+            # 先用项目索引定位；索引陈旧时再按目录兜底扫一遍，找不到才 404。
+            project = project_of_tid(tid)
+            if project == DEFAULT_PROJECT:
+                card_path = Path(TASKS_DIR) / ("%s.md" % tid)
+            else:
+                card_path = Path(TASKS_DIR) / project / ("%s.md" % tid)
+            if not card_path.is_file():
+                hits = list(Path(TASKS_DIR).glob("*/%s.md" % tid))
+                if len(hits) == 1:
+                    card_path = hits[0]
             if not card_path.is_file():
                 self._send_json(404, {"error": "任务卡不存在: %s" % tid})
                 return
