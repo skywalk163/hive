@@ -1,0 +1,56 @@
+{
+  "task": "T-0639",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0639",
+  "base": "main",
+  "head": "d4b3ac503203bbb7cf03e0f99b4e951e8583c618",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-05T16:48:20+08:00",
+  "finished_at": "2026-12-05T16:56:58+08:00",
+  "duration_s": 518.4,
+  "verify": [
+    {
+      "cmd": "python 运行.py examples/test_设置生效.light",
+      "code": 0,
+      "tail": [
+        "test_设置生效 通过 断言数=56",
+        "--- 测试设置生效 通过 ---"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0639_降级项口径.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 25.01s"
+      ]
+    },
+    {
+      "cmd": "node --check webui/settings.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "T-0639 已完成：设置页降级项从「三条能力暂未落地」订正为「两条真缺口 + 可理解的界面影响」。\n改动仅四处允许路径：src/设置生效.light（未落地能力 改为 [\"工作步骤展示\",\"性能与用量\"]，注释按 2026-12-05 复审重写，写明 developerTools 的三处消费点与两条真缺口的用户可见影响；生效参数 的「恒含三条」同步改成两条）、webui/settings.js（降级提示 兜底改为「该项设置已保存…暂无效果（降级项）」，并为两条真缺口给出逐条界面影响；语言/权限特例原样保留）、examples/test_设置生效.light（5u/5v/5w 逐字改成两条清单，5v 从 >=3 改为 >=2 并写明理由，附 2026-12 订正注释）、tests/test_T0639_降级项口径.py（a/b/c/d/e 五条判据 + 反跑）。\n真实 GET /api/settings/effective 响应：{\"主题\":\"light\",\"字号\":14,\"语言\":\"zh\",\"链接目标\":\"_self\",\"权限档位\":\"workspaceWrite\",\"权限预设\":\"按类别\",\"降级项\":[\"工作步骤展示\",\"性能与用量\"]} —— 走真路由分派，服务装配但不调模型；降级项不再为空，也不再含「代码工作工具」。\nnode 实跑 SettingsApply.降级提示：工作步骤展示：该项设置已保存，界面工具调用细节的展示暂无效果（降级项）；性能与用量：该项设置已保存，界面性能与用量的展示详细程度暂无效果（降级项）。两个既有特例文案未变。\n验收：python 运行.py examples/test_设置生效.light → 「test_设置生效 通过 断言数=56」；python -m pytest -q tests/test_T0639_降级项口径.py → 5 passed；node --check webui/settings.js → 通过；相邻回归 tests/test_T0635_中断标注.py → 6 passed。\n红线核对：未动 webui/app.js / webui/tool-card.js 渲染逻辑；未动 src/设置页.light 行定义；降级项机制保留且非空；5v 断言是改期望值不是删除；docs/ 全仓检索「工作步骤展示」只在 R106 交付报告/对标清单里出现七键名称，没有同一份三条清单副本，故无需（也不在允许路径内）改文档。\n遗留风险：transcriptView / performanceUsage 的消费点仍按任务卡「后续」另立卡，本卡只修口径；若未来新增没有独立界面影响的降级项，会落到通用兜底文案（已含「界面暂无效果」），届时应补具体影响映射。",
+  "error": "",
+  "declared_paths": [
+    "src/设置生效.light",
+    "webui/settings.js",
+    "examples/test_设置生效.light",
+    "tests/test_T0639_降级项口径.py"
+  ],
+  "changed_files": [
+    "examples/test_设置生效.light",
+    "src/设置生效.light",
+    "tests/test_T0639_降级项口径.py",
+    "webui/settings.js"
+  ],
+  "out_of_paths": [],
+  "lease_id": "251f5c6d3b8b461eb6bddec07dfa1415"
+}
