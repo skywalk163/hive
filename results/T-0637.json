@@ -1,0 +1,88 @@
+{
+  "task": "T-0637",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0637",
+  "base": "main",
+  "head": "1eb424a1136e639ea6b1efdcfa15e7b21d501529",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-05T14:44:58+08:00",
+  "finished_at": "2026-12-05T15:31:11+08:00",
+  "duration_s": 2773.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0637_jail网络默认.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 102.84s (0:01:42)"
+      ]
+    },
+    {
+      "cmd": "python 运行.py examples/test_沙箱_freebsd.light",
+      "code": 0,
+      "tail": [
+        "=== FreeBSD jail 封装测试（纯逻辑）===",
+        "--- FreeBSD jail 封装测试通过 ---"
+      ]
+    },
+    {
+      "cmd": "python 运行.py examples/test_沙箱统一.light",
+      "code": 0,
+      "tail": [
+        "当前平台: win32",
+        "约束后端: windows-acl 已实现=True",
+        "已实现后端 windows-acl 真执行通过（fail-closed 不触发）",
+        "R86 方案 b e2e 跳过（平台 win32 非 Linux，选 windows-acl）",
+        "test_沙箱统一 全部断言通过（7 组 / 约束结构+逃生口+已实现分支+需要升级+请求升级+平台特定+R86 b e2e）"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0547_bwrap后端.py tests/test_T0548_seatbelt后端.py tests/test_T0549_windows_acl后端.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "",
+        "........................................................................ [ 98%]",
+        ".                                                                        [100%]",
+        "73 passed in 468.57s (0:07:48)"
+      ]
+    }
+  ],
+  "summary": "# T-0637 交付摘要：jail 默认联网 + 受控 NAT\n\n## 做了什么\n\n- 冻结语义：freebsd-jail 默认联网，但只走**受控 NAT**——每次运行创建独立 `vnet + epair`，jail 内 `10.0.10.x/24`，经宿主 pf `nat on em0 from 10.0.10.0/24` 出网；**不使用 `ip4=inherit`**。断网保留为显式 opt-out：`--no-network` 或 `DSH_JAIL_NETWORK=0`（false/no/off 同义），旧 `--network` / `=1` 兼容。\n- `dsh-jail-run.c`：`want_network` 默认改 1；联网前实查 `pfctl -s info`（Enabled）与 `pfctl -s nat`（覆盖 jail 子网），缺失即退出 125 fail-closed；新增 vnet/epair 创建、把 peer 移入 jail、jail 内配 `eth0` 地址与默认路由、退出清理 epair；stderr 打 `dsh-jail-net: mode=controlled-nat jail=… ip=… subnet=… allow=…` 审计行。所有 root 侧命令走 execv 参数数组（无 shell），环境覆盖值做字符白名单校验。\n- Light 层：`沙箱_freebsd.约束命令` 默认追加 `--network`、`无网络=假`；策略 `网络=\"off\"` / `无网络=真` 或环境 `DSH_JAIL_NETWORK=0` → `--no-network`、`无网络=真`。`沙箱统一.约束` 把调用方的网络表态透传过 `规范策略`，不写死覆盖；danger-full-access 仍是直跑逃生口。\n- 测试/文档：新增 `tests/test_T0637_jail网络默认.py`（6 用例：默认/策略断网/环境断网/统一透传/其他后端不变/C 语义静态锚点）；更新两个 Light example、`verify-sandbox.mjs`、`远程回归.sh`（jail e2e 5→8 项）、`R68_freebsd_e2e.json`、多平台差异清单、README。\n\n## 验证（本机 Windows + FreeBSD fb98 192.168.0.88）\n\n- `python -m pytest -q tests/test_T0637_jail网络默认.py` → **6 passed**（106s）。\n- `python 运行.py examples/test_沙箱_freebsd.light` → **通过**；`python 运行.py examples/test_沙箱统一.light` → **通过**（7 组）。\n- `python -m pytest -q tests/test_T0547_bwrap后端.py tests/test_T0548_seatbelt后端.py tests/test_T0549_windows_acl后端.py` → **73 passed**（516s，新增红 0）。\n- FreeBSD 真机 e2e（新 runner 临时安装到 /usr/local/sbin 后跑 `远程回归.sh --jail-only`，跑完已还原旧二进制）：**8/8 通过**——默认可达白名单 `192.168.1.5:3000`、`--no-network` 不可达、jail 内为独立 `10.0.10.x`。另实测：`--no-network true` rc=0；把子网改成无 nat 覆盖的 `192.0.2.0/24` → rc=125 + 明确 fail-closed 文案。\n\n## 风险与遗留\n\n- 目标/端口**白名单由宿主 pf 规则提供**（运行环境前置条件，本卡未改 pf.conf）；本卡保证的是独立 jail 身份、NAT 子网约束、pf nat 存在性校验与审计行。e2e 未单列「非白名单被拒」，因测试环境白名单不可配。\n- 受控 NAT 依赖宿主预置 `bridge0 10.0.10.1/24` 与 pf nat；未预置时默认联网启动会 fail-closed（可用 `--no-network` 断网），这是刻意的，不静默降级。\n- `verify-sandbox.mjs` 已按新语义改写，但 88 上未装 `@deepseek-ai/dsh-sandbox-local`，未实跑；网络 e2e 由 `远程回归.sh` 覆盖。\n- 越界说明：`examples/test_沙箱_freebsd.light`、`examples/test_沙箱统一.light` 不在卡面 paths 列表，但卡面第 3 节明确要求同步更新期望值，故一并修改；同时修了该 example 的既有红（T-0565 弱探测要求非空文件，旧用例建 0 字节临时文件必失败），未删/弱化任何断言。\n- 改动只影响新启动的 jail，不影响会话中已运行的沙箱实例。",
+  "error": "",
+  "declared_paths": [
+    "src/沙箱_freebsd.light",
+    "src/沙箱统一.light",
+    "freebsd/dsh-jail-run.c",
+    "freebsd/verify-sandbox.mjs",
+    "freebsd/远程回归.sh",
+    "reports/R68_freebsd_e2e.json",
+    "tests/test_T0637_jail网络默认.py",
+    "docs/多平台差异清单.md",
+    "README.md"
+  ],
+  "changed_files": [
+    "README.md",
+    "docs/多平台差异清单.md",
+    "examples/test_沙箱_freebsd.light",
+    "examples/test_沙箱统一.light",
+    "freebsd/dsh-jail-run.c",
+    "freebsd/verify-sandbox.mjs",
+    "freebsd/远程回归.sh",
+    "reports/R68_freebsd_e2e.json",
+    "src/沙箱_freebsd.light",
+    "src/沙箱统一.light",
+    "tests/test_T0637_jail网络默认.py"
+  ],
+  "out_of_paths": [
+    "examples/test_沙箱_freebsd.light",
+    "examples/test_沙箱统一.light"
+  ],
+  "lease_id": "ce10475a75584896949bb86c3c0f2f60"
+}
