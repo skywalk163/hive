@@ -16,6 +16,10 @@
     "python",
     "pytest"
   ],
+  "projects": [
+    "default",
+    "hiveteam"
+  ],
   "repos": {
     "hive": "/home/skywalk/dswork/hive",
     "lightharness": "/home/skywalk/dswork/lightharness",
@@ -23,10 +27,11 @@
     "lighthive": "/home/skywalk/dswork/lighthive",
     "lightplugin": "/home/skywalk/dswork/lightplugin",
     "lightprism": "/home/skywalk/dswork/lightprism",
-    "dsh-freebsd": "/home/skywalk/github/deepseek-harness"
+    "dsh-freebsd": "/home/skywalk/github/deepseek-harness",
+    "hiveteam": "/home/skywalk/dswork/hiveteam"
   },
   "launch": "",
   "worktrees": "/home/skywalk/.hive/wt",
   "max_concurrency": 1,
-  "created": "2026-11-14T10:39:15+08:00"
+  "created": "2026-12-05T16:33:57+00:00"
 }
