@@ -1,0 +1,57 @@
+{
+  "task": "T-0641",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0641",
+  "base": "main",
+  "head": "b69d66efb4fe5f8c71a3139d0768a01dc57e4120",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-05T18:32:57+08:00",
+  "finished_at": "2026-12-05T18:57:06+08:00",
+  "duration_s": 1449.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0631_运行中发送与插入.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 134.63s (0:02:14)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0623_流态单一真源.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 34.32s"
+      ]
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0641 交付摘要：运行中任务条重复说明行 → 只留一处\n\n## 改了什么（2 文件，3 处）\n\n1. `webui/index.html`\n   - 删除运行中任务条里的 `<span class=\"rb-label\">任务运行中：Enter/发送 = 排队为下一轮；想插进当前任务，点「插入」</span>`（原 129 行）。\n     `#running-bar` 容器与「插入」「停止任务」两个按钮原样保留，`title` 未动。\n   - 上一行注释精简为「停止 / 插入 的唯一入口（手势说明由输入框 placeholder 与按钮 title 承载）」，不再复述语义。\n   - `.shortcut-hint` 去掉尾部「· 「插入」= 插进当前任务」，只讲键位：\n     `Enter 发送（运行中=排下一轮）· Shift+Enter 换行`。\n   - 输入框 placeholder **未动**（`输入消息，Enter 发送（运行中 = 排队下一轮），Shift+Enter 换行；插进当前任务请点「插入」`）——\n     语句义的唯一视觉落点。\n2. `tests/test_T0631_运行中发送与插入.py`\n   - 旧断言 `'Enter/发送 = 排队为下一轮' in html`（指向被删的那行）改为断言新的一处：\n     placeholder 的 `运行中 = 排队下一轮` + `插进当前任务请点「插入」`；\n   - 补反向断言 `'任务运行中：Enter/发送' not in html`（防回潮）；\n   - 补「插入」按钮 `title` 仍在的断言（保证「插入 = 插进当前任务」语义仍有可见载体）。\n   - 测试函数数量 8 → 8，未删任何用例。\n3. `webui/style.css` / `webui/app.js`：**未改**。\n   - `.running-bar .rb-label` 规则按任务卡建议保留（已无元素，减小回归面）。\n   - `app.js` 对 `running-bar` 只有 `getElementById(...).hidden` 与按钮 disabled/text 维护（2234-2291、3775），\n     无子元素顺序依赖，故无需同步。\n\n## 静态核对（改后实测，与任务卡期望一致）\n\n| 判据 | 期望 | 实测 |\n|---|---|---|\n| `排队为下一轮` | 0 | 0 |\n| `排队下一轮\\|排下一轮` | 2 | 2 |\n| `插进当前任务` | 1 | 1 |\n| `id=\"running-bar\"\\|id=\"steer-btn\"\\|id=\"task-stop-btn\"` | 3 | 3 |\n\n（Windows 上无 grep，用 PowerShell `[regex]::Matches` 对同一文件计数，口径与任务卡一致。）\n\n## 验收结果\n\n```\npython -m pytest -q tests/test_T0631_运行中发送与插入.py   → 8 passed in 148.93s\npython -m pytest -q tests/test_T0623_流态单一真源.py       → 8 passed in 31.48s\nnode --check webui/app.js                                  → exit 0\n```\n\n均在 Windows（win10）本机跑通，未切 FreeBSD 节点，无 exit 255 假失败。\n\n## 红线自查\n\n- 未改「插入」「停止任务」的语义、按钮文案、`title`（diff 里这三行上下文原样）。\n- 运行中任务条本身保留（容器 + 两个按钮，`#running-bar` 锚点仍在）；`runningBarEl.hidden` 逻辑未动。\n- 说明行是**删除**不是搬家：`排队为下一轮` 全页 0 处；`插进当前任务` 由 2 处降到 1 处。\n- 未动 `webui/app.js` 的发送/插话逻辑。\n- 「Enter = 排下一轮」（placeholder + `.shortcut-hint`）、「插入 = 插进当前任务」（placeholder + 按钮 title + 按钮 disabled 时 title）两条语义仍各至少一处可见。",
+  "error": "",
+  "declared_paths": [
+    "webui/index.html",
+    "webui/style.css",
+    "webui/app.js",
+    "tests/test_T0631_运行中发送与插入.py"
+  ],
+  "changed_files": [
+    "tests/test_T0631_运行中发送与插入.py",
+    "webui/index.html"
+  ],
+  "out_of_paths": [],
+  "lease_id": "e1b53e44e94b4821bfd9d637a65c3c79"
+}
