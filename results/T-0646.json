@@ -1,0 +1,39 @@
+{
+  "task": "T-0646",
+  "agent": "deepseek-harness",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0646",
+  "base": "main",
+  "head": "86da594621e2ed3a510b53fe7036744796378fd1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-05T21:44:15+08:00",
+  "finished_at": "2026-12-05T22:05:17+08:00",
+  "duration_s": 1262.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0646_discover不阻塞.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 28.81s"
+      ]
+    }
+  ],
+  "summary": "# T-0646 完成说明\n\n## 做了什么\n把 `POST /api/settings/providers/discover` 的同步 `HTTP获取(地址, 10, 头)` 从 Web 事件循环挪进工作线程，HTTP 协程用 `异步睡眠(0.02)` 轮询载具等结果（与 `对话路由`/`停止路由` 同型）。超时预算仍是 10s，未引入第三方异步 HTTP 库；`解析发现响应`/`发现地址`/`发现请求头` 纯函数契约未动；apiKey 只在线程栈里使用，不进返回值/日志/磁盘，discover 仍不写配置。\n\n## 改了哪些文件\n- `src/web服务器.light`：新增 `发现HTTP工作线程`（线程内 HTTP + 错误/成功写载具）、`发现路由`（异步轮询信封），把 discover 路由改为 `等待 发现路由(...)`。\n- `tests/test_T0646_discover不阻塞.py`（新增）：静态契约 + 同步反跑 + 真服务并发时刻判据（a/b/c 三条 + stop 实测 + 红线）。\n\n## 验证与并发时刻证据（实测数字）\n- `python -m pytest -q tests/test_T0646_discover不阻塞.py` → 3 passed。\n- `python -m pytest -q tests/test_T0638_添加提供商.py` → 5 passed（不增红）；两文件合跑 8 passed。\n- 不可达地址 `http://10.255.255.1:9/v1`：discover 总耗时 **9.73s**（400，`获取可用模型失败: URL 错误: timed out`）；期间 `GET /health` 耗时 **0.00086s**（200）；`POST /api/task/stop` 耗时 **0.00073s**（200）；**health 响应时刻 < discover 完成时刻 = True**（证据文件与断言双重钉死）。\n- 反跑：把 discover 路由改回同步直调 → 3 条判据全红（health 等 10s、时刻证据反转），证明判据非假绿。\n\n## 遗留风险\n无。线程只是把 HTTP 等待挪出事件循环，每个 discover 请求起一个短命线程（10s 内自行结束），未做并发上限；现有流量下不构成问题。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "tests/test_T0646_discover不阻塞.py"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "tests/test_T0646_discover不阻塞.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "5295b358cc1d4586b26a8bce0f491a16"
+}
