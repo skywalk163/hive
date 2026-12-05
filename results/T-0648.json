@@ -1,0 +1,63 @@
+{
+  "task": "T-0648",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0648",
+  "base": "main",
+  "head": "61afd4961c7eb0fb0bebac81318d207bb2b33e46",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T00:48:53+08:00",
+  "finished_at": "2026-12-06T02:18:52+08:00",
+  "duration_s": 5399.2,
+  "verify": [
+    {
+      "cmd": "sh scripts/d1_web_build.sh",
+      "code": 0,
+      "tail": [
+        "{\"step\": \"d1_web_build\", \"ok\": true, \"buzz_src\": \"/home/workbuddy/buzz\", \"dist\": \"/home/workbuddy/buzz/web/dist\", \"dist_size_kb\": 2789, \"dist_bytes\": 2855921, \"index_html_bytes\": 390, \"asset_files\": 13, \"elapsed_s\": 17, \"node\": \"v24.22.3\", \"pnpm\": \"11.4.0\", \"finished_at\": \"2026-12-05T18:18:27Z\"}",
+        "[d1 02:18:07] web build: /home/workbuddy/buzz/web（属主 workbuddy）",
+        "[d1 02:18:27] web 构建通过：dist=2789KB index.html=390B assets=13 用时=17s"
+      ]
+    },
+    {
+      "cmd": "sh scripts/d1_cli_build.sh",
+      "code": 0,
+      "tail": [
+        "{\"step\": \"d1_cli_build\", \"ok\": true, \"binary\": \"/home/workbuddy/buzz/target/release/buzz\", \"version\": \"sha256:d7c31451fc4b / Buzz CLI — interact with a Buzz relay\", \"size_bytes\": 16809888, \"elapsed_s\": 17, \"cargo\": \"cargo 1.96.1 (356927216 2026-06-26) (built from a source tarball)\", \"rustc\": \"rustc 1.96.1 (31fca3adb 2026-06-26) (built from a source tarball)\", \"crates_index\": \"https://rsproxy.cn/index/\", \"git_fetch_with_cli\": \"true\", \"build_mode\": \"freebsd-keyring-shim\", \"buzz_rev\": \"86511a9\", \"shadow_src\": \"/home/workbuddy/buzz.d1-shadow\", \"finished_at\": \"2026-12-05T18:18:45Z\"}",
+        "[d1 02:18:27] cli build: /home/workbuddy/buzz @ 86511a9（属主 workbuddy）",
+        "[d1 02:18:43] 原位编译缺 keyring（上游 FreeBSD 缺口），转 shadow 副本构建：/home/workbuddy/buzz.d1-shadow",
+        "[d1 02:18:45] buzz-cli 编译通过（freebsd-keyring-shim）：/home/workbuddy/buzz/target/release/buzz（sha256:d7c31451fc4b / Buzz CLI — interact with a Buzz relay，16809888 字节，用时 17s）"
+      ]
+    },
+    {
+      "cmd": "sh scripts/d1_event_roundtrip.sh",
+      "code": 0,
+      "tail": [
+        "[d1 02:18:50] 直连 http://192.168.0.88:8443 超时（fb98 已知坑），改走本地正向代理 -> 10.89.1.114:3000（Host: 192.168.0.88:8443）",
+        "[d1 02:18:50] relay 正向代理就绪：forward-proxy 127.0.0.1:31960 -> 10.89.1.114:3000 (Host: 192.168.0.88:8443)，http://192.168.0.88:8443/health=200",
+        "[d1 02:18:50] raw publish kind=1 via http://192.168.0.88:8443",
+        "[d1 02:18:50] 已发送事件 id=d57a3fd4e8ce22476a403dc782f59df8ddba345569bebdf21893b6eb68c7d25c",
+        "[d1 02:18:51] 往返成功：sent_id == read_id（d57a3fd4e8ce22476a403dc782f59df8ddba345569bebdf21893b6eb68c7d25c）"
+      ]
+    }
+  ],
+  "summary": "# T-0648 交付摘要：D1 本地预验\n\n结论：三个脚本在 fb98 上全部 rc=0；证据在 `.d1/`（本地忽略，不入库）；说明文档 `docs/d1-证据.md`。\n\n## 交付\n\n- `scripts/d1_common.sh`：定位 Buzz 源码、跨用户（`sudo -n -u workbuddy`）执行、证据目录、relay 探测\n- `scripts/d1_web_build.sh`：`pnpm install --filter buzz-web --frozen-lockfile` + `pnpm build`，写 `.d1/web.json`\n- `scripts/d1_cli_build.sh`：`cargo build -p buzz-cli --release --locked`，失败且因缺 keyring 时转 shadow 构建，写 `.d1/cli.json`\n- `scripts/d1_cli_shadow.sh`：`git archive` 影子副本 + 最小补丁，构建 buzz-cli\n- `scripts/d1_event_roundtrip.sh`：独立测试密钥发 kind 1 → 按 id 读回 → 比对，写 `.d1/event.json`\n- `scripts/d1_relay_proxy.py`：本地正向代理，转发到容器 IP 并重写 Host\n- `docs/d1-证据.md`：环境、实测数字、三个绕行、边界\n\n## 实测（最终一轮，2026-12-06 02:13–02:14 CST）\n\n- web：`ok=true`、`dist_size_kb=2789`、`dist_bytes=2855921`、`asset_files=13`、`index.html=390B`、18s\n- cli：`ok=true`、16809888 字节、`build_mode=freebsd-keyring-shim`、`buzz_rev=86511a9`、16s（增量）\n- event：`match=true`、`sent_id == read_id == 3cfa1a7dbec44662d5c3b6df9553ff78dfb4c2883df39dc094ee8af2ace7a796`、\n  `signature_present=true`、`pubkey=e67a3c149085f11c7b4b6d6e07f5592fda46b5ce6e1df67bee875d5c6ad8c2b4`、\n  `transport=forward-proxy -> 10.89.1.114:3000 (Host: 192.168.0.88:8443)`\n\n## 需要评审关注\n\n1. **上游 FreeBSD 缺口**：`86511a9` 的 `crates/buzz-cli/src/desktop_provider.rs` 无条件用 `keyring`，\n   而 `crates/buzz-cli/Cargo.toml` 只在 macos/linux 下声明该依赖，FreeBSD 原位编译稳定报 5 处\n   `cannot find module or crate keyring`。本卡禁止改 `~/buzz`，所以 `d1_cli_build.sh` 在失败后\n   自动用 `git archive` 建影子副本（`/home/workbuddy/buzz.d1-shadow`），只给副本补一行\n   `[target.'cfg(target_os = \"freebsd\")'.dependencies]` 下的 `keyring = { version = \"=3.6.3\", default-features = false }`\n   再编。`cli.json` 的 `build_mode` 如实标注为 `freebsd-keyring-shim`，补丁正文在 `.d1/cli_shim.patch`。\n   **建议上游在 Cargo.toml 补齐 FreeBSD（或把该模块 cfg 收窄到 macos/linux）**；不修的话 D2/D3 在 FreeBSD 上会撞同一个卡点。\n2. **relay 访问链路**：fb98 上 8443 回环不通（容器 `Up (starting)`，端口由 conmon 持有但 forwarding 不通），\n   且 relay 的 NIP-98 校验要求签名里的 `u` 必须等于 `http://192.168.0.88:8443/…`；\n   若把 CLI 指向 `127.0.0.1:<port>` 会得到 `URL mismatch` 401。\n   脚本保持 `BUZZ_RELAY_URL=http://192.168.0.88:8443`，用 `HTTP_PROXY` 指向本地正向代理，\n   由代理把请求转发到 `10.89.1.114:3000` 并重写 `Host: 192.168.0.88:8443`。全程未重启 relay、未动容器。\n3. **18443 被占用**：`lightmem-kernel` 监听 `:18443`，对 `/health` 回 200、对 `/query` 回 401，\n   固定端口会让 CLI 打到假 relay 上并表现为 `auth_error`。代理改为内核分配端口 + `--port-file` 告知。\n4. **体积口径**：`/home` 是 ZFS + 压缩，`du -sk dist` 只报 8KB，与真实 2.7MB 差三个数量级；\n   脚本改为按文件实际字节求和。\n5. **网速绕行**：npm 走 npmmirror、crates 用 `cargo --config` 做 `[source]` 替换到 rsproxy、\n   git 依赖先 `http.version=HTTP/1.1` 并尽量 `--depth 1`。都在脚本默认值里，设 `D1_CARGO_INDEX=` 可关。\n\n## 边界（未越界）\n\n- 未修改 `~/buzz` 任何文件；`git status` 仍是既有的 `M deploy/compose/compose.yml`、`?? pgdata/`\n- 未改其它任务卡与 agents 配置；未写入任何密钥或令牌\n- 只改了 `scripts/`、`docs/`；`.d1/` 通过 `.git/info/exclude` 忽略",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/d1-证据.md",
+    "scripts/d1_cli_build.sh",
+    "scripts/d1_cli_shadow.sh",
+    "scripts/d1_common.sh",
+    "scripts/d1_event_roundtrip.sh",
+    "scripts/d1_relay_proxy.py",
+    "scripts/d1_web_build.sh"
+  ],
+  "out_of_paths": [],
+  "lease_id": "9232829594ca4669b8f29851f81da773"
+}
