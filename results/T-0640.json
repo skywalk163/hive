@@ -1,0 +1,57 @@
+{
+  "task": "T-0640",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0640",
+  "base": "main",
+  "head": "57508b0a0b8903dfa504b494ef5ce68c3539c4a4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-05T16:50:21+08:00",
+  "finished_at": "2026-12-05T17:35:17+08:00",
+  "duration_s": 2696.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0640_停止保留输出.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 88.46s (0:01:28)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0635_中断轮终态.py tests/test_T0635_中断标注.py tests/test_T0623_流态单一真源.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...................                                                      [100%]",
+        "19 passed in 66.92s (0:01:06)"
+      ]
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0640 停止任务后中间输出丢失\n\n## 结论\n两条独立缺陷叠加，已分别修掉；停止后已产出的正文会留在屏幕上，也会落库/落事件日志，刷新与下一轮上下文都不丢。\n\n## 缺陷 A：强制释放路径不落库\n- 现场：卡在上游 read → `/api/task/stop` 超过 `LH_STOP_GRACE_SEC` → `强制释放会话` 标记弃管 →\n  跑轮线程按 T-0633 直接跳出，`增量保存` 与 `造助手消息` 都没跑。消息库、事件日志两头都空。\n- 修法（`src/web服务器.light`）：\n  - 流式轮在 `收块` 时把**正文增量**累计进服务端缓冲（会话 + 轮次代号），不碰前端 DOM；\n  - 停止路由在**强制释放之前**调用 `代写停止终态`：文本取自上述缓冲，记录仍走唯一构造函数\n    `造助手消息(文本, [\"种类\":\"aborted\",\"原因\":\"user_stop\"])`（映射仍是 interrupted + user_stop）；\n  - 事件层补一条**规范消息**（role/content 块表）的 `assistant/message`（同文已存在则不补），\n    再用记录的事件水位续写一次 `增量保存`，JSONL 与消息库口径一致；\n  - 幂等：会话+代号记一次，消息层再带 `a-stop-<会话>-<代号>` id；线程侧在弃管判断旁加\n    「已代写过同一代号」跳过自写 → 代写与自写不会各写一行，T-0633「旧线程不许写会话」不回退；\n  - `finalizeTurn` 职责未动；停止仍不是 error 气泡；状态仍只 interrupted，原因仍只 user_stop。\n\n## 缺陷 B：收口清屏重放\n- 现场：停止后空闲那一拍走 `refreshCurrentSession` → 服务端记录缺失时整段重放，屏幕上刚出现的字被抹掉。\n- 修法（`webui/app.js`）：`stopStreaming` 记 `stopReconcileId`；停止后的空闲/增长采样改走\n  `reconcileAfterStop` —— 只 `appendSessionTail` 补尾部，不清屏；仅当服务端记录数**少于**已渲染数\n  （真丢了）才允许整段重放，并写一条可见系统行说明。切会话清标记。\n\n## 验证（Windows 本机，最终代码态）\n- `python -m pytest -q tests/test_T0640_停止保留输出.py` → 8 passed\n- `python -m pytest -q tests/test_T0635_中断轮终态.py tests/test_T0635_中断标注.py tests/test_T0623_流态单一真源.py` → 19 passed\n- `node --check webui/app.js` → OK\n- 加跑相关面：T-0624（刷新不抹气泡/即时落库）、T-0557、T-0421、T-0490、T-0472、T-0570、T-0453、T-0554。\n  其中 T-0472 一条静态判据、T-0453 一条帧序、T-0554 一条孤儿兜底在 **HEAD 基线同样红**（已用干净\n  worktree 对跑确认），与本卡无关。\n\n## 测试覆盖\n- a：慢速流式 mock，收到 2 块后 stop（1s 宽限必然强制释放）→ 记录存在、interrupted、user_stop、\n  内容前缀包含停止前已收到的文本；旧线程跑完不补写第二条。\n- b：并发两次 stop → 只 1 条记录，旧线程收尾也不加行。\n- c：停止后下一轮请求的 messages 里带上了被停轮正文（上下文不丢）。\n- d1/d2：停止收口只追加尾部（`Messages.renderHistory` 0 次），服务端真丢时才重放并给系统行。\n- e1/e2：删掉停止路径代写 → a 立红；把尾部追加改回整段重放 → d1 立红（反跑会还原源文件）。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "webui/app.js",
+    "tests/test_T0640_停止保留输出.py"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "webui/app.js",
+    "tests/test_T0640_停止保留输出.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "a0792326db634b7389ad528244da8da0"
+}
