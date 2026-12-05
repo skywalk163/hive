@@ -1,0 +1,67 @@
+{
+  "task": "T-0647",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0647",
+  "base": "main",
+  "head": "887e2c1487b8160f76ac007ed934e59a83c34efe",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-05T22:57:49+08:00",
+  "finished_at": "2026-12-05T23:20:01+08:00",
+  "duration_s": 1332.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0554_排队状态出口.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 127.11s (0:02:07)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0472_任务控制.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "............                                                             [100%]",
+        "12 passed in 67.79s (0:01:07)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0453_压缩后续跑.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 108.22s (0:01:48)"
+      ]
+    }
+  ],
+  "summary": "# T-0647 交付摘要（doubao-win / Windows）\n\n仓：lightharness　分支：task/T-0647　基线：main（含 T-0644/0645/0646 合入）\n\n## 结论\n\n三条既有红全部转绿，且都是**测试断言口径对齐**，`src/` 零改动：\n\n| 用例 | 改前 | 改后 |\n|---|---|---|\n| `tests/test_T0554_排队状态出口.py` | **1 failed / 5 passed**（166.91s） | **6 passed**（135.84s） |\n| `tests/test_T0472_任务控制.py` | **1 failed / 11 passed**（69.04s） | **12 passed**（69.86s） |\n| `tests/test_T0453_压缩后续跑.py` | **1 failed / 3 passed**（100.68s） | **4 passed**（97.98s） |\n\nWindows 判据本身可跑（未用 head/grep/awk、未用 `!`/`$()`）；只在 pytest 前把 `TMP/TEMP` 指到 `C:\\t`（用户既有约定，避免深路径 WinError 206）。\n\n## 一、T-0554：选「放宽 `_kv` 正则」，不选「桩里加打印分隔符」\n\n### 改前（实测原文）\n\n```\nE       AssertionError: 队列有待办且空闲时应能拉起消费：\nE         排队待办消费失败：'NoneType' object has no attribute '头信息'拉起=True\nE         深=0\nE         忙=False\nE         消息=[开始] 孤儿继续\nE         消息=[失败] 孤儿继续（'NoneType' object has no attribute '头信息'）\nE       assert None == 'True'\ntests\\test_T0554_排队状态出口.py:614: AssertionError\n1 failed, 5 passed in 166.91s\n```\n\n### 为什么选正则、不选桩内分隔符\n\n- 根因不是「打印没分隔」，而是**两个线程的 `打印` 抢写**：消费线程先写了异常文本、还没写出换行，主线程就写入了 `拉起=True`，拼成 `…'头信息'拉起=True`。桩内加分隔符也只能降低概率，无法根除跨线程交错。\n- `_kv` 原来要求键前是行首或空白（`(?:^|\\s)键=`）。键值本身不含空白，**取首次匹配**就是真实值，不受前缀粘连影响。\n- 该用例的坏载具（`客户端=空`、`会话=空`）是**故意**的：目的就是验证兜底消费会写 `[失败]` 回执并释放占用，所以不把 `会话` 换成真对象——那样就绕开了本用例要测的失败兜底路径。\n- 注：`docs/问题档案.md` 7-2 早前声称已「改成正则按 键= 取值」，实际正则仍带 `(?:^|\\s)`；本卡把这一步真正落地，已在 7-3 留痕。\n\n### 改动\n\n- `_kv` → `re.search(re.escape(name) + r'=([^\\s]+)', out)`，取首次匹配。\n- 三条原有断言原样保留：`拉起 == True`、`深 == 0`、`忙 == False`、有完成/失败回执。\n- 注释写明：原来断言什么、为什么过期、由 T-0636 暴露 / T-0647 收口。\n\n### 改后\n\n```\n......                                                                   [100%]\n6 passed in 135.84s (0:02:15)\n```\n\n## 二、T-0472：`!on` → `!isRunning()`\n\n- 原来断言 `'runningBarEl.hidden = !on'`；T-0623 引入流态单一真源 `isRunning() = streaming || serverBusy`，运行中任务条改由 `applyRunButtons()` 统一按 `!isRunning()` 派生（`webui/app.js:2318` 定义、`2328` 赋值）；T-0641 未触碰。行为没退化，是断言写死旧变量名。\n- 只改这一条，容器/按钮/tool-card/applyToolState/setControlHandler 等断言全部不动。\n\n改前：`1 failed, 11 passed in 69.04s`（`tests/test_T0472_任务控制.py:469`）\n改后：\n\n```\n............                                                             [100%]\n12 passed in 69.86s (0:01:09)\n```\n\n## 三、T-0453：帧序 → `统计 < 压缩 < [DONE]`\n\n- 原来断言 `压缩 < 统计 < [DONE]`。实际顺序（改前失败输出）：`{'统计': 4, '压缩': 36, '[DONE]': 39}`。\n- 原因：轮内会推「实时统计」帧（T-0583，`src/web服务器.light:1918-1936`，带 `实时:真`），而「压缩」是收尾帧（`src/web服务器.light:5269-5285`：先压缩、再统计、最后 `[DONE]`）。用例按**首次出现**取位置，所以首帧统计在前、压缩在尾。\n- 期望值改为 `位置['统计'] < 位置['压缩'] < 位置['[DONE]']`；注释写明 T-0453「为什么快照」（占用提前释放、尾帧用本轮落定值）+ T-0583 实时统计。`'统计' in 位置`、`'[DONE]' in 位置`、继续轮 200/新消息/落库 等断言全部保留。\n\n改前：`1 failed, 3 passed in 100.68s`\n改后：\n\n```\n....                                                                     [100%]\n4 passed in 97.98s (0:01:37)\n```\n\n## 四、文档登记（`docs/webui-对标dsh.md` 末尾新增「## 已知遗留（2026-12-05 登记）」）\n\n逐条登记并写明「为什么现在不做」：\n\n1. T-0644 提供商删除四层缺失（`可删除=False`、DELETE 404、settings.js confirm 后 return）→ 已于 22:35 合入，判据 `tests/test_T0644_提供商删除.py`；\n2. T-0645 填密钥即静默切当前模型（endpoint 8326 可用 → 127.0.0.1:9 不可达；`.env` 未落盘）→ 已于 22:36 合入，判据 `tests/test_T0645_设为当前需显式.py`；\n3. T-0646 discover 同步阻塞实测 10.02s → 已于 22:34 合入（非阻塞 + 并发时刻证据），判据 `tests/test_T0646_discover不阻塞.py`；\n4. `transcriptView` / `performanceUsage` 无消费点（仅 `src/设置页.light:334/:335` 造行）→ 属补功能，T-0639 已明确「另立卡」，当前设置页如实提示「已保存、界面暂无效果」。\n\n另在 `docs/问题档案.md` 追加 7-3，纠正 7-2「已改正则」实际未落地的事实。\n\n## 五、边界与红线自查\n\n- 改动文件仅 5 个，全部在卡面允许路径内：三个 test 文件 + 两个 docs 文件；`git diff --stat` 无 `src/`。\n- 未删断言、未加 skip/xfail、未放宽任何既有判断（新增的只是更严格的顺序口径与注释）。\n- 未动 T-0644/0645/0646 实现范围。\n- 未改产品代码；三条红的转绿均由断言期望值对齐产生，改前/改后输出已在上文成对贴出。\n\n复跑命令（Windows）：\n\n```\nset TMP=C:\\t\nset TEMP=C:\\t\npython -m pytest -q tests/test_T0554_排队状态出口.py\npython -m pytest -q tests/test_T0472_任务控制.py\npython -m pytest -q tests/test_T0453_压缩后续跑.py\n```",
+  "error": "",
+  "declared_paths": [
+    "tests/test_T0554_排队状态出口.py",
+    "tests/test_T0472_任务控制.py",
+    "tests/test_T0453_压缩后续跑.py",
+    "docs/webui-对标dsh.md",
+    "docs/问题档案.md"
+  ],
+  "changed_files": [
+    "docs/webui-对标dsh.md",
+    "docs/问题档案.md",
+    "tests/test_T0453_压缩后续跑.py",
+    "tests/test_T0472_任务控制.py",
+    "tests/test_T0554_排队状态出口.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "f52c625850884c6293fe37731c792290"
+}
