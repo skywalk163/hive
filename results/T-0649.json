@@ -1,0 +1,45 @@
+{
+  "task": "T-0649",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0649",
+  "base": "main",
+  "head": "d3c2d0ab8d6e9c5e2c25ff5322b7b22cc6c1c9a3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T06:34:34+08:00",
+  "finished_at": "2026-12-06T06:43:57+08:00",
+  "duration_s": 563.0,
+  "verify": [
+    {
+      "cmd": "python3 scripts/validate_contract.py",
+      "code": 0,
+      "tail": [
+        "----------------------------------------------------------------",
+        "checks passed: 22",
+        "contract v0 OK：6 个 fixture，22 项检查全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-0649 交付摘要：D2 事件映射契约 v0\n\n结论：契约落在 `docs/事件映射契约.md` + `contracts/events.schema.json` + 6 个**真实签名** fixture + 零依赖校验器；`python3 scripts/validate_contract.py` 在 fb98（Python 3.12.13）rc=0，6 fixtures / 22 项检查全过。\n\n## 交付\n\n- `docs/事件映射契约.md`：10 节（依据 / 映射表 / 标签 / content schema / 频道与授权 / 幂等 / 失败重试 / 版本兼容 / 字段归属 / 待定项），每个 kind 都引到 `ARCHITECTURE.md` §2「Kind Ranges」「Buzz Custom Kinds (selected)」与 `NOSTR.md` §NIP-29 Direct 原文行。\n- `contracts/events.schema.json`：Nostr 外壳（id/pubkey/created_at/kind/tags/content/sig）+ `$defs.content` 五类分型（created/claimed/approved/landed/blocked）。\n- `contracts/fixtures/*.json`：5 类各 1 条 + 1 条重复投递样本（`card.claimed.duplicate.json`，同 idem 同 id）。\n- `scripts/validate_contract.py`：纯标准库，自实现 JSON Schema 子集 + NIP-01 id 重算 + BIP340 验签（自带 secp256k1）+ 标签/作者/幂等/文档引用检查。\n\n## 关键设计决定\n\n1. **kind 只能选 relay 白名单内的**：`crates/buzz-relay/src/handlers/ingest.rs::required_scope_for_kind` 对未列出的 kind 直接 `restricted: unknown event kind`。job 系列 43001–43006 虽在 `kind.rs` 登记，但不在白名单，**当前 relay 发不出去**。所以 v0 用 **45001 KIND_FORUM_POST 作卡片线程根**、**45003 KIND_FORUM_COMMENT 作状态迁移回复**，用 `t=hive.card.<event>` 区分五类；43001/43002/43004/43006 记在 §9 待定，等上游放开再升 v1。\n2. **频道**：每卡一个 `task-<tid>`，**private**（9007 `visibility=private`），卡面里的 paths/verify/worktree 不外泄；`project-<repo>` 公开频道 v0 默认不启用。\n3. **幂等**：`idem=<tid>:<event>:<revision>` + **固定 `created_at`**（不用 `now()`）⇒ 同 revision 重发得同 id ⇒ relay 回 `duplicate:`；再叠一层本地 outbox 按 idem 去重。重复样本验证这一点。\n4. **授权**：`card.created`/`card.approved` 必须人类密钥签；`card.claimed` 必须 agent 自己的密钥；`card.landed`/`card.blocked` 由 agent 或 bridge 服务密钥签；`actor.pubkey` 必须等于签名者。吊销走 9001/9000 移除成员，之后 relay 拒写，bridge 停止以该身份发布并写 `card.blocked{reason_code:\"auth\"}`。\n5. **顺序**：NIP-10「Unknown parents rejected」⇒ 同 tid 的 outbox 串行，`card.created` 未确认前不发后续回复。\n6. **版本**：`\"v\":0` + `[\"t\",\"hive.v0\"]` 双写；新增可选字段不升版，改 kind/字段语义/幂等构造升 v1。\n\n## 验证\n\n- `python3 scripts/validate_contract.py` → `contract v0 OK：6 个 fixture，22 项检查全部通过`，rc=0（fb98，Python 3.12.13）。\n- 负例自测（5 种破坏，均在临时副本上跑，不污染仓库）：改 tags（id/签名对不上）、kind 换 43006（白名单外）、approved 的 checks 清空、重复样本改 created_at（幂等漂移）、删文档里 \"NIP-29 Direct\" 引用 —— 全部 rc=1，说明校验器不是走过场。\n- fixture 是真实签名：私钥由公开标签派生（`sha256(\"hiveteam-d2-fixture:\"+角色)`），不含生产密钥、不入库；`card.created.source.sha256` 是 T-0649 卡文件真实 SHA-256（2925 字节）。\n\n## 边界\n\n- 未实现 bridge、未改 hive 状态机；只改 `docs/`、`contracts/`、`scripts/`。\n- 未改 `~/buzz` 源码（只读引用其文档与 ingest 代码作为依据）。\n- 未写入任何 token 或生产密钥；fixture 密钥为公开派生，可公开复现。",
+  "error": "",
+  "declared_paths": [
+    "docs",
+    "contracts",
+    "scripts"
+  ],
+  "changed_files": [
+    "contracts/events.schema.json",
+    "contracts/fixtures/card.approved.json",
+    "contracts/fixtures/card.blocked.json",
+    "contracts/fixtures/card.claimed.duplicate.json",
+    "contracts/fixtures/card.claimed.json",
+    "contracts/fixtures/card.created.json",
+    "contracts/fixtures/card.landed.json",
+    "docs/事件映射契约.md",
+    "scripts/validate_contract.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "e5e9ab8eadd94d0582071dfff977909b"
+}
