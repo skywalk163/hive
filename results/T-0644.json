@@ -1,0 +1,48 @@
+{
+  "task": "T-0644",
+  "agent": "deepseek-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0644",
+  "base": "main",
+  "head": "7b172e77e2f35824586109bdf45c0bfb7af71b45",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-05T21:44:01+08:00",
+  "finished_at": "2026-12-05T22:25:12+08:00",
+  "duration_s": 2471.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0644_提供商删除.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...........                                                              [100%]",
+        "11 passed in 25.54s"
+      ]
+    },
+    {
+      "cmd": "node --check webui/settings.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0644 — 模型提供商删除链路（完成）\n\n## 选择\n\n**服务端新增 `DELETE /api/settings/providers/<route>`**（未采用 POST /delete 备选）。已在认证白名单中与 `POST /api/settings/providers` 同级放行；路由分派放在 sessions DELETE 之前。\n\n## 四层接线\n\n1. `src/模型目录.light`：新增 `本仓可删除判定(provider行)` 并导出。它按 providers.json 语义派生「用户层有、基座层无」的视图，底层仍调用既有 `可删除判定` 四条件；内置 `deepseek-official` / `deepseek-account` 恒假。`删除序列` 既有签名未动。\n2. `src/web服务器.light`：`处理获取提供商` 不再硬编码 `可删除=假`，逐行调用上述判定；新增 `处理删除提供商(路径)`：\n   - 内置 → 400「内置提供商不可删除」（先拦，避免误报 404）；不存在 → 404「提供商不存在: <route>」；空 route → 400。\n   - 当前来源（配置 model 命中该行 models 或 `<route>/<model>`，且 endpoint 与 baseURL 对应）→ 先切回内置 `deepseek-official`（`deepseek-flash` + `https://api.deepseek.com`），热更新客户端，同一次响应带 `已切换内置=true` 与逐字「已切回」消息。\n   - 从 `providers.json` 真正移除该行并落盘（重启不复活）。\n   - `.env` 只按精确键名 `<凭据引用>=` 删目标一行；切换当前时另撤 `OPENAI_API_KEY=` 并回写 `OPENAI_BASE_URL=` / `OPENAI_MODEL=`；其余行原样保留。文件不存在则跳过。\n3. `webui/settings.js`：`渲染提供商行` 按 `可删除` 真渲染按钮，删除中 disabled +「删除中…」，错误回显到该行；新增 `onProviderDelete(btn)`：confirm → DELETE → 重拉 GET + `renderContent()`；服务端回「已切换内置」时用 `window.Messages.addSystem` 显式提示。onContentClick 保留 T-0638 要求的 confirm 逐字文案，确认后才调用真删。\n4. `tests/test_T0644_提供商删除.py`：11 条用例覆盖 a–f，含真服务 + 真实 HTTP + 重启复验 + 两条反跑；无 skip/xfail/放宽断言。\n\n## 证据（真服务实测）\n\n### providers.json 前后\n\n删除前（POST probe-route + current-route 之后）：\n```json\n{\"提供商\": [\n  {\"provider\":\"probe-route\",\"显示名\":\"探测模型\",\"baseURL\":\"http://127.0.0.1:9/v1\",\"api\":\"openai-completions\",\"凭据引用\":\"PROBE_ROUTE_API_KEY\",\"模型\":[\"probe-model\"]},\n  {\"provider\":\"current-route\",\"显示名\":\"当前模型\",\"baseURL\":\"http://127.0.0.1:9/v2\",\"api\":\"openai-completions\",\"凭据引用\":\"CURRENT_ROUTE_API_KEY\",\"模型\":[\"chosen-model\"]}\n]}\n```\n删除后（磁盘实读）：\n```json\n{\"提供商\": []}\n```\nGET 列表删除前：`deepseek-official 可删除=false`、`probe-route 可删除=true`、`current-route 可删除=true`。\n前端桩实跑 `SettingsApply.渲染提供商行(probe-route)` → 输出含 `class=\"settings-sc-btn settings-provider-del\"`。\n\n### .env 前后行数（无关行未丢）\n\n删前（非空 7 行）：`OPENAI_API_KEY=sk-current`, `OPENAI_BASE_URL=http://127.0.0.1:9/v2/chat/completions`, `OPENAI_MODEL=chosen-model`, `KEEP_ME=keep`, `OTHER_SERVICE_API_KEY=keep-secret`, `PROBE_ROUTE_API_KEY=probe-secret`, `CURRENT_ROUTE_API_KEY=current-secret`。\n\n删 probe 后（非空 6 行）：只少 `PROBE_ROUTE_API_KEY` 一行；`KEEP_ME` / `OTHER_SERVICE_API_KEY` / `CURRENT_ROUTE_API_KEY` 全在。\n\n删当前来源后（非空 4 行）：\n```\nOPENAI_BASE_URL=https://api.deepseek.com\nOPENAI_MODEL=deepseek-flash\n\nKEEP_ME=keep\nOTHER_SERVICE_API_KEY=keep-secret\n```\n`CURRENT_ROUTE_API_KEY` 与 `OPENAI_API_KEY` 已撤；两条无关行仍在。\n\n### 关键响应实测输出\n\n```\nDEL_PROBE={\"状态\": \"ok\", \"provider\": \"probe-route\", \"凭据引用\": \"PROBE_ROUTE_API_KEY\", \"已切换内置\": false, \"消息\": \"已删除 probe-route。\"}\nDEL_BUILTIN={\"错误\": \"内置提供商不可删除\"}                      # HTTP 400\nDEL_MISSING={\"错误\": \"提供商不存在: no-such-route\"}              # HTTP 404\nDEL_CURRENT={\"状态\": \"ok\", \"provider\": \"current-route\", \"凭据引用\": \"CURRENT_ROUTE_API_KEY\", \"已切换内置\": true, \"消息\": \"已删除 current-route，当前模型已切回内置 deepseek-official（deepseek-flash）。\"}\nCONFIG_FINAL={\"configured\": 0, \"mock\": 0, \"model\": \"deepseek-flash\", \"endpoint\": \"https://api.deepseek.com\", \"has_key\": 0}\n```\n\n### 重启服务后 GET 列表（实测）\n\n```\nGET_AFTER_RESTART={\"提供商行\": [{\"provider\": \"deepseek-official\", \"显示名\": \"deepseek-official\", \"命名空间\": \"\", \"设置路径\": [], \"活动\": true, \"已声明\": null, \"已配置\": false, \"可删除\": false, \"凭据引用\": \"DEEPSEEK_OFFICIAL_API_KEY\", \"凭据\": {\"configured\": false, \"source\": \"\", \"writable\": true}, \"错误\": \"\"}], \"静态目录偏离声明\": \"...\", \"协议白名单\": [\"anthropic-messages\", \"openai-completions\", \"openai-responses\"], \"默认协议\": \"openai-completions\"}\nPROVIDERS_AFTER={\"提供商\": []}\n```\n`probe-route` 与 `current-route` 均未复活。\n\n## 验收命令\n\n- `python -m pytest -q tests/test_T0644_提供商删除.py` → **11 passed**\n- `python -m pytest -q tests/test_T0638_添加提供商.py` → **5 passed**（未增红；保留其 confirm 逐字契约）\n- 合并跑：`python -m pytest -q tests/test_T0644_提供商删除.py tests/test_T0638_添加提供商.py` → **16 passed**\n- `node --check webui/settings.js` → **通过**（无输出）\n\n## 平台说明\n\n验收在 Windows 上完成；使用 Python/Node 判据，未依赖 head/grep/awk 或 `!` / `$()`，无需切 FreeBSD。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "src/模型目录.light",
+    "webui/settings.js",
+    "tests/test_T0644_提供商删除.py"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/模型目录.light",
+    "webui/settings.js",
+    "tests/test_T0644_提供商删除.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "93a32da078a44f33b36a4328642153f6"
+}
