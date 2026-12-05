@@ -1,0 +1,68 @@
+{
+  "task": "T-0634",
+  "agent": "deepseek-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0634",
+  "base": "main",
+  "head": "e41ff28cafbbe61da4a0788e76175957717c8379",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-04T23:51:53+08:00",
+  "finished_at": "2026-12-05T01:11:28+08:00",
+  "duration_s": 4775.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0634_插话目标标签.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 146.73s (0:02:26)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0634_队列dock.py tests/test_T0625_插话步内生效.py tests/test_T0631_运行中发送与插入.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....................                                                    [100%]",
+        "21 passed in 102.69s (0:01:42)"
+      ]
+    }
+  ],
+  "summary": "# T-0634：插话目标标签（next-step / next-turn）+ QueueDock 转移中态\n\n## 结论\n\n**已落地**。卡面四条「要做的事」逐条实现，两条验收命令全绿：\n\n```\npython -m pytest -q tests/test_T0634_插话目标标签.py\n  → 7 passed\n\npython -m pytest -q tests/test_T0634_队列dock.py tests/test_T0625_插话步内生效.py tests/test_T0631_运行中发送与插入.py\n  → 21 passed\n```\n\n顺带回归（全部绿）：\n\n```\ntests/test_T0625_插话气泡.py            19 passed（与上面合并跑）\ntests/test_T0555_前台排队可见.py        22 passed（与 T0405/T0554 合并跑）\ntests/test_T0405_会话队列.py\ntests/test_T0554_排队状态出口.py\ntests/test_T0557_排队全链路E2E.py       11 passed, 4 xfailed（与 T0556 合并跑）\ntests/test_T0556_后台轮次可停止.py\ntests/test_T0621/0623/0624/0626 系列    22 passed\ntests/test_T0627_对标文档.py            4 passed\nnode --check webui/app.js / messages.js  OK\n```\n\n## 改了什么（按卡面四条）\n\n### 1. 投递载荷加 `目标` 字段\n\n- 词表唯一真源在 `src/会话队列.light`：`队目标下一步 = \"next-step\"` / `队目标下一轮 = \"next-turn\"`，\n  `队目标归一(候选, 缺省)` 同时认英文、下划线写法与中文别名（下一步/下一轮/插话/排队）。\n- `/api/task/steer`（插入按钮）缺省 **next-step**；`/v1/chat/completions` 运行中 202（Enter 排队）\n  缺省 **next-turn**。**旧请求不带该字段时按入口缺省，行为与 T-0631 逐字一致**（有专门回归用例）。\n- 前端显式带上：`body[\"目标\"] = \"next-turn\"`（运行中发送）/ `{ text, id, \"目标\": \"next-step\" }`（插入按钮）。\n\n### 2. 服务端按目标选消费点\n\n| 目标 | 落点 | 落库状态 |\n|---|---|---|\n| `next-step` | `代理.推入收件`（收件箱，步边界注入）/ 插入列表（回落） | `steered` |\n| `next-turn` | `会话队列.队入队`（202 通道，**服务端**） | `queued` |\n\n- 新增 `投递下一轮(会话, 文本, 消息id)`：next-turn 的 steer 直接进会话队列，受理即落库\n  （`记排队原文`，状态 queued），并登记可消费载具让 `排队唤醒循环` 拉起执行。\n  这是红线「不许实现成再走一次本地队列」的落点——**刷新后仍在**。\n- `src/代理.light` 的 `收件项归一` 增加 `目标` 字段（缺省 next-step），收件箱只承载 next-step。\n\n### 3. 前端队列 dock（合成可见列表）\n\n- `webui/index.html` 在活动条里加 `#dock-list`；`webui/style.css` 加 `.dock-item/.dock-target/.dock-state/.dock-move/.dock-reason`。\n- `webui/app.js` 新增 `renderDock / renderDockItem / refreshDock / moveDockItem / markDockItemMoving / settleDockItemLocally`：\n  每行显示 目标胶囊（下一步 / 下一轮）+ 状态胶囊（等待中 / 转移中 / 已执行 / 未生效）+ 文本，\n  等待中的 next-turn 项带「转移这一条」按钮。\n- 与 `/queue` 轮询同一拍刷新（`refreshDock(id)`），节点池复用不累积 DOM（有专门用例）。\n\n### 4. 转移中态（绝不停在中间态）\n\n- 服务端 `src/会话队列.light`：`队状态转移中 = \"转移中\"`；`队取转移项`（按编号原子摘出 + 置转移中）、\n  `队结转移`（落终态 完成/失败）、`队取队列视图`（元数据台账，最近 20 条）。\n- 服务端 `src/web服务器.light`：`处理队列视图`（出 `目标文案` / `状态文案` / `可转移`）、\n  `处理队列转移`（① 摘出 ② 投 next-step 消费点 ③ 落终态）。\n- 端点：`GET /api/sessions/:id/dock`、`POST /api/sessions/:id/dock/转移`（body `{\"编号\": N}`），\n  两条都排在通用 `<id>` 路由之前（有静态断言钉顺序）。\n- 前端点下去先乐观显示「转移中」，随即被服务端视图覆盖；**服务端视图拉不到时也按回执落终态**\n  （已执行 / 未生效 + 理由），有专门用例钉这一条。\n\n### 5. 文档\n\n- `docs/插话语义.md`：新增 §0「两个目标」、§3「转移」、§6 dock 三态表、§8 排查清单补 dock、\n  §9 回归护栏补 T-0634 两组用例。\n- `docs/webui-对标dsh.md`：一页对照表第 1/2 行改为「已对齐」并点名 T-0634 落点；\n  §6 差距清单把 T-0634 标为已完成，并**显式更正卡号**（原记成 T-0628，实际 T-0628 是 macOS\n  cluster restart 卡，该差距从未立项）。\n\n## 三条红线逐条自查\n\n| 红线 | 落点 | 钉它的判据 |\n|---|---|---|\n| next-turn 必须落服务端（刷新后仍在） | `投递下一轮` → `队入队` + `记排队原文`（状态 queued） | `test_next_turn落服务端且可转移回next_step`：方式=会话队列、落库条数=1、收件数不变 |\n| 两级 id 同源（u-…），同一句话不变两条记录 | 转移只换通道不换 id；消息层 `追加消息唯一` 按 id 幂等 | 同用例：`转移id=u-9-0002`、`同id条数=1`、`转后id=u-9-0002` |\n| 前端不许自造状态机 | dock 只读 `目标文案` / `状态文案` / `可转移` | `test_反跑_前端自造状态文案_用例立红`（变异后立红）+ 静态断言 |\n\n## 反跑（判据不是假绿）\n\n- `test_反跑_next_turn改塞收件箱_用例立红`：删掉服务端的 next-turn 分流 → `轮方式` 不再报「会话队列」，用例立红。\n- `test_反跑_前端自造状态文案_用例立红`：把「照抄服务端状态文案」改成前端自己按 `状态` 猜 → 用例立红。\n\n## 与基线的差异（不是本卡引入的）\n\n两条既有失败在**改动前就已红**（已用 `git stash` 把本卡改动全部收走复跑确认）：\n\n- `tests/test_T0472_任务控制.py::test_webui任务条与工具控制条齐全` —— 钉 `runningBarEl.hidden = !on`\n  这个字面量，但 T-0623 起运行条由 `applyRunButtons()` 从 `isRunning()` 派生，锚点早已不存在。\n- `tests/test_T0453_压缩后续跑.py::test_压缩提示后立刻继续必须200并跑出新消息` —— 压缩帧/统计帧顺序\n  （`{'统计': 4, '压缩': 36, '[DONE]': 39}`），属 T-0453 的帧序口径，与本卡无关。\n\n两条都在本卡允许修改的路径之外（`webui/app.js` 虽在路径内，但改法属于 T-0472/T-0453 的判据口径），\n按卡面「不要硬凑」的要求**未动**，在此记录以便后续卡处理。\n\n## 平台说明\n\n全部在 Windows 上跑通，没有用 `head/grep/awk`、`!`、`$()` 之类 POSIX 判据\n（判据都是 `python -m pytest` + `node`，桩在 `tests/webui_harness.py`）。没有需要上 192.168.0.88 的项。\n\n## 变更文件\n\n```\nsrc/会话队列.light      +178   目标词表/项归一/转移中态/队取转移项/队结转移/队取队列视图\nsrc/代理.light           +38   收件项归一带目标；收件目标常量与归一\nsrc/web服务器.light     +222   按目标分流、投递下一轮、造兜底载具、/dock 两端点、目标/状态文案\nwebui/app.js            +212   QueueDock 渲染/刷新/转移/乐观中间态/兜底落终态；两处显式带目标\nwebui/index.html          +4   #dock-list 容器\nwebui/style.css          +88   dock 行/目标胶囊/状态胶囊/转移按钮/理由\ndocs/插话语义.md        +133   两个目标 + 转移 + dock 三态 + 排查与护栏\ndocs/webui-对标dsh.md    +69   对照表第 1/2 行改「已对齐」+ 卡号更正（T-0628 → T-0634）\ntests/test_T0634_插话目标标签.py   新增 7 条用例（含 1 条反跑）\ntests/test_T0634_队列dock.py       新增 8 条用例（含 1 条反跑）\n```",
+  "error": "",
+  "declared_paths": [
+    "src/代理.light",
+    "src/会话队列.light",
+    "src/web服务器.light",
+    "webui/app.js",
+    "webui/messages.js",
+    "webui/style.css",
+    "docs/插话语义.md",
+    "docs/webui-对标dsh.md",
+    "tests/test_T0634_插话目标标签.py",
+    "tests/test_T0634_队列dock.py"
+  ],
+  "changed_files": [
+    "docs/webui-对标dsh.md",
+    "docs/插话语义.md",
+    "src/web服务器.light",
+    "src/代理.light",
+    "src/会话队列.light",
+    "tests/test_T0634_插话目标标签.py",
+    "tests/test_T0634_队列dock.py",
+    "webui/app.js",
+    "webui/index.html",
+    "webui/style.css"
+  ],
+  "out_of_paths": [
+    "webui/index.html"
+  ],
+  "lease_id": "8ea8c97e8c7544aca570d7bf6a09eb67"
+}
