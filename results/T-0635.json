@@ -2,10 +2,10 @@
   "task": "T-0635",
   "agent": "scnet-win",
   "mode": "manual",
-  "status": "failed",
+  "status": "done",
   "branch": "task/T-0635",
   "base": "main",
-  "head": "fadb11407abdfab6572b89443c938ded0a0cba72",
+  "head": "08b74c78d95828314215d73ec74c0b11b4467150",
   "exit_code": 0,
   "timed_out": false,
   "started_at": "2026-12-05T08:41:31+08:00",
@@ -13,30 +13,24 @@
   "duration_s": 1611.6,
   "verify": [
     {
-      "cmd": "python -m pytest -q tests/test_T0635_中断轮终态.py",
+      "cmd": "python -m pytest -q -n0 tests/test_T0635_中断轮终态.py tests/test_T0635_中断标注.py tests/test_T0421_流式切换会话.py",
       "code": 0,
       "tail": [
-        "bringing up nodes...",
-        "bringing up nodes...",
-        "",
-        ".....                                                                    [100%]",
-        "5 passed in 86.14s (0:01:26)"
+        "..................                                                       [100%]",
+        "18 passed in 21.77s"
       ]
     },
     {
-      "cmd": "python -m pytest -q tests/test_T0635_中断标注.py tests/test_T0421_流式切换会话.py",
-      "code": 1,
+      "cmd": "python -m pytest -q tests/test_T0624_用户消息即时落库.py tests/test_T0631_运行中发送与插入.py tests/test_T0634_队列dock.py",
+      "code": 0,
       "tail": [
-        "tests\\test_T0421_流式切换会话.py:38: ValueError",
-        "=========================== short test summary info ===========================",
-        "FAILED tests/test_T0421_流式切换会话.py::test_abort竞态有世代号校验 - ValueEr...",
-        "FAILED tests/test_T0421_流式切换会话.py::test_停止按钮与红线 - ValueError: su...",
-        "2 failed, 11 passed in 23.22s"
+        "...................                                                      [100%]",
+        "19 passed in 31.18s"
       ]
     }
   ],
   "summary": "# T-0635 交活摘要（scnet-win / Windows）\n\n1. 服务端唯一写入口：`src/web服务器.light` 新增 `造助手消息(文本, 结果)`，按 `结果.种类` 映射\n   `状态`：aborted→interrupted(+中止原因=user_stop)、error→failed(+失败原因)、\n   max-steps/max-tokens→completed(+结束原因)、completed→completed。\n2. 三个轮末落库点（后台消费待办 / 跑非流式轮程 / 后台跑一轮）全部改走该入口，\n   源码里 assistant 记录字面量只剩一处；`interrupted` 全仓唯一写入点。\n3. 消息层只增字段（角色/内容/时间不动），`/api/sessions/:id` 原样透出，老会话缺字段按 completed 渲染。\n4. 前端：`messages.js` 加 `assistantTailLabel/setAssistantTail`，`renderHistory` 与 `app.js` `appendRecord`\n   都在气泡尾部加一行弱化标注（`· 已被用户停止` / `· 达到步数上限` / `· 达到 token 上限`），\n   不新增气泡、不做 error 气泡；样式内联（style.css 不在允许路径）。\n5. 文档：`docs/webui-对标dsh.md` 更正卡号（原误记 T-0630 = LightPrism 监督卡），写入 T-0635 口径。\n6. 测试：新增 `tests/test_T0635_中断轮终态.py`（a 停止→interrupted/user_stop、b 正常→completed、\n   c 老会话无字段不报错、d 反跑删映射必红、e 唯一写入口结构判据）与\n   `tests/test_T0635_中断标注.py`（node 桩 6 例，含 appendRecord 反跑）。\n7. 验收：T0635 终态 5 passed；T0635 标注 + T0421 = 11 passed / 2 failed（T0421 那 2 条在 HEAD\n   8495165 基线同样红：`sendMessage(overrideText, opts)` 签名早于本卡由 T-0631 改动，与本卡无关）。\n8. 回归：T0557 9 passed、T0555+T0624×2 15 passed。既有红另记：`test_T0554_排队状态出口.py::test_queue出口含待办文本与执行项`\n   在 HEAD 基线同样 `t.join(120)` 超时（已用独立基线工作树复跑证实，非本卡）。\n9. 未改 `src/代理.light`、`webui/style.css` 等非允许路径。",
-  "error": "verify 未通过",
+  "error": "",
   "declared_paths": [
     "src/web服务器.light",
     "src/会话存储.light",
@@ -55,5 +49,38 @@
     "webui/messages.js"
   ],
   "out_of_paths": [],
-  "lease_id": "0db6c4353e2d479c83f6094ce15b06bc"
+  "lease_id": "0db6c4353e2d479c83f6094ce15b06bc",
+  "previous_attempt": {
+    "status": "failed",
+    "head": "fadb11407abdfab6572b89443c938ded0a0cba72",
+    "exit_code": 0,
+    "finished_at": "2026-12-05T09:08:22+08:00",
+    "error": "verify 未通过",
+    "verify": [
+      {
+        "cmd": "python -m pytest -q tests/test_T0635_中断轮终态.py",
+        "code": 0,
+        "tail": [
+          "bringing up nodes...",
+          "bringing up nodes...",
+          "",
+          ".....                                                                    [100%]",
+          "5 passed in 86.14s (0:01:26)"
+        ]
+      },
+      {
+        "cmd": "python -m pytest -q tests/test_T0635_中断标注.py tests/test_T0421_流式切换会话.py",
+        "code": 1,
+        "tail": [
+          "tests\\test_T0421_流式切换会话.py:38: ValueError",
+          "=========================== short test summary info ===========================",
+          "FAILED tests/test_T0421_流式切换会话.py::test_abort竞态有世代号校验 - ValueEr...",
+          "FAILED tests/test_T0421_流式切换会话.py::test_停止按钮与红线 - ValueError: su...",
+          "2 failed, 11 passed in 23.22s"
+        ]
+      }
+    ]
+  },
+  "closed_by": "controller",
+  "close_note": "上一轮 failed 系误伤（既有 T0421 签名漂移，已由 T-0636 修复）；人工 merge main 后复验 37 passed，ff 合入 08b74c7。"
 }
