@@ -1,0 +1,41 @@
+{
+  "task": "T-0629",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0629",
+  "base": "main",
+  "head": "a0e8bf29c917656209a0ff20d5ac92f6407f8002",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-04T23:23:27+08:00",
+  "finished_at": "2026-12-05T15:12:32+08:00",
+  "duration_s": 56945.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_demo_constrained.py",
+      "code": 0,
+      "tail": [
+        "..............                                                           [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-0629 小结（解码格式对齐）\n\n## 结论\n\n**只改解码侧，L0 结构率从四臂全 0/60 抬到 12–18/60；S2、S3 过 ≥13/60 判据线。**\n\n| 臂 | 改前 L0 | 改后 L0 @160 | 改后 L0 @480 |\n|---|---:|---:|---:|\n| S0 | 0/60 | 12/60 [11.8%, 31.8%] | 12/60 |\n| S1 | 0/60 | 12/60 [11.8%, 31.8%] | 12/60 |\n| S2 | 0/60 | 18/60 [19.9%, 42.5%] | 18/60 |\n| S3 | 0/60 | 17/60 [18.5%, 40.8%] | 17/60 |\n\n- `</CODE>` 闭合：四臂四档全部 **60/60**（改前 6 token 收尾、代码 3 字符）\n- 代码长度 p50：137–145 字符（改前 3）\n- 预算 160 → 480 结构率**一位不动** ⇒ 不是预算截断，是「不给票」\n\n## 改动\n\n`src/lightprism/demo/infer_demo.py`：新增 `max_blank_tokens`（默认 2）。\n结构位不再把空白一起掩死，允许最多 2 个纯空白 token（`\\n`=44、空格=1923），\n用尽后仍按白名单强制结构 token。`max_blank_tokens=0` 精确回到旧行为。\n\n`tests/test_demo_constrained.py`：更新 1 条、新增 2 条；本地 **14 passed**。\n\n序列侧、题集、checker、G2 门槛均未改；T-0580 仍 blocked。\n\n## 证据（作业号）\n\n- `1323112` 冒烟：S3 × 20 题，约束开 3/20（代码 p50 137）、约束关 0/20\n- `1325552` 四臂 L0/L1 × 60 题 @160（结构率探针）\n- `1325577` 四臂 L0 × 60 题 @480（预算对照）\n- `1325920` 四臂 L2/L3 @160（**未完成**：卡在 S0/L2，20 分钟无输出）\n\n## 边界与失败\n\n- 前两次四臂作业（`1323132`、`1324937`）各撞 2 h 墙上限、产出为零：\n  `InProcChecker.check()` 直接 `exec` 生成代码且**无 timeout**，弱臂写出死循环把进程卡死。\n  红线要求不改 checker，故改用不执行代码的结构率探针。\n- 因此**语义 / 盲 PASS 未在四臂上重测**，只有结构率 + 截断数。\n- **L2/L3 缺**：四臂重跑只覆盖 L0/L1（120 题/臂），T-0612 的「结构 ALL 220 题」未重算。\n  L2 段单题耗时异常（S0 40 题 >20 min，L0 同规模 230 s），原因未定，已如实记入报告。\n- 截图/控制密度不在本次口径内。\n\n## 下一步\n\n46/60 的题「结构合法但被截断或没给票」——闭合监督（`</CODE>` 与 `<V:…>` 的 loss 权重）\n是 T-0630 的主场。",
+  "error": "",
+  "declared_paths": [
+    "src/lightprism/tokenizer.py",
+    "src/lightprism/demo/infer_demo.py",
+    "src/lightprism/infer.py",
+    "tests/test_demo_constrained.py",
+    "lightprism_runs/stageb_ablation/run_ablation.sh",
+    "reports/解码对齐_2026-12.md"
+  ],
+  "changed_files": [
+    "reports/解码对齐_2026-12.md",
+    "src/lightprism/demo/infer_demo.py",
+    "tests/test_demo_constrained.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "feef92adf9464220ad8d87d07b6e2646",
+  "store_write_error": "T-0629 结果写入 leader store 失败（已尝试 4 次）：T-0629 的租约已过期，结果被拒（lease lost）"
+}
