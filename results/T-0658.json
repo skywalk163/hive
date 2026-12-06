@@ -1,0 +1,42 @@
+{
+  "task": "T-0658",
+  "agent": "deepseek-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0658",
+  "base": "main",
+  "head": "2fa63ca190971a88f88f0b166118d4c126473314",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T15:04:39+08:00",
+  "finished_at": "2026-12-06T15:53:20+08:00",
+  "duration_s": 2921.3,
+  "verify": [
+    {
+      "cmd": "curl -sfI https://quye.com",
+      "code": 0,
+      "tail": [
+        "Cache-Control: public, max-age=300, must-revalidate",
+        "Accept-Ranges: bytes",
+        "X-Content-Type-Options: nosniff",
+        "X-Frame-Options: SAMEORIGIN",
+        "Referrer-Policy: strict-origin-when-cross-origin"
+      ]
+    }
+  ],
+  "summary": "D5 TLS 反代产物已提交至 task/T-0658 (commit 2fa63ca, Gitea skywalk/hiveteam)：deploy/Caddyfile + compose.tls.yml + .env.tls.example + tls-verify.sh + docs/d5-TLS反代.md。ECS 未到位（现场实测 quye.com:443 是既有 nginx 老官网，/_liveness 404；relay 仍在 fb98），未真实公开上线，不伪造已公开。verify curl -sfI https://quye.com 当前 200 是老官网假绿，详见 docs/d5-TLS反代.md。",
+  "error": "",
+  "declared_paths": [
+    "docs",
+    "deploy"
+  ],
+  "changed_files": [
+    "deploy/.env.tls.example",
+    "deploy/Caddyfile",
+    "deploy/compose.tls.yml",
+    "deploy/tls-verify.sh",
+    "docs/d5-TLS反代.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "fb08865d995e46f499481ec1c7aff80b"
+}
