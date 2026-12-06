@@ -1,0 +1,42 @@
+{
+  "task": "T-0651",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0651",
+  "base": "main",
+  "head": "31d5bdfe555a6b3d5f213902b87878be21de5f3f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T08:13:54+08:00",
+  "finished_at": "2026-12-06T08:33:36+08:00",
+  "duration_s": 1182.0,
+  "verify": [
+    {
+      "cmd": "sh scripts/d1d3_accept.sh",
+      "code": 0,
+      "tail": [
+        "[accept] check d3_signatures    PASS",
+        "[accept] check planned_real     PASS",
+        "报告已写入 docs/d1d3-验收.md（58 行）",
+        "[accept] 失败计数：0",
+        "[accept] 全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-0651 交付摘要：D1-D3 系列验收（证据链复核）\n\n结论：六条验收命令在本 worktree 里全部重跑通过（rc 全 0），四项独立复核也全过；`sh scripts/d1d3_accept.sh` rc=0，报告落在 `docs/d1d3-验收.md`。\n\n## 交付\n\n- `scripts/d1d3_accept.sh`：验收入口。worktree 守卫（非 worktree 拒绝执行）→ 依次重跑 `d1_web_build` / `d1_cli_build` / `d1_event_roundtrip` / `validate_contract` / `bridge/tests` / `d3_smoke`，记录退出码+耗时+日志（`.d1d3/results.tsv`）→ 四项独立复核 → 自动生成报告，红则 exit 1。\n- `scripts/d1d3_verify_events.py`：独立复核器，四种模式：`evidence`（`.d1/*.json` 的数字 vs 现场重算）、`events`（D3 真实签名事件过 D2 的 id 重算/BIP340/schema/标签/idem）、`planned`（dry-run 事件过 schema）、`negative`（改坏 fixture 必须报错的负向对照）。\n- `scripts/d1d3_d3probe.sh`：让 bridge 用真密钥连发三轮到本地 fake relay（真实 hive 仓数据，缺仓则内置两张假卡），取第三轮稳态证明 0 新增，再把事件交给 D2 校验器。\n- `docs/d1d3-验收.md`：命令/退出码/耗时/日志、复核表、证据路径、遗留问题（脚本生成，非手写）。\n\n## 结果（本轮实跑）\n\n| 命令 | rc | 耗时 |\n| --- | --- | --- |\n| `sh scripts/d1_web_build.sh` | 0 | 26s |\n| `sh scripts/d1_cli_build.sh` | 0 | 18s（stock 仍缺 keyring → shadow 构建） |\n| `sh scripts/d1_event_roundtrip.sh` | 0 | 6s（直连超时 → 正向代理 → 容器 IP） |\n| `python3 scripts/validate_contract.py` | 0 | 1s |\n| `python3 -m pytest -q bridge/tests` | 0 | 1s |\n| `sh scripts/d3_smoke.sh` | 0 | 2s |\n\n独立复核：\n- `evidence`：二进制 16809888 字节 / sha256 前缀 `d7c31451fc4b`、dist 2855921 字节 13 文件、往返 `sent_id == read_id`、6 个 fixture——全部与现场重算一致（14 项）。\n- `d2_negative`：干净副本 rc=0；改坏 `idem` 后校验器报错——它不是橡皮图章。\n- `d3_signatures`：真实 hive 仓投影 8 条事件（4 线程根 + 4 迁移），逐条重算 id、验 BIP340、过 schema、查 `h`/`e`/`t`/`p`、idem 不重复，共 81 项全过；三轮事件数 4→8→8（稳态 0 新增）。\n- `planned_real`：真实卡面 dry-run 事件逐条过契约 schema。\n\n## 一处使能性改动（不改断言）\n\n`scripts/d3_fake_relay.py` 原来只把 `id/kind/created_at/tags/content` 落盘，把 `pubkey/sig` 裁掉了，验收就无法用 D2 的 verifier 复核签名。现改为记录完整事件；`d3_smoke.sh` 在本轮仍 rc=0，没有放宽任何断言。\n\n## 边界\n\n只改 `scripts/`、`docs/`；未改 `~/buzz`、bridge 产品逻辑、契约与 fixtures；未写入任何密钥（测试密钥仍只在 `~/.hiveteam/keys`，登录日志已扫过不含明文私钥）。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/d1d3-验收.md",
+    "scripts/d1d3_accept.sh",
+    "scripts/d1d3_d3probe.sh",
+    "scripts/d1d3_verify_events.py",
+    "scripts/d3_fake_relay.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "50db26e69f6740dfa7b992a2c4f5860d"
+}
