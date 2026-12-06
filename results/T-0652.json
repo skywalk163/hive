@@ -1,0 +1,38 @@
+{
+  "task": "T-0652",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0652",
+  "base": "main",
+  "head": "d7f30e417d384edcab6fba98a65593f0e5994fa6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T10:26:10+08:00",
+  "finished_at": "2026-12-06T10:33:33+08:00",
+  "duration_s": 443.7,
+  "verify": [
+    {
+      "cmd": "sh scripts/d1d3_accept.sh",
+      "code": 0,
+      "tail": [
+        "[accept] check d3_signatures    PASS",
+        "[accept] check planned_real     PASS",
+        "报告已写入 docs/d1d3-验收.md（58 行）",
+        "[accept] 失败计数：0",
+        "[accept] 全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-0652 交付摘要：accept.sh 环境欠账（文档层）\n\n**范围说明**：卡面 `paths: docs`，但正文要求改 `d1_common.sh` 等脚本——两者冲突。按硬规则 2（需改其它文件就停下说明），本卡停在文档层，脚本改造未落地。\n\n## 做了什么\n1. 在 fb98（FreeBSD 15.1，`skywalk`/`workbuddy` 均在册）上重跑 `sh scripts/d1d3_accept.sh`：**六步 rc 全 0、四复核全 PASS**，报告重生成到 `docs/d1d3-验收.md`（22/17/6/1/2/3s）。\n2. 新增 `docs/d1d3-环境欠账.md`：把两环境对照、Linux 侧根因（精确到 `d1_common.sh` 行号）、可直接落地的 patch 设计、成本与建议写清。\n\n## 关键判断\n- **产物无罪**：Linux 那次 FAIL 的六处红点里，没有一处来自契约/fixtures/bridge/断言；四处都在账户与平台假设上。`stat -f %Su` 在 Linux 输出「块：总计…」被当成用户名，是把「探测失败」放大成「四步连环红」的唯一放大器。\n- 本机全绿靠的是 FreeBSD + `workbuddy` + relay 容器仍在（`10.89.1.114:3000` 回 200），这是迁移完成前的时间窗口，不是稳定基线。\n- 建议下一张卡（`paths: scripts,docs`）做：`D1_AS_OWNER/D1_OWNER/D1_STAT_STYLE/D1_PODMAN/D1_RELAY_CONTAINER_IP` 环境契约、`stat`/`getent` 双实现、`accept.sh` 环境缺失退出 78（与产物红 rc=1 区分）。\n\n## 验证\n- `sh scripts/d1d3_accept.sh` → rc=0（本次提交 d7f30e4；报告 58 行，失败计数 0）。\n- 未动任何断言，未动 `contracts/`、`bridge/`、`scripts/`。\n\n## 风险\n- Linux 容器侧欠账**未消除**，只是被文档化；在那边重跑仍会红。\n- 报告由脚本生成、每次覆盖，环境限定说明刻意放在独立的 `d1d3-环境欠账.md`，避免被下次重跑抹掉。",
+  "error": "",
+  "declared_paths": [
+    "docs"
+  ],
+  "changed_files": [
+    "docs/d1d3-环境欠账.md",
+    "docs/d1d3-验收.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "774888bdb4844882920c8e25b075dded"
+}
