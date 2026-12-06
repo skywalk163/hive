@@ -1,0 +1,36 @@
+{
+  "task": "T-0659",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0659",
+  "base": "main",
+  "head": "3a1b0db31f54d62f2561f4662675ecdd8f2a7462",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T15:26:34+08:00",
+  "finished_at": "2026-12-06T15:39:02+08:00",
+  "duration_s": 748.8,
+  "verify": [
+    {
+      "cmd": "test -f docs/d6-身份体系.md",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0659 交付说明：D6 身份体系\n\n## 做了什么\n\n1. **三类独立密钥**：生成人 / agent / bridge 三把独立 nsec（openssl rand -hex 32），\n   存 `$HOME/.hiveteam/keys/d6-{human,agent,bridge}.key`（目录 700 / 文件 600，存在即复用），\n   通过 `.git/info/exclude` 忽略证据目录 `.d6/`，密钥在 `$HOME` 下根本不在仓库里。无任何密钥/token 入库。\n2. **角色分清**：`docs/d6-身份体系.md` §1 身份模型表对齐契约 v0 §4.2，写清每类身份可签/不可签的事件；\n   D1–D3 单密钥偏差留 D8 分签；`scripts/d6-identity.sh` 提供 `key_for <role>` 与\n   `D6_<ROLE>_KEY(_FILE)` 环境变量取密钥入口，供 D8 按事件类型选密钥。\n3. **NIP-42 认证 + 签名事件**：三类身份各完成一次 NIP-42（kind:22242，OK true），\n   并各发一条 kind:1 签名事件被 relay 接受（accepted:true）；三条 author pubkey 与三类密钥逐一匹配。\n4. **轮换预案**：文档 §4 含 relay 侧（9001/NIP-43 + kind:5/9005）、配置侧（环境变量 + 重启 +\n   outbox 丢弃）、agent NIP-OA 重签、验证与演练清单。\n5. **诚实标注**：文档 §5 明确 quye.com 当前是官网静态页、D4/D5 卡未 land，\n   本卡认证在 fb98 本地 relay（同栈 Buzz 0.3.0，NIP-42 支持）上完成，未伪称已上公开 relay；\n   给出 D4/D5 land 后用 `D6_RELAY_WS/D6_RELAY_TAG=wss://quye.com` 复验的切换方式。\n6. **自查**：`grep nsec` 无明文；`git check-ignore .d6/` 确认已忽略。\n\n## 产物\n\n- 新增 `docs/d6-身份体系.md`（110 行，身份模型表 + 认证记录 + 轮换预案 + 环境事实）\n- 新增 `scripts/d6-identity.sh`（密钥生成/取用 + 认证验证主脚本）\n- 新增 `scripts/d6_nip42_auth.py`（纯 Python BIP340 签名 + NIP-42 WS AUTH + npub 派生）\n- 新增 `scripts/d6_ws_proxy.py`（fb98 8443 回环不通时的本地 Host 重写 TCP 代理）\n\n## 验收判据\n\n`test -f docs/d6-身份体系.md` —— 在 FreeBSD worktree 上通过（DOC_EXISTS）。",
+  "error": "",
+  "declared_paths": [
+    "docs",
+    "scripts"
+  ],
+  "changed_files": [
+    "docs/d6-身份体系.md",
+    "scripts/d6-identity.sh",
+    "scripts/d6_nip42_auth.py",
+    "scripts/d6_ws_proxy.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "d14f16d63d7b49819fca03756430eaa6",
+  "rebase_note": "2026-12-06 主控把 task/T-0659 从 abb7862 rebase 到 main 2fa63ca（接上 D4/D5 产物），commit 由 e3d929159482 改写为 3a1b0db31f54。已在 rebase 后新树 3a1b0db31f54 上重跑 verify `test -f docs/d6-身份体系.md` => rc=0 通过；4 个 D6 产物文件内容与原结果完全一致（git diff e3d9291..3a1b0db 仅父提交变化）。NIP-42 认证等运行时记录沿用 worker 在原树上的原始执行。"
+}
