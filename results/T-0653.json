@@ -1,0 +1,47 @@
+{
+  "task": "T-0653",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0653",
+  "base": "main",
+  "head": "1d59129b4b23a802dd0a3c85fc23ff258c2ee2ac",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T10:52:58+08:00",
+  "finished_at": "2026-12-06T11:23:29+08:00",
+  "duration_s": 1831.6,
+  "verify": [
+    {
+      "cmd": "sh scripts/d1d3_accept.sh",
+      "code": 0,
+      "tail": [
+        "[accept] check d3_signatures    PASS",
+        "[accept] check planned_real     PASS",
+        "报告已写入 docs/d1d3-验收.md（60 行）",
+        "[accept] 失败计数：0（其中环境缺失 0）",
+        "[accept] 全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-0653 交付摘要：accept.sh 跨平台可移植（按 §4 patch 落码）\n\n## 做了什么\n把 `scripts/` 里的账户/平台硬假设改造成可配置 + 双方言，并补了可离线跑的可移植性自检。\n\n## 改了哪些\n- `d1_common.sh`：`D1_OS`/`D1_EX_ENV`；`d1_owner_of`/`d1_file_size` 按 `D1_STAT_STYLE` 分派 GNU(`-c`)/BSD(`-f`) 互回退；`d1_home_of` 走 `getent`→`pw`→`~user`；`d1_as_owner` 支持 `D1_AS_OWNER=0`/`D1_OWNER`，属主无账户直接 78 并给解法；新增 `d1_sha256`、`d1_shadow_src`（`git archive` + `safe.directory`）、`d1_build_root`；`d1_relay_container_ip` 支持 `D1_RELAY_CONTAINER_IP`/`D1_PODMAN=auto|sudo|none`（rootless→docker→sudo）。\n- `d1_web_build.sh` / `d1_cli_build.sh`：构建根走 `d1_build_root`（源码不可写自动影子副本）；`stat -f %z`→`d1_file_size`；dist 求和改 python `os.walk`；json 增 `build_root`。\n- `d1_event_roundtrip.sh`：relay 无容器 IP 时 78 + 解法提示。\n- `d1d3_accept.sh`：环境指纹行 + `.d1d3/env.txt`；78（环境缺失）与 1（产物红）分开计数与退出；新增复核 `d1_portable`。\n- `d3_smoke.sh` / `d1d3_d3probe.sh`：buzz 二进制优先读 `.d1/cli_path`。\n- 新增 `d1_common_selftest.sh`（假 GNU stat/getent + 无 pw，15 项断言）。\n\n## 验证\n- `sh scripts/d1_common_selftest.sh` → 15/15。\n- `sh scripts/d1d3_accept.sh` → rc=0：六步 26/19/6/1/2/2s，五项复核全 PASS。\n- `D1_AS_OWNER=0 sh scripts/d1_web_build.sh` → rc=0，影子副本构建，产物与基线逐字节一致（dist 2855921B / 13 文件 / index 390B）。\n\n## 遗留\n1. 真 Linux 容器整轮未跑（本机只能模拟）；那边应 `D1_AS_OWNER=0 sh scripts/d1d3_accept.sh`。\n2. `D1_AS_OWNER=0` 的 cli 构建未跑完：影子副本内 cargo 要从 github 拉 sqlx/mesh-llm git 依赖，fb98 速度≈20KB/s，12 分钟处主动停止；非脚本问题，容器需预热 `~/.cargo` 或 vendor。\n3. 卡片 `machine_requirements: os=freebsd` 与 `.pyc` 入库问题不在本卡 paths 内。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/d1d3-环境欠账.md",
+    "docs/d1d3-验收.md",
+    "scripts/d1_cli_build.sh",
+    "scripts/d1_common.sh",
+    "scripts/d1_common_selftest.sh",
+    "scripts/d1_event_roundtrip.sh",
+    "scripts/d1_web_build.sh",
+    "scripts/d1d3_accept.sh",
+    "scripts/d1d3_d3probe.sh",
+    "scripts/d3_smoke.sh"
+  ],
+  "out_of_paths": [],
+  "lease_id": "725bcd8e2048450093f84107da6fab12"
+}
