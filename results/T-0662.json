@@ -1,0 +1,39 @@
+{
+  "task": "T-0662",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0662",
+  "base": "main",
+  "head": "8d0c6613bf7079d58091280d08bdc4ef27e8428d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-07T00:31:26+08:00",
+  "finished_at": "2026-12-07T00:45:02+08:00",
+  "duration_s": 816.9,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q bridge/tests contracts",
+      "code": 0,
+      "tail": [
+        "....................................                                     [100%]",
+        "36 passed in 5.54s"
+      ]
+    }
+  ],
+  "summary": "D9 频道生命周期已落 bridge 代码：一卡一 private stream 频道 task-<tid>，人钥 owner/agent member，账本记 channel 并按名复用；36 passed + validator 22 项；fb98 真 relay 冒烟通过。docs 新增 d9-频道生命周期.md。paths=docs 导致 bridge 两文件落 out_of_paths，建议后续把 paths 补成 bridge,docs。",
+  "error": "",
+  "declared_paths": [
+    "docs"
+  ],
+  "changed_files": [
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py",
+    "docs/d9-频道生命周期.md"
+  ],
+  "out_of_paths": [
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py"
+  ],
+  "lease_id": "b9712cf575d54e5a883b8f9c7a12d3a3"
+}
