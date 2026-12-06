@@ -1,0 +1,34 @@
+{
+  "task": "T-0660",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0660",
+  "base": "main",
+  "head": "a6db516f1d63609625b1b59c20381f126fd1bec1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T20:01:59+08:00",
+  "finished_at": "2026-12-06T20:42:56+08:00",
+  "duration_s": 2457.4,
+  "verify": [
+    {
+      "cmd": "test -f docs/d7-公开复验.md",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0660 提交说明\n\n公开复验仍被「比赛 ECS 未到位」阻塞：`quye.com:443` 现为既有 nginx 老官网（`/_liveness` 404、NIP-11 返 HTML、8443/3000 不通），本轮不伪造公开结果。\n\n已做实：D4 编排 `podman-compose config` 通过、relay 三路径健康（Win10 经 LAN 200/ok）；D5 在 fb98 真起 Caddy 2-alpine 做 TLS 反代等价验证（`/_liveness` 经 TLS 200/ok，Win10 亦通）；D6 三类身份本地复跑全绿（三条 NIP-42 `OK true`、三条 kind:1 `accepted:true`），并额外经 wss 完成三类 NIP-42。\n\n产物：`docs/d7-公开复验.md`（判据对照、公网探测、本地等价证据、与本地 relay 差异表、遗留问题、ECS 到位当天执行清单）。已顺带记录两处遗留：`deploy/tls-go-live.sh` 被注释引用但不存在；fb98 `127.0.0.1:19844` 有 T-0659 遗留代理进程占默认端口。",
+  "error": "",
+  "declared_paths": [
+    "docs"
+  ],
+  "changed_files": [
+    ".hive/summary.md",
+    "docs/d7-公开复验.md"
+  ],
+  "out_of_paths": [
+    ".hive/summary.md"
+  ],
+  "lease_id": "3883481081284810b0e1b701c61b6219"
+}
