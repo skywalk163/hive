@@ -1,0 +1,35 @@
+{
+  "task": "T-0654",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0654",
+  "base": "main",
+  "head": "533115e3de9972f869d2fe0da2031642e9b5cbb1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T11:13:33+08:00",
+  "finished_at": "2026-12-06T11:16:09+08:00",
+  "duration_s": 156.8,
+  "verify": [
+    {
+      "cmd": "python scripts/check_degen_report.py",
+      "code": 0,
+      "tail": [
+        "OK 退化排查_2026-12.md：7364 字节，11 处锚点齐全"
+      ]
+    }
+  ],
+  "summary": "# T-0654 交付摘要\n\n把「代码内容退化」的排查结果落到仓库，作为 T-0629 之后、T-0630 之前的一手证据。\n\n- 做了什么：写 `reports/退化排查_2026-12.md`，把三条排除项（数据 / 贪心 / 预算）与主因（能力与监督不足）连同作业号、口径定义、失败形态表一次写清；新增 `scripts/check_degen_report.py` 做报告自检（锚点 11 处 + 体量下限）。\n- 结论：语料同字符连段 ≥20 仅 0.07%（无 `=====` 样板）→ 不是背数据；采样解码后重复行 1/60→11/60、语义仍 0 → 贪心不是主因；160 与 480 截断同为 179/220 → 预算无关；@480 失败中 ParseError 58.2%、LexerError 18.2%、跑通但答案错 20.5%（45 条全错）→ 能力/监督问题。\n- 改了哪些文件：`reports/退化排查_2026-12.md`（新增）、`scripts/check_degen_report.py`（新增）。\n- 验证：`python scripts/check_degen_report.py` → `OK 退化排查_2026-12.md：7364 字节，11 处锚点齐全`。\n- 遗留风险 1：生成侧数字来自 S3 单臂、220 题，未做四臂横向复核；若要推广到 S0/S1/S2 需要重跑。\n- 遗留风险 2：语料扫描脚本留在工作区 `outputs/scan_degen_t0629.py` 未入库（不在本卡 paths 内），复现需从该路径取。\n- 遗留风险 3：报告对「语义为何 0」只给了失败形态分布，没有做消融（数据量 / 底座容量 / 训练步数），G2 语义门槛的路线决策仍需另开卡。",
+  "error": "",
+  "declared_paths": [
+    "reports/退化排查_2026-12.md",
+    "scripts/check_degen_report.py"
+  ],
+  "changed_files": [
+    "reports/退化排查_2026-12.md",
+    "scripts/check_degen_report.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "370a501ec2bd4691836581aa23370057"
+}
