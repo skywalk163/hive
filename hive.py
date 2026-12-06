@@ -266,6 +266,31 @@ def iter_card_files(root) -> "list[Path]":
     return out
 
 
+def next_task_id(root) -> str:
+    """下一个可用任务号：与 :func:`iter_card_files` 同一口径（含项目子目录）。
+
+    T-0656：`task new` / `draft` 过去只扫 `tasks/T-*.md` 顶层，看不到
+    `tasks/<project>/` 里更大的号——两个项目并行建卡时就会发出已被占用的号。
+    result store 用**全局任务号**作 key，一撞号就串结果（T-0654 实测）。
+
+    这里取热卡全集的最大号 +1，再做一次唯一性兜底：`tasks/` 下任意层级
+    （含 archive 与暂不合法的历史目录）已有同名卡就继续递增，绝不复用旧号。
+    """
+    root = Path(root)
+    nums = []
+    for p in iter_card_files(root):
+        bits = p.stem.split("-")
+        if len(bits) > 1 and bits[1].isdigit():
+            nums.append(int(bits[1]))
+    taken = {p.stem for p in (root / "tasks").rglob("T-*.md")}
+    n = max(nums, default=0)
+    while True:
+        n += 1
+        tid = f"T-{n:04d}"
+        if tid not in taken:
+            return tid
+
+
 # 端口默认值的唯一来源是 hive_ports.py。缺这个模块（例如老协调仓只拷了
 # hive.py）时退回内置默认，不能让所有命令都起不来。
 try:
@@ -8315,10 +8340,7 @@ class Hive:
         旧备注和旧的重试次数。派生新卡更干净；原卡不删（怕忘），由人确认后再 close。
         """
         tid = str(card.get("id") or "")
-        ids = [int(p.stem.split("-")[1])
-               for p in iter_card_files(self.dir)
-               if p.stem.split("-")[1].isdigit()]
-        new_id = f"T-{max(ids, default=0) + 1:04d}"
+        new_id = next_task_id(self.dir)
         new_title = (title or "").strip() or f"（由 {tid} 拆分）{card.get('title') or ''}"
 
         body = (f"> 源自搁置卡 {tid}"
@@ -10674,9 +10696,7 @@ def cmd_task(args) -> None:
         return
     if not args.title or not args.repo:
         raise HiveError("task new 需要 --title 和 --repo")
-    ids = [int(p.stem.split("-")[1]) for p in (h.dir / "tasks").glob("T-*.md")
-           if p.stem.split("-")[1].isdigit()]
-    tid = args.id or f"T-{max(ids, default=0) + 1:04d}"
+    tid = args.id or next_task_id(h.dir)
     project = check_project_slug(getattr(args, "project", None))
     # T-0606：系列是只读逻辑组，只落两个字段，不改变领取与状态机。
     series_name, series_role = "", ""
@@ -10695,7 +10715,8 @@ def cmd_task(args) -> None:
     elif getattr(args, "series_role", None):
         raise HiveError("--series-role 必须和 --series 一起给")
     rel = card_relpath(tid, project)
-    if (h.dir / rel).exists():
+    # 显式 --id 也要跨项目查重：同号两份卡会让 result store（全局任务号作 key）串结果。
+    if iter_card_paths(h.dir, tid):
         raise HiveError(f"{tid} 已存在")
     body = ""
     if args.body_file:
@@ -11083,10 +11104,8 @@ def cmd_draft(args) -> None:
             raise HiveError("草稿有问题，不转正（先改 drafts/ 里的内容再试）")
         for w in warns:
             log(f"提醒：{w}")
-        ids = [int(p.stem.split("-")[1]) for p in (h.dir / "tasks").glob("T-*.md")
-               if p.stem.split("-")[1].isdigit()]
-        tid = args.id or f"T-{max(ids, default=0) + 1:04d}"
-        if (h.dir / "tasks" / f"{tid}.md").exists():
+        tid = args.id or next_task_id(h.dir)
+        if iter_card_paths(h.dir, tid):
             raise HiveError(f"{tid} 已存在")
         card = {
             "id": tid, "title": data.get("title"), "repo": data.get("repo"),
@@ -11109,9 +11128,7 @@ def cmd_draft(args) -> None:
         return
     # new
     repo = args.repo or "hive"
-    ids = [int(p.stem.split("-")[1]) for p in (h.dir / "tasks").glob("T-*.md")
-           if p.stem.split("-")[1].isdigit()]
-    tid = f"T-{max(ids, default=0) + 1:04d}"
+    tid = next_task_id(h.dir)
     name = args.file or f"{tid}.md"
     if (ddir / name).exists():
         raise HiveError(f"草稿 {name} 已存在")
