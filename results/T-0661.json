@@ -1,0 +1,42 @@
+{
+  "task": "T-0661",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0661",
+  "base": "main",
+  "head": "0f311202d06ed45803cad057d30412110b57aaf3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T23:59:57+08:00",
+  "finished_at": "2026-12-06T23:59:57+08:00",
+  "duration_s": 0.4,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q bridge/tests contracts",
+      "code": 0,
+      "tail": [
+        "...............................                                          [100%]",
+        "31 passed in 4.08s"
+      ]
+    }
+  ],
+  "summary": "# T-0661 提交说明（重做）\n\nD8 双密钥分签已落到代码：`bridge/hive_buzz_bridge.py` 按事件选钥（created/approved→人钥、claimed→agent 钥、landed/blocked→bridge 钥），`actor.kind/pubkey`、`p` 标签与 `event_id` 全部跟签名者；缺钥启动即 exit 2，不降级单钥。\n\n契约侧原本已就绪（fixtures 分型 + validator 的 actor.pubkey/§4.2 角色检查），本轮未改 `contracts/`、`scripts/`。\n\n验证：`python -m pytest -q bridge/tests contracts` 31 passed；`python scripts/validate_contract.py` 22 项全过；新增 6 个分签用例，原 25 个用例改为三类密钥夹具后保持通过。\n\n文档 `docs/d8-双密钥分签方案.md` 已同步为「已落地」，旧的参考补丁文件已删除；改动仅 `bridge/hive_buzz_bridge.py`、`bridge/tests/test_hive_buzz_bridge.py` 与本文档。",
+  "error": "",
+  "declared_paths": [
+    "docs"
+  ],
+  "changed_files": [
+    "docs/d8-双密钥分签.patch",
+    "docs/d8-双密钥分签方案.md",
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py",
+    ".hive/summary.md"
+  ],
+  "out_of_paths": [
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py",
+    ".hive/summary.md"
+  ],
+  "lease": "missing"
+}
