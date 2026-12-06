@@ -1,0 +1,40 @@
+{
+  "task": "T-0655",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0655",
+  "base": "main",
+  "head": "abb786264bd42aee988108adb6ba99167b8d59e9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T13:57:15+08:00",
+  "finished_at": "2026-12-06T14:03:52+08:00",
+  "duration_s": 397.8,
+  "verify": [
+    {
+      "cmd": "sh scripts/d1_common_selftest.sh",
+      "code": 0,
+      "tail": [
+        "[selftest] ok   d1_relay_container_ip(PODMAN=none) 退出码",
+        "[selftest] ok   d1_shadow_src 生成可写副本且不带 .git",
+        "[selftest] ok   d1_build_root(AS_OWNER=0, 可写) 用源码本身",
+        "[selftest] ok   d1_build_root(不可写) 退到影子副本",
+        "[selftest] os=FreeBSD 通过 17，失败 0"
+      ]
+    }
+  ],
+  "summary": "# T-0655 交付摘要：自检 stat shim 改纯 mock，Linux/FreeBSD 双平台可跑\n\n> 编号说明：原卡面写在 T-0654，但 T-0654 在 store 里已被另一张卡（退化排查报告，scnet-win 交付）占为 done，`take` 拒绝（\"已经有结果或已关闭\"）。为避免覆盖别人的结果记录，用同一份卡面正文新开 **T-0655** 承接，未动 T-0654。\n\n## 做了什么\n把 `d1_common_selftest.sh` 里\"靠宿主 `stat -f` 模拟 GNU\"的假工具链换成纯 mock，让自检在任何平台都跑同一套断言。\n\n- `stat` shim：只认 `-c`，`%U→selftest-user`、`%s→1234`、`%a→644`，**不再调用宿主 stat**（Linux 上 `stat -f` 是查文件系统，会吐\"块：总计…\"，正是上一版恒红 3 项的根因）。\n- `getent` shim：只认 `getent passwd someuser`，其它用户明确失败——避免\"任意账户都存在\"把 `无账户 → 78` 的断言带偏；`pw` shim 恒失败模拟 Linux。\n- BSD 专属断言（`d1_owner_of(bsd)`、`d1_file_size(bsd)`）按 `D1_OS` 判存在性，不是放宽。\n- 新增 `D1_SELFTEST_FAKE_OS=Linux`：假 `uname` 把整轮伪装成 Linux，可在 FreeBSD 上跑通 Linux 分支。\n- 样例文件固定 1234 字节，让 mock 值与真实 `stat` 的期望统一；另加一条\"方言选错必须回退\"的断言（gnu 方言在 BSD 上回 bsd / bsd 方言在 Linux 上回 gnu）。\n- `docs/d1d3-环境欠账.md` 增 §8.4 记录上述改动与两种运行方式的结果。\n\n## 验证\n- `sh scripts/d1_common_selftest.sh`（FreeBSD 15.1）→ **17/17 通过**，`os=FreeBSD`。\n- `D1_SELFTEST_FAKE_OS=Linux sh scripts/d1_common_selftest.sh`（同一台机）→ **15/15 通过**，`os=Linux`（2 项 BSD 专属按方言跳过）。\n- 附带回归 `sh scripts/d1d3_accept.sh` → rc=0（六步 + 五项复核全 PASS，含 `d1_portable`）。\n\n## 遗留\n- 真 Linux 容器上还需跑一次原生自检确认（预期 15/15、`os=Linux`）；本机只能伪装。\n- 卡片编号冲突（T-0654 被占）建议主控侧统一：要么给这类 followup 顺延发号，要么允许 reopen 时保留旧结果快照。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/d1d3-环境欠账.md",
+    "docs/d1d3-验收.md",
+    "scripts/d1_common_selftest.sh"
+  ],
+  "out_of_paths": [],
+  "lease_id": "db7fa12ea2b44ac0ba457c00dc76fda4"
+}
