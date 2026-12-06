@@ -1,0 +1,38 @@
+{
+  "task": "T-0657",
+  "agent": "workbuddy-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0657",
+  "base": "main",
+  "head": "d39362bcae18207efe11f457aca8bfe70562ac22",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T15:02:25+08:00",
+  "finished_at": "2026-12-06T07:27:39+00:00",
+  "duration_s": 1514.1,
+  "verify": [
+    {
+      "cmd": "curl -sf http://127.0.0.1:8443/_liveness",
+      "code": 0,
+      "tail": [
+        "ok"
+      ]
+    }
+  ],
+  "summary": "# T-0657 交付说明（D4 云底座：relay 全栈 + 健康检查）\n\n## 做了什么\n- 在 `deploy/` 写好 relay 全栈编排：`compose.yml`（relay/redis/minio/minio-init 四件套，\n  镜像锁 `ghcr.nju.edu.cn/block/buzz:0.3.0`，对外 8443，BUZZ_WEB_DIR 指向镜像内静态资源，\n  git/redis/minio 三类数据卷落盘、redis AOF）、`.env.example`（无真实密钥）、\n  `.gitignore`（挡 `.env`）、`loopback-health.sh`（本机回环绕行，up/down/check）。\n- 在 `docs/d4-云底座.md` 记录 ECS 规格、容器清单与镜像 tag、开放端口(8443)、\n  双路径健康检查结果、NAT/反射抓包根因、踩坑与绕行、2核4G 降配与 D5–D8 边界。\n- 未改 D1–D3 已 land 的契约/bridge/脚本，未写入任何 token 或密钥（已扫）。\n\n## 跑了什么验证\n- 卡面判据 `curl -sf http://127.0.0.1:8443/_liveness` → **ok，rc=0**（提交前实测）。\n- 容器 IP 直连 `10.89.1.114:3000/_liveness` → 200；relay 日志有 NIP-98 认证成功、\n  kind 1 签名事件写入成功（peer 来自 LAN），证明协议链路在跑。\n- `sh deploy/loopback-health.sh check` → 两条本机路径均 HTTP 200。\n- 只改 `docs`/`deploy` 两处 paths；`git status` 无越界改动。\n\n## 环境与绕行（关键）\n- 比赛 ECS 尚未到位，按卡面边界在本地 fb98 做等价验证；上线步骤写进 doc，ECS 当天只做复制+起容器+验健康。\n- fb98 上 relay/redis/minio 三容器 Up 2 天、第三方 LAN 客户端认证正常；但本机自访问\n  `:8443` 因 pf `cni-rdr` 的 rdr 与 conmon 端口转发叠加（抓包见 SYN→SYN-ACK→RST）超时。\n  用 `deploy/loopback-health.sh up` 在 127.0.0.1:8443 加用户态转发+作用域 pf 规则绕行后判据通过；\n  该绕行是 FreeBSD/pf 专属，Linux ECS（Docker nat hairpin）不需要，脚本可一键 down 撤销。\n\n## 遗留风险\n- 真正的「另一台机器 -> ECS_IP:8443」公网验证需 ECS 到位当天补做；当前 LAN 基线已证明可连+可认证。\n- `.env` 认证开关沿用 fb98 演示期 false，评审前需按 D5/D8 收紧。\n- Postgres 未进 compose（沿用 fb98 宿主机 :55432），ECS 需备同机或云数据库并按需加 host-gateway。",
+  "error": "",
+  "declared_paths": [
+    "docs",
+    "deploy"
+  ],
+  "changed_files": [
+    "deploy/.env.example",
+    "deploy/.gitignore",
+    "deploy/compose.yml",
+    "deploy/loopback-health.sh",
+    "docs/d4-云底座.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "8f77e9d22fa141bdbc6f53d4596b91b4"
+}
