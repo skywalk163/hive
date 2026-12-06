@@ -1,0 +1,54 @@
+{
+  "task": "T-0650",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0650",
+  "base": "main",
+  "head": "7c41059aab58aec29a6cab2a8f13657e00dd56c5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T07:12:26+08:00",
+  "finished_at": "2026-12-06T07:57:41+08:00",
+  "duration_s": 2715.2,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q bridge/tests",
+      "code": 0,
+      "tail": [
+        ".........................                                                [100%]",
+        "25 passed in 0.59s"
+      ]
+    },
+    {
+      "cmd": "sh scripts/d3_smoke.sh",
+      "code": 0,
+      "tail": [
+        "[d3smoke]    relay=2 条，账本=2 条",
+        "[d3smoke] 3/4 立刻重跑（应 0 新增）",
+        "[d3smoke]    重跑后仍是 2 条（already_created × 2）",
+        "[d3smoke] 4/4 密钥不外泄 / event id 一致",
+        "[d3smoke] PASS：dry-run ≥1 条；真发 2 条；重跑 0 新增；密钥未落日志"
+      ]
+    }
+  ],
+  "summary": "# T-0650 交付摘要：D3 bridge 只读投影最小骨架\n\n结论：hive 卡片状态能以只读方式投影成 Buzz 签名事件，链路可跑通且幂等可证。`python3 -m pytest -q bridge/tests`（25 项）与 `sh scripts/d3_smoke.sh` 在 fb98 上均 rc=0。\n\n## 交付\n\n- `bridge/hive_buzz_bridge.py`：只读投影器。读卡（`hive task list --json` + 卡面 md，CLI 不可用退化到 md）、拼契约 v0 事件（45001 线程根 / 45003 状态回复）、`buzz raw publish --event-json` 真签名发送；`--dry-run` / `--once`；退出码 0/2/3/4。\n- `bridge/tests/`：25 项离线单测（front matter 解析、状态映射、标签/信封、根事件顺序、幂等重跑、duplicate 视为成功、relay 不可达 exit 3、私钥不外泄、缺 lease/缺 result 跳过、store 租约合并）。\n- `scripts/d3_smoke.sh` + `scripts/d3_fake_relay.py`：端到端自检，用 buzz-cli 真签名打到本地 fake relay（只实现 `POST /events` 并按 id 去重），不污染生产频道；`D3_REAL_RELAY=1` 才打真 relay。\n- `bridge/README.md`、`docs/d3-只读投影.md`：运行手册、设计决定、偏差与下一步。\n\n## 关键决定\n\n1. **契约是闸门**：每条事件发出前用 `contracts/events.schema.json` 自检（复用 D2 的 `scripts/validate_contract.py` 校验器），过不了就跳过并记 `contract_violation`，不发假事件。\n2. **created_at 不用 now()**：取卡面 `created` / lease `claimed_at` / result `finished_at`，同 idem 模板逐字节稳定 → 同事件 id；本地算出的 id 与 relay 回的 `event_id` 比对，不一致就告警。\n3. **顺序**：首次看到已是 running/done 的卡，本轮只补 `card.created`（日志 `root_first`），迁移下一轮发，避免 NIP-10 “Unknown parents rejected”。\n4. **必须合并两处租约来源**：`hive lease list --json` 只有 file 后端的 11 条老租约；store 后端（cluster serve --claim-backend store）的租约只在 `hive status --json` 的行上。T-0650 实测就查不到 `lease`，合并后 `card.claimed` 才发得出来。只在“有卡 running 且缺租约”时才拉 status（它慢一个量级）。\n\n## 与契约的已知偏差（写进 docs §5，不藏着）\n\n- **签名者**：全部由 bridge 服务密钥签，`actor.kind=\"bridge\"`；契约 §4.2 要求 created 由人、claimed 由 agent 签。只读骨架不冒充人类/agent 身份，D8 用双密钥或契约 v1 的 mirror 语义补。\n- **频道**：复用 `BUZZ_CHANNEL_UUID`/`BUZZ_CHANNEL_MAP` 指定频道 + 一卡一线程，未做 9007 建 `task-<tid>` 私有频道（属写路径）。\n- **approved**：不发（hive 里没有审批记录可读，硬造即假事件），D8 审批回写时一起做。\n\n## 边界遵守\n\n- 只动 `bridge/`、`scripts/`、`docs/`；未改 `~/buzz`、未重启 relay、未动容器、未动其它任务卡与 agents 配置。\n- 未写入任何 token/密钥：私钥只经 `BUZZ_PRIVATE_KEY` 进子进程环境，日志统一 `redact()`，smoke 扫全部日志与账本断言私钥不出现。\n\n## 证据\n\n- pytest：25 passed。\n- smoke：dry-run 2 条 → 真发 2 条（relay=账本=2）→ 重跑 0 新增（already_created × 2）→ 私钥未落日志 → 本地 id 与 relay 一致。\n- 真实 hive 仓连跑三遍：第 1 遍 4 条 created；第 2 遍 2 条 landed（T-0648/0649）+ 1 条 claimed（T-0650）；第 3 遍 0 条，relay 累计 7 条无重复 id。\n\n## 遗留\n\nD8 起：审批回写、每卡频道（9007）、双密钥签名、常驻调度（cron 包 `--once`）。",
+  "error": "",
+  "declared_paths": [
+    "bridge",
+    "scripts",
+    "docs"
+  ],
+  "changed_files": [
+    "bridge/.gitignore",
+    "bridge/README.md",
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/conftest.py",
+    "bridge/tests/test_hive_buzz_bridge.py",
+    "docs/d3-只读投影.md",
+    "scripts/d3_fake_relay.py",
+    "scripts/d3_smoke.sh"
+  ],
+  "out_of_paths": [],
+  "lease_id": "e67928c3a05448caa6fac3ce8c2063ad"
+}
