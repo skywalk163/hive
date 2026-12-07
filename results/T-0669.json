@@ -1,0 +1,41 @@
+{
+  "task": "T-0669",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0669",
+  "base": "main",
+  "head": "a299871f63b126d370b6d87302a079bac135dcef",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-07T11:14:33+08:00",
+  "finished_at": "2026-12-07T11:48:18+08:00",
+  "duration_s": 2025.3,
+  "verify": [
+    {
+      "cmd": "bash tests/run_pytest.sh tests/test_verify_recipe.py",
+      "code": 0,
+      "tail": [
+        ".....................................                                    [100%]",
+        "37 passed in 7.01s"
+      ]
+    }
+  ],
+  "summary": "# T-0669 交付说明（scnet-win）\n\n## 结论\n\n把「判据该怎么写」固化成了可执行的守卫 + 文档，验收命令 `bash tests/run_pytest.sh tests/test_verify_recipe.py`\n**37 passed / rc=0**（9.3s，纯文本扫描，不跑套件）。\n\n## 改了什么\n\n- 新增 `tests/test_verify_recipe.py`：解析卡面 front matter 的 `verify:`（块列表 / 行内两种写法，\n  含 `&&` 链、重定向、`-k/-o` 选项值），判「裸全量」并给出改写建议；只判活跃卡\n  （done/closed/archived 是历史事实，不追改）；扫描 547 张卡约 1.3s。\n- 新增 `tests/verify_recipe_allowlist.txt`：单卡豁免清单，**每条必须写原因**，不写会被守卫拒收；\n  不收目录级白名单。\n- 改 `CONTRIBUTING.md`：新增 §1.1「verify 判据三层规矩」——单卡定向 / 全量走 `check_full_baseline.py` /\n  守卫静态扫；给出正反例、后果（2023 例约 100 分钟、4 红 16 error 必然 rc≠0）、Windows 假红与\n  `verify_requires: [freebsd]` 的写法；顺手把原文里那条 `timeout 600 python -m pytest -q` 反例从\n  「推荐写法」改成「反例」。\n\n## 判红口径（不放宽断言）\n\n裸全量 = pytest 调用没有任何定向目标（`pytest -q`、`pytest tests`、`pytest .`、`run_pytest.sh` 不带子集）；\n全量唯一合法通道是 `check_full_baseline.py`。定向文件/目录/`::nodeid`、非 pytest 判据一律放行。\n\n## 守卫有效性自证\n\n在 `tasks/` 造临时违规卡（`timeout 600 python3 -m pytest -q </dev/null`）→ 守卫 **2 failed**（指名该卡「裸全量」）；\n删除后 **34 passed** 恢复绿。该过程已固化成用例 `test_guard_turns_red_on_a_bad_card_and_green_after_delete`。\n\n## 现存违规\n\n全仓 547 张卡、活跃 19 张（ready 9 / shelved 7 / blocked 1 / closed 2 之外）：**零违规**。T-0656 已是定向集合\n（`tests/test_task_id_no_collision.py tests/test_project_namespace.py`），无需改卡；未动任何其它卡面。\n\n## 回归\n\n`test_docs* + test_verify_* + test_run_stdin` 51 passed / 1 skipped；`test_task_id_no_collision +\ntest_project_namespace + test_card_field_preserve` 16 passed（本机 git 重，8 分钟）。未跑全量（本卡不解决套件慢，见 T-0670）。\n\n## 风险\n\n- 守卫按「有没有定向目标」判，绝对路径指向本仓 `tests/` 的极少数写法可能漏判（故意不拦跨仓\n  `bridge/tests` 之类，避免误伤 hiveteam 卡）；这类写法在活跃卡里目前不存在。\n- 本机没有 `bash` 在 PATH，验收是经 `hive_compat` 垫片落到 Git for Windows 的 bash 跑通的；0.88 上原生命令等价。",
+  "error": "",
+  "declared_paths": [
+    "tasks",
+    "tests",
+    "docs"
+  ],
+  "changed_files": [
+    "CONTRIBUTING.md",
+    "tests/test_verify_recipe.py",
+    "tests/verify_recipe_allowlist.txt"
+  ],
+  "out_of_paths": [
+    "CONTRIBUTING.md"
+  ],
+  "lease_id": "5ee10ad4c30c4a25b965b072fc28d1e9",
+  "controller_fix_note": "2026-12-07 主控修复 flaky 断言后 head 由 29294252730e 更新为 a299871f63b1：test_guard_runs_in_seconds 原用 cost<10s，实测同机扫 547 卡 8s~19s 波动（load avg 16），5 次跑 pass=2 fail=3 构成 flaky 假红。改为 60s 防退化护栏 + 补 scanned is not None 确定性断言。修复后在 load 16 下 37 passed/39.89s；守卫拦违规能力经自证不变（造违规卡仍变红）。"
+}
