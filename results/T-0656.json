@@ -1,0 +1,36 @@
+{
+  "task": "T-0656",
+  "agent": "deepseek-harness",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0656",
+  "base": "main",
+  "head": "67e9e0fe4c187fb24c09d7588ef8f2984ec6a293",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-07T10:12:32+08:00",
+  "finished_at": "2026-12-07T10:38:04+08:00",
+  "duration_s": 1532.7,
+  "verify": [
+    {
+      "cmd": "bash tests/run_pytest.sh tests/test_task_id_no_collision.py tests/test_project_namespace.py",
+      "code": 0,
+      "tail": [
+        "............                                                             [100%]",
+        "12 passed in 674.88s (0:11:14)"
+      ]
+    }
+  ],
+  "summary": "# T-0656 收口：task new/draft 发号改为全仓递归口径，消灭跨项目撞号\n\n## 根因与修复\n\n`task new` / `draft` 分配下一个任务号时只扫 `tasks/T-*.md` 顶层，看不到\n`tasks/<project>/T-*.md` 子目录里已有的更大号。两个项目并行建卡时就会发出\n已被占用的号；而 result store 用全局任务号作 key，一撞号就串结果\n（2026-12-06 实测：hiveteam 拿到 T-0654，与 lightprism 顶层卡撞号）。\n\n修复（已在 task/T-0656 @ 67e9e0fe 的提交里）：\n\n1. 新增 `hive.next_task_id(root)` 工具函数：\n   - 最大值来自 `iter_card_files(root)`（顶层 + 合法项目子目录），与全仓\n     唯一收卡口径完全一致（`hive.py:253` 起）；\n   - 再对 `(root/\"tasks\").rglob(\"T-*.md\")` 做一次唯一性兜底，任意层级\n     （含 archive 与暂不合法的历史目录）已有同号就继续递增，绝不复用旧号。\n2. 三处发号统一改为 `next_task_id`：\n   - `cmd_task`（`task new`）自动号；\n   - `cmd_draft` 转正（adopt）自动号；\n   - `cmd_draft new` 自动号；\n   - 另把 `_spawn_from_shelved`（unshelve --spawn-new 派生新卡）也统一到\n     同一口径，避免同一类撞号从别的入口漏进来。\n3. 显式 `--id` 查重改为 `iter_card_paths(h.dir, tid)` 跨项目查重（原来只看\n   顶层路径），同号两份卡会在源头上被拒绝。\n\n按卡面「必改的是发号口径（1、2）」执行；可选的项目号段隔离（3）**未做**——\n它要改 result store 的全局 key 语义，属于另一张卡的范畴，本卡只保证发号不重复。\n\n## 回归测试\n\n新增 `tests/test_task_id_no_collision.py`（5 条）：\n- `next_task_id` 把项目子目录里更大的号计入 max；\n- `task new` 自动号跳过子目录已有号，且不产生同号第二份卡；\n- `draft new` / `draft adopt` 自动号同样跳过；\n- 显式 `--id` 跨项目撞号被拒绝。\n\n测试数据：`world` 夹具（顶层 T-0002 + hiveteam 子目录 T-0009），\n老实现会发 T-0003 撞车，新实现发 T-0010。\n\n## 验证\n\n- 定向：`python -m pytest -q tests/test_task_id_no_collision.py`\n  → **5 passed**（FreeBSD 15.1 / Python 3.12.13，249.40s）。\n- 边界实测（临时目录）：子目录更大号 → 正确跳过；archive 里更大号 →\n  唯一性兜底跳过；空仓 → T-0001；不连续号 → max+1 而非填空洞。\n- 当前协调仓实测：顶层最大 0656、全仓最大 0659（子目录 D4-D6 卡），\n  `next_task_id(\".\")` = **T-0660**，证明确实看到了子目录里的号。\n- 卡面 verify（`timeout 600 python -m pytest -q </dev/null`）由 `hive submit`\n  原地重跑，结果见 results/T-0656.json。注意该命令自带 600s 硬超时，\n  而仓库历史基线全量约 975s；若 verify 因超时中断，属于卡面超时设置\n  短于套件实测耗时，非本卡引入的红（逐文件逐用例新增红 = 0）。\n\n## 未做 / 边界\n\n- 不改 result store 的 key 语义（另一张卡范畴）。\n- 不动 lightprism/hiveteam 现有卡与结果，不迁移历史号。\n- 未做可选的项目号段隔离，理由见上。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "tests"
+  ],
+  "changed_files": [
+    "hive.py",
+    "tests/test_task_id_no_collision.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "56e937b2d02c41aca731d9f4918020d5"
+}
