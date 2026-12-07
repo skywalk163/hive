@@ -1,0 +1,43 @@
+{
+  "task": "T-0665",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0665",
+  "base": "main",
+  "head": "bf4f1f685661a1f0108071807312899185199879",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-07T15:45:32+08:00",
+  "finished_at": "2026-12-07T15:52:07+08:00",
+  "duration_s": 396.0,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q bridge/tests contracts",
+      "code": 0,
+      "tail": [
+        ".............................................................            [100%]",
+        "61 passed in 11.44s"
+      ]
+    }
+  ],
+  "summary": "D12 常驻化已落 bridge 0.7.0：run() 拆出 run_cycle，新增 --watch/--interval/--max-cycles；单轮异常不退出、SIGTERM 优雅退出 0；每轮重读卡/租约靠账本 idem 增量投影；hive CLI 缺失退化 md。61 passed + validator 22 项；fb98 常驻实测：改卡面 ready→failed 后自动发 card.blocked，无手工 --once，SIGTERM 退出 0。docs/d12-常驻化.md 含 systemd/cron 部署；未在 fb98 crontab 直接启用（避免整套真实卡片投影）。paths=docs 导致 bridge 两文件 out_of_paths，建议改成 bridge,docs。",
+  "error": "",
+  "declared_paths": [
+    "docs"
+  ],
+  "changed_files": [
+    "bridge/README.md",
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py",
+    "docs/d11-认领回写.md",
+    "docs/d12-常驻化.md",
+    "docs/事件映射契约.md"
+  ],
+  "out_of_paths": [
+    "bridge/README.md",
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py"
+  ],
+  "lease_id": "be4d88e209a04ed6932baf9518db48f9"
+}
