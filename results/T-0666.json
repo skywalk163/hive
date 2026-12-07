@@ -1,0 +1,39 @@
+{
+  "task": "T-0666",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0666",
+  "base": "main",
+  "head": "aab0a5433da15452fe966dca67df6be38745a992",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-07T17:17:32+08:00",
+  "finished_at": "2026-12-07T17:27:37+08:00",
+  "duration_s": 605.1,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q bridge/tests contracts",
+      "code": 0,
+      "tail": [
+        "...................................................................      [100%]",
+        "67 passed in 21.20s"
+      ]
+    }
+  ],
+  "summary": "（人工 submit，未写 summary）",
+  "error": "",
+  "declared_paths": [
+    "docs"
+  ],
+  "changed_files": [
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py",
+    "docs/d13-审计镜像.md"
+  ],
+  "out_of_paths": [
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py"
+  ],
+  "lease_id": "1d49916da156440dae59c945289390c7"
+}
