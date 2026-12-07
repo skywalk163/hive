@@ -1,0 +1,61 @@
+{
+  "task": "T-0672",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0672",
+  "base": "main",
+  "head": "bd3c262a668f3ecd4dcb8e756ba8cf1269af709b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-07T23:28:55+08:00",
+  "finished_at": "2026-12-07T23:49:51+08:00",
+  "duration_s": 1256.7,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_dashboard_html.py",
+      "code": 0,
+      "tail": [
+        "...................                                                      [100%]",
+        "19 passed in 0.67s"
+      ]
+    }
+  ],
+  "summary": "# T-0672 交付摘要：P3-L2 看板前端（单文件 HTML）\n\n## 交付物\n\n| 文件 | 说明 |\n| --- | --- |\n| `web/dashboard.html` | 单文件看板：内联 CSS/JS，零外部依赖，离线可开 |\n| `web/sample-summary.json` | 示例数据，结构对齐 `/api/summary`，接口未就绪时自动使用 |\n| `web/README.md` | 数据契约 + 联调说明（给 T-0676/T-0677） |\n| `tests/test_dashboard_html.py` | 19 条验收用例（纯 stdlib + pytest，跨平台） |\n\n## 页面做到了什么\n\n- **顶部大数字**：今日完成 11 / 在跑 agent / 总卡数 555 / 三远端同步灯（hive、hiveteam、light，\n  按 `state`/`behind`/`sync_error` 显示 已同步 / 落后 / 有改动 / 失败）。\n- **五列流水线**：就绪 → 已分配 → 进行中 → 已提交 → 已完成，状态变化时卡片用 FLIP 平移；\n  卡片悬浮/键盘聚焦显示标题、负责人、优先级与最近变更时间。\n- **agent 身份区**：头像方块 + 完成数 + 在跑数 + 最近活动，绿点表示 10 分钟内有活动。\n- **系列进度条**：按 `series` 聚合，显示 `2 / 8 完成 · 25%`，满进度变绿、低进度变琥珀。\n- **事件流**：最近状态迁移，新的在最上面，SSE 新事件高亮 1.8s，最多保留 60 条。\n- **可读性**：全中文标签、`3 分钟前` 相对时间、北京时间判“今日”、空状态友好提示、\n  54px 大数字与高对比深色主题（投影仪可读）、`prefers-reduced-motion` 关动画。\n\n## 数据源与降级\n\n- 首选 `GET /api/summary` + `GET /api/stream`（EventSource）。\n- SSE `onerror` → 关闭连接、切 5 秒轮询、顶部黄条「实时连接断开，轮询中」；20 秒后重试 SSE，\n  重连成功先补拉一次全量再收流。\n- 接口不可用 → 自动读 `web/sample-summary.json` 点亮页面（蓝条说明原因）；`?demo=1` 强制离线演示。\n- 兼容三种输入：聚合对象、`hive status --json` 原始数组（前端自行聚合）、只有 `cards` 的对象；\n  字段名有别名容错，时间支持 ISO8601 与 `YYYY-MM-DD HH:MM:SS`。\n- 后端只上报 1~2 个远端时，同步卡脚注改为「已上报 N 个远端」，不会误称“三个远端都一致”。\n\n## 验证\n\n```\n$ cd <worktree> && python -m pytest -q tests/test_dashboard_html.py\n...................                                                       [100%]\n19 passed in 1.14s\n```\n\n用例覆盖：单文件无外链、HTML 结构与 id 唯一、中文标签、五列顺序、悬浮标题、FLIP、\nSSE 端点与重连补拉、5 秒轮询与提示条、示例数据一致性（total=分项和、事件倒序、tid 存在）、\nJS 引用 id 存在、括号配对（有 node 时追加 `node --check`）。\n\n额外做了三组真实渲染验证（Edge headless 截图，未入库）：\n\n1. `?demo=1`：示例数据下大数字 / 五列 / agent / 系列 / 事件流全部渲染；\n2. `/api/stream` 返回 404：顶部变「轮询中」黄条，数据仍每 5 秒刷新；\n3. 把真实 `hive status --json`（555 张卡）直接当 `/api/summary` 返回：\n   前端聚合成 就绪 5 / 进行中 3 / 已完成 537，agent 24 个、系列 7 个，事件流按完成时间倒序，\n   证明 T-0671/T-0676 未就绪时也能先用真数据演示。\n\n## 边界与后续\n\n- 只读：页面不含任何写操作，也不引用 hive 写子命令。\n- 已完成列只渲染最近 12 张（脚注注明总数），避免 500+ 方块刷屏；列内可滚动。\n- 直接 `file://` 双击打开时浏览器会拦截读取 `sample-summary.json`，页面会提示改用\n  `python3 -m http.server 8080 --directory web`。\n- T-0676 按 `web/README.md` 的字段给 `/api/summary`、按三种帧格式推 `/api/stream` 即可直连；\n  T-0677 联调时只需确认 Caddy 同域反代 `/api/*`。",
+  "error": "",
+  "declared_paths": [
+    "web",
+    "tests"
+  ],
+  "changed_files": [
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py",
+    "deploy/.env.example",
+    "deploy/compose.ecs.yml",
+    "deploy/compose.yml",
+    "docs/d13-审计镜像.md",
+    "docs/d14-闭环验收.md",
+    "docs/d7-ecs-上线记录.md",
+    "scripts/d14_e2e.sh",
+    "scripts/d6_publish_check.py",
+    "scripts/d6_verify_events.py",
+    "tests/test_dashboard_html.py",
+    "web/README.md",
+    "web/dashboard.html",
+    "web/sample-summary.json"
+  ],
+  "out_of_paths": [
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py",
+    "deploy/.env.example",
+    "deploy/compose.ecs.yml",
+    "deploy/compose.yml",
+    "docs/d13-审计镜像.md",
+    "docs/d14-闭环验收.md",
+    "docs/d7-ecs-上线记录.md",
+    "scripts/d14_e2e.sh",
+    "scripts/d6_publish_check.py",
+    "scripts/d6_verify_events.py"
+  ],
+  "lease_id": "867ebb1731c847eaa7f41abeed197c77"
+}
