@@ -15,18 +15,16 @@ Windows 老机器的目录映射都在这里）：
 
 ## 1. 跑测试
 
-统一入口（推荐，已在 CI 与日常使用中出现）：
+统一入口（推荐，已在 CI 与日常使用中出现），**后面必须带定向测试文件**：
 
 ```bash
-bash tests/run_pytest.sh
+bash tests/run_pytest.sh tests/test_version_consistency.py
 ```
 
-如果没有 bash（例如纯 Windows PowerShell），退化成带 stdin 隔离与硬超时的调用：
+如果没有 bash（例如纯 Windows PowerShell），退化成带 stdin 隔离的同类调用：
 
 ```powershell
-python -m pytest -q < $null
-# 或者（Git Bash / MSYS）
-timeout 600 python -m pytest -q </dev/null
+python -m pytest -q tests/test_version_consistency.py < $null
 ```
 
 **`</dev/null`（PowerShell 里的 `< $null`）或 `run_pytest.sh` 必须带上**。原因见 T-0261：
@@ -38,6 +36,48 @@ timeout 600 python -m pytest -q </dev/null
 ```bash
 python -m pytest tests/test_version_consistency.py -q </dev/null
 ```
+
+### 1.1 verify 判据三层规矩（T-0669）
+
+**写卡面之前先读这一节。** T-0656 连挂三次，没有一次是代码问题，全是判据与套件规模
+不匹配。判据只允许落在下面三层里：
+
+| 层 | 用在哪 | 写法 | 耗时 |
+|---|---|---|---|
+| 1. 单卡定向回归 | **卡的 `verify:`** | `bash tests/run_pytest.sh tests/test_x.py`、`python -m pytest -q tests/test_x.py` | 分钟级 |
+| 2. 全量基线 | 独立 job / 收口前 | `python3 tests/check_full_baseline.py`（只判「新增红=0」，存量失败在 `tests/baseline_allowlist.txt`） | 约 100 分钟 |
+| 3. 写法守卫 | 改卡/改判据时 | `bash tests/run_pytest.sh tests/test_verify_recipe.py`（静态扫卡面，不跑套件） | 1~2 秒 |
+
+正例（都能通过守卫）：
+
+```bash
+bash tests/run_pytest.sh tests/test_task_id_no_collision.py tests/test_project_namespace.py
+python -m pytest -q tests/test_x.py -k "撞号 or 命名空间"
+python3 tests/check_full_baseline.py
+test -f docs/known_issues.md
+```
+
+反例与后果：
+
+```bash
+timeout 600 python -m pytest -q </dev/null   # ❌ 裸全量
+```
+
+- 全量 **2023 例**，FreeBSD 约 **100 分钟（6000s）**；600s / 1500s 都必被硬超时杀掉，
+  verify 只会拿到 `code=124`，看起来像「测试挂死」，其实超时比测试本身还短；
+- 即便真跑完，基线里也有 **4 真红 + 16 error**，裸 `pytest -q` **必然 rc≠0**——
+  这条判据永远红灯，谁也不敢信它；
+- `bash tests/run_pytest.sh` 不带参数同样是裸全量，一样判红。
+
+**Windows 假红**：Windows 上 `timeout` / `head` / `grep` / `awk` / `</dev/null` / `!` /
+`$()` 都不可用，POSIX 判据会 `exit 255`「系统找不到指定的路径」。这不是产物坏了，
+是平台不支持。POSIX-only 的判据必须在卡面写 `verify_requires: [freebsd]`（或
+`machine_requirements: [os=linux]`），让 worker 派到 192.168.0.88（FreeBSD 15.1）上跑；
+能写成纯 Python 的判据就不要写成 shell。
+
+守卫 `tests/test_verify_recipe.py` 只判**活跃卡**（`done` / `closed` / `archived` 是历史
+事实，不追改）。确有活跃卡必须整跑套件时，在 `tests/verify_recipe_allowlist.txt` 按
+「卡号/卡路径 + 原因」登记，一条一行、**不写原因会被守卫拒收**；不收目录级白名单。
 
 ## 2. 建卡与改动边界
 
