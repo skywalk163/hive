@@ -1,0 +1,39 @@
+{
+  "task": "T-0671",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0671",
+  "base": "main",
+  "head": "ca0ab77ed4c1ec71c54fc3e488b59dacbeb52193",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-07T23:26:00+08:00",
+  "finished_at": "2026-12-07T23:55:23+08:00",
+  "duration_s": 1763.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_filler_probe.py",
+      "code": 0,
+      "tail": [
+        "............                                                             [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-0671 小结（正文塌缩定位）\n\n## 结论\n\n**不是度量假象，是模型真的在正文中途灌空格。** 三候选逐条：\n\n| 候选 | 判定 | 关键证据 |\n|---|---|---|\n| C 度量假象（`extract_code` 只取第一段） | **排除** | 60 条生成 `multi_segment_tasks=0`、`open_close_mismatch=0`、`first_len==all_len` |\n| A 早退填充 / 空格循环 | **确认** | 同 id 连跑 417（S3）/ 439（S3W），空白占比最高 95.2% |\n| B 词表填充 token | **修正成立** | 连跑的是空白文本 token，不是控制 token/占位符，属解码级退化 |\n\n## 同题对照（30 道 L0，预算 480，约束开，作业 `1371449`）\n\n| 指标 | S3（0.3） | S3W（1.0） |\n|---|---:|---:|\n| 代码 p50 / min / max | 427 / 25 / 703 | 120 / 20 / 1773 |\n| 未截断题 | 3/30 | 9/30 |\n| 同 id 连跑 ≥100 | 4/30 | 9/30 |\n| 空白占比 中位 / 最大 | 45.4% / 91.9% | 44.0% / 95.2% |\n| 带 `<V:…>` | 3/30 | 9/30 |\n\ntoken 分类：S3 13,065 token（structure 60 / decision 78 / validation 3 / unk 780 / text 12,144）；\nS3W 10,357 token（60 / 35 / 9 / 462 / 9,791）。\n\n**`validation>0` 的题数 == 未截断题数**（S3 3、S3W 9）：给票只在「写得短、及时收」的题上出现。\n\n## 机制\n\n三种形态并存：短答即收（S3 3 题 / S3W 9 题）、长文吃满（23 / 12）、空格循环（4 / 9）。\n空格循环的形态是：成串 decision token → `<CODE>` → 正文刚开头 → 连续空白 token 烧光预算，\n没有结构 token 收尾，因此 `truncated=True`、不计结构率。\n\n## 与 T-0630 的口径纠正\n\n- 「p50 426 → 51」是 60 题口径；同题 30 题是 **427 → 120**，方向一致但幅度依赖题集，别拿 51 当常量。\n- T-0630 的解释应改为：提权重**放大空格循环**（4/30 → 9/30）并让更多题走短答即收，\n  两者都是分母侧收益，不是「学会写完整程序」。\n\n## 交付\n\n- `scripts/probe_filler_collapse.py`（不执行生成代码；`--selftest` 覆盖多段/空白/连跑/摘要）\n- `tests/test_filler_probe.py`（12 passed，含 `extract_code` 与 `eval_unconstrained` 同口径对照）\n- `lightprism_runs/stageb_ablation/run_filler_probe.sh`（作业 `1371449` 用的就是它）\n- `reports/正文塌缩_2026-12.md`\n\n## 缺陷（如实记）\n\n1. 首次作业 `1371410` 37 秒退：单 id 传给 `DemoVocab.decode()`（要序列）→ `TypeError`。\n   已加 `make_decode_one()` 与回归测试；selftest 只测纯逻辑，测不到真实词表接口。\n2. 日志同名覆盖：两次运行都写 `filler_S3W.log`，失败那次的日志丢了；JSON 因分名而完好。\n3. `has_vote` 未按文本核，只有 `kinds.validation` 计数（受约束解码下应等价，未交叉验证）。\n\n## 下一步\n\n两个独立缺陷分开修：① 空格循环 → 解码侧对同 id 长跑短路/惩罚（不动训练，可离线验证）；\n② 长文吃满（S3 23/30）→ 长度控制/收尾监督，与 `structure_weight` 不是同一旋钮。",
+  "error": "",
+  "declared_paths": [
+    "scripts/probe_filler_collapse.py",
+    "lightprism_runs/stageb_ablation/run_filler_probe.sh",
+    "tests/test_filler_probe.py",
+    "reports/正文塌缩_2026-12.md"
+  ],
+  "changed_files": [
+    "lightprism_runs/stageb_ablation/run_filler_probe.sh",
+    "reports/正文塌缩_2026-12.md",
+    "scripts/probe_filler_collapse.py",
+    "tests/test_filler_probe.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "416f5426ce274426b7fa2bd1a199e5c3"
+}
