@@ -1,0 +1,38 @@
+{
+  "task": "T-0675",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0675",
+  "base": "main",
+  "head": "4557dfffb81b155c4099cb59f0c83b5fc048d717",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-07T23:38:32+08:00",
+  "finished_at": "2026-12-07T23:51:59+08:00",
+  "duration_s": 807.1,
+  "verify": [
+    {
+      "cmd": "bash -n deploy/golive.sh deploy/healthcheck.sh",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0675 交付摘要\n\n## 做了什么\n\n把 D4/D5 散落在文档里的部署动作收敛成两条命令，并把 P3 看板挂进同一个域名。\n\n- `deploy/golive.sh`（新）：`--domain/--email/--env-file/--dashboard-dir/--api-upstream/--expect-ip/--timeout/--skip-dns/--skip-dashboard/--with-dashboard-api/--dry-run/--down[--purge]/--logs/-y/-h`；五阶段「前置校验 → 起栈 → 等 healthy → 验收 → 摘要」，失败即停并打印回滚与看日志命令；退出码 0/1/2/3/4/5 分档。幂等：只 `up -d`，命名卷全保留，仅 `--purge` 删卷。\n- `deploy/healthcheck.sh`（新）：8 项检查（容器/本机 liveness/公网 liveness/证书/跳转/NIP-11/看板页与 API/磁盘），`--quiet` `--json` `--remote-only` `--no-containers` `--skip-dashboard`；PASS/WARN/FAIL + 一句中文结论，`0` 无 FAIL、`1` 有 FAIL。\n- `deploy/Caddyfile`（改）：加全局 `email {$ACME_EMAIL}` 与 `/dashboard*` → 静态页（`/srv/dashboard`，try_files 回落 dashboard.html）、`/api/*` → `dashboard-api:8099`（SSE 不缓冲）；其余仍走 relay，WS/NIP-11 不变。看板 API 故意不写 health_uri，避免其未部署时把 Caddy 整站拖死。\n- `deploy/compose.tls.yml`（改）：caddy 注入 `ACME_EMAIL`、`DASHBOARD_API_UPSTREAM`，只读挂载 `${DASHBOARD_ROOT:-../web}:/srv/dashboard`。\n- `deploy/compose.dashboard.yml`（新，可选层）：`--with-dashboard-api` 时把 T-0676 的只读 API 跑成容器，启动参数可用 `DASHBOARD_API_CMD` 覆盖。\n- `deploy/.env.example`（改）与 `docs/p3-部署运维.md`（新）：用法、巡检、cron、7 类踩坑（镜像/PG12/mc 镜像/RELAY_URL 与 NIP-42 标签/证书与 443 占用/网桥与回环/看板 404-502/磁盘）。\n\n## 跑了什么验证\n\n- `bash -n deploy/golive.sh deploy/healthcheck.sh`：Windows Git Bash rc=0；FreeBSD 15.1（0.88）bash 5.3.15 上同样 rc=0。\n- `golive.sh --help` rc=0；`--dry-run --skip-dns` 在 0.88 用 docker 桩跑通全流程（前置校验全过、打印将执行的 compose 命令、退出 0，未改任何东西）。\n- 负例真跑：env 权限 644 / CHANGE_ME 残留 / `RELAY_URL=https://…` / `--domain` 与 `BUZZ_DOMAIN` 不一致 / 镜像不在本地 —— 均按预期中止或告警，文案指名原因与修法。\n- `healthcheck.sh` 对线上 `hiveteam.quye.com` 实跑（从 0.88，`--remote-only --no-containers`）：liveness-public、cert（到期 2027-03-07）、redirect(308)、nip11、disk 全 PASS；`/dashboard` 404 与 `/api/summary` 404 如实标 FAIL/WARN —— 看板未上线就该是这样，没伪装全绿。\n\n## 遗留风险\n\n- 未在 ECS 上真重放线上栈（本机无 docker daemon、线上栈由 D4/D5 起着）：起栈/证书/看板项只做了干跑与远端巡检，**没有伪造\"已重新上线\"**。\n- 看板前端（T-0672）与 API（T-0676）并行开发：本卡只保证挂载点与降级行为；`compose.dashboard.yml` 的默认启动参数按卡面约定写，若 T-0676 实际 CLI 不同，改 `.env` 的 `DASHBOARD_API_CMD` 即可，脚本不用动。联调归 T-0677。\n- Caddyfile / compose 未做 `caddy validate` / `docker compose config`（目标机才有这些二进制），已用 YAML 解析器校验结构、并人工核对指令顺序。",
+  "error": "",
+  "declared_paths": [
+    "deploy",
+    "docs"
+  ],
+  "changed_files": [
+    "deploy/.env.example",
+    "deploy/Caddyfile",
+    "deploy/compose.dashboard.yml",
+    "deploy/compose.tls.yml",
+    "deploy/golive.sh",
+    "deploy/healthcheck.sh",
+    "docs/p3-部署运维.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "60e369678e7c44cda613f66ba51579f4"
+}
