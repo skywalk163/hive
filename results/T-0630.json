@@ -1,0 +1,42 @@
+{
+  "task": "T-0630",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0630",
+  "base": "main",
+  "head": "c4620adfa994e1ea53c4945e43c847d26e178e1c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-06T10:56:46+08:00",
+  "finished_at": "2026-12-07T22:55:04+08:00",
+  "duration_s": 129498.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_stageb_ablation.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-0630 小结（闭合监督：structure_weight 0.3 → 1.0）\n\n## 结论\n\n**路线证伪：提权重换不来收尾，只换来早退。**\n\n| 指标 | 基线 S3（0.3） | S3W（1.0） | 卡面要求 | 判定 |\n|---|---:|---:|---|---|\n| L0 结构率 @480 | 17/60 [18.5%, 40.8%] | **22/60 [25.6%, 49.3%]** | ≥51/60 | ❌ 差 29 题 |\n| L1 结构率 @480 | 9/60 [8.1%, 26.1%] | 15/60 [15.8%, 37.2%] | — | 区间重叠 |\n| 闭合率（约束关，20 题） | 1/20 [0.9%, 23.6%] | 2/20 [2.8%, 30.1%] | ≥8/20 | ❌ |\n| L0 代码 p50 | **426** | **51** | — | 塌缩 |\n\n三条指标的 Wilson 区间全部与基线重叠，按卡面「新下界 > 基线上限」判据全部不成立。\n权重放大 3.3 倍只换来 +5 题（+8.3pp），不是量级反应，属噪声级漂移。\n\n## 关键发现\n\n代码长度中位数 **426 → 51 字符**，同时 38/60 仍吃满 480 token：\n\n**`structure_weight` 把「闭合」和「写完整程序」放到了对立面。** 权重变大后，\n最小 loss 策略是尽快吐 `</CODE>`、正文留空/填非代码内容；约束解码下结构由状态机强制，\n所以 `</CODE>` 与 `structure_ok` 仍是 60/60，但 `has_vote` 只有 22/60。\n继续上调同一旋钮只会让正文更短。\n\n## 量化（先量后改）\n\n- S3 Stage B 进训练 35,929 样本；`</CODE>` 正常落块 35,926（99.99%）、prompt mask 0、\n  末块丢弃 3（0.008%）→ **打包/截断假设证伪**。\n- `structure_weight=0.3` 下 `</CODE>` 占总 loss 权重约 0.033%（1/3037），token 口径 0.107%（1/937）\n  → **稀疏假设成立**，因此本卡只动这一个变量。\n\n## 改动\n\n仅 `--structure-weight 0.3 → 1.0`（单变量）。base / 20M token / 306 步 / seed 20261112 / 数据 / 解码路径全部不变。\n\n- 新增 `scripts/measure_close_supervision.py`（落块与权重统计，修正了 `target[j]=input[j+1]` 错位）\n- 新增 `lightprism_runs/stageb_ablation/run_close_supervision.sh`（冒烟 + 正式 + 评测串起来）\n- 新增 `reports/闭合监督_2026-12.md`\n\n## 证据（作业号）\n\n- `1349106` / `1349522` 闭合监督量化（落块率、loss 权重占比）\n- `1370162` 训练 `lp-t0630-w1g`：`steps 3969`、`final_loss 1.22313`、`elapsed 1403s`、\n  `out/S3W/model.pt`（3.09 GB）；冒烟 `--steps 3668` 真过（`step_count: 3668`）\n- `1370976` 结构率/闭合率探针：L0 22/60、L1 15/60、闭合率 2/20\n\n## 边界与失败（如实记）\n\n- **约束开行级明细丢失**：`probe_all.py` 三次探针共用 `struct_{level}_{budget}.json`，\n  约束关的 L0 覆盖了约束开的 L0；`RESULT` 汇总行仍是第一手记录且完整，行级只剩约束关 20 题。\n- **闭合率口径有预算差**：基线 1/20 来自预算 160 的历史记录，本次是 480 下的 2/20；\n  不同预算不作严格对照，闭合率只作定性证据，不参与判成败。\n- **评测 checker 仍不可用**：作业 `1370162` 训练完成后评测报 `checker 不可用`\n  （`t0579/light` 缺 `cli/light.py`，同 `1331858`），故本次无通过率/语义数字；\n  按卡面红线也不引用语义指标。\n- 未改评测题、未改 checker、未改 G2 门槛；空代码留在分母。\n\n## 下一步\n\n唯一还硬着的量化异常：**480 token 只产出 51 个字符**。三条候选原因（早退填充策略 /\n词表填充 token / `extract_code` 多段只取第一段导致度量假象）必须先用行级 token 分布分开。\n已另立卡跟进；本卡不再加码同一旋钮，T-0580 继续 blocked。",
+  "error": "",
+  "declared_paths": [
+    "src/lightprism/demo/train_demo.py",
+    "scripts/attr_decode_ab.py",
+    "lightprism_runs/stageb_ablation/run_close_supervision.sh",
+    "tests/test_stageb_ablation.py",
+    "reports/闭合监督_2026-12.md"
+  ],
+  "changed_files": [
+    "lightprism_runs/stageb_ablation/run_close_supervision.sh",
+    "reports/闭合监督_2026-12.md",
+    "scripts/measure_close_supervision.py"
+  ],
+  "out_of_paths": [
+    "scripts/measure_close_supervision.py"
+  ],
+  "lease_id": "0cecffd467c04cf58b0a954e65ced6e2",
+  "store_write_error": "T-0630 结果写入 leader store 失败（已尝试 4 次）：T-0630 的租约已过期，结果被拒（lease lost）"
+}
