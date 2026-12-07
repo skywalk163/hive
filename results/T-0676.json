@@ -1,0 +1,38 @@
+{
+  "task": "T-0676",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0676",
+  "base": "main",
+  "head": "76efe0ee3298f3b89fa3295538dfb2b08fdeb90b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-08T00:14:38+08:00",
+  "finished_at": "2026-12-08T00:37:33+08:00",
+  "duration_s": 1375.5,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_dashboard_api.py",
+      "code": 0,
+      "tail": [
+        ".................................                                        [100%]",
+        "33 passed in 14.03s"
+      ]
+    }
+  ],
+  "summary": "# T-0676 P3-L2 看板后端：hive 状态聚合只读 API + SSE\n\n## 做了什么\n\n1. 新增 `scripts/dashboard_api.py`（零第三方依赖，纯 stdlib `http.server`）：\n   - `GET /api/summary`：把 555 张卡聚合成看板快照，字段与 `web/sample-summary.json`\n     （T-0672 前端契约）同名同形：`counts / today / cards / agents / series / sync / events`\n     + `meta`（fetch_ms、age_s、stale、from_cache）。\n   - `GET /api/stream`：SSE，未命名 `data:` 帧（前端用 `EventSource.onmessage`）；\n     连上先推整份 summary，之后有新一代快照推 summary、无变化每 3s 推心跳。\n   - `GET /api/card/<tid>`：单卡详情（原卡面全字段，含 `result` / `verify`）；tid 正则校验。\n   - `GET /api/healthz`：存活探针，永远 200，带 snapshot/age_s/last_error。\n2. 性能：`hive.py status --json` 在 Windows/555 卡实测 65.8s / 71.3s（关掉 hive 自身\n   autosync 后经本 API 57.1s）。因此做 TTL 缓存（默认 60s）+ 后台刷新（90s，失败指数\n   退避封顶 15min）+ 原子落盘冷启动；HTTP 请求读缓存**从不等待子进程**，冷启动最多\n   `--first-wait 5s`，超时回 503 `warming`。实测：冷启动 5.1s 拿到 503、57.8s 转 200；\n   之后请求毫秒级。\n3. 只读铁律：唯一外部调用是 `hive.py status --json`；默认给子进程注入\n   `HIVE_SYNC_NO_AUTOSYNC=1`（连 ff-only 同步都不做）；写类子命令字符串在代码里不出现\n   （测试用 AST 精确比对字符串常量）。`--status-file` 模式完全不碰 hive。\n4. 跨域：默认放行 `https://hiveteam.quye.com`（+ quye.com、localhost/127.0.0.1 任意端口），\n   名单外不回 ACAO；OPTIONS 预检 204；SSE 关缓冲（`X-Accel-Buffering: no`）。\n5. `docs/l2-看板只读API.md`：接口契约、聚合口径、实测耗时表、缓存与刷新、只读自证、\n   部署参数（与 T-0675 的 8099/Caddy 对齐）与已知限制。\n\n## 改了哪些文件\n\n- `scripts/dashboard_api.py`（新增，约 800 行）\n- `tests/test_dashboard_api.py`（新增，33 例）\n- `docs/l2-看板只读API.md`（新增）\n- 只动了 paths 内的 scripts / tests / docs，未碰其它任务卡、agents 配置、部署文件。\n\n## 跑了什么验证\n\n- `python -m pytest -q tests/test_dashboard_api.py` → 33 passed\n- `python -m pytest -q tests/` → 52 passed（含 T-0672 的 html 用例，无回归）\n- `python scripts/dashboard_api.py --once --json`（真 hive，555 卡）→ rc=0，\n  `fetch_ms=53880`，counts/agents/series/sync/events 齐全\n- 真服务端到端冒烟（`--serve --port 8099`）：healthz 200 → summary 冷启动 503(5.1s) →\n  57.8s 转 200 → SSE 首帧心跳、取到数后推 summary → card 200/404 → 预检 204 →\n  名单外 Origin 不带 CORS 头\n- `python3 -m pytest` 在 Windows 不可用（App 别名 rc=9009），hive 提交侧 python3\n  → sys.executable 映射可正常执行；必要时可换 FreeBSD 192.168.0.88 复跑。\n\n## 遗留风险\n\n- T-0675 的 `compose.dashboard.yml` 把仓库根挂 `/hive` 并设 `HIVE_DIR=/hive`，那是\n  hiveteam 仓、没有 `hive.py`；上线必须把 `HIVE_DIR` 指到协调仓（页内有明确 503 detail），\n  留给 T-0677 联调对齐。\n- `events` 由卡面时间戳反推（dispatched/claimed/shelved/finished），不是 Buzz 审计\n  逐条事件；逐条真相仍看 D13 审计频道。\n- 落盘缓存只存摘要卡，纯缓存态 `/api/card/<tid>` 会标 `detail_truncated: true`。\n- 无鉴权（公开看板定位），P4（T-0679）再收紧。\n- Linux 上 `hive status` 应显著快于 Windows，未在 FreeBSD 实测耗时。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "tests",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/l2-看板只读API.md",
+    "scripts/dashboard_api.py",
+    "tests/test_dashboard_api.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "ffcb70faa7dc4be693cc4164d51a6a43"
+}
