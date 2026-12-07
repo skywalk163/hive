@@ -1,0 +1,39 @@
+{
+  "task": "T-0663",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0663",
+  "base": "main",
+  "head": "91360e40671e1ebe4fff2c4b37370d8c87196081",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-07T01:01:20+08:00",
+  "finished_at": "2026-12-07T01:15:00+08:00",
+  "duration_s": 820.7,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q bridge/tests contracts",
+      "code": 0,
+      "tail": [
+        "............................................                             [100%]",
+        "44 passed in 6.85s"
+      ]
+    }
+  ],
+  "summary": "D10 审批闭环已落 bridge 0.6.0：线程根 emoji 反应且只认人钥→card.approved(45003 人签，approver/commit/checks)→hive chat post 回写留言线程；非人钥拒绝且不写 hive；回写失败只重试回写。44 passed + validator 22 项；fb98 本地 relay 端到端通过（T-9101 通过，T-9102 冒充被拒）。docs/d10-审批回写.md。paths=docs 导致 bridge 两文件 out_of_paths，建议改成 bridge,docs。",
+  "error": "",
+  "declared_paths": [
+    "docs"
+  ],
+  "changed_files": [
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py",
+    "docs/d10-审批回写.md"
+  ],
+  "out_of_paths": [
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py"
+  ],
+  "lease_id": "8a3e2fa8de56450d842bc2f2efcd9609"
+}
