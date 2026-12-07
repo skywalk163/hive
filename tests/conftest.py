@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -63,8 +64,56 @@ def _tune_worktree(path):
     sh(["git", "-C", path, "config", "gc.auto", "0"], check=False)
 
 
+# --------------------------------------------------------------------------- #
+# 世界模板（T-0670）：把「建仓」的固定成本从每个用例一次压成整个会话一次
+# --------------------------------------------------------------------------- #
+# 一个用例建一个世界 = 2×`git init --bare` + 2×建种子仓/推送 + 1×`hive init`
+# + `git clone` + 10 次 `git config`，全是起子进程的固定开销（本机实测
+# 33~45s/用例，与用例本身干的事无关）。世界之间唯一的差别只有「根目录在哪」，
+# 所以：会话开局建一份模板，每个用例只做一次目录拷贝 + 把 .git 配置里写死的
+# 绝对路径改写成本用例的根目录。
+#   HIVE_TEST_WORLD_TEMPLATE=0  关闭模板（排查「拷贝 vs 重建」差异时用）
+_TEMPLATE_ROOT: Path | None = None
+_TEMPLATE_DISABLED = os.environ.get("HIVE_TEST_WORLD_TEMPLATE", "").lower() in (
+    "0", "off", "false", "no")
+
+
+def _path_forms(p: str) -> tuple[str, str, str]:
+    """同一路径的三种落盘写法：原样 / git config 的双反斜杠转义 / 正斜杠。"""
+    return (p, p.replace("\\", "\\\\"), p.replace("\\", "/"))
+
+
+def _rewrite_git_paths(root: Path, old: Path, new: Path) -> None:
+    """拷贝出来的仓库里，remote url / reflog 记的是模板的绝对路径，改成新根。"""
+    olds, news = _path_forms(str(old)), _path_forms(str(new))
+    if olds == news:
+        return
+    for f in root.rglob("*"):
+        if not f.is_file():
+            continue
+        parts = f.parts
+        # 只有 .git/config（remote url）和 .git/logs/*（reflog 里的 clone 源）
+        # 会写绝对路径；其余对象/索引都是相对或二进制，别去解码。
+        if ".git" not in parts or not (f.name == "config" or "logs" in parts):
+            continue
+        try:
+            text = f.read_text(encoding="utf-8", errors="surrogateescape")
+        except OSError:
+            continue
+        patched = text
+        for o, n in zip(olds, news):
+            patched = patched.replace(o, n)
+        if patched != text:
+            f.write_text(patched, encoding="utf-8", errors="surrogateescape")
+
+
+def _materialize_world(template: Path, root: Path) -> None:
+    shutil.copytree(template, root, dirs_exist_ok=True, symlinks=True)
+    _rewrite_git_paths(root, template, root)
+
+
 class World:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, template: Path | None = None):
         self.root = root
         self.git_env = {
             **os.environ,
@@ -77,8 +126,12 @@ class World:
         self.hive1 = root / "hive-a1"
         self.hive2 = root / "hive-a2"
         self._clones: dict[str, Path] = {}
-        self._init_code()
-        self._init_hive()
+        tpl = template if template is not None else _TEMPLATE_ROOT
+        if tpl is not None and Path(tpl) != Path(root):
+            _materialize_world(Path(tpl), Path(root))
+        else:
+            self._init_code()
+            self._init_hive()
 
     # -- 仓库 ------------------------------------------------------------- #
     def _init_code(self):
@@ -207,8 +260,42 @@ def _isolate_live_hive_config(monkeypatch, tmp_path):
     monkeypatch.setenv("HIVE_NO_PROMPT", "1")
 
 
+@pytest.fixture(scope="session")
+def _world_template(tmp_path_factory):
+    """会话级世界模板：一个用例都不占用它，用例只拿它的拷贝。
+
+    模板本身也用隔离过的 HIVE_* 环境建，避免把开发机 ~/.hive 的 bindings /
+    租约目录写进模板（否则每个用例的拷贝都带着开发机路径）。
+    """
+    global _TEMPLATE_ROOT
+    if _TEMPLATE_DISABLED or _TEMPLATE_ROOT is not None:
+        return _TEMPLATE_ROOT
+    root = tmp_path_factory.mktemp("world-template")
+    keys = ("HIVE_CLAIM_BACKEND", "HIVE_STORE_PATH", "HIVE_LEASE_DIR",
+            "HIVE_REPO_BINDINGS", "HIVE_WORKSPACE", "HIVE_NO_PROMPT")
+    saved = {k: os.environ.get(k) for k in keys}
+    os.environ.update({
+        "HIVE_CLAIM_BACKEND": "git",
+        "HIVE_LEASE_DIR": str(root / "_leases"),
+        "HIVE_REPO_BINDINGS": str(root / "_repo-bindings.json"),
+        "HIVE_WORKSPACE": str(root / "_workspace"),
+        "HIVE_NO_PROMPT": "1",
+    })
+    os.environ.pop("HIVE_STORE_PATH", None)
+    try:
+        World(root)
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    _TEMPLATE_ROOT = root
+    return root
+
+
 @pytest.fixture()
-def world(tmp_path) -> World:
+def world(tmp_path, _world_template) -> World:
     return World(tmp_path)
 
 
