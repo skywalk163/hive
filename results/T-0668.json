@@ -1,0 +1,32 @@
+{
+  "task": "T-0668",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0668",
+  "base": "main",
+  "head": "62e095fd15b275922a8cc4e3516afd8149642615",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-07T15:02:57+08:00",
+  "finished_at": "2026-12-07T15:09:19+08:00",
+  "duration_s": 382.9,
+  "verify": [
+    {
+      "cmd": "test -f docs/d7-ecs-上线记录.md",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0668 交付说明（doubao-win）\n\n## 结论：**前置条件未满足，公开复验没有做，也不伪造**\n\n2026-12-07 15:04–15:08 CST 从 Win10 复探公网：`quye.com:443` **仍是既有 nginx 官网**\n（`Server: nginx` / 200 HTML 20771 字节 / `/_liveness` **404** / `Accept: application/nostr+json` 拿回 HTML /\nWS Upgrade **200 不是 101** / 证书仍是 `CN=quye.com, Let's Encrypt YE1`，有效期到 2027-02-01）。\n与 D7 §2（12-06 20:04）逐项一致，一天过去没有任何变化。\n\n硬阻塞两条：\n1. **无 ECS SSH 凭据**——TCP 22 可连，但 `.env` 只有 LAN 四台（`SSH_HOST/15/86/82`），\n   `~/.lightmem-secrets` 只有各 agent token，没有主机凭据，**从未登录过 ECS**；\n2. **443 占用未决策**（A 停/改绑 nginx 还是 B 换子域）。\n\n顺带实测到一个有用事实：`buzz.quye.com` / `relay.quye.com` **都解析到 39.97.8.60**（泛解析），\n即 B 方案在 DNS 侧已就绪，只差 Caddy 站点与端口绑定。\n\n## 本卡实际交付（只动 docs）\n\n- 新增 `docs/d7-ecs-上线记录.md`（卡面判据文件）：\n  - §1 前置条件逐条核对表（1/5 部分、2 ✓、3 ✗ 无凭据、4 ✗ 未决策）；\n  - §2 阻塞现场取证（DNS/端口/HTTP/TLS/WS 全部命令 + 原始输出）；\n  - §4 443 方案 A/B 的真实代价对比（含「B 换域名要改 Caddyfile+.env、D6 口径跟着变」）；\n  - §5 `tls-go-live.sh` 缺口与**可直接照抄的脚本契约**（幂等/`--dry-run`/`!reset` 校验/sed 降级/备份）；\n  - §6 到位当天执行单（含 ACME 日志判定、NIP-11 与 101 的期望值）；\n  - §7 D6 公开复验 = **未执行**，本地基线仍有效。\n- `docs/d7-公开复验.md` §0 追加一行 12-07 复探结论，§1/§2/§5.2 的「全绿」**没有改**（没上线就不能改）。\n\n## 与卡面 §1 的偏差（需要主控决策）\n\n卡面 §1 要求补 `deploy/tls-go-live.sh`，但本卡 `paths: [docs]`，`deploy/` 越界会被严格路径挡下，\n也违反「只改 paths 内文件」。所以脚本**没有落盘**，只把契约写进上线记录 §5。\n**建议另开一张 deploy 卡**承接：补脚本 + 把 `compose.tls.yml:12` 的悬空引用对齐（脚本存在就留引用，不落就改回\"手工删 ports 段\"）。\n\n## 判据\n\n`test -f docs/d7-ecs-上线记录.md` → **rc=0**（Git Bash 与 hive_compat 垫片两条路径都验过）。\n卡面另外三项（`curl -sfI https://quye.com` 见 Buzz / `/_liveness` 200 / D6 公开全绿）**仍不满足**，\n原因就是上面两条硬阻塞，属如实标注而非漏做。\n\n## 边界\n\n只改 `docs/`；未动 `deploy/ bridge/ contracts/ scripts/`、未碰其它卡与 agent 登记；文档内无口令/token/nsec。\n本卡 `machine_requirements: os=linux`，但本轮只做公网探测 + 文档，Win10 与 0.88 等价；判据不依赖 POSIX 重命令。\n\n## 复开条件\n\nECS 可登录 + 443 方案已定 → 按 `docs/d7-ecs-上线记录.md` §6 执行，回填 §2/§7 与 D7 §1/§2/§5.2。",
+  "error": "",
+  "declared_paths": [
+    "docs"
+  ],
+  "changed_files": [
+    "docs/d7-ecs-上线记录.md",
+    "docs/d7-公开复验.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "a1941e57a79c4ef6a0ccf814d3202b98"
+}
