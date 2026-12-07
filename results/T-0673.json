@@ -1,0 +1,35 @@
+{
+  "task": "T-0673",
+  "agent": "deepseek-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0673",
+  "base": "main",
+  "head": "5c745f93d6c8e786971079a6f2b87d5656a92536",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-07T23:31:38+08:00",
+  "finished_at": "2026-12-08T00:37:28+08:00",
+  "duration_s": 3950.6,
+  "verify": [
+    {
+      "cmd": "bash -n scripts/demo_taskasroom.sh scripts/demo_seed.sh",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0673 工作说明\n\n## 做了什么\n交付 P3-L3「Task-as-Room」现场演示剧本：可复跑脚本 + 应急预案 + 中英术语友好的口播稿。目标让任意人在陌生机器上按 3 条命令跑完一次真实闭环（建卡→认领→交付→验收→合入→证据），不靠临场发挥。\n\n## 改了哪些文件（均在 paths: scripts/docs 内）\n- scripts/demo_common.sh（新增）：POSIX sh 共用工具。钉死 UTF-8 与 claim 后端/worktree 根，避免污染生产；提供卡号分段、计时、dry-run 抽象、底图卡真实闭环 helper。\n- scripts/demo_seed.sh（新增）：建独立演示沙箱（本地裸仓当 origin，全程离线自洽）+ 登记两个可参数化 agent + 预置 6 张「真实走完闭环」的已完成卡作看板底图；幂等，可 --clean 重来。\n- scripts/demo_taskasroom.sh（新增）：6 步演示主脚本，每步打印人类可读进度与中文计时；自动选新卡号保证可连续演示；结尾自测总耗时是否 < 300s。\n- docs/p3-演示剧本.md（新增）：3 分钟口播稿 + 5 分钟完整版（含观众出题/核对环节）、面向非技术观众的类比与术语解释、4 套应急预案（断网/卡死/agent 不响应/超时）、现场问答与已知限制。\n\n## 跑了什么验证\n- bash -n scripts/demo_taskasroom.sh scripts/demo_seed.sh → rc=0（Git Bash）。\n- 干净环境（清空所有 DEMO_*/HIVE_* 变量）下两个脚本 --dry-run → rc=0，打印全部 6/5 步骤与完整流程。\n- 端到端真跑：demo_seed.sh --count 2 --clean 成功预置 2 张底图卡（state=done 由 hive 写入）；demo_taskasroom.sh 连续两次真实闭环成功，耗时 112s / 128s（目标 < 300s）；seed 重跑幂等（跳过已存在卡）；第二次演示自动换号 T-9151 不冲突。\n- 剧本文档含 `3 分钟口播稿`/`5 分钟完整版`/断网/卡死/不响应三类预案。\n\n## 遗留风险 / 注意\n- 演示脚本跑在 $HOME/.hiveteam-demo 的独立沙箱（本地裸仓 origin），交付物写在演示产品仓，不进真实项目；口播里要区分「刚刚这张」与「seed 预置的底图卡」。\n- 首次 seed 预置 2 张卡耗时约 335s（属于演示前准备，不在 5 分钟窗口内）；现场建议提前 seed。\n- Windows 上验收判据需用 Git Bash 的 bash.exe 跑 bash -n（PATH 里通常只有 git.exe）。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/p3-演示剧本.md",
+    "scripts/demo_common.sh",
+    "scripts/demo_seed.sh",
+    "scripts/demo_taskasroom.sh"
+  ],
+  "out_of_paths": [],
+  "lease_id": "ad5516fd8c9548aaa3f5751b9035daf8"
+}
