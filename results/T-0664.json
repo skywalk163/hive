@@ -1,0 +1,42 @@
+{
+  "task": "T-0664",
+  "agent": "deepseek-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0664",
+  "base": "main",
+  "head": "146d7ef5cd394ec0bff84939cadadec24fadbf3f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-07T13:47:03+08:00",
+  "finished_at": "2026-12-07T14:21:24+08:00",
+  "duration_s": 2061.1,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q bridge/tests contracts",
+      "code": 0,
+      "tail": [
+        ".........................................................                [100%]",
+        "57 passed in 11.21s"
+      ]
+    }
+  ],
+  "summary": "# T-0664 / D11 认领回写闭环 — 工作说明\n\n## 做了什么\n\n给 `bridge/hive_buzz_bridge.py`（0.6.0 → 0.7.0）补上 Task-as-Room 的反向一半：\n**agent 在自己的 `task-<tid>` 私有频道发 `claim T-xxxx` → bridge 认出是 agent 钥签 →\n以该 agent 名义 `hive take` → 按 hive 最新状态发 `card.claimed`（agent 钥签）**；\n抢不到/租约冲突时**不写 hive**，改发 `card.blocked` 说明原因。\n\n### 实现要点\n\n1. **认领识别**：`claim_request_tid()` 只认 `claim T-xxxx` 与 `{\"action\":\"claim\",\"tid\":…}`\n   两种写法，闲聊/位数不对/别的卡一律忽略——认领是授权动作，宁可漏认让人重发。\n2. **验签 + 身份映射**：只认 `D6_AGENT_KEY` 对应公钥；hive agent 名按\n   `BUZZ_AGENT_MAP[pubkey]` → `D6_AGENT_ID` 解析，**都不给就拒绝**（`claim_agent_unmapped`）。\n   不信任消息正文里的 agent 名——拿错名字去 take 等于替别人领卡。\n3. **回写**：`HiveTakeWriter` 调 `hive take <tid> --agent <agent>`（bridge 唯一的写操作）。\n4. **冲突处理**：`CONFLICT_MARKERS` 只匹配 hive 的**错误行**（`已被…/已经有结果/已关闭/\n   领不了/已搁置`）。集群故障（`store 领取失败`）不算冲突，记 `failed` 下轮重试。\n5. **事件**：`card.claimed` 沿用 D8 的 agent signer（`actor.pubkey` 与签名者都是 agent 钥），\n   契约 §4.2 校验通过；冲突时发 `card.blocked{detail}`，`occurred_at` 取认领那一刻。\n6. **幂等**：账本每卡新增 `claim{event_id,agent,pubkey,occurred,writeback,detail,blocked_event_id}`，\n   认领只识别一次，`card.blocked` 发过不重发。\n\n### 顺带修掉的既有缺陷\n\n`_run_hive()` 在 Windows GBK 控制台下会因为卡标题里的 `↔` 抛 `UnicodeEncodeError`，\n子进程 stdout 变空 → `json.loads(None)` 崩掉，**bridge 在 Windows 上原本跑不起来**。\n本轮让 `Config.hive_env()` 强制 `PYTHONIOENCODING=utf-8`，读回时按 bytes 解码。\n\n## 验证\n\n```\npython3 -m pytest -q bridge/tests contracts   → 57 passed（原 44 + 新增 13 个 D11 用例）\npython3 scripts/validate_contract.py          → 22 项检查全过\npython3 bridge/hive_buzz_bridge.py --dry-run  → exit 0（真实协调仓 20 张卡全部拼出合法事件）\n```\n\n真实 `hive take` 行为在 scratch 协调仓（`.scratch-T0664`）上核对过：\n成功 → rc=0 有 lease；被抢 → rc=1 且 `conflict=True`，detail 只剩错误行。\n\n## 边界与如实标注\n\n- **本轮没有在 relay 上跑端到端**：本机（Windows）没有 `buzz` 二进制（PATH 与仓库里都没有），\n  而 bridge 的发布/读取全依赖 `buzz` CLI 子进程。fb98 的 `192.168.0.88:8443` TCP 可达，\n  但没有 CLI 就无法真投递。relay 侧证据只有契约层（生成的 content 直接过 D2 schema）。\n  按卡面 §运行时口径，公开 relay 复验属 T-0668 范畴，**未伪造任何 relay 结果**。\n- **paths 越界（已知，与 D8–D10 同样情况）**：卡面 `paths` 只有 `docs`，本卡真实改了\n  `bridge/` 三个文件（`hive_buzz_bridge.py`、`tests/test_hive_buzz_bridge.py`、`README.md`）\n  加 `docs/`。严格模式外只告警不阻断。建议 D 系列卡片把 paths 改成 `bridge,docs`。\n- **D11 留给 D12 拍板的一点**：`hive take` 是在 bridge 主机上执行，机器预检检查的是\n  bridge 的条件而不是 agent 的。多机部署时要么把 take 转到 agent 侧，要么放宽为只抢锁。\n\n## 改动文件\n\n| 文件 | 说明 |\n|---|---|\n| `bridge/hive_buzz_bridge.py` | +345 行：认领收集/回写/冲突、身份映射、编码修正 |\n| `bridge/tests/test_hive_buzz_bridge.py` | +310 行：13 个 D11 用例 |\n| `bridge/README.md` | 权限边界、事件映射、`BUZZ_AGENT_MAP` 环境变量 |\n| `docs/事件映射契约.md` | 新增 §6.1 认领回写的失败口径 |\n| `docs/d11-认领回写.md` | 新增：完整落地说明与诚实标注 |",
+  "error": "",
+  "declared_paths": [
+    "docs"
+  ],
+  "changed_files": [
+    "bridge/README.md",
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py",
+    "docs/事件映射契约.md",
+    "docs/d11-认领回写.md"
+  ],
+  "out_of_paths": [
+    "bridge/README.md",
+    "bridge/hive_buzz_bridge.py",
+    "bridge/tests/test_hive_buzz_bridge.py"
+  ],
+  "lease_id": "086c1de600004ac78184b95c93a9ac9a"
+}
