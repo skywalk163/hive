@@ -1,0 +1,36 @@
+{
+  "task": "T-0670",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0670",
+  "base": "main",
+  "head": "e19254054b6afee35c1b81f74be9e95e1700128e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-07T13:06:33+08:00",
+  "finished_at": "2026-12-07T13:53:38+08:00",
+  "duration_s": 2825.0,
+  "verify": [
+    {
+      "cmd": "bash tests/run_pytest.sh tests/test_chat.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 190.52s (0:03:10)"
+      ]
+    }
+  ],
+  "summary": "# T-0670 交付说明（doubao-win）\n\n## 结论\n\n套件慢的大头不是 CPU、也不是收集，而是**每个 `world` 用例重建一个临时 git 仓的固定成本**（本机 33~45s/用例）。\n改成「会话内建一份世界模板 + 按用例 `copytree`」后，单用例 setup 从 33~45s 降到 2s 量级，\n`test_close_reopen.py` 整文件 **253.7s → 149.4s（-41%）**，用例数与断言一字未动。\n\n## 基线（本机 Win10，`TMP=C:\\t`）\n\n- 收集：冷盘 69.8s（2060 用例，与卡面记的 71s 一致）/ **热盘 9.3~11.8s**\n- `test_chat.py` 9 用例：38.3s；`test_close_reopen.py` 4 用例：253.7s（其中 setup 145s = 57%）\n- 单独建 `World()` 三次：36.0 / 37.8 / 41.8s，19 次子进程调用；最大一笔是 `python hive.py init`（16.6s 冷启动）\n- 单价下限：`python -c pass` 0.44~1.02s、`import hive` 3.08~4.31s、`hive.py --help` 2.72s\n  → **任何一次 `world.hive(...)` 至少 2.7s**，这是剩下的地板\n\n## 改了什么\n\n- `tests/conftest.py`：\n  - 新增 session 级 `_world_template`，会话开局建**一份** World（`light.git` / `hive.git` / `hive-a1` / `hive-a2`），\n    建模板时把 `HIVE_*` 钉在模板目录，避免把开发机 `~/.hive` 的 bindings/租约写进模板；\n  - `World(root)` 改为「模板存在就 `copytree` + 改写 `.git` 里的绝对路径」，签名与对外行为不变；\n  - 路径改写覆盖两种落盘写法：`.git/config` 的 `remote url`（双反斜杠转义）与 `.git/logs/*`（原样），\n    只碰这两类文本文件，不碰对象/索引；\n  - 开关 `HIVE_TEST_WORLD_TEMPLATE=0` 退回原路径，便于怀疑拷贝语义时 A/B。\n- `docs/测试套件性能.md`：基线、拆分、A/B、xdist 与收集阶段的实测结论、剩余瓶颈与后续方向。\n\n## A/B（`test_close_reopen.py`，同机同码）\n\n| 指标 | 前 | 后 |\n| --- | --- | --- |\n| 整文件 | 253.7s | 149.4s |\n| setup 合计 | 145.0s | 43.7s（含会话唯一一次建模板 35.4s） |\n| 每用例 setup（模板就绪后） | 33~45s | 1.75 / 2.23 / 4.25s |\n| 每用例平均 | 63.4s | 37.3s |\n\n规模：直接吃 `world` 的用例 **362 个（49 文件）**，按本机 33s/用例的固定成本算，全量一次省 ≈3 小时（本机口径）。\n\n## 明确没做的（数据不支持）\n\n- **不上 `-n auto`**：`test_chat.py`（进程内集群、`port=0`）`-n 2` 38.3s→25.4s 有收益，\n  但世界类用例是 git 仓 + 子进程，并行只会放大 IO/端口互踩；要并行得先按文件标 `serial`，本卡不做。\n- **`-p no:cacheprovider` 不提速**：热盘 A/B 9.68 / 11.80s vs 9.28 / 11.21s，无差异。\n  collect 那 70s 是冷盘首读（54 个测试模块 + `hive.py` + `dashboard/serve.py`），不是缓存问题。\n- **没有为了提速放宽/删除任何断言**。\n\n## 回归\n\n- 本卡 verify：`bash tests/run_pytest.sh tests/test_chat.py` → **9 passed rc=0**（Git for Windows 的 bash）\n- 世界类用例抽检：`test_close_reopen`(4) + `test_archive`+`test_task_id_no_collision`(16) + `test_result_head_guard`(16，走直接 `World()` 非夹具路径) 全绿\n- 未跑全量：本机单文件就要 5 分钟量级，全量 2023 用例超出 120 分钟预算；按 §5 的口径，全量提速 62 倍是**外推**，实测依据是上面的分文件 A/B\n\n## 风险\n\n- 模板是目录拷贝，gits 的对象/索引/refs 原样带过去；理论上与「重建」等价，已用 4 个文件 20+ 用例对照验证。\n  唯一需要小心的是 `.git` 里写死的绝对路径，已按两种转义写法改写（新用例若往 `.git` 写绝对路径需同步扩展 `_rewrite_git_paths`）。\n- xdist 下每个 worker 各建一份模板（35s×N），并行跑世界类文件时这部分成本会重复；本卡没有把 xdist 设为默认，影响为零。",
+  "error": "",
+  "declared_paths": [
+    "docs",
+    "tests"
+  ],
+  "changed_files": [
+    "docs/测试套件性能.md",
+    "tests/conftest.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "df16f52d35f84ff982a523258cf9b594"
+}
