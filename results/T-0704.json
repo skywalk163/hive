@@ -1,0 +1,39 @@
+{
+  "task": "T-0704",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0704",
+  "base": "main",
+  "head": "3a6e8a8529c97e3ab7e64f3257eca172edf0911b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-08T11:32:36+08:00",
+  "finished_at": "2026-12-08T12:39:08+08:00",
+  "duration_s": 3992.4,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_worktree_leftover_cleanup.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 41.21s"
+      ]
+    }
+  ],
+  "summary": "# T-0704 hive：submit 后 worktree 残留空目录\n\n## 现象（现场）\n\nT-0674 第二轮回填时，`G:\\dswork\\duan-light-merge\\.worktrees\\doubao-win\\T-0674` 在 submit\n之后仍然存在：目录 0 项、没有 `.git`、`git worktree list` 里也没有它。下一次在同一路径\n`git worktree add` 直接失败，必须先手删目录 + `git worktree prune`。\n\n根因：旧收尾只有两行——\n\n```python\ngit([\"worktree\", \"remove\", \"--force\", str(wt)], repo, check=False)\nshutil.rmtree(wt, ignore_errors=True)\n```\n\ngit 把文件与 `.git` 元数据清干净后，Windows 上 rmtree 删目录那一步会被句柄（或「当前目录\n在这棵树里」）挡住，`ignore_errors=True` 又把失败吞了，于是留下空目录。\n\n## 改动\n\n`hive.py`\n\n1. 新增 `remove_worktree_dir(repo, wt) -> dict`：\n   - 不存在 → `cleaned=True`（幂等）；\n   - 空目录 → 直接删（这就是残留物）；\n   - 非空且**不是** worktree → **不删**，返回文件清单（不替人删别人的目录）；\n   - 有 `.git` → 先 `git worktree remove --force`，再 `worktree prune`，再 rmtree；\n     rmtree 用 `onexc/onerror` 回调清只读位（Windows），删不掉空目录时补一次 `rmdir`；\n   - 仍残留 → `cleaned=False` + 文件清单 + 可操作提示（\"多半是终端把当前目录放在树里\"）。\n2. 六个收尾点（land 临时树、`prepare`/`take`、worker 执行完、`submit`）统一改调\n   `remove_worktree_dir`，不再各自 `rmtree(ignore_errors=True)`。\n3. `import stat`（只读位回调用）。\n\n`tests/test_worktree_leftover_cleanup.py`（5 例）：空目录残留、真 worktree 删除+prune、\n非 worktree 非空目录不删、只读文件仍能删净、路径不存在幂等。\n\n## 验证\n\n- `python -m pytest -q tests/test_worktree_leftover_cleanup.py` → **5 passed**（105s）。\n- `python -c \"import hive\"` 正常。\n- 回归：`tests/test_submit_summary.py` 3 例中 1 例红\n  （`test_submit_does_not_branch_hive_summary`，断言 `take` 后 `.hive/summary.md` 存在）。\n  **该失败在未改动的 main 检出上复现同样结果**（236s，同一条断言、同一个路径），\n  属本机 Windows 的存量红，与本卡无关；未在 `tests/baseline_allowlist.txt` 登记，\n  建议下次全量门禁时按实补登。\n\n## 遗留\n\n- 残留目录若被占用，hive 现在会明确报出残留文件，但**不会**自动重试（同进程重试大概率\n  还是被占）；要彻底解决需要用户侧退出该目录，符合\"不删别人的东西\"的边界。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_compat.py",
+    "hive_store.py",
+    "tests",
+    "docs"
+  ],
+  "changed_files": [
+    "hive.py",
+    "tests/test_worktree_leftover_cleanup.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "e8f993c5781d442ebcf2195f5b61e237"
+}
