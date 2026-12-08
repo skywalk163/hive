@@ -42,6 +42,7 @@ import random
 import re
 import shutil
 import signal
+import stat
 import statistics
 import subprocess
 import subprocess as _subprocess
@@ -704,6 +705,76 @@ def worktree_root(agent_name: str, cfg: dict | None = None,
             Path(os.environ.get("HIVE_STATE")
                  or DEFAULT_STATE / "agents" / agent_name).expanduser())
     return root / "wt"
+
+
+def _rmtree_onerror(func, path, _exc_info):  # pragma: no cover - 只在真出错时回调
+    """`shutil.rmtree(onerror=...)` 回调：去掉只读位再删（Windows 常见）。"""
+    try:
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+    except OSError:
+        pass
+
+
+def remove_worktree_dir(repo, wt) -> dict:
+    """删一个 worktree，并保证目录不残留（T-0704）。
+
+    旧写法是 `git worktree remove --force` 再 `shutil.rmtree(wt, ignore_errors=True)`：
+    Windows 上 git 已经把文件和 .git 元数据清干净了，但 rmtree 删目录那一步会被
+    句柄（或「当前目录在树里」）挡住，而 ignore_errors 把失败吞掉 —— 结果留下一个
+    空目录。下一次 `git worktree add` 会因为「路径已存在」直接失败，人得先手删目录
+    + `git worktree prune`（T-0674 现场）。
+
+    口径（三条都要满足）：
+      * 不存在 / 空目录 → 删掉，返回 cleaned=True（空目录就是残留物）；
+      * 非空且没有 .git → **不删**，返回 cleaned=False + 文件清单（可能是别人的目录）；
+      * 有 .git → 先当活 worktree 删，删不掉再报残留（带可操作提示）。
+    """
+    wt = Path(wt)
+    out: dict = {"path": str(wt), "cleaned": True, "leftover": [], "message": ""}
+    if not wt.exists():
+        out["message"] = "目录不存在"
+        return out
+
+    has_git = (wt / ".git").exists()
+    entries = sorted(p.name for p in wt.iterdir())
+    if entries and not has_git:
+        out.update(cleaned=False, leftover=entries[:8],
+                   message=(f"{wt} 不是 git worktree 且非空（{len(entries)} 项），"
+                            "不删：" + ", ".join(entries[:8])))
+        log(f"⚠ {out['message']}")
+        return out
+
+    if has_git:
+        git(["worktree", "remove", "--force", str(wt)], repo, check=False)
+    git(["worktree", "prune"], repo, check=False)
+
+    if wt.exists():
+        kwargs = ({"onexc": _rmtree_onerror} if sys.version_info >= (3, 12)
+                  else {"onerror": _rmtree_onerror})
+        try:
+            shutil.rmtree(wt, **kwargs)
+        except TypeError:  # 解释器两边都挑嘴时退到旧签名
+            shutil.rmtree(wt, onerror=_rmtree_onerror)
+        except OSError:
+            pass
+
+    if wt.exists():
+        try:
+            if not any(wt.iterdir()):
+                os.rmdir(wt)   # Windows：rmtree 删空目录会失败，rmdir 通常能过
+        except OSError:
+            pass
+
+    if wt.exists():
+        leftover = sorted(str(p.relative_to(wt)) for p in list(wt.rglob("*"))[:8])
+        out.update(cleaned=False, leftover=leftover,
+                   message=(f"worktree 删不掉，仍残留：{', '.join(leftover) or '（空目录被占用）'}；"
+                            "多半是有进程/终端把当前目录放在这棵树里，退出后再删"))
+        log(f"⚠ {out['message']}")
+    else:
+        out["message"] = "已删除"
+    return out
 
 
 def local_repo_path(h: "Hive", repo_name: str, cfg: dict | None = None) -> Path:
@@ -4750,8 +4821,7 @@ class Hive:
 
         wt = DEFAULT_STATE / "land" / tid
         try:
-            git(["worktree", "remove", "--force", str(wt)], repo, check=False)
-            shutil.rmtree(wt, ignore_errors=True)
+            remove_worktree_dir(repo, wt)
             wt.parent.mkdir(parents=True, exist_ok=True)
             git(["worktree", "add", "-B", f"land/{tid}", str(wt), base], repo)
             # merge 要建 commit，临时 worktree 里不一定有 git 身份 —— 显式带上 IDENT，
@@ -4820,8 +4890,7 @@ class Hive:
                     return plan
             plan["merged"] = True
         finally:
-            git(["worktree", "remove", "--force", str(wt)], repo, check=False)
-            shutil.rmtree(wt, ignore_errors=True)
+            remove_worktree_dir(repo, wt)
             git(["branch", "-D", f"land/{tid}"], repo, check=False)
 
         try:
@@ -7208,8 +7277,7 @@ class Hive:
                 return 1
 
         if not keep:
-            git(["worktree", "remove", "--force", str(wt)], repo, check=False)
-            shutil.rmtree(wt, ignore_errors=True)
+            remove_worktree_dir(repo, wt)
 
         if claim_backend() == "store":
             store_release(tid, owner, requeue=True)
@@ -9654,8 +9722,7 @@ class Worker:
         wt_root.mkdir(parents=True, exist_ok=True)
         wt = wt_root / tid
         if wt.exists():
-            git(["worktree", "remove", "--force", str(wt)], repo, check=False)
-            shutil.rmtree(wt, ignore_errors=True)
+            remove_worktree_dir(repo, wt)
 
         base = f"origin/{card.get('base') or 'main'}"
         if not card.get("fresh") and rev_parse(repo, f"origin/task/{tid}"):
@@ -9770,8 +9837,7 @@ class Worker:
         #   3) 重建后校验目录确实可用，否则把卡标 blocked 并写清原因，继续下一张。
         try:
             if wt.exists():
-                git(["worktree", "remove", "--force", str(wt)], repo, check=False)
-                shutil.rmtree(wt, ignore_errors=True)
+                remove_worktree_dir(repo, wt)
             git(["worktree", "add", "-B", branch, str(wt), base], repo)
         except HiveError as e:
             # T-0204：重建失败就把卡标 blocked 并写明原因，绝不整进程退出。
@@ -9987,8 +10053,7 @@ class Worker:
                             message=(result.get("error") or result["status"]))
 
         if not self.keep:
-            git(["worktree", "remove", "--force", str(wt)], repo, check=False)
-            shutil.rmtree(wt, ignore_errors=True)
+            remove_worktree_dir(repo, wt)
 
         (self.state / "done" / tid).write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
         log(f"{tid} 完成: {result['status']}（{result['duration_s']}s）")
