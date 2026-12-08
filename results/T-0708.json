@@ -1,0 +1,38 @@
+{
+  "task": "T-0708",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0708",
+  "base": "main",
+  "head": "e25dc3f89f904bcdec4d52c114bdc6cddee07e9e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-08T13:44:26+08:00",
+  "finished_at": "2026-12-08T15:32:51+08:00",
+  "duration_s": 6505.7,
+  "verify": [
+    {
+      "cmd": "bash scripts/p3_accept.sh --real-demo",
+      "code": 0,
+      "tail": [
+        "=== 汇总 ===",
+        "数据快照：557 张卡（已完成 543）· 27 个 agent · 60 条事件 · 生成于 2026-12-08T15:23:41+08:00",
+        "阻断项 41 通过 / 0 失败；参考项 1 通过 / 0 失败；跳过 0",
+        "总耗时 507s（观众路径约 1.26s，演示 71s）",
+        "结论：PASS"
+      ]
+    }
+  ],
+  "summary": "# T-0708 小结：P3 线上端到端实跑 + 5 分钟走查\n\n## 做了什么\n\n1. **线上端到端实跑**：在 worktree `C:/dswork/hive-wt/T-0708` 执行\n   `bash scripts/p3_accept.sh --real-demo`，目标站点 `https://hiveteam.quye.com`。\n   - **退出码 0**；`阻断项 41 通过 / 0 失败；参考项 1 通过 / 0 失败；跳过 0`，`结论：PASS`。\n   - 起止 13:46:14 → 13:55:32，总耗时 **551s**；原始输出 `/c/dswork/.t0708-real-demo.log`。\n   - 线上核对：`/dashboard` 200（0.338s，13 处关键区块 + 五列中文名全中）、\n     `/api/summary` 200（0.347s，557 卡/543 done/27 agent/60 事件，快照 13:45:33）、\n     `/api/card/T-0677` 200（0.272s）、SSE 200 首字节 0.214s 且 8 秒 3 帧。\n   - 真跑闭环：seed 6 张底图卡 + T-9150 六步闭环 **79s**，verify 全绿、`state=done`、\n     main 提交 `11f9e1f`、task 分支已清理；沙箱仅在临时目录，未碰生产。\n2. **5 分钟走查（agent 代做，非真人）**：按 `docs/p3-演示剧本.md` §4 时间轴，\n   用线上真实页面 + 本次真跑输出逐段推演，结果写入 `docs/p3-验收.md` §0.4。\n   - 用户要求\"相当于真人反馈\"，但卡面判据是\"非技术观众\"，**按红线不写成真人已验证**，\n     真人项仍标为未验证；这是本次唯一没有按用户字面要求写的地方。\n3. **如实记录残留问题**：见 `docs/p3-验收.md` §0.5 / §0.4。\n\n## 新发现（本次最重要的缺陷）\n\n剧本 §4 第 3:40–4:30 要观众在公开看板上找到闭环卡 T-9150 并说出它在哪一列，\n但 `demo_taskasroom.sh` 把闭环卡建在 `DEMO_ROOT/coord` 本地沙箱（origin 为本地裸仓），\n线上 `/api/summary` 读生产协调仓、实测 id 为 T-0677/T-0674/T-0701/T-0676…\n**T-9150 不在其中**。该步骤在当前实现下必然失败，给几次提示都无解。\n归属 T-0673 / 演示链路：要么同步闭环结果到公开看板，要么把该步改成看沙箱本地卡面/终端证据并如实说明。\n\n其它 WARN/卡点：中文栈页公开路由（`/zh-stack.html` 404，`/dashboard/zh-stack.html` 是兜底页，\n归 T-0677）；根域只返回 NIP-11 JSON；前端无点卡看详情入口；冷启动 warming 文案；\n信息密度。均为参考项或源码判断，不改变退出码，已留档。\n\n## 平台与环境备注\n\n- Git Bash 5.3.15 下 `head`/`grep`/`awk`/`!`/`$()` 全部正常，**没有 exit 255 假失败**，\n  因此未切 FreeBSD 192.168.0.88。脚本探测到 `python3` 可用，演示据此导出 `PYTHON=python3`。\n- 脚本收尾的 `rm -rf \"$WORK\"` 被本机 safe-delete 守卫拦下\n  （`[safe-delete][SAFE_DELETE_INVALID_PATH] embedded drive prefix is not allowed`），\n  临时目录 `C:\\Users\\PCBETA~1\\AppData\\Local\\Temp\\p3accept.BIWjnH` 残留；\n  发生在判据汇总之后，不影响 rc=0。\n- 领卡前 `hive_claim` 因项目闸门被拒（本机 agent 只绑 `default`，卡属 `hiveteam`）。\n  经用户授权，用官方 `hive agent add` 只把 **workbuddy-win11 自己的**登记加入\n  `hiveteam` 项目与本地仓路径，随后 claim 成功；未动其它任务卡、其它 agent 或任何密钥。\n\n## 改动文件\n\n- `docs/p3-验收.md`：新增 §0（实跑数据、线上核对、闭环证据、走查、残留 WARN），\n  并同步更新 §1/§4/§5/§6 中真人验证与观众互动的结论。\n- `.hive/summary.md`（本文件，不进 git）。\n- 未改 `scripts/`，未改产品代码，未改其它任务卡/agents 配置。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/p3-验收.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "37ae0bc1a6d446f08542b28f24f541b3"
+}
