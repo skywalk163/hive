@@ -675,6 +675,79 @@ class HiveError(Exception):
 ENV_WORKTREES = "HIVE_WORKTREES"
 
 
+# -- 卡面「簿记」字段（T-0702） ---------------------------------------------- #
+# hive 自己会写的控制字段：丢了能从 origin / store 重建，不算人的语义改动。
+# 反面（必须当语义改动拦住）：title / paths / verify / depends_on / body / priority /
+# repo / base / series / 任何列表项与正文。
+BOOKKEEPING_CARD_FIELDS = frozenset({
+    "state", "owner", "agent", "retries", "fence",
+    "lease", "lease_until", "lease_minutes", "lease_owner", "claimed_at",
+    "updated", "updated_at", "last_sync", "last_dispatch", "dispatch_at",
+    "closed_at", "finished_at", "result",
+})
+
+_CARD_FIELD_LINE = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*):")
+_CARD_PATH_RE = re.compile(r"^tasks/[a-z0-9-]+/T-\d+\.md$")
+
+
+def card_bookkeeping_diff(dir, path, base: str = "origin/main") -> tuple[bool, set[str]]:
+    """一张脏卡相对 ``base`` 的改动是否「纯簿记」。返回 (是纯簿记, 变了的字段)。
+
+    判定口径保守：**每一行**变动都必须是 `key: value` 形式的字段行，且 key 在
+    :data:`BOOKKEEPING_CARD_FIELDS` 里。只要出现正文、列表项（`- verify`）、缩进
+    续行、空行增删，就按语义改动处理 —— 宁可让人来看，也不替人丢东西。
+    """
+    diff = git(["diff", "-U0", base, "--", path], dir, check=False)
+    if diff.returncode != 0:
+        return False, set()
+    fields: set[str] = set()
+    for line in (diff.stdout or "").splitlines():
+        if line.startswith(("+++", "---", "@@")):
+            continue
+        if not line or line[0] not in "+-":
+            continue
+        body = line[1:].strip()
+        if not body:          # 加了/删了空行，多半动了结构
+            return False, fields
+        m = _CARD_FIELD_LINE.match(body)
+        if not m or m.group(1) not in BOOKKEEPING_CARD_FIELDS:
+            return False, fields
+        fields.add(m.group(1))
+    return (True, fields) if fields else (False, set())
+
+
+def classify_bookkeeping_dirty(dir, dirty: str) -> tuple[bool, dict[str, set[str]]]:
+    """把 ``git status --porcelain`` 的输出分类成「纯簿记」与否。
+
+    返回 ``(可丢弃, {卡相对路径: 变动字段})``。任何一条不满足——不是卡文件、
+    状态是新增/删除/改名/冲突、diff 里出现语义字段——都返回 ``(False, ...)``，
+    调用方据此保留原来的「拒绝并让人处理」行为。
+    """
+    touched: dict[str, set[str]] = {}
+    for raw in dirty.splitlines():
+        line = raw.rstrip()
+        if not line:
+            continue
+        # porcelain 本形是 "XY path"（第 3 列固定一个空格）。调用方若是先
+        # 整体 .strip() 过（首行的第一位空格会被吃掉），这里要能认出来，
+        # 否则 Windows 现场会把一条合法簿记误判成语义改动。
+        if len(line) >= 3 and line[2] == " ":
+            status, path = line[:2], line[3:].strip()
+        elif len(line) >= 2 and line[1] == " ":
+            status, path = line[0], line[2:].strip()
+        else:
+            return False, {}
+        if "M" not in status or any(c in status for c in "ADRCU?"):
+            return False, {}
+        if not _CARD_PATH_RE.match(path):
+            return False, {}
+        pure, fields = card_bookkeeping_diff(dir, path)
+        if not pure:
+            return False, {}
+        touched[path] = fields
+    return (True, touched) if touched else (False, {})
+
+
 def worktree_root(agent_name: str, cfg: dict | None = None,
                   state_root: str | Path | None = None) -> Path:
     """本机 worktree 根目录（claim / take / submit 必须共用这一套推导）。
@@ -3953,6 +4026,13 @@ class Hive:
 
         安全边界：本地领先（有 origin 没有的提交）就不动，让 push 正常把它们带上去；
         落后或分叉才 reset —— 且工作区必须是干净的，否则宁可报错也不丢人的改动。
+
+        T-0702：**hive 自己写的簿记不算"人的改动"**。`retry` 会把卡面 state 改成
+        assigned、retries+1、加 fence，这些改动一旦没提交就摊在工作区里；等那张卡
+        在别处完成并 land 之后，本地这份过期簿记会让整台机器锁死（T-0678 领取现场：
+        唯一脏文件就是 T-0674.md 的三个簿记字段）。所以这里先分类：全是簿记 → 按
+        origin 覆盖并说明丢了哪张卡的哪些字段；沾到语义字段（title/paths/verify/正文
+        等）→ 仍然拒绝，交给人。
         """
         self.fetch()
         head = rev_parse(self.dir, "HEAD")
@@ -3969,6 +4049,13 @@ class Hive:
         dirty = git(["status", "--porcelain", "--untracked-files=no"],
                     self.dir, check=False).stdout.strip()
         if dirty:
+            discard, touched = classify_bookkeeping_dirty(self.dir, dirty)
+            if discard:
+                detail = "；".join(f"{p} → {', '.join(sorted(f)) or '（无字段）'}"
+                                  for p, f in sorted(touched.items()))
+                log(f"协调仓落后 origin/main，本地只有簿记改动，按 origin 覆盖：{detail}")
+                git(["reset", "--hard", "-q", "origin/main"], self.dir)
+                return
             raise HiveError(
                 "协调仓库落后于 origin/main，且有已跟踪文件被改动，不敢自动 reset。"
                 "先处理掉这些改动（或手动 git pull）再跑：" + dirty.replace("\n", " ")[:200])
