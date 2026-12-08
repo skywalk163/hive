@@ -1,0 +1,39 @@
+{
+  "task": "T-0678",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0678",
+  "base": "main",
+  "head": "ffb87aae09cffd17985eed49f01c6c9039f29cbb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-08T09:26:23+08:00",
+  "finished_at": "2026-12-08T10:27:55+08:00",
+  "duration_s": 3692.6,
+  "verify": [
+    {
+      "cmd": "bash scripts/p3_accept.sh",
+      "code": 0,
+      "tail": [
+        "=== 汇总 ===",
+        "数据快照：557 张卡（已完成 543）· 27 个 agent · 60 条事件 · 生成于 2026-12-08T10:26:16+08:00",
+        "阻断项 39 通过 / 0 失败；参考项 1 通过 / 0 失败；跳过 0",
+        "总耗时 52s（观众路径约 1.02s，演示 9s）",
+        "结论：PASS"
+      ]
+    }
+  ],
+  "summary": "# T-0678 P3 收官验收：端到端串测 + 5 分钟体验走查\n\n## 做了什么\n\n1. `scripts/p3_accept.sh`（新增，POSIX sh）：把 T-0672~T-0677 串成一次可重复的验收。\n   - 7 组检查、41 项阻断判据 + 2 项参考判据：仓内 10 个产物、`/dashboard` 200 与 13 处关键区块、\n     五列中文名、`/api/summary` 真实数据（557 卡 / 543 done / 27 agent / 60 事件）、\n     `/api/card/<tid>`、`/api/stream` 有帧、演示脚本闭环、观众路径耗时预算。\n   - 判据分两类并写清口径：BLOCKING（判据本身）不改退出码以外的东西；\n     ADVISORY（中文栈页公开路由、数据新鲜度）只打印不改 rc。\n   - 平台适配：bash 走 Git Bash；`PYTHON` 自动避开 Windows 的 `python3` 桩；\n     worktree 里向上 5 层找 `hive.py`（也认 `HIVE_PY`/`DEMO_HIVE_REPO`）；不依赖 awk/数组/`[[ ]]`。\n   - 三种模式：默认（dry-run，~70s）、`--real-demo`（seed + 真闭环，~22 分钟）、`--offline`。\n2. `docs/p3-验收.md`（新增）：结论表、实测数字、演示闭环两次真跑的计时、\n   5 分钟体验走查（谁试的 / 多久 / 卡在哪 5 条带证据）、逐项对照计划 §4、未达成项与归属、复验清单。\n\n## 实测\n\n- 默认：`bash scripts/p3_accept.sh` → rc=0，阻断项 39 通过 / 0 失败；首屏 0.49s、summary 0.37s、\n  card 0.26s、SSE 首字节 0.43s 且 8 秒 3 帧；总耗时 69s。\n- 全验：`bash scripts/p3_accept.sh --real-demo` → rc=0，阻断项 41 通过 / 0 失败；\n  seed 6 张底图卡 + 闭环，**闭环 124s**（六步、verify 全绿、main 前进 1 提交），整套 1343s。\n- 另于 09:41 在 `DEMO_ROOT=/c/t/p3demo` 手工真跑一次：闭环 184s（建卡 17 / 认领 52 / 交付 4 /\n  验改 39 / 合入 68 / 证据 3），commit 306502d，`results/T-9150.json` verify 全绿。\n\n## 5 分钟体验（关键，且没硬凑）\n\n- 试测者是本 agent，不是真人；按\"只看页面、不翻文档\"的规则走查，所以：\n  **\"非技术观众自己完成一次互动\" 标注为未验证**，不写\"已验证\"。\n- 量化折算：页面静态可见文案 262 汉字（≈1.2 分钟朗读），机器侧观众路径 1.11s，闭环 124~184s。\n- 走查发现的 5 个卡点（都有证据）：\n  1. 根域 `/` 返回 NIP-11 JSON（1431 字节，`\"name\":\"Buzz Relay\"`），手输域名会当场迷路；\n  2. `/zh-stack.html` → 404，`/dashboard/zh-stack.html` → 200 但内容是看板兜底页（Caddy 只 `handle /dashboard*`）→ 归 T-0677；\n  3. 前端对卡片的唯一交互是悬停提示（`web/dashboard.html:1078-1116`），\n     `/api/card/<tid>` 后端可用但前端引用 0 处 → 观众没法\"点进去看这张卡的一生\"；\n  4. API 冷启动 503 `warming` 最长约 58s（T-0676 实测），页面文案只说\"正在连接…\"；\n  5. 同屏 4 面板密度偏高、缺主次引导（此条为读源码结构判断，本次未做浏览器渲染目检，已注明）。\n\n## 改了哪些文件\n\n- `scripts/p3_accept.sh`（新增）\n- `docs/p3-验收.md`（新增）\n- 只动 `scripts` / `docs` 两个白名单路径；未碰产品代码、其它任务卡、agents 配置。\n\n## 遗留风险\n\n- 真人试测未完成（本卡唯一硬缺口），已如实写进文档 §4.1/§6；需要真人，agent 替代不了。\n- 中文栈页公开路由、根域跳转、冷启动文案、点卡看详情四项都归 T-0677 / 部署侧或新卡，本卡不改产品代码。\n- `--real-demo` 整体要 20 分钟以上（seed 6 张底图卡占大头），hive 跑 verify 时默认走 dry-run，\n  真验请手工跑一次并看文档记录。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/p3-验收.md",
+    "scripts/p3_accept.sh"
+  ],
+  "out_of_paths": [],
+  "lease_id": "33a25b8430844c0ebe07674006285be8"
+}
