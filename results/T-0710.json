@@ -1,0 +1,42 @@
+{
+  "task": "T-0710",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0710",
+  "base": "main",
+  "head": "4ca290c974c3abf13d2e89ad4ebe79f173b8f782",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-08T16:28:28+08:00",
+  "finished_at": "2026-12-08T17:08:13+08:00",
+  "duration_s": 2385.9,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_coord_bookkeeping_rebase.py tests/test_scope_base_origin.py tests/test_status_fast_path.py",
+      "code": 0,
+      "tail": [
+        "...................                                                      [100%]",
+        "19 passed in 436.07s (0:07:16)"
+      ]
+    }
+  ],
+  "summary": "# T-0710 完成：T-0702 验收测试在 Linux 失败的根因修复 + 清 feature.txt\n\n## 结论\n\n- **T-0702 的五个用例在 Linux 全红是真 bug，根因不在簿记逻辑**：`_world()` 里\n  `git init --bare` 没写 `-b main`，裸仓 HEAD 跟着开发机全局 `init.defaultBranch` 走。\n  Windows 上是 `main`（所以原生全绿），Linux 默认 `master` → seed 推的 `main`\n  在克隆侧解析不到 HEAD → 克隆出来是空工作区 → 五个用例一起倒在\n  `FileNotFoundError: tasks/default/T-1.md`。已显式钉 `-b main`。\n- **T-0703 / T-0706 的 280s 超时在本机 Linux 复现不出来**：同一份 main、\n  同一套测试，py3.12 单跑 `test_scope_base_origin` 1.6s、`test_status_fast_path` 6.3s，\n  三个文件一起 9.0s。判断是当时那个沙箱的 git 子进程/磁盘慢，不是用例本身要跑那么久。\n  但「被 runner 静默杀掉、连结论都没有」这件事本身要修，所以补了两道护栏（见下）。\n- 仓根 `feature.txt`（`made by win for T-0703`）已 `git rm`；没有任何用例依赖仓根那份\n  （用例都在 `tmp_path` 里自建）。\n\n## 改动（全部在 paths 内：`tests/`，另按卡面要求删 `feature.txt`）\n\n- `tests/test_coord_bookkeeping_rebase.py`：裸仓 `-b main`；`push` 由 `check=False`\n  改成失败即报；克隆后断言卡面存在并给造数诊断；模块挂 110s wall-clock 上限。\n- `tests/test_scope_base_origin.py`：`push` 失败即报 + 克隆后断言；autouse 把\n  `HIVE_NET_TIMEOUT` 压到 20s（默认 120s，一次 fetch 挂死就能吃掉整轮预算）；110s 上限。\n- `tests/test_status_fast_path.py`：同样压 `HIVE_NET_TIMEOUT=20` + 110s 上限。\n- `tests/conftest.py`：新增 `module_timeout(n)`，pytest-timeout 缺席时返回 `[]`\n  （退化成原行为，不静默跳过任何用例）。\n- `tests/test_repo_hygiene.py`（新）：仓根不许出现、也不许被 git 跟踪 `feature.txt`。\n- `feature.txt`：`git rm`（越界 1 个文件，卡面第 3 条点名要求）。\n\n## 验证\n\n| 环境 | 命令 | 结果 |\n|---|---|---|\n| Linux 云主机 py3.12（git 2.34.1，全局无 init.defaultBranch） | `python3 -m pytest -q <三条>` | **19 passed in 9.01s** |\n| Linux 云主机 py3.10（/usr/bin/python3.10 + pytest 8.4.2） | `python3.10 -m pytest -q <三条 + hygiene>` | **21 passed in 8.07s** |\n| 同机，`GIT_CONFIG_GLOBAL` 强设 `init.defaultBranch=trunk` | T-0702 单跑 | **5 passed in 0.76s**（证明不再依赖全局分支名） |\n| Windows 本机 py3.13 | 三条 + hygiene | **21 passed in 456.71s**（Windows 上 git 子进程慢，结论仍绿） |\n| 护栏反证 | 故意写回 `feature.txt` | hygiene 用例 **FAILED**，指名路径与原因 ✅ |\n| 护栏反证 | 2s 上限 + 6s sleep 的临时用例 | **Failed: Timeout (>2.0s) from pytest-timeout** ✅ |\n\n修复前对照（同一台 Linux 云主机，main @ 8286f95）：\nT-0702 `5 failed in 1.21s`（py3.12）/ `5 failed in 1.11s`（py3.10），\nT-0703 `7 passed in 1.64s`，T-0706 `7 passed in 6.29s`。\n\n## 遗留风险\n\n- 沙箱里 280s 的具体成因没拿到现场证据（本机复现不出），所以只做了「有界化」：\n  `HIVE_NET_TIMEOUT=20` + 模块 110s 上限。若那个沙箱真的慢到 110s 以上，\n  现在会明确报 `Failed: Timeout >110s` 并指出卡在哪个用例，而不是静默被杀。\n- `feature.txt` 的删除不在卡面 `paths` 里（`paths: hive.py, tests`），\n  submit 会记一条越界提示；依据是卡面「要做什么」第 3 条点名要删。\n- 没动 `fake_agent.py`（不在 paths 内）：它仍按 cwd 相对路径写 `feature.txt`，\n  产物落在哪取决于 worker 的 cwd；护栏只保证「别再进 main」。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "tests"
+  ],
+  "changed_files": [
+    "feature.txt",
+    "tests/conftest.py",
+    "tests/test_coord_bookkeeping_rebase.py",
+    "tests/test_repo_hygiene.py",
+    "tests/test_scope_base_origin.py",
+    "tests/test_status_fast_path.py"
+  ],
+  "out_of_paths": [
+    "feature.txt"
+  ],
+  "lease_id": "fee4d72dd1974cfcad070bfbbdd498c9"
+}
