@@ -686,6 +686,9 @@ def worktree_root(agent_name: str, cfg: dict | None = None,
 
     优先级：
       1. ``HIVE_WORKTREES`` —— 本机当场指定，最高优先；
+      1.5 **当前目录就在某棵 worktree 里**（``…/worktrees/<agent>/<T-xxxx>``）
+          → 取它的上一级。人在树里跑 ``submit`` 时这是最可靠的"本机"证据，
+          比共享 agent 登记强（T-0575：登记里是别的机器的盘符）；
       2. agent 登记的 ``worktrees`` —— 只有在本机可用（目录或父目录存在）才用；
       3. ``HIVE_STATE/agents/<agent>/wt``（或默认 ``~/.hive/...``）兜底。
 
@@ -695,6 +698,9 @@ def worktree_root(agent_name: str, cfg: dict | None = None,
     env = (os.environ.get(ENV_WORKTREES) or "").strip()
     if env:
         return Path(env).expanduser()
+    here = worktree_root_from_cwd()
+    if here is not None:
+        return here
     configured = str((cfg or {}).get("worktrees") or "").strip()
     if configured:
         p = Path(configured).expanduser()
@@ -705,6 +711,46 @@ def worktree_root(agent_name: str, cfg: dict | None = None,
             Path(os.environ.get("HIVE_STATE")
                  or DEFAULT_STATE / "agents" / agent_name).expanduser())
     return root / "wt"
+
+
+TASK_DIR_RE = re.compile(r"^T-\d{3,6}$")
+WORKTREE_DIR_NAMES = ("worktrees", ".worktrees")
+
+
+def worktree_root_from_cwd(start: Path | None = None) -> Path | None:
+    """从当前目录往上找到「…/<worktrees>/<agent>/<T-xxxx>」并返回 agent 那一级。
+
+    布局实际是 ``<仓库>/.worktrees/<agent>/<T-xxxx>``：目录名像任务号、且**它的
+    某个祖先**叫 ``worktrees``（或 ``.worktrees``）时，根就是夹在中间的那一层
+    （``…/.worktrees/<agent>``）。找不到就返回 None，退回旧逻辑 —— 宁可推不出来，
+    也不要把一个随便的 T-xxxx 目录当成 worktree 根。
+    """
+    try:
+        cur = Path(start or Path.cwd()).expanduser().resolve()
+    except OSError:
+        return None
+    chain = [cur, *cur.parents]
+    for i, cand in enumerate(chain):
+        if not TASK_DIR_RE.match(cand.name):
+            continue
+        for j in range(i + 2, len(chain)):
+            # 祖辈里必须有一层就叫 worktrees / .worktrees（真实布局），
+            # 不能靠"名字里含 worktree"——目录名里偶然带这个词的地方太多。
+            if chain[j].name.lower() in WORKTREE_DIR_NAMES:
+                return chain[j - 1] if j - 1 >= 0 else None
+    return None
+
+
+def worktree_missing_hint(tid: str, wt, repo) -> str:
+    """`worktree 不存在` 的可操作提示（T-0575 / T-0707）。"""
+    return (f"worktree 不存在: {wt}\n"
+            f"本机解析的仓库路径: {repo}\n"
+            f"常见原因与修复：\n"
+            f"  1) 没在本机领过这张卡：`hive take {tid} --agent <name>`（或 claim）重新建树；\n"
+            f"  2) 已设 HIVE_WORKTREES 但指到别处：`echo $env:HIVE_WORKTREES` 核对，"
+            f"或 cd 进 {tid} 的 worktree 目录再 submit（现在会按当前目录推导根）；\n"
+            f"  3) 共享 agent 登记里是别的机器的盘符：本机用 `hive agent add ... "
+            f"--worktrees <本机路径>` 覆盖，或临时 `HIVE_WORKTREES=<本机根>`。")
 
 
 def _rmtree_onerror(func, path, _exc_info):  # pragma: no cover - 只在真出错时回调
@@ -7087,10 +7133,7 @@ class Hive:
         repo = local_repo_path(self, card.get("repo") or "", cfg)
         wt = worktree_root(owner, cfg) / tid
         if not wt.exists():
-            raise HiveError(
-                f"worktree 不存在: {wt}（本机解析的仓库路径 {repo}；"
-                f"若 worktree 建在别的路径，用 HIVE_WORKTREES 指定根目录，"
-                f"或先 hive_claim 在本机重建）")
+            raise HiveError(worktree_missing_hint(tid, wt, repo))
 
         head = rev_parse(wt, "HEAD")
         base = card.get("base") or "main"
@@ -11295,8 +11338,64 @@ def cmd_dispatch(args) -> None:
         dry_run=args.dry_run, only_host=args.host)
 
 
+def mcp_selftest(as_json: bool = False) -> int:
+    """`hive mcp --selftest`：打印工具清单 + 可直接粘的 MCP 配置（T-0707）。
+
+    现场：卡面写「调用 MCP 工具 hive_claim」，但 agent 侧 tool_search 查不到任何
+    hive 工具，只能猜 CLI。这里让**本机**能自证「工具面到底有哪些、怎么接」：
+    工具名 / 版本 / 一行配置片段 / 自检结论，退出码 0 表示这套面是完整的。
+    """
+    try:
+        import mcp_server
+    except Exception as exc:  # noqa: BLE001 残缺部署（只拷了 hive.py）
+        print(f"[ERR ] 找不到 mcp_server.py：{type(exc).__name__}: {exc}\n"
+              f"       修复：把 mcp_server.py / mcp_bridge.py 与 hive.py 放在同一目录，"
+              f"或在 MCP 客户端里直接指向完整部署的 `hive mcp`。",
+              file=sys.stderr)
+        return 1
+    tools = [{"name": t.get("name", ""),
+              "description": (t.get("description") or "").splitlines()[0][:80]}
+             for t in (getattr(mcp_server, "TOOLS", None) or []) if t.get("name")]
+    names = [t["name"] for t in tools]
+    required = ("hive_claim", "hive_submit", "hive_result")
+    missing = [n for n in required if n not in names]
+    info = getattr(mcp_server, "SERVER_INFO", {}) or {}
+    here = Path(__file__).resolve()
+    snippet = {
+        "mcpServers": {
+            "hive": {
+                "command": sys.executable,
+                "args": [str(here), "--dir", str(Path.cwd()), "mcp",
+                         "--agent", os.environ.get("HIVE_AGENT") or "default"],
+            }
+        }
+    }
+    if as_json:
+        print(json.dumps({"ok": not missing, "version": info.get("version", VERSION),
+                          "required": list(required), "missing": missing,
+                          "tools": tools, "config": snippet},
+                         ensure_ascii=False, indent=2))
+        return 0 if not missing else 1
+    print(f"hive mcp selftest  version={info.get('version') or VERSION}  "
+          f"tools={len(names)}")
+    for t in tools:
+        mark = "*" if t["name"] in required else " "
+        print(f"  {mark} {t['name']:<18} {t['description']}")
+    if missing:
+        print(f"[FAIL] 缺少必需工具：{', '.join(missing)} —— "
+              f"mcp_server.py 与 hive.py 版本不匹配，升级后再跑", file=sys.stderr)
+        return 1
+    print("\n接入片段（粘到 MCP 客户端配置里，路径按本机改）：")
+    print(json.dumps(snippet, ensure_ascii=False, indent=2))
+    print("\n说明：CLI 与 MCP 的等价关系见 docs/cli-vs-mcp.md；"
+          "CLI 侧 `claim` 只抢锁，还需要 `assign` 才能写 owner。")
+    return 0
+
+
 def cmd_mcp(args) -> int:
-    """启动 MCP server（stdio）或 stdio→hived 桥。"""
+    """启动 MCP server（stdio）或 stdio→hived 桥；`--selftest` 只做自检。"""
+    if getattr(args, "selftest", False):
+        return mcp_selftest(as_json=bool(getattr(args, "json", False)))
     if getattr(args, "connect", False) or getattr(args, "action", None) == "connect":
         import mcp_bridge
         return mcp_bridge.serve_stdio(args.url, args.token)
@@ -12860,6 +12959,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="--connect 的目标 URL")
     s.add_argument("--token", default=os.environ.get("HIVE_MCP_TOKEN", ""),
                    help="--connect 的 agent token（或用 $HIVE_MCP_TOKEN）")
+    s.add_argument("--selftest", action="store_true",
+                   help="只自检：打印工具清单 + 可粘贴的 MCP 配置，退出码 0 表示工具面完整")
+    s.add_argument("--json", action="store_true",
+                   help="配合 --selftest：输出 {ok, tools, missing, config}")
     s.set_defaults(func=cmd_mcp)
 
     s = sub.add_parser(
