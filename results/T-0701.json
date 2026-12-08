@@ -1,0 +1,40 @@
+{
+  "task": "T-0701",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0701",
+  "base": "main",
+  "head": "c9da059020c1535889dc468e6331bd6439cefd76",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-08T07:45:17+08:00",
+  "finished_at": "2026-12-08T12:44:57+08:00",
+  "duration_s": 17980.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_close_rank.py",
+      "code": 0,
+      "tail": [
+        "....................                                                     [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-0701 小结（收尾概率诊断）\n\n## 结论\n\n**两者都有，主导项是「收尾压力不足」。** `</CODE>` 认得、能进前 5，但从不登顶；\n最接近时刻差 0.1–6.0 logit，预算耗尽那一步差 4.2–18.8（中位 16.6 / 18.0）。\n既不是「几百名 = 没学过」，也不是「前 5 差一点点 = 小偏置可解」。\n\n## 数字（作业 `1374419`，S3 23 题 / S3W 12 题，L0 @480，贪心，约束开，守卫 0）\n\n| 指标 | S3 | S3W |\n|---|---:|---:|\n| 最好名次 p50 / p90 | 4.0 / 5.0 | 3.0 / 7.6 |\n| 最好名次区间 | 2–6 | 2–16 |\n| 进过前 5 的题 | 21/23 | 10/12 |\n| 拿到 rank-1 | **0** | **0** |\n| 自然收尾（非强制） | **0/23** | **0/12** |\n| 逐步名次 p50 / p90 / p99 | 48 / 260 / 2695 | 40.5 / 233 / 2732 |\n| 进前 5 的步占比 | 2.9% | 6.5% |\n| 最大概率 p50 | 1.0% | 1.0% |\n| gap 最好时刻 p50 | 4.12 | 3.80 |\n| gap 末步 p50 | 16.55 | 17.98 |\n\n偏置估算（只估算未实施）：B≤1 修好 3/0 题，≤2 修好 6/2，≤4 修好 9/6，≤8 修好 23/12。\n要在末步收尾需 ≥18.8 / ≥18.1。\n\n## 一致性（探针有效性）\n\n两臂各 2 题与 `generator.generate` 对比前 32 步：`prefix_match=true`、`full_match=true`\n（480 token 完全相同）。不一致会直接判探针无效并退出，不写结果。\n\n## 交付\n\n- `scripts/probe_close_rank.py`（`--selftest` 用合成 logits 覆盖 rank/prob/top1/分类/汇总/挑题）\n- `tests/test_close_rank.py`（20 passed）\n- `lightprism_runs/stageb_ablation/run_close_rank.sh`\n- `reports/收尾概率_2026-12.md`（两臂逐题表 + 偏置估算 + 结论）\n- 集群产物：`out/S3/close_rank_L0_480_20261208.json`、`out/S3W/close_rank_L0_480_20261208.json`\n\n## 缺陷（如实记）\n\n1. 冒烟 `1374390` 秒退：runner 默认 `python` 是 py2，注解直接 `SyntaxError`；\n   改 `/public/home/skywalk/venv-lp/bin/python` 并在 runner 里打印版本。\n2. numpy 1.x/2.x 警告刷屏，属噪声，不影响结果。\n3. `reached_close` 含「最后 2 步强制闭合」，长文题里恒为 23/23、12/12，易误读；\n   本卡的「自然收尾 0/35」由 `series` 复算（`top1==2871 且 not forced`）。\n4. 未改训练/约束/采样，未执行生成代码，全程 `max_same_token_run=0`。\n\n## 下一步\n\n监督侧补「到点就收」的位置/课程监督（一次一个变量）；不要加常数偏置（等于人工塞收尾），\n也不要重复 T-0630 的提权路线。G2 门槛不变，T-0580 继续 blocked。",
+  "error": "",
+  "declared_paths": [
+    "scripts/probe_close_rank.py",
+    "lightprism_runs/stageb_ablation/run_close_rank.sh",
+    "tests/test_close_rank.py",
+    "reports/收尾概率_2026-12.md"
+  ],
+  "changed_files": [
+    "lightprism_runs/stageb_ablation/run_close_rank.sh",
+    "reports/收尾概率_2026-12.md",
+    "scripts/probe_close_rank.py",
+    "tests/test_close_rank.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "2e49b58965874047be4254d0f8d34cd4",
+  "store_write_error": "T-0701 结果写入 leader store 失败（已尝试 4 次）：T-0701 的租约已过期，结果被拒（lease lost）"
+}
