@@ -1,0 +1,40 @@
+{
+  "task": "T-0707",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0707",
+  "base": "main",
+  "head": "d1b50df7c273cd47e7e62da9e220846f23edcb0e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-08T11:33:51+08:00",
+  "finished_at": "2026-12-08T14:48:03+08:00",
+  "duration_s": 11652.6,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_mcp_tool_discovery.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 14.79s"
+      ]
+    }
+  ],
+  "summary": "# T-0707 交付说明：MCP 工具面可自证 + worktree 根按当前目录推导 + 报错可操作\n\n## 现象\n1. 卡面写「调用 MCP 工具 `hive_claim`」，但 agent 侧 `tool_search` 两次都查不到\n   任何 hive 工具 —— 只能猜 CLI，而 CLI 的 `claim` 只抢锁不写 owner，必须再\n   `assign`；`submit` 还依赖 `HIVE_WORKTREES`，没设就按共享 agent 登记解析到\n   **别的机器的盘符**，报「worktree 不存在」（T-0575）。\n2. 报错只说「用 HIVE_WORKTREES 指定根目录，或先 hive_claim 重建」，没说清\n   到底哪一步、也没提\"直接站在树里\"这条最省事的路。\n\n## 改法\n1. **`hive mcp --selftest [--json]`**（新增，`cmd_mcp` 分支）：\n   - 打印 `version` + 工具清单（`*` 标出 `hive_claim` / `hive_submit` /\n     `hive_result` 三个必需项）+ 可直接粘贴的 `mcpServers` 配置片段 + 一句\n     CLI 差异提醒（`claim` 还要 `assign`）；\n   - `--json` 给机器读：`{ok, version, required, missing, tools, config}`；\n   - 缺工具或 `mcp_server.py` 不在同目录 → 退出码 1 + 修复指引（不再静默）。\n2. **worktree 根推导加一档**：`worktree_root_from_cwd()` 从当前目录往上找\n   `T-xxxx` 目录，且它的祖辈里有叫 `worktrees` / `.worktrees` 的一层 → 根取\n   夹在中间的那一层（`…/.worktrees/<agent>`）。优先级插在\n   `HIVE_WORKTREES` 之后、共享 agent 登记之前 —— 人站在自己的树里跑命令时，\n   当前目录比别处的登记更可信。\n3. **报错可操作**：新增 `worktree_missing_hint()`，`prepare_submit` 的\n   「worktree 不存在」改为打印三条修复路径（`hive take` 重建 / 核对\n   `HIVE_WORKTREES` 或 cd 进树 / 覆盖共享登记的 `--worktrees`），并带上\n   本机解析出的仓库路径。\n4. **`docs/cli-vs-mcp.md`**：CLI ↔ MCP 对照表（含 `claim`+`assign` 两步的坑）、\n   worktree 根推导的优先级、报错怎么读。\n\n## 测试\n`tests/test_mcp_tool_discovery.py` 8 例全绿（11s）：\n- `hive mcp --selftest` 退出码 0，输出含 `hive_claim` / `hive_submit` /\n  `hive_result` 与 `mcpServers` 片段；\n- `--json` 解析出 `ok=true`、`missing=[]`、`command` 是本进程 Python；\n- 站在 `…/worktrees/<agent>/T-0123` 及其子目录都能推出根；\n- 共享登记写别的机器路径时，当前目录优先（根仍是本机）；\n- `HIVE_WORKTREES` 仍然最高优先；\n- 目录名像任务号但祖辈没有 `worktrees` 时**不瞎猜**（退回 `HIVE_STATE/.../wt`）；\n- `worktree_missing_hint` 含 `hive take T-0129` / `HIVE_WORKTREES` / 「cd 进」；\n- `TASK_DIR_RE` 边界。\n\n## 边界\n- 只改 `hive.py`、`tests/`、`docs/`；不动 MCP 已有工具名（卡面已引用\n  `hive_claim` 等）。\n- 推不出根时行为与改动前完全一致（共享登记 → `HIVE_STATE/.../wt`）。\n- 不在仓库写任何 token/密钥；配置片段只含 `command/args`，token 走环境变量。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_compat.py",
+    "hive_store.py",
+    "tests",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/cli-vs-mcp.md",
+    "hive.py",
+    "tests/test_mcp_tool_discovery.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "31a446af1afb42cbab14e4c7c6309642"
+}
