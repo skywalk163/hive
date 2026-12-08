@@ -3810,6 +3810,104 @@ def _fmt_dur(seconds: float) -> str:
 # 协调仓库
 # --------------------------------------------------------------------------- #
 
+# --------------------------------------------------------------------------- #
+# status 快照缓存（T-0706）
+#
+# 557 张卡时 `hive status --json` 实测 57~66s（关掉 autosync 也要 57s）：慢在
+# 逐卡的 cat-file/解析与 land_probe，不在 fetch。看板/脚本每次都要等近一分钟，
+# 多机并发时还重复扫同一份协调仓。
+#
+# 这里给一条**显式**快路径：`status --json --fast` 秒级返回上次快照并标注
+# ``age_s``；快照过期就在后台起一个子进程刷新，绝不拿旧数据冒充新数据
+# （``cache.stale=True`` 明说）。默认 `status` 语义一个字都不改。
+# --------------------------------------------------------------------------- #
+
+STATUS_CACHE_FILE = "status-cache.json"
+STATUS_CACHE_TTL_ENV = "HIVE_STATUS_CACHE_TTL"
+STATUS_CACHE_TTL_S = 60.0
+
+
+def status_cache_path(hive_dir) -> Path:
+    return Path(hive_dir) / ".hive" / STATUS_CACHE_FILE
+
+
+def status_cache_ttl() -> float:
+    raw = (os.environ.get(STATUS_CACHE_TTL_ENV) or "").strip()
+    if not raw:
+        return STATUS_CACHE_TTL_S
+    try:
+        value = float(raw)
+    except ValueError:
+        return STATUS_CACHE_TTL_S
+    return value if value > 0 else STATUS_CACHE_TTL_S
+
+
+def read_status_cache(hive_dir) -> tuple[dict | None, dict]:
+    """读上次快照；返回 ``(payload, meta)``，没有/损坏时 payload 为 None。"""
+    path = status_cache_path(hive_dir)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None, {"path": str(path), "exists": path.exists()}
+    if not isinstance(raw, dict) or not isinstance(raw.get("tasks"), list):
+        return None, {"path": str(path), "exists": True}
+    built = raw.get("built_epoch")
+    try:
+        age = max(0.0, time.time() - float(built))
+    except (TypeError, ValueError):
+        age = 0.0
+    return raw, {
+        "path": str(path), "exists": True, "built_at": raw.get("built_at") or "",
+        "age_s": round(age, 1), "ttl_s": status_cache_ttl(),
+        "stale": age > status_cache_ttl(),
+        "count": len(raw["tasks"]),
+    }
+
+
+def write_status_cache(hive_dir, payload: dict, extra: dict | None = None) -> Path:
+    """原子写快照（tmp + replace），返回文件路径。"""
+    path = status_cache_path(hive_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = dict(payload or {})
+    body["built_epoch"] = time.time()
+    body["built_at"] = iso()
+    body["hive_version"] = VERSION if "VERSION" in globals() else ""
+    if extra:
+        body.update(extra)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+    return path
+
+
+def spawn_status_refresh(hive_dir) -> bool:
+    """后台起一个 `status --json --refresh-cache` 刷新快照。
+
+    `HIVE_STATUS_NO_REFRESH=1` 时不起（测试/离线场景）；进程完全脱离，
+    输出丢弃 —— 刷新失败最多让快照继续旧，不影响这条命令的返回。
+    """
+    if (os.environ.get("HIVE_STATUS_NO_REFRESH") or "").strip().lower() in (
+            "1", "true", "yes", "on"):
+        return False
+    cmd = [sys.executable, str(Path(__file__).resolve()), "--dir",
+           str(hive_dir), "status", "--json", "--refresh-cache"]
+    kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
+              "stderr": subprocess.DEVNULL, "close_fds": True,
+              "cwd": str(hive_dir)}
+    if os.name == "nt":
+        kwargs["creationflags"] = (getattr(subprocess, "DETACHED_PROCESS", 0x8)
+                                  | getattr(subprocess,
+                                            "CREATE_NEW_PROCESS_GROUP", 0x200))
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        subprocess.Popen(cmd, **kwargs)
+        return True
+    except OSError as exc:     # 起不来就明说，别假装刷新了
+        log(f"status 快照后台刷新起不来：{exc}")
+        return False
+
+
 class Hive:
     def __init__(self, directory: str | os.PathLike):
         self.dir = Path(directory).expanduser().resolve()
@@ -7843,10 +7941,78 @@ class Hive:
             sync_error=sync_error, lock_repaired=lock_repaired)
         return assess, decision, health
 
+    def _status_profile(self, t_start: float, t_cards: float, t_rows: float,
+                        t_render: float, n_rows: int) -> None:
+        """`status --profile`：把一次扫描的阶段耗时打给人看（T-0706）。
+
+        autosync（fetch + 三态判定）→ cards()（读卡 + res refs）→ 行构造
+        （claim/status/land_probe）→ 序列化。557 卡现场前三段分别是
+        秒级 / 十几秒 / 几十秒，光看总数分不出该优化谁。
+        """
+        def _ms(a: float, b: float) -> str:
+            return f"{(b - a) * 1000:.0f}ms"
+
+        print(f"[profile] cards+sync={_ms(t_start, t_cards)} "
+              f"rows={_ms(t_cards, t_rows)} render={_ms(t_rows, t_render)} "
+              f"total={_ms(t_start, t_render)} cards={n_rows}",
+              file=sys.stderr, flush=True)
+
+    def _status_print_cached(self, as_json: bool = True) -> None:
+        """`status --fast`：只读上次快照，秒级返回并标注新鲜度（T-0706）。"""
+        payload, meta = read_status_cache(self.dir)
+        if payload is None:
+            # 首次运行 / 快照坏了：跑一次完整扫描，但**只写快照不打印**，
+            # 免得 `--fast` 的输出形状跟着回落到数组（调用方读 tasks 会炸）。
+            log("没有 status 快照（首次运行），退回完整扫描并写快照")
+            self.cmd_status(as_json=True, refresh_cache=True)
+            payload, meta = read_status_cache(self.dir)
+            if payload is None:
+                log("写 status 快照失败：本次返回空列表（不带 --fast 可取完整数据）")
+                payload = {"tasks": []}
+                meta = {"age_s": 0.0, "ttl_s": status_cache_ttl(),
+                        "built_at": "", "stale": False}
+        if meta.get("stale"):
+            started = spawn_status_refresh(self.dir)
+            log(f"status 快照已 {meta['age_s']}s（TTL {meta['ttl_s']:g}s）"
+                + ("，已在后台刷新" if started else "，后台刷新未启动"))
+        rows = payload.get("tasks") or []
+        cache_meta = {"age_s": meta.get("age_s", 0.0),
+                      "ttl_s": meta.get("ttl_s", status_cache_ttl()),
+                      "built_at": meta.get("built_at", ""),
+                      "stale": bool(meta.get("stale")),
+                      "count": len(rows)}
+        if as_json:
+            out = {"tasks": rows,
+                   "sync_health": payload.get("sync_health") or {},
+                   "local_stale": bool(payload.get("local_stale")),
+                   "cache": cache_meta}
+            if payload.get("board"):
+                out["board"] = payload["board"]
+            print(json.dumps(out, ensure_ascii=False, indent=2))
+            return
+        print(f"[快照] {cache_meta['age_s']}s 前生成（TTL "
+              f"{cache_meta['ttl_s']:g}s，{len(rows)} 张卡"
+              + ("，已过期，后台刷新中" if cache_meta["stale"] else "")
+              + "）；需要最新数据请不带 --fast")
+        w = [4, 9, 12, 8, 12]
+        print(f"{'ID':<{w[0]}} {'STATE':<{w[1]}} {'STAGE':<{w[2]}} {'OWNER':<{w[3]}} "
+              f"{'RESULT':<{w[4]}} TITLE")
+        for r in rows:
+            print(f"{r.get('id', ''):<{w[0]}} {r.get('state', ''):<{w[1]}} "
+                  f"{r.get('stage', ''):<{w[2]}} {r.get('owner', ''):<{w[3]}} "
+                  f"{r.get('result', ''):<{w[4]}} {str(r.get('title', ''))[:50]}")
+
     def cmd_status(self, as_json: bool = False, with_board: bool = False,
                    summary: bool = False, include_archived: bool = False,
                    sync_health_only: bool = False,
-                   agent: str | None = None) -> None:
+                   agent: str | None = None,
+                   fast: bool = False, profile: bool = False,
+                   refresh_cache: bool = False) -> None:
+        # T-0706：`--fast` 只读上次快照（秒级）；默认路径完全不变。
+        if fast and not refresh_cache:
+            self._status_print_cached(as_json=as_json)
+            return
+        t_start = time.perf_counter()
         # T-0353：自动同步必须在 cards() 之前完成，ff-only 后工作区文件
         # 才是最新卡面，看板才读得到别的节点刚 push 的状态。
         assess, decision, health = self._status_autosync()
@@ -7855,6 +8021,7 @@ class Hive:
             self._status_summary(as_json=as_json, include_archived=include_archived)
             return
         cards = self.cards()
+        t_cards = time.perf_counter()
         # 逐卡 git show 是 status 的真正瓶颈（248 卡 × 3 类 ref × ~0.3s ≈ 200s+，
         # Windows 进程开销；fetch 本身只要 1s）。autosync 已完成、origin refs
         # 已定，这里一次 cat-file --batch 全读回；失败自动回退逐个读。
@@ -8001,10 +8168,12 @@ class Hive:
                 "machine_ok": m_ok,
                 "machine_reasons": m_reasons,
             })
+        t_rows = time.perf_counter()
         if as_json:
             # 顶层**默认仍是数组**：dashboard/app.js 与既有脚本对
             # Array.isArray 硬校验，多一个对象就整页白屏。新字段一律挂在
             # 每一行（local_stale 旧布尔 + sync_health 新对象）上。
+            board = None
             if with_board or sync_health_only:
                 # 这两种是**显式开启的对象形态**，向后兼容地追加顶层键：
                 # 既有 --board 消费者只读 tasks/board，多两个键不影响。
@@ -8012,10 +8181,25 @@ class Hive:
                        "sync_health": health,
                        "local_stale": local_stale}
                 if with_board:
-                    out["board"] = dt.summarize_board(cards)
+                    board = dt.summarize_board(cards)
+                    out["board"] = board
             else:
                 out = rows
-            print(json.dumps(out, ensure_ascii=False, indent=2))
+            # 顺手把这份完整扫描写成快照：`--fast` 读的就是它。
+            # 写失败只 log —— 状态查询不该因为磁盘写不进去而失败。
+            try:
+                extra = {"board": board} if board else None
+                write_status_cache(self.dir, {"tasks": rows,
+                                              "sync_health": health,
+                                              "local_stale": local_stale}, extra)
+            except OSError as exc:
+                log(f"写 status 快照失败（忽略）：{exc}")
+            text = json.dumps(out, ensure_ascii=False, indent=2)
+            if profile:
+                self._status_profile(t_start, t_cards, t_rows,
+                                     time.perf_counter(), len(rows))
+            if not refresh_cache:      # 内部刷新入口只写快照，不往 stdout 喷
+                print(text)
             return
         # T-0353 三态横幅：脏工作区不许再有「跑 git pull」这种暗示要写
         # 操作的建议，分叉要写明需人工裁决，节流窗口内说明会自动更新。
@@ -11602,11 +11786,14 @@ def cmd_status(args) -> None:
         args.json, args.board, summary=args.summary,
         include_archived=args.include_archived,
         sync_health_only=bool(getattr(args, "sync_health", False)),
-        agent=getattr(args, "agent", None))
+        agent=getattr(args, "agent", None),
+        fast=bool(getattr(args, "fast", False)),
+        profile=bool(getattr(args, "profile", False)),
+        refresh_cache=bool(getattr(args, "refresh_cache", False)))
     # 看板地址只在人类可读输出里追加一行：--json 必须保持「顶层是数组」，
     # app.js 与既有脚本都对 Array.isArray 硬校验，多一个对象就整页白屏。
     # 想拿顶层对象形态（sync_health / local_stale）请显式加 --sync-health。
-    if not args.json:
+    if not args.json and not getattr(args, "refresh_cache", False):
         print(dashboard_status_line())
 
 
@@ -12640,6 +12827,14 @@ def build_parser() -> argparse.ArgumentParser:
                         "--json 每行多 machine_ok / machine_reasons 两个字段")
     s.add_argument("--all-projects", action="store_true", default=argparse.SUPPRESS,
                    help="一次 fetch 全部项目 ref（等价 HIVE_FETCH_ALL=1）")
+    s.add_argument("--fast", action="store_true",
+                   help="只读上次快照（秒级），输出带 cache.age_s/stale；"
+                        "过期会在后台刷新，默认路径不受影响")
+    s.add_argument("--profile", action="store_true",
+                   help="stderr 打阶段耗时（cards+sync / rows / render / total）")
+    s.add_argument("--refresh-cache", dest="refresh_cache",
+                   action="store_true", default=argparse.SUPPRESS,
+                   help="内部入口：完整扫描后写快照（后台刷新的子进程用）")
     s.set_defaults(func=cmd_status)
 
     # —— T-0219：冷热分离 ——
