@@ -10,13 +10,23 @@
 3. 改正文 → 语义，不算簿记；
 4. 落后 + 纯簿记 → `sync_main` 自动按 origin 覆盖并说明（不抛错）；
 5. 落后 + 语义改动 → 仍然拒绝（不许顺手丢人的改动）。
+
+环境前提（T-0710）：裸仓 origin 必须自己带 ``-b main``。裸仓不带 ``-b`` 时，
+它的 HEAD 跟着开发机全局 ``init.defaultBranch`` 走——Windows 上多半是 ``main``
+（所以原生跑全绿），Linux 默认是 ``master``，于是 seed 推上去的 ``main``
+在克隆侧解析不到 HEAD，clone 出来是个空工作区，五个用例全部倒在
+``FileNotFoundError: tasks/default/T-1.md``，看着像簿记逻辑坏了。
 """
 from __future__ import annotations
 
 import pytest
 
+from conftest import module_timeout
 from hive import (Hive, HiveError, card_bookkeeping_diff,
                   classify_bookkeeping_dirty, git)
+
+# 卡死要有确定的失败结论，不能等外层 runner 在 280s 处静默杀掉（T-0710）
+pytestmark = module_timeout(110)
 
 
 def _commit(repo, msg):
@@ -53,7 +63,12 @@ def _world(tmp_path):
     """裸仓 origin + seed 提交 + 两个克隆（coord / other）。"""
     origin = tmp_path / "origin.git"
     origin.mkdir()
-    git(["init", "--bare", "-q", str(origin)], origin)
+    # 必须显式 -b main：裸仓 HEAD 不跟着 push 走，不写死就会退回开发机的
+    # init.defaultBranch（Linux 默认 master），克隆侧解析不到 main → 空工作区。
+    git(["init", "--bare", "-q", "-b", "main", str(origin)], origin)
+    head = git(["--git-dir", str(origin), "symbolic-ref", "--short", "HEAD"],
+               origin, check=False).stdout.strip()
+    assert head == "main", f"造数失败：origin HEAD 指向 {head!r}，应为 main"
 
     seed = tmp_path / "seed"
     seed.mkdir()
@@ -67,13 +82,18 @@ def _world(tmp_path):
     card.write_text(_card_text(), encoding="utf-8")
     _commit(seed, "seed")
     git(["remote", "add", "origin", str(origin)], seed)
-    git(["push", "-q", "-u", "origin", "main"], seed, check=False)
+    # 这条 push 原来 check=False：推失败会被吞掉，四个用例一起倒在后面
+    # 读文件时，报错指向测试辅助函数而不是真正的失败点。现在失败即报。
+    git(["push", "-q", "-u", "origin", "main"], seed)
 
     coord = tmp_path / "coord"
     other = tmp_path / "other"
     for dst in (coord, other):
         git(["clone", "-q", str(origin), str(dst)], tmp_path)
         git(["config", "core.autocrlf", "false"], dst, check=False)
+        assert (dst / "tasks" / "default" / "T-1.md").is_file(), (
+            f"造数失败：{dst.name} 克隆里没有 tasks/default/T-1.md —— "
+            "检查 origin 的 HEAD 是否指向 main、seed 的 push 是否真上去了")
     return origin, coord, other
 
 

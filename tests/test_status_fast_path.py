@@ -10,14 +10,31 @@
 3. 没有快照时退回完整扫描，结果与完整路径一致，并把快照写下来；
 4. `--profile` 打阶段耗时；
 5. 默认 `status --json` 仍是数组（老看板 Array.isArray 兼容）。
+
+环境前提（T-0710）：每个用例都要起好几个 `hive status` 子进程，其中任何一个
+走到网络类 git 操作都会按 `HIVE_NET_TIMEOUT`（默认 120s）等满。本机实测 7 个
+用例 6.3s；沙箱里曾把 280s 的 runner 预算整个耗光，连结论都没有。这里把网络
+类操作压到 20s，并挂 110s 模块上限：跑不完就明确报失败，不再静默被杀。
 """
 
 from __future__ import annotations
 
 import json
 
+import pytest
+
 import hive
+from conftest import module_timeout
 from hive import read_status_cache, status_cache_path, status_cache_ttl
+
+# 卡死要有确定的失败结论，不能等外层 runner 在 280s 处静默杀掉（T-0710）
+pytestmark = module_timeout(110)
+
+
+@pytest.fixture(autouse=True)
+def _bounded_net(monkeypatch):
+    """网络类 git 操作最多等 20s（默认 120s）。"""
+    monkeypatch.setenv("HIVE_NET_TIMEOUT", "20")
 
 
 def _run(world, *args, **kw):

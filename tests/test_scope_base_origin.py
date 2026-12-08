@@ -8,15 +8,30 @@
 1. 基线优先 ``origin/<base>``；
 2. 真的越界仍然报（别为了压误报把闸门关掉）；
 3. fetch 不可用/没配远端时，提示里明说「可能误报」，而不是静默。
+
+环境前提（T-0710）：本文件每个用例都会走一次 ``fetch_scope_base``，而
+``HIVE_NET_TIMEOUT`` 默认 120s。沙箱里 git 一旦卡在 fetch 上，两个用例就能把
+280s 的 runner 预算吃光，结果是「没有结论」。这里把网络类 git 操作压到 20s：
+本地裸仓 fetch 正常时零耗时，异常时最多多等 20s 并落到下面第 3 条那种明说的路径。
 """
 
 from __future__ import annotations
 
 import pytest
 
+from conftest import module_timeout
 from hive import (base_diff_files, delivery_files, fetch_scope_base, git,
                   out_of_paths, scope_base_ref, split_scope,
                   upstream_landed_files)
+
+# 卡死要有确定的失败结论，不能等外层 runner 在 280s 处静默杀掉（T-0710）
+pytestmark = module_timeout(110)
+
+
+@pytest.fixture(autouse=True)
+def _bounded_net(monkeypatch):
+    """网络类 git 操作最多等 20s（默认 120s），别让一次挂死吃掉整轮预算。"""
+    monkeypatch.setenv("HIVE_NET_TIMEOUT", "20")
 
 
 def _commit(repo, msg: str) -> None:
@@ -42,13 +57,18 @@ def _world(tmp_path):
     (src / "a.py").write_text("x = 1\n", encoding="utf-8")
     _commit(seed, "seed")
     git(["remote", "add", "origin", str(origin)], seed)
-    git(["push", "-q", "-u", "origin", "main"], seed, check=False)
+    # 推失败会被 check=False 吞掉，随后所有用例都倒在「克隆里没有文件」上，
+    # 报错点偏离真正的失败点；这里失败即报（T-0710）。
+    git(["push", "-q", "-u", "origin", "main"], seed)
 
     coord = tmp_path / "coord"
     other = tmp_path / "other"
     for dst in (coord, other):
         git(["clone", "-q", str(origin), str(dst)], tmp_path)
         git(["config", "core.autocrlf", "false"], dst, check=False)
+        assert (dst / "README.md").is_file(), (
+            f"造数失败：{dst.name} 克隆里没有 README.md —— "
+            "检查 origin 的 HEAD 是否指向 main、seed 的 push 是否真上去了")
     return origin, coord, other
 
 
@@ -58,7 +78,7 @@ def _upstream_lands_out_of_scope(other, names=("docs/上游已land.md",)):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("别人 land 的东西\n", encoding="utf-8")
     _commit(other, "land: 别人的产物")
-    git(["push", "-q", "origin", "main"], other, check=False)
+    git(["push", "-q", "origin", "main"], other)
 
 
 def test_base_ref_prefers_origin(tmp_path):
