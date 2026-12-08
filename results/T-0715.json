@@ -1,0 +1,39 @@
+{
+  "task": "T-0715",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0715",
+  "base": "main",
+  "head": "340458d050a8117758fa2b1b159a86f92cc3f3ab",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-08T16:00:22+08:00",
+  "finished_at": "2026-12-08T17:03:57+08:00",
+  "duration_s": 3815.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_len_bucket_data.py",
+      "code": 0,
+      "tail": [
+        ".....................                                                    [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-0715 摘要\n\n**做了什么**：只改 Stage B 的代码长度混合比例（单一变量），把 ≤480 token 的短桶从 0.43%\n（152 行）重采样到 **12.91%**（4,560 行）。受 `--max-repeat 30` 触顶，未达 25% 目标，\n已如实报告 `capped=true`、`repeat_per_short_row=30.0`，未改目标。\n\n**改的文件**：\n- `scripts/build_len_bucket_data.py`（分桶/汇总/混合计划/可复现 build/selftest）\n- `tests/test_len_bucket_data.py`（21 passed）\n- `lightprism_runs/stageb_ablation/run_len_bucket.sh`（造数据 → 306 步训练 → 30 题 L0 @480 探针）\n- `reports/长度重采样_2026-12.md`\n\n**验证**：`python -m pytest -q tests/test_len_bucket_data.py` 全绿。\n作业 `1375641`（statC，2506 s）：数据 35,325 行、平均代码长度 916.74→828.66；\n训练 306 步（累计 3969）；评测 `out/LB/guard_L0_480_n0.json`。\n基线对照 `1375928`（同一驱动重跑 S3/S3W）。\n\n**结果**（30 题 L0 @480，贪心，守卫 0）：\n结构率 `counts_toward` S3 3 → **LB 5**/30（S3W 9）；自然收尾 3 → **5**/30（目标 ≥8，未达）；\n循环题 4 → **0**/30；空白 38.79% → **33.44%**；max_run 417 → **9**。\n\n**结论**：**长度先验不是唯一闸门**。重采样在循环/空白/长度分布三项净胜，\n收尾与结构率只有 3→5 的边际改善，且模板化加重（30 题去重仅 18 个指纹）。\n根因是短样本池只有 152 行，30 倍重复只强化模板、不增加多样性。\n\n**遗留风险 / 下一步**（新卡，避免一次动两个变量）：\n1. 补短样本池到 ≥1,000 行（改写/合成短解），25% 才不必靠 30 倍重复；\n2. 只在短解上对 `</CODE>` 做末位加权（区别于已被证伪的 T-0630 全局提权）；\n3. T-0580 仍 blocked：L0 结构率 5/30，距 51/60 差距仍大。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_len_bucket_data.py",
+    "tests/test_len_bucket_data.py",
+    "lightprism_runs/stageb_ablation/run_len_bucket.sh",
+    "reports/长度重采样_2026-12.md"
+  ],
+  "changed_files": [
+    "lightprism_runs/stageb_ablation/run_len_bucket.sh",
+    "reports/长度重采样_2026-12.md",
+    "scripts/build_len_bucket_data.py",
+    "tests/test_len_bucket_data.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "4b5f82c36cfa47dc9acb139a1a12a34f"
+}
