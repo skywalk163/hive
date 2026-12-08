@@ -1,0 +1,39 @@
+{
+  "task": "T-0702",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0702",
+  "base": "main",
+  "head": "9ddb6469e5011b4f4231f83b13de8aa7c62691ab",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-08T11:31:57+08:00",
+  "finished_at": "2026-12-08T13:03:49+08:00",
+  "duration_s": 5512.7,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_coord_bookkeeping_rebase.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 166.99s (0:02:46)"
+      ]
+    }
+  ],
+  "summary": "# T-0702 交付说明：协调仓「过期簿记」脏卡不再把 claim 卡死\n\n## 现象\n`hive.py` 的 `Hive.sync_main()` 在协调仓落后 `origin/main` 且工作区有已跟踪改动时，一律\n`HiveError` 拒绝同步。但多机协作下绝大多数「脏」是 hive 自己写的簿记：另一台机器 retry / claim\n改过 `tasks/<project>/T-xxxx.md` 的 `state/retries/fence`，本机还没提交就被同步逻辑撞上 →\n`hive claim` 被自己造的簿记改动卡死，人要手动 `git checkout` 才能继续。\n\n## 改法\n1. 新增 `BOOKKEEPING_CARD_FIELDS` 白名单（state/owner/agent/retries/fence/lease*/claimed_at/\n   updated*/last_*/closed_at/finished_at/result）与 `_CARD_FIELD_LINE`。\n2. `card_bookkeeping_diff(dir, path, base=\"origin/main\")`：对单张卡跑 `git diff -U0`，**每一行**\n   变动都必须是 `key: value` 形式的字段行且 key 在白名单内；出现正文、列表项、缩进续行、空行\n   增删即判语义改动。\n3. `classify_bookkeeping_dirty(dir, dirty)`：解析 `git status --porcelain --untracked-files=no`，\n   路径必须匹配 `tasks/<project>/T-\\d+.md`，状态必须含 `M` 且不含 `A/D/R/C/U/?`。\n4. `sync_main()` 脏分支：纯簿记 → `log()` 说明「按 origin 覆盖：<卡> → <字段>」后\n   `git reset --hard -q origin/main`；否则保留原 `HiveError`（消息里带脏文件清单）。\n\n## 现场踩到的两个 Windows 细节（已一并修掉）\n- `sync_main` 里 porcelain 是 `.strip()` 过的，首行第一列的那个空格会被吃掉，\n  `\" M tasks/...\"` 变成 `\"M tasks/...\"`。旧解析 `raw[:2]/raw[3:]` 会把路径读成\n  `asks/default/T-1.md`，导致一条**合法簿记被误判成语义改动**。现按「第 3 列是空格 / 第 2 列\n  是空格」两种形态都认。\n- 测试造数若碰上 `core.autocrlf=true`，重写整张卡会变成全文件 CRLF↔LF 差异，簿记判定必然失败。\n  测试里给 seed 仓加 `.gitattributes`（`* -text`）并在各克隆上 `core.autocrlf=false`，把环境噪声\n  挡在断言之外。\n\n## 测试\n`tests/test_coord_bookkeeping_rebase.py` 5 例全绿（195s）：\n- 只改 `state` → 纯簿记；\n- 改 `title` → 非簿记；\n- 改正文 → 非簿记；\n- `sync_main` 落后 + 纯簿记脏 → 不抛、采用 origin 内容、簿记被丢弃、工作区干净；\n  附加断言：`.strip()` 过的单行 porcelain 也认得出；\n- 语义脏 → 仍抛 `HiveError`。\n\n## 边界\n- 只覆盖 `tasks/<project>/T-*.md` 的簿记；`results/*.json`、`inbox/<agent>/*.md` 的同类脏文件\n  仍走原来的「拒绝并让人处理」——扩展与否需另行拍板（见卡面讨论）。\n- `reset --hard` 只作用于**已跟踪**文件；未跟踪文件本就在 `--untracked-files=no` 之外，不受影响。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_compat.py",
+    "hive_store.py",
+    "tests",
+    "docs"
+  ],
+  "changed_files": [
+    "hive.py",
+    "tests/test_coord_bookkeeping_rebase.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "7bf342c86cff460a86095dc57d2d1412"
+}
