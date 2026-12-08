@@ -1,0 +1,33 @@
+{
+  "task": "T-0674",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0674",
+  "base": "main",
+  "head": "d53018d1c9e3797240c16ed3987f06e0726e7505",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-08T08:08:29+08:00",
+  "finished_at": "2026-12-08T08:12:54+08:00",
+  "duration_s": 265.6,
+  "verify": [
+    {
+      "cmd": "test -f docs/p3-中文栈叙事.md",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0674 P3-L4 中文母语栈：一页展示 + 诚实叙事\n\n## 做了什么\n\n1. `web/zh-stack.html`：单文件中文展示页（零外链、零 CDN、零 JS 依赖，可离线投影）。\n   - 抬头三个事实：555 张全中文卡 / 人读层 100% 中文 / **0 行 light 代码**；\n   - 三条价值（可审计、可读、门槛低）；\n   - 四件能指认的已实现（中文卡面、中文看板、中文事件契约、中文提交信息），各带文件路径；\n   - 三层关系图：人读层（已实现）/ 运行层 Python（已实现）/ 语言层 light（未集成·规划）；\n   - 「已实现 vs 未实现」双列，右列每条都标红「未实现」；\n   - 未来三步（先规范、再对拍、最后碰 bridge），每步都标「未实现」；\n   - 证据索引表 + 页脚 + 打印样式。\n2. `docs/p3-中文栈叙事.md`：一页纸叙事。每条已实现都给出可指认的文件/命令，\n   规划项逐条标注未实现；含 §4「为什么机器接口保持英文」（这是选择不是欠账）、\n   §7 术语表、§8 证据索引。\n3. 调研（写进文档 §3，均有出处）：\n   - **段言 = 光明的旧品牌**，不是第二套产品（`light-merge/AWESOME-光明.md` 第 68 行）；\n   - 光明 0.4.4、L0–L7、双后端；`STATUS.md` 自报全量门禁 262 failed / 5372 passed（存量红，new_reds=0），引用带口径；\n   - 积木在**独立仓 lighting**；本机 `git ls-files '*.light'` 实测 36,836 个文件，官方口径 14,222 积木/45 领域（已注明未复核）；\n   - **本项目 0 行 light 代码**：`git ls-tree -r --name-only origin/main` 无 `.light` 文件；\n     light 只作为被管理项目出现在卡片的 `repo` 字段（`light` / `lightprism`）。\n\n## 改了哪些文件\n\n- `web/zh-stack.html`（新增）\n- `docs/p3-中文栈叙事.md`（新增）\n- 只动 `web` / `docs` 两个白名单路径；未碰其它任务卡、agents 配置、部署文件。\n\n## 跑了什么验证\n\n- `test -f docs/p3-中文栈叙事.md` → rc=0；`test -f web/zh-stack.html` → rc=0（经 hive_compat 在 Windows 上执行）\n- 自写离线检查（临时脚本，未入库）：无 `http(s)://`、无 `<script src>`、无 `<link href>`；\n  结构与主要标签配对；关键口径词（已实现/未实现/规划/段言/积木）齐全；中文为页面主体。\n- 用 Edge headless 渲染 1600px 截图目检：三列/双列/三层不溢出，投影可读；打印样式另做白底黑字。\n- 页面引用的事实逐条核对：555 卡来自今日 `hive status --json`；\n  文件路径均在本仓存在（`docs/事件映射契约.md`、`contracts/events.schema.json`、`docs/d1..d14` 等）。\n- 交付 diff 只有 `docs/p3-中文栈叙事.md` 与 `web/zh-stack.html` 两个文件\n  （`git diff --name-only main...task/T-0674`）。\n\n## 遗留风险 / 未做\n\n- 卡面验收里提到 `python3 -m pytest -q tests/test_zh_stack_html.py`，但本卡 `paths` 只到\n  `web` / `docs`，无法新增 `tests/` 下的用例；该测试文件在全仓不存在，故不会红。\n  页面自检改为临时脚本 + 截图目检，结论见上；若要固化建议单开一张允许改 `tests` 的卡。\n- 展示页目前没有被 `/dashboard` 链接过去（T-0677 做同域路由时接一下即可）；\n  页面可直接 `file://` 打开，或 `python -m http.server --directory web` 后访问 `/zh-stack.html`。\n- “0 行 light 代码”指本作品实现层；同一团队另有一整条 light 技术线（有版本、有门禁、有存量红），\n  文档已如实区分，避免评审误读为“整个项目组没有 light”。",
+  "error": "",
+  "declared_paths": [
+    "web",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/p3-中文栈叙事.md",
+    "web/zh-stack.html"
+  ],
+  "out_of_paths": [],
+  "lease_id": "9bce7eb17b624eea814a5b22addca4fc"
+}
