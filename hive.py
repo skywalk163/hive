@@ -1170,9 +1170,10 @@ def run(cmd, cwd=None, check=True, input=None, timeout=None, shell=False, env=No
 _GIT_LOCK = threading.RLock()
 
 
-def git(args, cwd, check=True, input=None):
+def git(args, cwd, check=True, input=None, timeout=None):
     with _GIT_LOCK:
-        return run(["git", *args], cwd=cwd, check=check, input=input)
+        return run(["git", *args], cwd=cwd, check=check, input=input,
+                   timeout=timeout)
 
 
 def git_ok(args, cwd) -> bool:
@@ -3592,20 +3593,61 @@ def changed_files(wt: Path) -> list[str]:
     return out
 
 
+def scope_base_ref(wt: Path, base: str | None) -> str | None:
+    """越界/交付口径的基线引用：**优先 `origin/<base>`**，本地分支只兜底。
+
+    本地 main 落后 origin/main 是多机常态（别人 land 了、自己没 pull）。这时
+    拿本地 main 做三点差，`merge-base(本地 main, HEAD)` 会落在更早的地方，
+    上游已经 land 的提交就全被算进本卡 diff —— T-0674 现场：本地 main 停在
+    `4e03802`、T-0675/T-0676 已 land 到 `d8d14fb`，提交报 11 个别人的文件越界，
+    只能 pull + retry + 重建 worktree 白跑一轮。
+
+    所以基线一律先看远端引用；远端都没有时退回本地分支，仍取不到返回 None。
+    """
+    if not base:
+        return None
+    for cand in (f"origin/{base}", base):
+        if rev_parse(wt, cand):
+            return cand
+    return None
+
+
+def fetch_scope_base(wt: Path, base: str | None) -> str:
+    """越界检查前刷新一次 `origin/<base>`。返回基线来源说明，供日志使用。
+
+    - 成功：``"origin/<base>（已 fetch）"``
+    - 离线 / 没配 origin / fetch 失败：``"<本地 base>（fetch 不可用，可能误报上游文件）"``
+    - 连本地都没有：``"未取到基线（只看未提交改动）"``
+
+    关网环境用 ``HIVE_NO_FETCH=1`` 跳过网络，行为与离线一致。
+    """
+    if not base:
+        return "未声明 base（只看未提交改动）"
+    skip = (os.environ.get("HIVE_NO_FETCH") or "").strip().lower() in (
+        "1", "true", "yes", "on")
+    remotes = git(["remote"], wt, check=False).stdout.split() if wt.exists() else []
+    fetched = False
+    if not skip and "origin" in remotes:
+        p = git(["fetch", "-q", "--no-tags", "origin",
+                 f"+refs/heads/{base}:refs/remotes/origin/{base}"],
+                wt, check=False, timeout=net_timeout())
+        fetched = p.returncode == 0
+    ref = scope_base_ref(wt, base)
+    if ref and ref.startswith("origin/"):
+        return f"{ref}（{'已 fetch' if fetched else 'fetch 跳过/失败，用缓存引用'}）"
+    if ref:
+        return f"{ref}（fetch 不可用，可能把上游已 land 的文件误报成越界）"
+    return "未取到基线（只看未提交改动）"
+
+
 def base_diff_files(wt: Path, base: str | None) -> list[str]:
     """相对 base 已提交的改动清单（三点差，自动取 merge-base）。
 
-    worktree 常是 detached HEAD，本地未必有 `main` 分支；按 base →
-    origin/base 依次回落。两个都取不到时返回 []，调用方退回旧口径
-    （只看未提交改动），宁可保守也不误判。
+    基线优先 `origin/<base>`（见 :func:`scope_base_ref`）：worktree 常是
+    detached HEAD，本地未必有 `main` 分支。两个都取不到时返回 []，调用方退回
+    旧口径（只看未提交改动），宁可保守也不误判。
     """
-    if not base:
-        return []
-    ref = None
-    for cand in (base, f"origin/{base}"):
-        if rev_parse(wt, cand):
-            ref = cand
-            break
+    ref = scope_base_ref(wt, base)
     if not ref:
         return []
     p = git(["-c", "core.quotePath=false", "diff", "--name-only",
@@ -3628,6 +3670,30 @@ def delivery_files(wt: Path, base: str | None) -> list[str]:
             seen.add(f)
             out.append(f)
     return out
+
+
+def upstream_landed_files(wt: Path, base: str | None) -> list[str]:
+    """本地 `<base>` 与 `origin/<base>` 之间别人已经 land 的文件。
+
+    只用来把「本卡越界」和「上游已 land」分开报，不参与放行判断：基线本身
+    已经切到 origin/<base>，正常路径下两者不会混。离线时这个集合为空。
+    """
+    if not base:
+        return []
+    local, remote = base, f"origin/{base}"
+    if not (rev_parse(wt, local) and rev_parse(wt, remote)):
+        return []
+    p = git(["-c", "core.quotePath=false", "diff", "--name-only",
+             f"{local}...{remote}"], wt, check=False)
+    return [l.strip() for l in p.stdout.splitlines() if l.strip()]
+
+
+def split_scope(oop, landed) -> tuple[list[str], list[str]]:
+    """把越界清单拆成（本卡真越界, 上游已 land 而基线没跟上）。"""
+    landed_set = set(landed or [])
+    real = [f for f in oop if f not in landed_set]
+    upstream = [f for f in oop if f in landed_set]
+    return real, upstream
 
 
 def delivery_paths(declared, files) -> list[str]:
@@ -7181,13 +7247,23 @@ class Hive:
 
         head = rev_parse(wt, "HEAD")
         base = card.get("base") or "main"
+        # 越界基线先对齐远端：本地 main 落后 origin/main 时，别人的已 land 提交
+        # 会被算进本卡 diff（T-0674）。fetch 不可用就明说"可能误报"。
+        scope = fetch_scope_base(wt, base)
         try:
             # 交付口径：已提交（相对 base）+ 未提交的并集。agent 自己 commit 过
             # 时 changed_files() 为空，但它仍然是有效交付（T-0286）。
             changed = delivery_files(wt, base)
             oop = out_of_paths(card.get("paths"), changed)
             if oop:
-                log(f"{tid} 越界改动 {len(oop)} 个文件：{', '.join(oop[:8])}")
+                real, upstream = split_scope(oop, upstream_landed_files(wt, base))
+                if upstream:
+                    log(f"{tid} 基线 {scope}：以下 {len(upstream)} 个文件是上游已 land "
+                        f"的产物，不计本卡越界：" + ", ".join(upstream[:8]))
+                    oop = real
+            if oop:
+                log(f"{tid} 越界改动 {len(oop)} 个文件（基线 {scope}）："
+                    + ", ".join(oop[:8]))
                 if strict_paths(cfg):
                     raise HiveError(
                         "越界改动（严格模式），拒绝提交：" + ", ".join(oop[:8]))
@@ -10021,13 +10097,23 @@ class Worker:
         # 交付口径 = 已提交（相对 base）+ 未提交的并集，防止「agent 自己 commit
         # 过后 changed_files 为空」既漏越界又误判零改动（T-0286）。
         changed: list[str] = (changed_files(wt) if verify_only
-                              else delivery_files(wt, card.get("base") or "main"))
+                              else [])
         oop: list[str] = []
         if not verify_only:
+            # 基线对齐远端，免得把别人已 land 的文件算成本卡越界（T-0674）。
+            scope = fetch_scope_base(wt, card.get("base") or "main")
+            changed = delivery_files(wt, card.get("base") or "main")
             oop = out_of_paths(card.get("paths"), changed)
             if oop:
+                real, upstream = split_scope(
+                    oop, upstream_landed_files(wt, card.get("base") or "main"))
+                if upstream:
+                    log(f"{tid} 基线 {scope}：{len(upstream)} 个文件是上游已 land "
+                        f"的产物，不计本卡越界：" + ", ".join(upstream[:8]))
+                    oop = real
+            if oop:
                 log(f"{tid} 越界改动 {len(oop)} 个文件（paths 声明的是 "
-                    f"{', '.join(card.get('paths') or []) or '未声明'}）："
+                    f"{', '.join(card.get('paths') or []) or '未声明'}，基线 {scope}）："
                     f"{', '.join(oop[:8])}")
 
         # 提交 + push（agent 自己 commit 过也没关系）；验证模式不产出代码
