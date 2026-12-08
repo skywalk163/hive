@@ -2024,6 +2024,145 @@ def store_result(tid: str, agent: str, lease_id: str,
                            kind=kind, code=code, http=http) from last
 
 
+def store_version(resp) -> str:
+    """从 store 的动作回包里抠出一个能给人看的版本号/水位（拿不到就 ``"?"``）。"""
+    if not isinstance(resp, dict):
+        return "?"
+    for key in ("version", "seq", "commit_seq", "store_commit_seq"):
+        value = resp.get(key)
+        if value not in (None, ""):
+            return str(value)
+    task = resp.get("task")
+    if isinstance(task, dict):
+        for key in ("version", "seq", "updated_seq"):
+            if task.get(key) not in (None, ""):
+                return str(task[key])
+    return "?"
+
+
+# --------------------------------------------------------------------------- #
+# 结果待同步队列（T-0705）
+#
+# 现场：store 短暂不可用时 submit 只打一行「2s 后重试」，重试成功也没有一句
+# 「写进去了」；失败时 Git 侧明明 done、store 侧还是 submitted，两边各说各话，
+# 只能靠人 `hive result` 反查。这里补三件事：
+#   1. 成功/失败都给**终态**，不再只留中间态日志；
+#   2. 失败把结果落本地队列（一卡一文件，重放幂等），`hive store sync` 可补写；
+#   3. doctor 把「本地有结果、store 缺结果」与「队列积压」一起列出来并给修复命令。
+# --------------------------------------------------------------------------- #
+
+STORE_QUEUE_DIRNAME = "store-queue"
+
+
+def store_queue_dir(hive_dir) -> Path:
+    return Path(hive_dir) / ".hive" / STORE_QUEUE_DIRNAME
+
+
+def store_queue_path(hive_dir, tid: str) -> Path:
+    return store_queue_dir(hive_dir) / f"{tid}.json"
+
+
+def enqueue_store_result(hive_dir, tid: str, agent: str, lease_id: str,
+                         result: dict, error: str = "") -> Path:
+    """把没写进 store 的结果落本地队列；同一张卡只留一条（覆盖即幂等）。"""
+    path = store_queue_path(hive_dir, tid)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "task": tid, "agent": agent, "lease_id": str(lease_id or ""),
+        "status": str((result or {}).get("status") or "done"),
+        "result": result, "error": str(error or ""),
+        "queued_at": iso(), "attempts": 0,
+    }
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2),
+                   encoding="utf-8")
+    os.replace(tmp, path)
+    return path
+
+
+def queued_store_results(hive_dir) -> list[dict]:
+    """列出队列里的条目（坏的 JSON 也返回，带 ``_error``，方便人删）。"""
+    out: list[dict] = []
+    for p in sorted(store_queue_dir(hive_dir).glob("*.json")):
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            out.append({"task": p.stem, "path": str(p), "_error": str(exc)})
+            continue
+        if isinstance(data, dict):
+            data.setdefault("task", p.stem)
+            data["path"] = str(p)
+            out.append(data)
+    return out
+
+
+def flush_store_queue(hive_dir, tasks=None, dry_run: bool = False,
+                      retries: int = 0) -> dict:
+    """把队列里的结果补写进 store；写成功才删文件（失败一律保留）。
+
+    `retries=0` 表示每条只试一次 —— 补写是人工/定时触发，不该在命令行里
+    连着等 2+4+8 秒；要更宽松就把调用方的重试留着（store_result 自己会退避）。
+    """
+    wanted = {str(t) for t in (tasks or []) if str(t)}
+    report = {"synced": [], "failed": [], "kept": []}
+    for item in queued_store_results(hive_dir):
+        tid = str(item.get("task") or "")
+        if wanted and tid not in wanted:
+            continue
+        if item.get("_error"):
+            report["failed"].append((tid, f"队列文件损坏：{item['_error']}"))
+            continue
+        if dry_run:
+            report["kept"].append((tid, item.get("queued_at") or ""))
+            continue
+        try:
+            resp = store_result(tid, str(item.get("agent") or ""),
+                                str(item.get("lease_id") or ""),
+                                item.get("result") or {}, retries=retries,
+                                sleeps=[])
+        except ResultWriteError as exc:
+            item["attempts"] = int(item.get("attempts") or 0) + 1
+            item["last_error"] = str(exc)
+            try:
+                Path(item["path"]).write_text(
+                    json.dumps({k: v for k, v in item.items() if k != "path"},
+                               ensure_ascii=False, indent=2), encoding="utf-8")
+            except OSError:
+                pass
+            report["failed"].append((tid, str(exc)))
+            continue
+        try:
+            Path(item["path"]).unlink()
+        except OSError as exc:
+            report["failed"].append((tid, f"已写入 store 但删队列文件失败：{exc}"))
+            continue
+        report["synced"].append((tid, store_version(resp)))
+    return report
+
+
+def record_store_result(hive_dir, tid: str, agent: str, lease_id: str,
+                        result: dict) -> tuple[bool, str]:
+    """写 store 并给**终态**：返回 ``(是否写入, 给人看的一句话)``。
+
+    失败时同时落本地队列，并把队列路径写进这句话里 —— 调用方只需原样打印。
+    """
+    try:
+        resp = store_result(tid, agent, lease_id, result)
+    except ResultWriteError as exc:
+        try:
+            path = enqueue_store_result(hive_dir, tid, agent, lease_id, result,
+                                        error=str(exc))
+        except OSError as qexc:
+            return False, (f"{tid} store 写入失败，且本地队列也写不进去"
+                           f"（{qexc}）：{exc}")
+        log(f"{tid} store 写入失败，已落本地队列 {path}")
+        return False, (f"{tid} store 写入失败，已落本地队列 {path}"
+                       f"（`hive store sync --task {tid}` 可补写）：{exc}")
+    msg = f"{tid} store 写入成功（version={store_version(resp)}）"
+    log(msg)
+    return True, msg
+
+
 def store_close(tid: str, done: bool = True, note: str = "") -> dict | None:
     try:
         return store_call("close", {"task": tid, "done": bool(done), "note": note})
@@ -6071,6 +6210,21 @@ class Hive:
             " —— 别的节点拉不到，checkout/clean 就丢；协调仓也会一直是「脏」的，"
             "看板自动同步被永久跳过。先 git add 这些卡再按 `task: add <tid>` 提交")
 
+    def _doctor_queue_backlog(self, warns: list) -> None:
+        """体检：本地待同步结果队列里压着的卡（T-0705）。"""
+        queued = queued_store_results(self.dir)
+        if not queued:
+            return
+        names = ", ".join(str(q.get("task") or "?") for q in queued[:6])
+        more = " …" if len(queued) > 6 else ""
+        bad = [q for q in queued if q.get("_error")]
+        warns.append(
+            f"本地待同步结果队列有 {len(queued)} 条（{names}{more}）："
+            f"这些卡 store 侧还没有结果，看板/claim 视图会当作没交；"
+            f"集群恢复后跑 `hive store sync` 补写（幂等）"
+            + (f"；其中 {len(bad)} 个队列文件损坏，需人工看 "
+               f"{store_queue_dir(self.dir)}" if bad else ""))
+
     def _doctor_store_consistency(self, cards: dict, errors: list,
                                   warns: list) -> None:
         """store 副本一致性体检：让多机协同的不一致自己喊出来。
@@ -6083,6 +6237,7 @@ class Hive:
         store = local_store()
         if store is None:
             warns.append("claim_backend=store，但本机 store 不可用")
+            self._doctor_queue_backlog(warns)
             return
         rows = store.tasks()
         missing = sorted(set(cards) - set(rows))
@@ -6120,7 +6275,12 @@ class Hive:
                 f"{' …' if len(result_missing) > 6 else ''}"
                 f" —— Git 侧归档完整，land 读 Git 不受影响；"
                 f"多为历史结果已归档或本机 store 尚未从 leader 追平，"
-                f"若看板/claim 视图缺结果再核对副本水位")
+                f"若看板/claim 视图缺结果再核对副本水位；"
+                f"本机提交过但没落库的，`hive store sync --task <tid>` 可补写")
+
+        # 结果待同步队列（T-0705）：队列里有东西 = 上次 submit 没写进 store，
+        # 不能只活在 .hive/ 里没人知道，这里必须点名并给出补写命令。
+        self._doctor_queue_backlog(warns)
 
         code, data = _cluster_http("GET", "state", timeout=1.0)
         if not isinstance(data, dict):
@@ -7392,13 +7552,12 @@ class Hive:
         # 保留 worktree 与 res/<tid>（Git 侧结果不丢），写清状态，返回非 0。
         store_write_error = ""
         if claim_backend() == "store":
-            try:
-                store_result(tid, owner, str(claim.get("lease_id") or ""), result)
-            except ResultWriteError as exc:
-                store_write_error = str(exc)
+            written, note = record_store_result(
+                self.dir, tid, owner, str(claim.get("lease_id") or ""), result)
+            if not written:
+                store_write_error = note
                 result["store_write_error"] = store_write_error
-                log(f"{tid} 结果已写入 Git（res/{tid}），但写入 leader store 失败："
-                    f"{exc}")
+                log(f"{tid} 结果已写入 Git（res/{tid}），但 leader store 未写入：{note}")
                 # 把「store 未写」也补进 res/<tid>：看板 / close / land 读的就是这个
                 # 文件，只写在日志和 summary 里等于没人看得见。推送失败只 log ——
                 # store 挂掉往往伴随网络不通，别让收尾动作再抛一次。
@@ -7421,8 +7580,9 @@ class Hive:
                         f"Git 侧 res/{tid}，可以照常合入。\n"
                         f"- 下一步：**不要直接重跑 `hive submit {tid}`**"
                         f"（`result_info` 会报「已经有结果」把重跑挡住）；"
-                        f"要让 store 视图一致，先删 res/{tid} 分支再重跑，"
-                        f"或用 `hive doctor` 体检 / `hive repair --apply` 对齐状态。\n")
+                        f"结果已落本地待同步队列，集群恢复后跑 "
+                        f"`hive store sync --task {tid}` 补写（幂等，不产生第二条），"
+                        f"或 `hive doctor` 体检 / `hive repair --apply` 对齐状态。\n")
                     with open(summary_file, "a", encoding="utf-8") as fh:
                         fh.write(marker)
                 except OSError as e:   # 写不了备注也不能再抛出，报错信息已经打出来了
@@ -7432,7 +7592,8 @@ class Hive:
                       f"原因: {store_write_error}\n"
                       f"worktree 已保留: {wt}\n"
                       f"Git 侧结果可由 `hive land {tid} --apply` 正常合入；"
-                      f"store 视图不一致请用 `hive doctor` / `hive repair --apply` 对齐，"
+                      f"store 侧已落本地队列，`hive store sync --task {tid}` 补写，"
+                      f"或 `hive doctor` / `hive repair --apply` 对齐，"
                       f"不要直接重跑 submit（会被「已经有结果」挡住）。",
                       file=sys.stderr, flush=True)
                 # 不删 worktree、不释放租约：未落库还被释放 = 卡被重新派发、
@@ -10357,16 +10518,16 @@ class Worker:
             result["lease"] = "missing"
         if claim_backend() == "store":
             claim = self.h.claim_info(tid) or {}
-            try:
-                store_result(tid, self.name, str(claim.get("lease_id") or ""),
-                             result)
-            except ResultWriteError as exc:
+            written, note = record_store_result(
+                self.h.dir, tid, self.name, str(claim.get("lease_id") or ""),
+                result)
+            if not written:
                 # Git 侧已经落好（res/<tid> 在），只是 store 没写进去。
                 # 交给调用方决定如何标记：绝不在这里静默吞掉。
-                log(f"{tid} 结果已写入 res/{tid}，但写入 leader store 失败：{exc}")
-                result["store_write_error"] = str(exc)
+                log(f"{tid} 结果已写入 res/{tid}，但 leader store 未写入：{note}")
+                result["store_write_error"] = note
                 if store_error is not None:
-                    store_error.append(str(exc))
+                    store_error.append(note)
 
     def _assert_lease(self, tid: str) -> dict:
         """确认「现在这个 claim 还是我的、且是我这一版租约」。
@@ -11482,7 +11643,41 @@ def cmd_mcp(args) -> int:
     return mcp_server.main(argv)
 
 
+def cmd_store_sync(args) -> int:
+    """`hive store sync`：把本地待同步队列补写进 leader store（一卡一条，幂等）。"""
+    hive_dir = Hive(args.dir).dir
+    tasks = [t.strip() for t in (getattr(args, "task", None) or []) if t.strip()]
+    items = queued_store_results(hive_dir)
+    if tasks:
+        items = [i for i in items if str(i.get("task") or "") in set(tasks)]
+    if not items:
+        print(f"store 待同步队列为空：{store_queue_dir(hive_dir)}")
+        return 0
+    report = flush_store_queue(hive_dir, tasks=tasks,
+                               dry_run=bool(getattr(args, "dry_run", False)))
+    for tid, ver in report["synced"]:
+        print(f"[ OK ] {tid} 已补写进 store（version={ver}）")
+    for tid, queued_at in report["kept"]:
+        print(f"[DRY ] {tid} 待补写（入队于 {queued_at}）")
+    for tid, err in report["failed"]:
+        print(f"[WARN] {tid} 补写失败：{err}")
+    if getattr(args, "json", False):
+        print(json.dumps({"synced": [t for t, _ in report["synced"]],
+                          "pending": [t for t, _ in report["kept"]],
+                          "failed": [{"task": t, "error": e}
+                                     for t, e in report["failed"]]},
+                         ensure_ascii=False, indent=2))
+    if report["failed"]:
+        return 1
+    if not getattr(args, "dry_run", False) and report["synced"]:
+        print(f"已补写 {len(report['synced'])} 条；队列目录 "
+              f"{store_queue_dir(hive_dir)}")
+    return 0
+
+
 def cmd_store(args) -> int:
+    if (getattr(args, "action", "status") or "status") == "sync":
+        return cmd_store_sync(args)
     from hive_store import Store
     path = store_db_path()
     if not path.exists():
@@ -12655,8 +12850,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_dispatch)
 
-    s = sub.add_parser("store", help="查看/体检本机 SQLite store（P2）")
-    s.add_argument("action", nargs="?", default="status", choices=["status", "check"])
+    s = sub.add_parser("store", help="查看/体检本机 SQLite store（P2）；sync 补写结果队列")
+    s.add_argument("action", nargs="?", default="status",
+                   choices=["status", "check", "sync"])
+    s.add_argument("--task", action="append",
+                   help="sync 时只补这些卡（可重复；默认全部）")
+    s.add_argument("--dry-run", action="store_true",
+                   help="sync 时只列队列，不写 store")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_store)
 
