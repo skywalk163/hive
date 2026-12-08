@@ -1,0 +1,39 @@
+{
+  "task": "T-0706",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0706",
+  "base": "main",
+  "head": "f3addc9696e5e8bbfdb83ee9c79f99094d0021f0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-08T11:33:30+08:00",
+  "finished_at": "2026-12-08T14:44:06+08:00",
+  "duration_s": 11436.2,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_status_fast_path.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 358.60s (0:05:58)"
+      ]
+    }
+  ],
+  "summary": "# T-0706 交付说明：`status --json` 秒级快路径（快照缓存 + 阶段耗时）\n\n## 现象\n557 张卡时 `hive status --json` 实测 65.8s / 71.3s；关掉 autosync 仍 57.1s /\n57.9s。`--summary` 26.3s 但缺 `sync_health` / `series`，不能替代。看板 API 只好\n自己做 TTL 缓存 + 后台刷新 + 冷启动落盘（T-0676 的绕法）。\n\n## 改法（默认语义一个字都不改）\n1. **快照缓存** `.hive/status-cache.json`：每次 `status --json` 完整扫描后顺手\n   原子写入（tmp + replace），内容 = `tasks` + `sync_health` + `local_stale`\n   （`--board` 时再加 `board`）+ `built_at/built_epoch/hive_version`。\n2. **`status --json --fast`**：只读快照，秒级返回，输出固定为对象\n   `{tasks, sync_health, local_stale, cache{age_s, ttl_s, built_at, stale, count}}`；\n   过期（`age_s > HIVE_STATUS_CACHE_TTL`，默认 60s）时标 `stale=true` 并**后台**\n   起一个 `status --json --refresh-cache` 子进程刷新（`HIVE_STATUS_NO_REFRESH=1`\n   可关，测试与离线用）。没有快照/快照损坏 → 跑一次完整扫描（只写不打印），\n   再按快路径输出，形状不变。\n3. **`--profile`**：stderr 打 `cards+sync / rows / render / total / cards`，\n   557 卡现场一眼能看出该优化哪段。\n4. `--refresh-cache` 是内部入口（后台刷新子进程用），不进帮助面。\n\n## 测试\n`tests/test_status_fast_path.py` 7 例全绿（384s，world 夹具建真仓库）：\n- `--fast` 命中快照，tasks 与完整路径一致，`cache.age_s >= 0` 且 `stale=False`；\n- 无快照时退回完整扫描并落盘，结果一致；\n- 快照被人为改老 → `stale=True`、`age_s > ttl`，内容照旧返回（不许静默当新数据）；\n- 快照文件被截断 → 不炸，退回完整扫描；\n- `--profile` 四个阶段字段都在 stderr；\n- 默认 `--json` 仍是数组（老看板 `Array.isArray` 兼容）；\n- 快照落在 `.hive/` 下。\n\n## 边界\n- 只改 `hive.py` + `tests/`；默认路径（无 `--fast`）不读缓存、不改输出；\n- 快照不参与任何判定（claim/submit/land 都不读它），坏了最多多跑一次完整扫描；\n- 后台刷新进程完全脱离（DETACHED / new session），输出丢弃，失败只让快照继续旧。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_compat.py",
+    "hive_store.py",
+    "tests",
+    "docs"
+  ],
+  "changed_files": [
+    "hive.py",
+    "tests/test_status_fast_path.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "33973823b9cb479fb487e039e5ec99e8"
+}
