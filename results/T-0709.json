@@ -1,0 +1,37 @@
+{
+  "task": "T-0709",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0709",
+  "base": "main",
+  "head": "e0cd6cc863a3589e1f97d7bb03558d911ae59f48",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-08T14:12:27+08:00",
+  "finished_at": "2026-12-08T14:28:57+08:00",
+  "duration_s": 990.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_audit_code_len.py",
+      "code": 0,
+      "tail": [
+        ".............                                                            [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-0709 小结（收尾长度先验审计）\n\n## 结论\n\n**长度先验成立，数量级差距。** S3/S3W 实际训练数据 35,325 条样本，代码 token 中位数\n**909**（p10 689 / p90 1157 / max 4636），**99.57% 的样本代码长度超过 480 预算**。\nL0 参考实现中位数只有 46 token（最长 59），比值 **19.8×**；L1 是 170.5，比值 5.3×。\n\n480 预算只相当于训练代码中位数的 52.8%，且只有 0.43% 的训练样本 ≤480——\n模型几乎没见过「480 token 内写完并收尾」的示范。这解释了 T-0701 的「认得出、不登顶」。\n\n## 数据（作业 `1374980`）\n\n| 指标 | S3 训练池（v2） | 老 unified 池 | L0 参考 | L1 参考 |\n|---|---:|---:|---:|---:|\n| 样本 | 35,325 | 485（有代码） | 60 | 60 |\n| 代码 token p50 | **909** | 219 | **46** | **170.5** |\n| p90 | 1,157 | 543.8 | 57 | 225 |\n| max | 4,636 | 1,491 | 59 | 238 |\n| 代码 >480 占比 | **99.57%** | 14.85% | 0% | 0% |\n\n旁证：老池 p50 219 → v2 池 p50 909，**漂移发生在 v2 数据构建（T-0579）之后**；\n老池还有 65.2% 是 `kind=pair` 翻译样本（无 `<CODE>`），v2 池清一色代码。\n\n预算口径：训练 `--seq-len 1024`，序列 p50 960、p90 1207 → 约一半样本的完整收尾落在窗口边缘外。\n\n## 下一步（设计，本卡未实施）\n\n单一变量：**长度分桶重采样**（≤480 桶权重提到 50%，当前 0.43%），token 预算 20M/306 步、\nseq-len、seed、structure_weight 0.3 全部不动。预注册判据：自然收尾 0/30 → ≥8/30；\nL0 结构率不低于基线且 ≥12/30；循环题不上升。\n\n## 交付\n\n- `scripts/audit_code_len.py`（`--selftest`）、`tests/test_audit_code_len.py`（13 passed）\n- `reports/收尾长度先验_2026-12.md`\n- 集群结果：`out/audit/close_len_20261208.json`\n\n## 缺陷（如实记）\n\n1. 未测「序列 >1024 的精确占比」（阈值只到 960），报告只给范围不给百分比。\n2. `data/unified/translation_tasks.jsonl` 有 909 行无 `light`（pair 翻译样本）；第一版把空行计入\n   长度分布，p50 被压成 0，会得出反向结论。已修：空行单独计数 `rows_without_code`，不进分布。\n3. 未改训练/数据/解码，未执行生成代码。",
+  "error": "",
+  "declared_paths": [
+    "scripts/audit_code_len.py",
+    "tests/test_audit_code_len.py",
+    "reports/收尾长度先验_2026-12.md"
+  ],
+  "changed_files": [
+    "reports/收尾长度先验_2026-12.md",
+    "scripts/audit_code_len.py",
+    "tests/test_audit_code_len.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "5a76fa8057dc4b2bbe316b1431f47d9e"
+}
