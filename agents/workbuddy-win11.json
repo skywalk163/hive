@@ -13,16 +13,21 @@
     "windows",
     "gui"
   ],
+  "projects": [
+    "default",
+    "hiveteam"
+  ],
   "repos": {
     "hive": "C:/dswork/hive",
     "light": "C:/dswork/light",
     "lightharness": "C:/dswork/lightharness",
     "lighthive": "C:/dswork/lighthive",
     "lightmem": "C:/dswork/lightmem",
-    "lightprism": "C:/dswork/lightprism"
+    "lightprism": "C:/dswork/lightprism",
+    "hiveteam": "C:/dswork/hiveteam"
   },
   "launch": "",
   "worktrees": "C:/dswork/hive-wt",
   "max_concurrency": 1,
-  "created": "2026-11-10T14:18:59+08:00"
+  "created": "2026-12-08T13:43:59+08:00"
 }
