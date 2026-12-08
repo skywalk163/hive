@@ -40,6 +40,23 @@ def _utf8_env(env=None):
     return base
 
 
+def module_timeout(seconds: float) -> list:
+    """给单个测试模块挂 wall-clock 上限（T-0710）。
+
+    Linux 沙箱里曾有「一个文件跑满 280s 被外层 runner 杀掉」的记录，杀掉时既没有
+    失败报告也没有通过结论，等于白跑。挂上 pytest-timeout 后，同样的卡死会变成
+    一条 ``Failed: Timeout >Ns`` 的确定失败，并指出卡在哪个用例。
+
+    pytest-timeout 是可选依赖：没装就返回空列表（不注册 marker、不改变原有行为），
+    绝不因为缺插件就静默跳过用例。
+    """
+    try:
+        import pytest_timeout  # noqa: F401  (只在探测插件是否可用)
+    except Exception:
+        return []
+    return [pytest.mark.timeout(seconds)]
+
+
 def sh(cmd, cwd=None, check=True, env=None):
     # encoding 钉死 utf-8：hive.py 全程按 utf-8 写子进程输出（T-0143），而
     # `text=True` 默认用 locale 编码（Windows 上是 cp936）。看板/统计里只要有中文，
