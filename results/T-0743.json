@@ -1,0 +1,41 @@
+{
+  "task": "T-0743",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0743",
+  "base": "main",
+  "head": "43aa8ed46c0650a86557c3290e25d6ed749e7fa8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T23:14:52+08:00",
+  "finished_at": "2026-12-09T23:30:28+08:00",
+  "duration_s": 936.7,
+  "verify": [
+    {
+      "cmd": "bash scripts/p5_submission_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 没有被跟踪的密钥文件（*.key / *.pem / .env 等）",
+        "",
+        "== 汇总 ==",
+        "  节：all · 通过 38 / 失败 0",
+        "  结论：PASS —— 文档节与安全节全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-0743 小结：公开 API 脱敏（owner / agents[].id）\n\n## 结论\n\n对外投影层的真实内部账户名已全部换成 `agent-<hex>` 代号：`/api/summary` 的\n`cards[].owner`、`agents[].id`、`events[].agent`，以及 `/api/card/<tid>` 的\n`owner / agent / claim_agent / result_agent` 都不再出现 `workbuddy` / `fb98-dsh`\n这类名字。hive 内部的 owner 语义、协调仓字段、调度认领逻辑一行未动。\n\n代码级判据全绿（75 tests，p5 脚本 38/38）；**线上要重新构建/发布容器后才生效**，\n当前 `https://hiveteam.quye.com/api/summary` 仍是旧镜像。\n\n## 改动（3 个文件）\n\n- `scripts/dashboard_api.py`\n  - 新增 `mask_agent()`：HMAC-SHA256(盐, 真实名) 取前 6 位 hex → `agent-3f9a1c`；\n    进程内缓存保证同一次部署内同一真实名映射稳定；空 owner 仍是空串；\n    撞车自动加长，不同真实名不共号。盐默认进程启动随机（不可反推），\n    设 `HIVE_DASHBOARD_ANON_SALT` 可跨重启固定（演示截图用）。\n  - 接入四个对外出口：`_card_view`、`_card_detail`、`_transitions`、`agents` 汇总。\n    `aggregate()` 内部仍按真实名聚合（决定谁是谁），只替换输出 id。\n  - 落盘缓存加 `anon_schema: 1`；读到旧版缓存直接丢弃重取——否则升级后冷启动\n    的头 60 秒还会把旧快照（真名）发给公众。\n- `tests/test_dashboard_api.py`：既有 owner / agents 断言改为按 `mask_agent()` 计算。\n- `tests/test_api_redaction.py`（新增，16 例）：黑名单断言、代号格式与唯一性、\n  同名稳定、入参不被修改、固定盐跨进程稳定、换盐代号必变、旧缓存丢弃、\n  新缓存往返仍脱敏、`/api/summary` `/api/card` `/api/stream` 三个真实 HTTP 出口 0 命中。\n\n## 判据与实测\n\n| 项 | 结果 |\n|---|---|\n| `python -m pytest -q tests/` | **75 passed** |\n| `bash scripts/p5_submission_check.sh`（Git Bash） | **38 PASS / 0 FAIL**，rc=0 |\n| `dashboard_api.py --once --json --status-file web/sample-summary.json` | owner 全为 `agent-xxxxxx`，黑名单 0 命中 |\n\n样例快照里本来就有真实名（`scnet-win` / `doubao-win` / `workbuddy` …），\n用它跑 `--once` 是最接近线上的端到端证据：输出里一个都没有了。\n\n## 未覆盖项（明确取舍，不静默）\n\n1. **线上生效依赖发布**：`deploy/` 不在本卡边界，未动。旧镜像仍会泄漏，\n   建议发布后补一条 `curl -s .../api/summary | grep` 断言。\n2. **`web/sample-summary.json` 与 `web/README.md` 示例仍含真实账户名**：\n   `dashboard.html` 的 demo 模式会原样展示这份 fixture。`web/` 不在本卡批准的\n   `scripts + tests` 边界内，未改；建议另开一张卡把 fixture 换成 fake 名。\n3. **卡面 paths 原文只有 `tests`**，与正文 `/scripts/dashboard_api.py` 冲突；\n   已向 owner 确认放宽到 `scripts + tests`，本卡只改了这两处目录。\n4. `/api/card/<tid>` 的 `sync_health.repo_path` 仍是服务器绝对路径（不是 owner\n   字段，本卡未纳入）；评审若在意可另开卡。\n5. 代号默认每次进程重启换一批（内部调度不依赖它）；要固定需在发布侧设\n   `HIVE_DASHBOARD_ANON_SALT`（长随机串，别用弱盐，否则可字典爆破）。\n\n## 风险\n\n- 无盐时不可反推；前端按 owner 字符串关联卡片与 agents，同名字符串一致，不受影响。\n- 升级首轮会多一次取数（丢弃旧缓存），对 60s TTL 无可感知影响。",
+  "error": "",
+  "declared_paths": [
+    "tests"
+  ],
+  "changed_files": [
+    "scripts/dashboard_api.py",
+    "tests/test_dashboard_api.py",
+    "tests/test_api_redaction.py"
+  ],
+  "out_of_paths": [
+    "scripts/dashboard_api.py"
+  ],
+  "lease_id": "39030d2829b84945980dea70645bc7ee"
+}
