@@ -1,0 +1,38 @@
+{
+  "task": "T-0725",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0725",
+  "base": "main",
+  "head": "9738983aadb5003fd2a15faa73f2dd561536c95a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T08:47:52+08:00",
+  "finished_at": "2026-12-09T08:52:03+08:00",
+  "duration_s": 251.2,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_dashboard_html.py",
+      "code": 0,
+      "tail": [
+        "....................                                                     [100%]",
+        "20 passed in 0.30s"
+      ]
+    }
+  ],
+  "summary": "# T-0725 小结：看板点卡详情\n\n## 做了什么\n\n1. `web/dashboard.html`：卡片补 `role=\"button\"` / `aria-haspopup=\"dialog\"`，支持点击与\n   `Enter`/`Space` 打开页内详情浮层；浮层拉取 `GET /api/card/<tid>`（`API.card = \"/api/card/\"`），\n   展示卡号、标题、状态中文名、owner/result_agent、verify 每条命令与退出码、duration_s、\n   finished_at、证据位置（repo/head/result_agent）与结果摘要。\n2. 降级：加载中、404、503 warming、网络超时都有中文提示，并提供「重试」按钮，不白屏。\n3. 键盘：`Esc`、点遮罩、关闭按钮三条关闭路径；打开聚焦对话框，关闭后焦点回到原卡片；\n   关闭/切卡后旧请求响应会被丢弃。\n4. `tests/test_dashboard_html.py`：新增 `test_card_detail_overlay_contract`，断言 `/api/card/`、\n   role/tabindex、Esc/Enter/Space、404/503 warming 文案与详情字段。\n5. `docs/p3-看板联调.md`：追加第 7 节，记录数据流、降级表、键盘焦点与验证边界。\n\n## 验证\n\n- `python3 -m pytest -q tests/test_dashboard_html.py` → **20 passed**（含 node JS 语法检查）。\n- `grep -c \"api/card/\" web/dashboard.html` → **1**（≥1）。\n- 本机无头浏览器局部自动化目检：点击卡片浮层出现卡号/标题/状态/「验收命令」，`Esc` 关闭并\n  把焦点还给原卡片；fixture 无 verify 明细，未逐条验证退出码渲染。\n\n## 遗留风险\n\n- 未做真人目检；fixture 不含 verify 明细，带退出码的 verify 渲染只做了静态断言与真实 API\n  字段结构核对。\n- 只改 `paths` 内三个文件，未改后端、未引入外部依赖、未写入 token/密钥。",
+  "error": "",
+  "declared_paths": [
+    "web/dashboard.html",
+    "tests/test_dashboard_html.py",
+    "docs/p3-看板联调.md"
+  ],
+  "changed_files": [
+    "docs/p3-看板联调.md",
+    "tests/test_dashboard_html.py",
+    "web/dashboard.html"
+  ],
+  "out_of_paths": [],
+  "lease_id": "93c81c5a988d4befacd4df93999f0cac"
+}
