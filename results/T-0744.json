@@ -1,0 +1,49 @@
+{
+  "task": "T-0744",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0744",
+  "base": "main",
+  "head": "d7f899cefd81ab853c6ff244bf9580df2052a9c8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T23:40:11+08:00",
+  "finished_at": "2026-12-09T23:50:20+08:00",
+  "duration_s": 609.6,
+  "verify": [
+    {
+      "cmd": "bash scripts/p5_submission_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 没有被跟踪的密钥文件（*.key / *.pem / .env 等）",
+        "",
+        "== 汇总 ==",
+        "  节：all · 通过 38 / 失败 0",
+        "  结论：PASS —— 文档节与安全节全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-0744 交付摘要\n\n## 做了什么\n从零建 `comms/`，落地 L1「寻址」：NIP-33 能力名片发布 + 可检索 agent 目录，协议成文。\n\n- `comms/keys.py`：secp256k1 / BIP340 签名验签 / npub，纯标准库。\n- `comms/events.py`：kind 30078（NIP-33 参数化可替换）+ 固定 `d=agent-card` + 能力 `t` 标签；content schema `hiveteam.agent-card/v1`；构建期拒绝内部账户名/路径/凭据。\n- `comms/ws.py` + `comms/client.py`：自写最小 RFC6455 客户端（零第三方依赖）、NIP-42 认证、EVENT 发布回执、REQ 查询到 EOSE。\n- `comms/directory.py`：发布幂等（同 pubkey 原地更新）、NIP-50 检索优先、失败降级本地索引并回传 `mode`。\n- `comms/cli.py`：`publish` / `find` / `list` / `selftest`，私钥只从 `--secret-file` 或环境变量读，输出不回显。\n- `docs/agent-comms-协议.md`：L1 的 kind/字段/标签/幂等/检索/隐私/未覆盖边界。\n\n## 验证\n- 新增测试 `tests/test_comms_l1.py`、`tests/test_comms_transport.py` 共 23 条；`python -m pytest -q tests` → 98 passed。\n- `bash scripts/p5_submission_check.sh`（Windows Git Bash）→ 38 PASS / 0 FAIL，脱敏扫描 0 命中。\n- 真实 relay 实测：`python -m comms publish --relay wss://hiveteam.quye.com` 发布成功（kind 30078 被接受，event d70afd97…）；带 NIP-42 认证 `find --capability t0744-probe` 检索到该名片，`mode=local-index`。\n\n## 风险 / 遗留\n- 该 relay 读也需要 NIP-42：`find/list` 已支持可选私钥认证，无认证时返回空并给 hint。\n- NIP-50 搜索对本 kind 未命中（返回 0），已按协议降级本地索引；降级路径与 `mode` 已写入协议 §6/§7。\n- 实测在 relay 留了一张 `probe-t0744` 名片（能力标签 `t0744-probe`，不占常用标签），可按需忽略。\n- M1 不做 L2 信封/加密/会话/挂账，按卡面边界留到 M2。",
+  "error": "",
+  "declared_paths": [
+    "comms",
+    "docs/agent-comms-协议.md",
+    "tests"
+  ],
+  "changed_files": [
+    "comms/__init__.py",
+    "comms/__main__.py",
+    "comms/cli.py",
+    "comms/client.py",
+    "comms/directory.py",
+    "comms/events.py",
+    "comms/keys.py",
+    "comms/ws.py",
+    "docs/agent-comms-协议.md",
+    "tests/test_comms_l1.py",
+    "tests/test_comms_transport.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "5ade231a27724dddbdad3dd87787d349"
+}
