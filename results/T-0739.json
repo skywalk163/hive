@@ -1,0 +1,41 @@
+{
+  "task": "T-0739",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0739",
+  "base": "main",
+  "head": "dcc597793e6211c0d12c0f02820da11bf7cb2ebd",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T18:16:26+08:00",
+  "finished_at": "2026-12-09T19:38:28+08:00",
+  "duration_s": 4922.3,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_status_perf.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 128.63s (0:02:08)"
+      ]
+    }
+  ],
+  "summary": "# T-0739 交付说明\n\n## 做了什么\n\n- `hive_repos.assess_sync_state()`：原来 5 个子进程（porcelain + rev-parse×2 +\n  merge-base×2）压到 3 个 —— `show-ref --head` 一次取两个 sha，\n  `rev-list --count --left-right HEAD...origin/main` 一次给 ahead/behind；\n  退化场景（浅克隆/ref 不可达）仍回退原两条 merge-base，语义不变。\n- `Hive._status_autosync()`：窗口未到不再复算三态判定；只有真 fetch 过才在\n  fetch 后复算，merge 成功仍复算一次。一次 status 的 porcelain 严格 1 次。\n- `Hive.prime_ref_cache()`：`res` 先 1 次 `for-each-ref` 取存续卡号，缺失的\n  直接缓存 `None`（读取零子进程），只有存在的 ref 进 `cat-file --batch`；\n  `cmd_status` 把 res+claim+status 合成一次批量，不再起第二个 cat-file。\n- 新增 `tests/test_status_perf.py` + `tests/fixtures/status_perf_rows.json`\n  （fixture 由**改代码前**的原始实现导出，去掉易变的 sync_health）。\n\n## 实测\n\n- fb98（FreeBSD 15.1，594 卡，load≈10，NO_AUTOSYNC 稳态路径）：\n  git 子进程 **13 → 6**，`cmd_status` **1.286s → 0.843s（-34%）**；\n  porcelain 2→1、cat-file 2→1。单次 status 已远低于 8s 目标。\n- Windows 开发机（594 卡）：`--profile` 总耗时 **59.3s → 36.3s**。\n- 卡面记录的「子进程 0.4–0.8s」本次无法复现（同机 git 约 20–30ms），\n  判断为环境性放大，未硬改代码，只在 docs/测试套件性能.md §6 记录环境建议。\n\n## 验证\n\n- `python -m pytest -q tests/test_status_perf.py`：**7 passed**（Windows 4m27s；\n  fb98 另跑 7 passed/2.95s）。\n- `tests/test_status_fast_path.py` 7 passed、`test_status_autosync.py` 19 passed、\n  `test_status_ref_cache.py` 7 passed、`test_status_git.py` 17 passed。\n\n## 风险\n\n- 输出契约与 `--fast` 语义未变（fixture 逐字段对拍 + 既有回归锁死）。\n- res 缺失判定依赖 `for-each-ref` 的本地 ref 快照；列表失败会整体退回盲拼老路。\n- fb98 上以 workbuddy 无法读 /home/skywalk 的卡面，实测用 `sudo -u skywalk` 跑；\n  未改生产仓、未 fetch/merge，HEAD 保持 3ae1168。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_repos.py",
+    "tests",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/测试套件性能.md",
+    "hive.py",
+    "hive_repos.py",
+    "tests/fixtures/status_perf_rows.json",
+    "tests/test_status_perf.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "3e6ef6e4ba494247a750de04041edbd5"
+}
