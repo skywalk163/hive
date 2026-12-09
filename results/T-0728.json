@@ -1,0 +1,43 @@
+{
+  "task": "T-0728",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0728",
+  "base": "main",
+  "head": "a78da9944c11d8f72483ff95f7baad883e83310a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T08:46:08+08:00",
+  "finished_at": "2026-12-09T08:56:53+08:00",
+  "duration_s": 645.6,
+  "verify": [
+    {
+      "cmd": "bash scripts/p4_docs_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 线上可达：https://hiveteam.quye.com/dashboard",
+        "",
+        "== 汇总 ==",
+        "  通过 9 / 失败 0 / 警告 0 / 路径校验 46 处",
+        "  结论：PASS —— README 路径齐全、未达成项已标注"
+      ]
+    }
+  ],
+  "summary": "# T-0728 工作说明\n\n## 做了什么\n把 README + 架构图 + 技术说明三件套对齐到当前真实状态：P0–P3 已完成并逐条链接到 docs 证据，P4 进行中、P5 未开始；未达成项（真人试测未验证、观众自助互动刚补、线上仍 demo 宽松档、已知卡点）按留言要求在 README 顶部显式列出，不藏在 docs 深处。规模数字只写 2026-12-08 的 /api/summary 现场快照并注明口径，不吹固定规模。\n\n## 改了哪些文件（均在 paths 内）\n- `README.md`：重写为 67 行，一句话定位 + 线上地址 + 最小架构图 + 状态表 + 真实目录（web/ 非 dashboard/）+ 三条可跑命令。\n- `docs/架构.md`：新建，五环节数据流（hive → bridge → relay → 看板 API → 观众，含读/写两侧）、三类身份密钥表、事件映射契约指针。\n- `docs/技术说明.md`：新建，选型理由表、单 relay / 云上只读 / 分签不降级的取舍、6 条已知限制（2C4G 227.87MiB、SSE 冷启动、NIP-11 根域等）。\n- `scripts/p4_docs_check.sh`：新建，纯 shell 内建（无 grep/head/awk、无 `!`/`$()`），断言 README 路径存在、线上可达（不可达只 WARN）、未达成项关键字齐全。\n\n## 跑了什么验证\n- `bash scripts/p4_docs_check.sh`：9 PASS / 0 FAIL / 0 WARN，退出码 0；本机 Windows + Git Bash 5.3.15 实跑，未出现 exit 255 假失败，故未切 FreeBSD。\n- `sh scripts/p4_docs_check.sh`：同样退出码 0；`bash -n` / `sh -n` 语法均通过。\n- 负向验证：临时往 README 塞假路径 `docs/不存在的文件.md`，脚本正确报 FAIL 并 exit 1，随后已还原。\n- WARN 分支：把 `P4_ONLINE_BASE` 指向不可达域名，脚本只 WARN、退出码仍 0。\n\n## 遗留风险\n- 线上仍为 demo 宽松档、收紧档未切、密钥吊销演练未做、真人试测未验证——这些是事实陈述，按卡面边界不改代码、不冒充已完成。\n- 观众自助互动（T-0727）的线上 L3 判据仍为 SKIP（生产写卡需人工确认），README 已如实标注为\"刚补\"。",
+  "error": "",
+  "declared_paths": [
+    "README.md",
+    "docs/架构.md",
+    "docs/技术说明.md",
+    "scripts/p4_docs_check.sh"
+  ],
+  "changed_files": [
+    "README.md",
+    "docs/技术说明.md",
+    "docs/架构.md",
+    "scripts/p4_docs_check.sh"
+  ],
+  "out_of_paths": [],
+  "lease_id": "cfa2916c54494e20ae5099d83c6affff"
+}
