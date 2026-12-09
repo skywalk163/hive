@@ -1,0 +1,31 @@
+{
+  "task": "T-0729",
+  "agent": "deepseek-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0729",
+  "base": "main",
+  "head": "f354733091321f7c7f816f1fedb5985d3329b10d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T13:51:00+08:00",
+  "finished_at": "2026-12-09T13:54:37+08:00",
+  "duration_s": 217.4,
+  "verify": [
+    {
+      "cmd": "test -f docs/真人试测-记录.md && grep -qE '通过|不通过|未完成' docs/真人试测-记录.md",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0729 第四次提交（终局）· T-0738 数据新鲜度治本上线\n\n## 用户指令\n\n「677 和 727 都改完了」+ 授权「我来 land + 部署」+ 真人「暂时没有真人，维持未完成」。\n\n## 核验与口径更正\n\n1. **T-0677 无新提交**（分支 ahead=0，早 done）。数据新鲜度治本实际在 **T-0738**\n   （`9dcb467`，strong-pass：`pytest -q tests/test_dashboard_api.py tests/test_dashboard_html.py`）。\n   → 更正前几轮把这条归给 T-0677 的口径。\n2. **T-0727** 收尾提交 `c35dff7` 把演示**钉死为 B 套**（当天走沙箱卡，开场明说\"这是沙箱卡\"，\n   A 套降为加分项）。卡已 done 且 close，不能再 land，但选型已写进剧本 §2.5 →\n   卡点 2 在决策层面解决。\n3. 发现 T-0727/T-0738 的代码都停在 task 分支、没进 main、没上线（前几轮反复出现的老问题）。\n\n## 本轮动作（用户授权 land + 部署）\n\n- `hive land T-0738 --apply`：ff 合入 main（head `9dcb467`），卡关闭。\n- 部署到 ECS（备份 `20261209-134310`）：\n  - `dashboard_api.py` → md5 `b1f052ae…`\n  - `dashboard.html` 两份 → md5 `6b820d0d…`\n- API 脚本是只读挂载、容器启动时加载 → **重启了 `buzz-prod-dashboard-api-1`**；\n  前端静态页 Caddy 直接读，无需重启 Caddy。\n\n## 复验（13:43 线上）\n\n- `/api/healthz` 新增 `data_generated_at` / `data_age_s` / `data_level` ✅\n- `meta`：数据时刻 `11:20:16` vs 取数时刻 `13:43:30`，`data_time_source=file-mtime` —— **时间戳不再撒谎** ✅\n- 前端真渲染显示「数据 2 小时前 · 严重滞后」，`data_level=critical` —— **告警真的显示了** ✅\n- 点卡 250ms / `Enter` 开详情正常 ✅\n\n## 卡点最终状态：六条全绿\n\n1 旧版看板 ✅ / 2 演示卡号（B 套选型解决）✅ / 3 根域入口 ✅ / 4 卡面信息薄 ✅ /\n5 断网文案 ✅ / 6 数据冻结+时间戳撒谎 ✅（T-0738 治本）\n\n## 诚实交代\n\n- **真人项仍是 `未完成`**。用户明确选择\"暂时没有真人\"。全部是机器侧证据，无一条冒充真人。\n- T-0738 用 `file-mtime` 作 `StatusFile` 的数据时刻（status.json 是裸数组无时间戳），这是当前\n  部署形态下诚实的近似，但**仍非\"活源\"**——ECS 上无 crontab/timer，需要人工/外部流程刷快照。\n- **演示当天开场前必须重刷一次快照**：当前快照 11:20 刷的，13:43 已被标\"严重滞后\"，\n  观众第一眼会看到红色告警。本次未重刷（不在授权范围），留作现场操作，命令写在记录 §10.5。\n- 只改了 `docs/真人试测-记录.md`（paths 内）。land/部署动的 main 与 ECS 均为用户明确授权。",
+  "error": "",
+  "declared_paths": [
+    "docs/真人试测-记录.md"
+  ],
+  "changed_files": [
+    "docs/真人试测-记录.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "1ab0f05d88644091a2b90c8ec3a18c01"
+}
