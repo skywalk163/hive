@@ -9,6 +9,7 @@
 """
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -124,6 +125,13 @@ DISPATCH_TID_RE = re.compile(r"^T-\d{4}$")
 DISPATCH_FORMATS = ("markdown", "json")
 CONFIG_PATH = BASE_DIR / "settings.json"
 NO_STORE = "no-store, no-cache, must-revalidate, max-age=0"
+# T-0736：小于这个体积不值得压（几百字节的确认响应压了反而更慢）。
+GZIP_MIN_BYTES = 512
+
+
+def body_etag(body):
+    """响应体指纹（强 ETag）：同一份快照重复拉取应命中 304。"""
+    return '"%s"' % hashlib.sha1(body).hexdigest()[:20]
 
 # ---- 项目命名空间（T-0603）在看板侧的投影（T-0605）----
 # 卡面 → 项目：tasks/T-x.md 属 default，tasks/<slug>/T-x.md 属 <slug>。
@@ -675,12 +683,85 @@ def refresh_stamp_path(status_path):
     return Path(str(status_path) + ".tmp.refresh")
 
 
-def touch_refresh_stamp(status_path):
-    """更新心跳文件。失败只影响「快照停更」告警的精度，不影响主流程。"""
+def touch_refresh_stamp(status_path, duration_s=None, busy=False, ok=True):
+    """更新心跳文件。失败只影响「快照停更」告警的精度，不影响主流程。
+
+    T-0736：心跳从「一行 ISO 时间」升级成 JSON（mtime 语义不变，`X-Refresh-Mtime`
+    继续只看 mtime）。多出的字段是给面板判断节拍用的：本轮耗时多久、现在是否
+    正在跑、上一轮成功与否 —— 单轮 140s 时「30s 一拍」的假象就是缺了这些信息。
+    """
+    payload = {
+        "at": _iso_now(),
+        "last_duration_s": (None if duration_s is None
+                            else round(float(duration_s), 3)),
+        "busy": bool(busy),
+        "ok": bool(ok),
+    }
+    target = refresh_stamp_path(status_path)
     try:
-        refresh_stamp_path(status_path).write_text(_iso_now(), encoding="utf-8")
+        tmp = Path(str(target) + ".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, target)
+        return
     except OSError:
         pass
+    try:                        # 兜底：原子替换失败（权限/占用）也要摸一下 mtime
+        target.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def read_refresh_heartbeat(status_path, now=None):
+    """读刷新心跳 → {"last_duration_s", "busy", "ok"}；缺文件/旧格式一律 {}。
+
+    旧格式（纯 ISO 文本）解析失败就退化成空字典，调用方按「不知道」处理，
+    不能因为心跳格式升级让 /api/status 掉线。
+    """
+    try:
+        raw = refresh_stamp_path(status_path).read_text(encoding="utf-8-sig")
+    except OSError:
+        return {}
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    out = {"busy": bool(data.get("busy")), "ok": bool(data.get("ok", True)),
+           "at": data.get("at") or ""}
+    dur = data.get("last_duration_s")
+    try:
+        out["last_duration_s"] = None if dur in (None, "") else float(dur)
+    except (TypeError, ValueError):
+        out["last_duration_s"] = None
+    return out
+
+
+def snapshot_age_s(status_path, now=None):
+    """快照年龄（秒）：现在 - 状态文件 mtime。读不到 mtime 返回 None。"""
+    try:
+        mtime = os.stat(status_path).st_mtime
+    except OSError:
+        return None
+    now = time.time() if now is None else float(now)
+    return max(0.0, round(now - mtime, 1))
+
+
+def next_sleep(interval, duration, floor=5.0):
+    """下一拍的等待秒数：**至少** interval，也**至少**本轮的 duration。
+
+    一轮 140s 而 interval 30s 时，旧实现固定 sleep 30s → 循环永远追着跑、
+    快照永远落后两三分钟。按实际耗时排下一拍，面板才不会自己把自己压死。
+    """
+    try:
+        interval = float(interval)
+    except (TypeError, ValueError):
+        interval = 30.0
+    try:
+        duration = float(duration or 0.0)
+    except (TypeError, ValueError):
+        duration = 0.0
+    return max(float(floor), interval, duration)
 
 
 def _as_int(value, default=0):
@@ -909,6 +990,10 @@ def refresh_loop(status_path, interval):
     """
     argv = hive_argv("status", "--json", "--sync-health")
     while True:
+        # T-0736：开跑前先标 busy（面板据此放宽自己的轮询），跑完再写耗时。
+        touch_refresh_stamp(status_path, busy=True)
+        started = time.time()
+        ok = False
         try:
             # 顶层仍用 CREATE_NO_WINDOW：它给整条调用链留一个隐藏控制台，
             # status 里那些不带 flag 的 git（hive_repos._git_live）会继承它，
@@ -921,7 +1006,7 @@ def refresh_loop(status_path, interval):
             if proc.returncode == 0 and proc.stdout.strip():
                 if status_needs_rewrite(status_path, proc.stdout):
                     write_status_atomic(status_path, proc.stdout)
-                touch_refresh_stamp(status_path)
+                ok = True
             else:
                 # 不能全静默：Windows 上 cp936 曾让这里连续失败而没人发现，
                 # 表现就是「看板一直不刷新」。留一行证据，保留上一份状态。
@@ -930,7 +1015,9 @@ def refresh_loop(status_path, interval):
                                     (proc.stderr or "").strip().splitlines()[-1:]))
         except Exception as exc:  # noqa: BLE001 —— 刷新失败不影响服务，下一轮再试
             sys.stderr.write("[hive-dashboard] 刷新异常: %s\n" % exc)
-        time.sleep(max(5, int(interval)))
+        duration = time.time() - started
+        touch_refresh_stamp(status_path, duration_s=duration, ok=ok)
+        time.sleep(next_sleep(interval, duration))
 
 
 def load_card_file(path):
@@ -1051,23 +1138,78 @@ def build_handler(status_path, write_auth="off"):
         protocol_version = "HTTP/1.1"
 
         # ---- 底层发送工具 ----
-        def _send(self, code, body, ctype, extra_headers=None):
+        def _accepts_gzip(self):
+            """请求头里真正接受 gzip 吗（`gzip;q=0` 视为拒绝）。"""
+            raw = (self.headers.get("Accept-Encoding") or "").lower()
+            for part in raw.split(","):
+                name, _, params = part.strip().partition(";")
+                if name.strip() != "gzip":
+                    continue
+                if "q=0" in params.replace(" ", ""):
+                    return False
+                return True
+            return False
+
+        def _send(self, code, body, ctype, extra_headers=None, etag=None,
+                  gzip_ok=False, gzip_min_bytes=GZIP_MIN_BYTES):
+            """统一出口（T-0736）：可选 ETag/304 + 可选 gzip。
+
+            - `etag` 命中请求里的 `If-None-Match` → 304 无体（只回元信息头）；
+            - `gzip_ok` 且客户端接受且体积过阈值 → 压缩后再发，`Content-Length`
+              按压缩后算，并给 `Vary: Accept-Encoding`；
+            - 老客户端（不发 Accept-Encoding / 不带 If-None-Match）行为逐字节不变。
+            """
             self._last_code = code
+            extra = dict(extra_headers or {})
+            if etag:
+                extra.setdefault("ETag", etag)
+                inm = (self.headers.get("If-None-Match") or "").strip()
+                if inm and self._etag_matches(inm, etag):
+                    self.send_response(304)
+                    self.send_header("Cache-Control", NO_STORE)
+                    for key, value in extra.items():
+                        if key in ("Content-Encoding", "ETag"):
+                            continue
+                        self.send_header(key, value)
+                    self.send_header("ETag", etag)
+                    self.end_headers()
+                    return
+            payload = body
+            if gzip_ok and len(body) >= gzip_min_bytes and self._accepts_gzip():
+                payload = gzip.compress(body, 6)
+                extra.setdefault("Content-Encoding", "gzip")
+                extra.setdefault("Vary", "Accept-Encoding")
             self.send_response(code)
             self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Length", str(len(payload)))
             self.send_header("Cache-Control", NO_STORE)
             self.send_header("X-Content-Type-Options", "nosniff")
-            for key, value in (extra_headers or {}).items():
+            for key, value in extra.items():
                 self.send_header(key, value)
             self.end_headers()
             if self.command != "HEAD":
-                self.wfile.write(body)
+                self.wfile.write(payload)
 
-        def _send_json(self, code, payload, extra_headers=None):
+        @staticmethod
+        def _etag_matches(header_value, etag):
+            """`If-None-Match` 宽松匹配：逗号分隔、`W/` 前缀、`*` 都认。"""
+            for token in header_value.split(","):
+                token = token.strip()
+                if not token:
+                    continue
+                if token == "*":
+                    return True
+                if token.startswith("W/"):
+                    token = token[2:].strip()
+                if token == etag:
+                    return True
+            return False
+
+        def _send_json(self, code, payload, extra_headers=None, gzip_ok=True):
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self._send(code, body, "application/json; charset=utf-8",
-                       extra_headers=extra_headers)
+                       extra_headers=extra_headers, etag=body_etag(body),
+                       gzip_ok=gzip_ok)
 
         def _send_file(self, filename, ctype):
             path = BASE_DIR / filename
@@ -1586,7 +1728,8 @@ def build_handler(status_path, write_auth="off"):
                 self._merge_cluster(tasks)
                 self._merge_artifacts(tasks)
                 shown = filter_rows(tasks, p_mode, p_names)
-                payload = {"tasks": shown, "sync_health": health}
+                payload = {"tasks": shown, "sync_health": health,
+                           "refresh": self._refresh_meta()}
                 if isinstance(data.get("board"), dict):
                     # 全量视图原样透传；过滤视图按筛选后的行重算，避免顶栏
                     # 计数与列表对不上。
@@ -1680,7 +1823,26 @@ def build_handler(status_path, write_auth="off"):
                     os.stat(refresh_stamp_path(status_path)).st_mtime)
             except OSError:
                 pass
+            # T-0736：面板节拍与新鲜度。老客户端不认识这些头，忽略即可。
+            hb = read_refresh_heartbeat(status_path)
+            age = snapshot_age_s(status_path)
+            if age is not None:
+                headers["X-Hive-Snapshot-Age-S"] = "%.1f" % age
+            headers["X-Hive-Refresh-Busy"] = "1" if hb.get("busy") else "0"
+            if hb.get("last_duration_s") is not None:
+                headers["X-Hive-Refresh-Duration-S"] = "%.3f" % hb["last_duration_s"]
             return headers
+
+        def _refresh_meta(self):
+            """给响应体用的同一份节拍信息（dict 形态才带，裸数组契约不动）。
+
+            注意：**不能**把 `snapshot_age_s` 放进响应体 —— 它每秒都在变，
+            会让 ETag 每次都不同，304 永远命中不了。年龄只走响应头。
+            """
+            hb = read_refresh_heartbeat(status_path)
+            meta = {"busy": bool(hb.get("busy")),
+                    "last_duration_s": hb.get("last_duration_s")}
+            return meta
 
         def _project_headers(self, mode, names, rows, headers):
             """过滤视图的项目元信息（全量视图一个头都不加，保持升级前原样）。

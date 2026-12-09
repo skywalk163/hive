@@ -83,8 +83,31 @@
   function startAutoRefresh() {
     if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
     refreshTimer = setInterval(function () {
-      if (state.autoRefresh && !state.inflight && document.visibilityState === 'visible') loadStatus();
+      if (!(state.autoRefresh && document.visibilityState === 'visible'
+            && !state.inflight)) return;
+      // T-0736：刷新循环单轮耗时可能远超 interval（586 卡时一轮 140s）。
+      // 服务端忙或快照很旧时按倍数跳拍，别让前端跟着一起空转。
+      var base = settings.refreshMs || 15000;
+      var now = Date.now();
+      if (now - lastPollAt < base * pollStretch()) return;
+      lastPollAt = now;
+      loadStatus();
     }, settings.refreshMs);
+  }
+
+  var lastPollAt = 0;
+
+  /** 轮询拉伸倍数：1 = 正常；服务端在刷新/快照很旧时放宽到 2~3 倍。 */
+  function pollStretch() {
+    var meta = state.refreshMeta;
+    if (!meta) return 1;
+    var base = settings.refreshMs || 15000;
+    if (meta.busy) return 3;
+    if (meta.snapshotAgeMs !== null && meta.snapshotAgeMs !== undefined
+        && meta.snapshotAgeMs > base * 2) return 2;
+    if (meta.lastDurationMs !== null && meta.lastDurationMs !== undefined
+        && meta.lastDurationMs > base * 2) return 2;
+    return 1;
   }
 
   /** 拉取服务端共享设置与系统只读信息 */
@@ -143,6 +166,8 @@
     source: '/api/status',
     snapshotAt: null,   // 快照生成时刻（毫秒），来自 X-Snapshot-Mtime；null = 服务端没给
     refreshAt: null,    // 刷新循环心跳时刻（毫秒），来自 X-Refresh-Mtime；null = 旧服务端
+    // 刷新循环节拍（T-0736）：{busy, snapshotAgeMs, lastDurationMs}；null = 旧服务端
+    refreshMeta: null,
     // —— 同步健康度（H-LSA §6，T-0354）——
     // syncHealth 来自 /api/status 的 sync_health（新后端）；null = 旧后端 → 降级到 local_stale
     syncHealth: null,
@@ -1905,6 +1930,16 @@
         // 拿不到就保持 null，只影响标签文案。
         state.snapshotAt = headerTime(r);
         state.refreshAt = headerNum(r, 'X-Refresh-Mtime');
+        // 刷新节拍（T-0736）：旧服务端没有这几个头 → null，轮询退回固定间隔。
+        try {
+          state.refreshMeta = {
+            busy: r.headers.get('X-Hive-Refresh-Busy') === '1',
+            snapshotAgeMs: headerNum(r, 'X-Hive-Snapshot-Age-S'),
+            lastDurationMs: headerNum(r, 'X-Hive-Refresh-Duration-S')
+          };
+        } catch (e) {
+          state.refreshMeta = null;
+        }
         // 增量游标是服务端给的**不透明令牌**（快照序号 + /api/push 叠加层指纹），
         // 前端原样回传即可。放在响应头而不是 body，是因为 unchanged 响应没有
         // tasks，旧服务端也没有这个头：拿不到就退回全量刷新，绝不锁死不刷新。
