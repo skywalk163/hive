@@ -1,0 +1,41 @@
+{
+  "task": "T-0731",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0731",
+  "base": "main",
+  "head": "5f0e0d30cf6e45455c72cbc72384dc4cb7f76aaa",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T14:34:12+08:00",
+  "finished_at": "2026-12-09T14:51:26+08:00",
+  "duration_s": 1034.1,
+  "verify": [
+    {
+      "cmd": "bash scripts/p5_submission_check.sh --section security",
+      "code": 0,
+      "tail": [
+        "  [PASS] 没有被跟踪的密钥文件（*.key / *.pem / .env 等）",
+        "",
+        "== 汇总 ==",
+        "  节：security · 通过 24 / 失败 0",
+        "  结论：PASS —— 对外安全说明与开源交付清单齐全，脱敏扫描 0 命中"
+      ]
+    }
+  ],
+  "summary": "对外安全说明（三类身份/授权/10分钟止血/风险如实）+ 开源交付清单（仅 origin、无 LICENSE、依赖与镜像锁定）+ p5_submission_check.sh 增 security 节与脱敏扫描；security 0 命中，rc=0。许可证与公开远端为阻塞项，见 docs/开源交付.md §7。",
+  "error": "",
+  "declared_paths": [
+    "docs/安全说明.md",
+    "docs/开源交付.md",
+    "scripts/p5_submission_check.sh"
+  ],
+  "changed_files": [
+    "scripts/p5_submission_check.sh",
+    "docs/安全说明.md",
+    "docs/开源交付.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "71f31740f7924438a3d065cfe4f0c796"
+}
