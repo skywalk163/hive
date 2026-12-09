@@ -1,0 +1,39 @@
+{
+  "task": "T-0732",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0732",
+  "base": "main",
+  "head": "27de75ecb0b196081f6813e81f79c128534e771a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T15:10:24+08:00",
+  "finished_at": "2026-12-09T15:39:50+08:00",
+  "duration_s": 1766.4,
+  "verify": [
+    {
+      "cmd": "bash scripts/p5_final_check.sh",
+      "code": 0,
+      "tail": [
+        "== 汇总 ==",
+        "  阻断项：6 通过 / 0 失败（共 6 项）",
+        "  参考项：4 通过 / 0 失败 / 0 跳过",
+        "  总耗时：249 秒",
+        "  结论：PASS —— 阻断项全过，线上参考项全过"
+      ]
+    }
+  ],
+  "summary": "交付 scripts/p5_final_check.sh 与 docs/p4p5-验收.md；本机 Git Bash 实跑阻断 6/0、参考 4/0、rc=0；结论：自动项全绿但仍缺 6 项，暂不能提交（明细见验收文档 §5）",
+  "error": "",
+  "declared_paths": [
+    "scripts/p5_final_check.sh",
+    "docs/p4p5-验收.md"
+  ],
+  "changed_files": [
+    "docs/p4p5-验收.md",
+    "scripts/p5_final_check.sh"
+  ],
+  "out_of_paths": [],
+  "lease_id": "f88ba06b3c2948cf904a316221662626"
+}
