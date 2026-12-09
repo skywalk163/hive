@@ -1,7 +1,7 @@
 {
-  "version": "0.16.10",
-  "commit": "1d6202d246d7d109cfd320fb47b86d5a2cb16902",
-  "published_at": "2026-11-26T09:55:16+00:00",
-  "published_by": "controller",
-  "notes": "0.16.10：修后台 verify 进程环境——Windows 上把命令位裸 python/python3 换成 sys.executable 全路径并固定 UTF-8 编码，根治 MCP 异步 detached job 的 verify 环境性假红（T-0498 现场）。各节点需升级并重启 hived 才生效。"
+  "version": "0.16.11",
+  "commit": "a02a66956183fac28bb48d9c9a81cc559fd2b6eb",
+  "published_at": "2026-12-09T14:00:06+08:00",
+  "published_by": "WIN10",
+  "notes": "0.16.11：status 逐卡 git 回退修复（rows 110s→44s，逐卡 git 69→0）+ 看板刷新节拍自适应/gzip/ETag（3.4MB→956KB、304）+ tools/git_hygiene.py 孤儿 idx 隔离（本仓清 11 个）+ assign 按项目路径派发"
 }
