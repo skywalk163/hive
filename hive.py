@@ -4145,6 +4145,34 @@ def archived_result_spec(tid: str) -> str:
     return f"{ARCHIVED_RESULT_REF}:results/{tid}.json"
 
 
+def existing_ref_tids(repo: Path, kind: str) -> set[str] | None:
+    """``refs/remotes/origin/<kind>/*`` 里实际存在的卡号集合（T-0739）。
+
+    590 张卡时仓库里只有 72 个 ``origin/res/*``，而 `prime_ref_cache` 过去对
+    每张卡都盲拼 ``origin/res/<tid>:results/<tid>.json``：590 个不存在的 ref
+    全被 ``cat-file --batch`` 逐个解析（本机 600 个缺失 ref 实测 2.18s，含内容
+    读取 6.99s）。一次 ``for-each-ref`` 拿到存续集合，缺失的直接记 ``None``，
+    不再进批量。
+
+    返回 ``None`` 表示列表拿不到（非 git 仓 / 命令失败），调用方必须退回
+    「全量盲拼」的老行为 —— 数据宁可多读，不能少读。
+    """
+    prefix = f"refs/remotes/origin/{kind}/"
+    p = git(["for-each-ref", "--format=%(refname)", prefix],
+            repo, check=False)
+    if p.returncode != 0:
+        return None
+    tids: set[str] = set()
+    for line in (p.stdout or "").splitlines():
+        ref = line.strip()
+        if not ref.startswith(prefix):
+            continue
+        tid = ref[len(prefix):].strip("/").rsplit("/", 1)[-1]
+        if tid:
+            tids.add(tid)
+    return tids
+
+
 def _pct(values, p: int) -> float:
     if not values:
         return 0.0
@@ -4547,7 +4575,7 @@ class Hive:
             return data
         return overlay_store_state(data, local_store())
 
-    def cards(self) -> dict[str, dict]:
+    def cards(self, prime_kinds: tuple[str, ...] = ("res",)) -> dict[str, dict]:
         out = {}
         for p in iter_card_files(self.dir):
             data, body = parse_card(p)
@@ -4557,7 +4585,7 @@ class Hive:
             data.setdefault("project", project_of_dir(p, self.dir))
             out[data["id"]] = self._overlay_store_state(data)
         try:
-            self.prime_ref_cache(out)
+            self.prime_ref_cache(out, kinds=prime_kinds)
         except Exception as e:  # noqa: BLE001  批量读只是加速器，失败退回逐个读
             log(f"批量预读 res 结果失败（退回逐个读）: {e}")
             self._ref_cache = {}
@@ -4578,20 +4606,44 @@ class Hive:
         只对卡面终态、且工作区没有 ``results/<tid>.json`` 的卡）也塞进同一次批量。
         ``result_info()`` 的第三层以前每张这类卡单起一个 ``git show``
         （2026-12-09 实测 586 卡里 23 张，约 12s）。批量失败时第三层照旧回退。
+
+        T-0739：``res`` spec 不再对每张卡盲拼 —— 先用 1 次 ``for-each-ref``
+        取存续的 ``origin/res/*`` 集合，缺失的卡直接写缓存 ``None``（读的时候
+        零子进程），只有真正存在的 ref 才进 ``cat-file --batch``。
+        590 卡时约 590 个 res spec 只有 72 个存在（卡面在慢启动环境下实测
+        这一项 6.99s），现在是一次列表 + 72 条批量。
         """
-        specs = []
+        specs: list[str] = []
+        known_missing: list[str] = []
+        existing_res = existing_ref_tids(self.dir, "res") if "res" in kinds else None
         for tid, card in cards.items():
             project = project_of(card)
             for kind in kinds:
                 rel = _REF_FILE_DIRS.get(kind)
-                if rel:
-                    specs.append(f"origin/{branch_ref(kind, tid, project)}:{rel}/{tid}.json")
+                if not rel:
+                    continue
+                spec = f"origin/{branch_ref(kind, tid, project)}:{rel}/{tid}.json"
+                if kind == "res" and existing_res is not None and tid not in existing_res:
+                    # 存续集合里没有：直接记 None，别让 cat-file 去解析不存在的 ref。
+                    known_missing.append(spec)
+                    continue
+                specs.append(spec)
             if "res" in kinds and not (self.dir / "results" / f"{tid}.json").exists():
                 if str(card.get("state") or "").strip().lower() in _TERMINAL_STATES:
                     specs.append(archived_result_spec(tid))
-        batch = read_ref_files_batch(self.dir, specs)
-        self._ref_cache = dict(batch) if batch else {}
-        return bool(batch)
+        if specs:
+            batch = read_ref_files_batch(self.dir, specs)
+            if not batch:
+                # 批量失败：整体放弃，逐卡回退（与改造前一致）。
+                self._ref_cache = {}
+                return False
+            cache = dict(batch)
+        else:
+            cache = {}
+        for spec in known_missing:
+            cache.setdefault(spec, None)
+        self._ref_cache = cache
+        return bool(cache)
 
     def card(self, tid: str) -> dict:
         p = self.dir / card_relpath(tid, self._project_for(tid))
@@ -8327,10 +8379,13 @@ class Hive:
                              for x in (rep.get("repaired") or [])]
             # 只有 T2 到点 / T0 事件 / T1 head_sha 变化才走到这里；
             # fetch_if_changed() 仍做 ls-remote 前置比对 + 10s TTL 缓存。
-            if fetch_if_changed(self.dir):
+            # T-0739：没真 fetch 就不重判 —— 三态判定一次 3 个子进程，
+            # 原实现无论远端变没变都复算一遍，是重复的 4s 级开销。
+            fetched = fetch_if_changed(self.dir)
+            if fetched:
                 self.fetch()
-            assess = hive_repos.assess_sync_state(
-                self.dir, allow_dirty_ff=allow_dirty_ff)
+                assess = hive_repos.assess_sync_state(
+                    self.dir, allow_dirty_ff=allow_dirty_ff)
             if assess["state"] in (hive_repos.CLEAN_FF, hive_repos.DIRTY_FF):
                 # 唯一的写操作：可快进时追平。git 保证不覆盖/丢弃未提交改动
                 # （不重叠的原样保留，重叠的 git 自己拒绝）。
@@ -8358,9 +8413,9 @@ class Hive:
             state = throttle.commit(
                 decision, head_sha=assess["head_sha"],
                 remote_sha=assess["remote_sha"], reason=decision["reason"])
-        else:
-            assess = hive_repos.assess_sync_state(
-                self.dir, allow_dirty_ff=allow_dirty_ff)
+        # 窗口未到：直接复用上面那次三态判定。
+        # T-0739：原来这里无条件再跑一遍 assess_sync_state（5 个子进程），
+        # 与入口那次完全重复，是 status 默认路径最大的一笔纯浪费。
 
         health = hive_repos.build_sync_health(
             assess, decision, state, autosynced=autosynced,
@@ -8447,20 +8502,21 @@ class Hive:
         if summary:
             self._status_summary(as_json=as_json, include_archived=include_archived)
             return
-        cards = self.cards()
+        # T-0219/T-0739：cards() 的批量预热一次把 res + claim + status 全读回，
+        # 失败才在下面补一次批量。原来 res 在这里预热、claim/status 在下一段
+        # 再单独起一个 cat-file —— 两个子进程干的是同一件事。
+        cards = self.cards(prime_kinds=("res", "claim", "status"))
         t_cards = time.perf_counter()
         # 逐卡 git show 是 status 的真正瓶颈（248 卡 × 3 类 ref × ~0.3s ≈ 200s+，
         # Windows 进程开销；fetch 本身只要 1s）。autosync 已完成、origin refs
         # 已定，这里一次 cat-file --batch 全读回；失败自动回退逐个读。
-        # cards() 已经预热过 res（task list 也要读结果），这里再补
-        # claim + status 两类，合成一份完整缓存 —— 一次 subprocess 不多跑。
         res_cache = dict(getattr(self, "_ref_cache", None) or {})
         # T-0735：spec 一律按卡的项目命名空间生成（过去手写 flat 路径，
         # 非 default 项目的卡全 miss、逐卡回退 git show）。
-        kinds = ("claim", "status") if res_cache else ("res", "claim", "status")
-        specs = status_prime_specs(cards, kinds=kinds)
-        batch = read_ref_files_batch(self.dir, specs)
-        self._ref_cache = {**batch, **res_cache} if batch else res_cache
+        if not res_cache:
+            specs = status_prime_specs(cards, kinds=("res", "claim", "status"))
+            batch = read_ref_files_batch(self.dir, specs)
+            self._ref_cache = dict(batch) if batch else {}
         # 读视角滞后：不擅自替用户 merge 脏工作区，但必须把这件事显式标出来。
         # T-0353 起 local_stale 由三态判定的 behind 给出；干净 ff-only
         # 自动同步成功后 HEAD 追平远端，local_stale 自然转 false。

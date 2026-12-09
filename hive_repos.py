@@ -949,6 +949,60 @@ def task_ids_in(paths) -> list[str]:
     return sorted(ids)
 
 
+def _ref_shas(repo, remote_ref: str) -> tuple[str, str]:
+    """一次 ``show-ref --head`` 取 HEAD 与远端 ref 的 sha（T-0739）。
+
+    过去这里各起一个 ``git rev-parse``；在子进程启动 0.4–0.8s 的机器上，
+    两次启动就是 1s 级纯开销。``show-ref --head`` 一条命令就能给出两者的
+    sha，且不读 index/工作区。拿不到时退回两次 ``rev-parse``，行为不变。
+    """
+    full = (remote_ref if remote_ref.startswith("refs/")
+            else f"refs/remotes/{remote_ref}")
+    rc, out, _ = _git_live(["show-ref", "--head", remote_ref, "HEAD"], repo)
+    head = remote = ""
+    if rc == 0:
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) != 2:
+                continue
+            sha, name = parts
+            if name == "HEAD":
+                head = sha
+            elif name == full:
+                remote = sha
+    if not head:
+        rc_h, out_h, _ = _git_live(["rev-parse", "--verify", "-q", "HEAD"], repo)
+        head = out_h.strip() if rc_h == 0 else ""
+    if not remote:
+        rc_r, out_r, _ = _git_live(
+            ["rev-parse", "--verify", "-q", remote_ref], repo)
+        remote = out_r.strip() if rc_r == 0 else ""
+    return head, remote
+
+
+def _ahead_behind(repo, head: str, remote_ref: str):
+    """一次 ``rev-list --count --left-right`` 给出 (ahead, behind)。
+
+    等价于原来的两次 ``merge-base --is-ancestor``（T-0739）：
+      * HEAD 是远端祖先 ⇔ ahead == 0；
+      * 远端有 HEAD 没有的提交 ⇔ behind > 0。
+    拿不到（ref 缺失 / 仓太浅）返回 None，调用方回退旧的两条 merge-base。
+    """
+    if not head:
+        return None
+    rc, out, _ = _git_live(
+        ["rev-list", "--count", "--left-right", f"HEAD...{remote_ref}"], repo)
+    if rc != 0:
+        return None
+    parts = out.split()
+    if len(parts) != 2:
+        return None
+    try:
+        return int(parts[0]), int(parts[1])
+    except ValueError:
+        return None
+
+
 def assess_sync_state(repo, *, remote_ref: str = "origin/main",
                       allow_dirty_ff: bool = False) -> dict:
     """只读三态判定：**绝不执行任何写操作**。
@@ -967,22 +1021,25 @@ def assess_sync_state(repo, *, remote_ref: str = "origin/main",
     dirty_text = porcelain.strip() if rc == 0 else ""
     clean = (rc == 0 and not dirty_text)
 
-    _, head_out, _ = _git_live(["rev-parse", "--verify", "-q", "HEAD"], path)
-    head_sha = head_out.strip()
-    _, remote_out, _ = _git_live(
-        ["rev-parse", "--verify", "-q", remote_ref], path)
-    remote_sha = remote_out.strip()
-
-    # HEAD 是 origin/main 的祖先 → 可以 ff-only 追平
-    rc_ff, _, _ = _git_live(
-        ["merge-base", "--is-ancestor", "HEAD", remote_ref], path)
-    ff_possible = (rc_ff == 0 and bool(head_sha))
-    # origin/main 是 HEAD 的祖先 → 本地已追平/领先，不算落后
-    rc_ahead, _, _ = _git_live(
-        ["merge-base", "--is-ancestor", remote_ref, "HEAD"], path)
-    behind = bool(head_sha and remote_sha and head_sha != remote_sha
-                  and rc_ahead != 0)
-    diverged = bool(behind and not ff_possible)
+    # T-0739：sha 与领先/落后各用 1 条命令（原来 4 条）——
+    # rev-parse ×2 + merge-base --is-ancestor ×2 在慢启动机器上就是 2–3s。
+    head_sha, remote_sha = _ref_shas(path, remote_ref)
+    counts = _ahead_behind(path, head_sha, remote_ref)
+    if counts is not None and head_sha and remote_sha:
+        ahead, behind_count = counts
+        ff_possible = ahead == 0
+        behind = bool(head_sha != remote_sha and behind_count > 0)
+        diverged = bool(behind and not ff_possible)
+    else:
+        # 退化路径（老 git / 浅克隆 / ref 不可达）：退回原判定，语义不变。
+        rc_ff, _, _ = _git_live(
+            ["merge-base", "--is-ancestor", "HEAD", remote_ref], path)
+        ff_possible = (rc_ff == 0 and bool(head_sha))
+        rc_ahead, _, _ = _git_live(
+            ["merge-base", "--is-ancestor", remote_ref, "HEAD"], path)
+        behind = bool(head_sha and remote_sha and head_sha != remote_sha
+                      and rc_ahead != 0)
+        diverged = bool(behind and not ff_possible)
 
     dirty_files: list[str] = []
     overlap: list[str] = []
