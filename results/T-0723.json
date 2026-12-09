@@ -1,0 +1,39 @@
+{
+  "task": "T-0723",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0723",
+  "base": "main",
+  "head": "afbc44580cf5e3204b162124829c60987fca9971",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T07:55:44+08:00",
+  "finished_at": "2026-12-09T08:04:13+08:00",
+  "duration_s": 509.8,
+  "verify": [
+    {
+      "cmd": "bash scripts/rotate_keys_drill.sh --dry-run",
+      "code": 0,
+      "tail": [
+        "",
+        "== 汇总: PASS=3 FAIL=0 ==",
+        "== 干跑通过：步骤完整，未写入任何密钥 ==",
+        "   下一步（真演练）: --apply --key-dir $HOME/.hiveteam/keys-drill",
+        "   完整剧本与复验/回滚: docs/p4-密钥轮换.md"
+      ]
+    }
+  ],
+  "summary": "# T-0723 小结\n\n- **做了什么**：交付 P4 密钥轮换剧本与干跑脚本，把 D6 §4 的\"设计上可吊销\"变成可执行步骤；默认干跑不碰真钥，`--apply` 才备份+生成 `<key>.new`，且硬拒绝直写生产密钥目录。\n- **改了文件**：`scripts/rotate_keys_drill.sh`（新增，POSIX sh，~390 行）、`docs/p4-密钥轮换.md`（新增，剧本/时间预算/复验/回滚/干跑与沙箱记录）。\n- **验证**：`bash -n` rc=0；`bash scripts/rotate_keys_drill.sh --dry-run` rc=0，258 行，收尾自检 PASS=3 FAIL=0，目录快照前后一致（零写入）；沙箱 `--apply --key-dir /tmp/...` 备份成功、旧钥 cmp 未变、新 pubkey 派生成功；不带 `--key-dir` 的 `--apply` rc=2 拒绝生产目录。\n- **自动 / 人工分界**：自动=前置只读检查、备份旧钥、生成新钥+派生 pubkey（<1 分钟）；人工=冻结发布、relay/频道换人（9001/NIP-43）、改配置重启、三条复验、回滚决策。\n- **时间预算**：agent 5-8 分钟、bridge 4-7 分钟（均 ≤10）；human 10-15 分钟，超标点是每个私有频道都要先加新 owner 再删旧 owner，需预导频道清单。\n- **复验三条**：新钥 `d6_publish_check.py` 期望 accepted:true；旧钥同命令期望 rc≠0（relay 级依赖 T-0722 hardened 档，demo 档改用频道成员判据）；历史事件用 `validate_contract.canonical_id + bip340_verify` 实测 fixture 得 `id_ok=True sig_ok=True`。\n- **遗留风险**：未真轮换生产密钥；未连线上 relay 跑复验（本机缺 websockets，可去 192.168.0.88）；`remove-member` 子命令以目标机 `buzz --help` 为准，缺失时用 kind:9001；Windows 下 chmod 600 不落 ACL，权限判据以 FreeBSD 为准；换钥会改 event_id，迁移期双根需 D14 拍板。",
+  "error": "",
+  "declared_paths": [
+    "scripts/rotate_keys_drill.sh",
+    "docs/p4-密钥轮换.md"
+  ],
+  "changed_files": [
+    "docs/p4-密钥轮换.md",
+    "scripts/rotate_keys_drill.sh"
+  ],
+  "out_of_paths": [],
+  "lease_id": "e2f8f8d246a4489889a368efa5967349"
+}
