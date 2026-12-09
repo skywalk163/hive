@@ -1,9 +1,49 @@
 # Changelog
 
-## Unreleased — 2026-12-03（T-0600 ~ T-0608）
+## 0.16.11 — 2026-12-09（T-0600 ~ T-0608、T-0733 ~ T-0737）
 
-> 项目组 / 系列任务 / 机器条件三改收尾。版本号未动（仍 0.16.10），发版时统一改；
+> 项目组 / 系列任务 / 机器条件三改收尾，外加一轮「Hive 自己变慢」的体检：
+> 586 张热卡时 `hive status --json` 已到 193s，看板刷新追不上。
 > 上线顺序、开关与回滚见 [`docs/升级-项目组与机器条件-v1.md`](docs/升级-项目组与机器条件-v1.md)。
+
+### Performance
+
+- **status 逐卡回退 git 进程**（T-0735）：`cmd_status` 预热用不带项目名的
+  `origin/claim|status/<tid>`，而 `claim_info()/status_info()` 读
+  `origin/{branch_ref(kind,tid,project)}` —— 非 default 项目的卡 100% miss，
+  每张卡再起一次 `git show`（Windows 约 0.5s/次）；`result_info()` 第三层对
+  「卡面终态 + 工作区无 `results/<tid>.json`」的卡也逐张 `git show origin/main:…`。
+  改为 `status_prime_specs()` 按项目拼 ref、归档结果走同一批 `cat-file --batch`。
+  本仓实测（590 卡）：`[profile] total` **138.4s → 74.7s**，`rows` 110.4s → 43.6s，
+  **逐卡 git 子进程 69 → 0**。
+
+### Dashboard
+
+- **刷新节拍自适应 + `/api/status` gzip/ETag**（T-0736）：`refresh_loop` 原先固定
+  `sleep(interval)`，一轮 140s 却只歇 30s → 快照永远落后两三分钟。改为
+  `next_sleep(interval, duration) = max(5, interval, duration)`，心跳文件升级为 JSON
+  并新增 `X-Hive-Refresh-Busy` / `X-Hive-Snapshot-Age-S` / `X-Hive-Refresh-Duration-S`
+  三个响应头（mtime 语义与 `X-Refresh-Mtime` 不变）；`_send` 支持 gzip 协商与强
+  `ETag` + `If-None-Match` 304；前端按 `busy`/`snapshot_age_s` 拉伸轮询。
+  实测 3.4MB 快照：**gzip 后 956KB**、重复请求 **304 零字节**；
+  上线后本机首轮刷新 **86.2s**（旧代码 140s+）。
+
+### Tools
+
+- **`tools/git_hygiene.py`**（T-0737）：只读扫描 `.git/objects/pack/` 里没有同名
+  `.pack` 的孤儿 `.idx`（被删 pack 的残骸），默认 dry-run；`--apply` 移到
+  `.git/orphan-idx-backup-<ts>/` 并打印回滚命令；`--fsck` 顺带跑
+  `multi-pack-index verify` 与 `fsck --connectivity-only`。本仓清掉 11 个孤儿，
+  `count-objects` 的 `no corresponding .pack` 告警归零。
+
+### Fixed
+
+- **`assign` 按项目路径派发**（T-0733）：派发到非 default 项目的卡落在
+  `tasks/<slug>/` 而不是 `tasks/`，回归 4 例钉住。
+- 顺带修：本仓 `.git/objects/info/commit-graphs` 是被删 pack 留下的 stale split
+  commit-graph（`fsck` 报 16 个 `Could not read <sha>`），用
+  `git commit-graph write --reachable --split=replace` 重建后 `fsck` 可疑行 0
+  （只重建缓存，不动对象与引用；未做进工具，属一次性修复）。
 
 ### Added
 
