@@ -1,0 +1,82 @@
+{
+  "task": "T-0741",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0741",
+  "base": "main",
+  "head": "b105b0a7ff83f6fbfbb3d1bf879fb16555ce3ffc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T18:29:59+08:00",
+  "finished_at": "2026-12-09T19:02:13+08:00",
+  "duration_s": 1934.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0740_停止可达.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........                                                                [100%]",
+        "9 passed in 55.04s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0623_流态单一真源.py tests/test_T0640_停止保留输出.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "................                                                         [100%]",
+        "16 passed in 54.44s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0421_流式切换会话.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 5.63s"
+      ]
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "T-0741 完成。停止链路已修到「任何时刻可点、可送达、能打断读流、有可见结局」。\n前端：删掉 stopStreaming 里 `if (!sessionId) return` 早退；每轮生成「临时轮次键」随请求上送，停止按钮在 controller/sessionId/临时键/停止在飞任一在途证据下即可点；新增「正在停止…」在途态、连点幂等（stopping + 同一 Promise）以及已停止 / 停止未生效+理由 / 请求失败三种明确结局；首帧 bindSession 后立刻 applyRunButtons。\n服务端：推流实现首帧先推 `{\"种类\":\"会话\",\"session_id\":…}`（尾帧保留）；任务控制新增临时键→真实运行键别名表，请求停止/取控制会话都解析别名，收口时清别名；请求停止仍为协作式（未硬杀线程），子进程计数原样回传。\n读流中断：代理首块回调在 `是已终止()` 或 `是已请求停止()` 时返回假，客户端逐帧回调把假透传给 HTTPPost流式，读流循环立即 break（不等步骤边界）；T-0640 的 interrupted + 不清屏语义未动，停止宽限默认 5s 未动。\n测试：新增 tests/test_T0740_停止可达.py（node 桩 a–d + 真服务首帧/持续吐流打断/临时键停首轮 e–f，含反跑锚点）；同步订正 T-0623 按钮 disabled 口径与 T-0640 实现路线断言（干净收口时不再强求「强制释放+代写」，实质判据 interrupted+前缀包含保留）。\n验证四条验收命令全绿：T0740 9 passed；T0623+T0640 16 passed；T0421 7 passed；node --check app.js 通过。另单进程跑 T0490/T0626/T0635/T0472/T0556 相邻回归 37 passed（xdist 并发起多服务时 worker 崩过一次，单进程复跑无失败）。\n遗留风险：上游长时间不发任何帧时，同步 readline 仍要等下一帧才检查取消（本卡判据是「读流中途能打断」，已用持续 delta 场景验证）；未做真机 60s 任务的 ps 子进程树人工核对。",
+  "error": "",
+  "declared_paths": [
+    "webui/app.js",
+    "webui/index.html",
+    "src/web服务器.light",
+    "src/代理.light",
+    "src/客户端.light",
+    "src/任务控制.light",
+    "src/中止.light",
+    "tests/test_T0740_停止可达.py",
+    "tests/test_T0623_流态单一真源.py",
+    "tests/test_T0640_停止保留输出.py",
+    "tests/test_T0421_流式切换会话.py",
+    "docs/webui-对标dsh.md"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/代理.light",
+    "src/任务控制.light",
+    "src/客户端.light",
+    "tests/test_T0623_流态单一真源.py",
+    "tests/test_T0640_停止保留输出.py",
+    "webui/app.js",
+    "tests/test_T0740_停止可达.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "0805c54786a34a2598c05e40ad13838c"
+}
