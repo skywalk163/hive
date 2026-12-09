@@ -1,0 +1,43 @@
+{
+  "task": "T-0730",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0730",
+  "base": "main",
+  "head": "21294e469fa2310bebd756d5b190e6f320a895e4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T10:23:30+08:00",
+  "finished_at": "2026-12-09T10:29:32+08:00",
+  "duration_s": 362.1,
+  "verify": [
+    {
+      "cmd": "bash scripts/p5_submission_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 7 条截图全部标注了来源 URL",
+        "",
+        "== 汇总 ==",
+        "  节：all · 通过 13 / 失败 0",
+        "  结论：PASS —— P5 三份材料齐全，时长与条目核算通过"
+      ]
+    }
+  ],
+  "summary": "# T-0730 工作说明\n\n## 做了什么\n把计划 §6 第一、二项的 P5 提交材料整理成三份可直接交付的文档：一份能独立读懂的作品说明书、一份可照拍的 3 分钟分镜、一份可执行拍摄的截图清单，并配一个核对脚本。数字与结论全部对齐 docs 证据（95s D14 闭环、79s P3 闭环、557/543/27 的 2026-12-08 现场快照），未新造指标；真人试测未验证、线上 demo 宽松档等未达成项如实保留。\n\n## 改了哪些文件（均在 paths 内）\n- `docs/作品说明书.md`：三页。定位页点明 Task-as-Room（一张卡 = 一个频道 = 一条证据链）；架构页复用 `docs/架构.md` §1 同一张图，不另画一版；演示页提炼 5 分钟口播要点（含 A/B 落点话术），每页页尾各一句\"证据在哪\"。\n- `docs/录屏分镜.md`：8 镜逐镜给 时间码 / 镜头 / 画面 / 旁白 / 录制要点，合计 180s；含断网兜底（本地沙箱 → 预录片段 R1 → 截图 S7），三条铁律引用剧本 §5。\n- `docs/截图清单.md`：7 张截图，每张写清拍什么、URL、要看到什么、证据；标注 `--public` 卡才有 S2，S7 为离线兜底。\n- `scripts/p5_submission_check.sh`：新增，纯 shell 内建（无 grep/head/awk、无 `!`/`$()`），断言三份文档存在、说明书三节各带\"证据在哪\"、分镜时间码核算 ≤180s、截图 ≥5 条且带 URL；支持 `--section docs`。\n\n## 跑了什么验证\n- `bash scripts/p5_submission_check.sh`：13 PASS / 0 FAIL，退出码 0；`--section docs` 与 `sh` 运行同样 rc=0；`bash -n` / `sh -n` 语法通过。\n- 负向测试：把末镜改到 03:30 → 总时长 210s 报 FAIL；删掉一处\"证据在哪\" → 第一页报 FAIL；删到只剩 4 条截图 → 报 FAIL；三次均已还原并复跑 rc=0。\n\n## 遗留风险\n- 录屏成品、截图成品、真人试测本卡不产出（需真人与录屏工具），只交付可执行的拍摄脚本与清单；A 模式线上 L3 仍 SKIP，S2 拍摄前需先确认演示卡真的在看板上。\n- 分镜时长按口播节奏估算 180s，实拍需按现场语速微调；兜底片段 R1 由主持人在演示机自录自存，不入库。",
+  "error": "",
+  "declared_paths": [
+    "docs/作品说明书.md",
+    "docs/录屏分镜.md",
+    "docs/截图清单.md",
+    "scripts/p5_submission_check.sh"
+  ],
+  "changed_files": [
+    "docs/作品说明书.md",
+    "docs/录屏分镜.md",
+    "docs/截图清单.md",
+    "scripts/p5_submission_check.sh"
+  ],
+  "out_of_paths": [],
+  "lease_id": "f83fcfe2b6d045619ef3255f540004e7"
+}
