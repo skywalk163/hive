@@ -4111,6 +4111,38 @@ _DELIVERY_KEEP_STATES = (SHELVED_STATE, "blocked", "conflict", "needs_review") +
 # 各类 ref 分支上 JSON 的目录：res/<tid> → results/<tid>.json 等。
 # 加新 ref 类型时只改这一处，`prime_ref_cache` 与 `cmd_status` 都从这里取。
 _REF_FILE_DIRS = {"claim": "claims", "res": "results", "status": "status"}
+# 归档结果（close 后落在 main 的 results/<tid>.json）也当一类 ref 读，
+# 但它的 ref 名不是 `origin/<kind>/<tid>` 而是 `origin/main`（T-0735）。
+ARCHIVED_RESULT_REF = "origin/main"
+
+
+def status_prime_specs(cards: dict, kinds: tuple[str, ...] = ("claim", "status")
+                       ) -> "list[str]":
+    """``status`` 预热用的一批 ``<ref>:<path>``，**按卡所属项目命名空间**算（T-0735）。
+
+    这里过去在 ``cmd_status`` 里手写成 ``origin/claim/<tid>`` —— 漏了项目段，
+    而 ``claim_info()`` / ``status_info()`` 读的是
+    ``origin/{branch_ref(kind, tid, project)}``。于是非 default 项目的每一张卡
+    100% 缓存 miss，逐卡退回一个 ``git show``（Windows 上 ~0.5s/次）。
+    2026-12-09 实测：586 卡里 45 张 hiveteam 卡贡献 45 次回退、约 23s，
+    占逐卡阶段的一半。
+
+    纯函数，方便单测；``res`` 走 ``prime_ref_cache``（它本来就带 project）。
+    """
+    specs = []
+    for tid, card in cards.items():
+        project = project_of(card)
+        for kind in kinds:
+            rel = _REF_FILE_DIRS.get(kind)
+            if rel:
+                specs.append(
+                    f"origin/{branch_ref(kind, tid, project)}:{rel}/{tid}.json")
+    return specs
+
+
+def archived_result_spec(tid: str) -> str:
+    """归档结果在 main 上的读取 spec（供批量预热与逐卡回退共用同一个 key）。"""
+    return f"{ARCHIVED_RESULT_REF}:results/{tid}.json"
 
 
 def _pct(values, p: int) -> float:
@@ -4522,6 +4554,11 @@ class Hive:
 
         返回是否真的预热成功；失败时 ``_ref_cache`` 是空 dict，``_read_ref_cached``
         会照旧逐个 ``read_ref_file``，行为不比以前差。
+
+        T-0735：``res`` 那轮顺带把**归档结果**（``origin/main:results/<tid>.json``，
+        只对卡面终态、且工作区没有 ``results/<tid>.json`` 的卡）也塞进同一次批量。
+        ``result_info()`` 的第三层以前每张这类卡单起一个 ``git show``
+        （2026-12-09 实测 586 卡里 23 张，约 12s）。批量失败时第三层照旧回退。
         """
         specs = []
         for tid, card in cards.items():
@@ -4530,6 +4567,9 @@ class Hive:
                 rel = _REF_FILE_DIRS.get(kind)
                 if rel:
                     specs.append(f"origin/{branch_ref(kind, tid, project)}:{rel}/{tid}.json")
+            if "res" in kinds and not (self.dir / "results" / f"{tid}.json").exists():
+                if str(card.get("state") or "").strip().lower() in _TERMINAL_STATES:
+                    specs.append(archived_result_spec(tid))
         batch = read_ref_files_batch(self.dir, specs)
         self._ref_cache = dict(batch) if batch else {}
         return bool(batch)
@@ -4637,7 +4677,8 @@ class Hive:
             except HiveError:
                 state = ""
         if state in ("done", "closed"):
-            return read_ref_file(self.dir, "origin/main", f"results/{tid}.json")
+            # T-0735：先查批量缓存，miss 才单起一个 git show。
+            return self._read_ref_cached(ARCHIVED_RESULT_REF, f"results/{tid}.json")
         return None
 
     def result_state(self, tid: str, res=None):
@@ -8395,12 +8436,10 @@ class Hive:
         # cards() 已经预热过 res（task list 也要读结果），这里再补
         # claim + status 两类，合成一份完整缓存 —— 一次 subprocess 不多跑。
         res_cache = dict(getattr(self, "_ref_cache", None) or {})
-        specs = []
-        for tid in cards:
-            specs.append(f"origin/claim/{tid}:claims/{tid}.json")
-            specs.append(f"origin/status/{tid}:status/{tid}.json")
-        if not res_cache:
-            specs = [f"origin/res/{tid}:results/{tid}.json" for tid in cards] + specs
+        # T-0735：spec 一律按卡的项目命名空间生成（过去手写 flat 路径，
+        # 非 default 项目的卡全 miss、逐卡回退 git show）。
+        kinds = ("claim", "status") if res_cache else ("res", "claim", "status")
+        specs = status_prime_specs(cards, kinds=kinds)
         batch = read_ref_files_batch(self.dir, specs)
         self._ref_cache = {**batch, **res_cache} if batch else res_cache
         # 读视角滞后：不擅自替用户 merge 脏工作区，但必须把这件事显式标出来。
