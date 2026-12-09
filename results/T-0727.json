@@ -1,0 +1,41 @@
+{
+  "task": "T-0727",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0727",
+  "base": "main",
+  "head": "7d38cfa7339df6f46137c14ff066c6acb3d9b2be",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-08T22:04:46+08:00",
+  "finished_at": "2026-12-08T22:07:24+08:00",
+  "duration_s": 158.5,
+  "verify": [
+    {
+      "cmd": "bash scripts/p4_demo_public_check.sh",
+      "code": 0,
+      "tail": [
+        "  [SKIP] 线上测不了（rc=3：网络不通 / 503 warming / 还没有演示卡），不计失败",
+        "",
+        "== 汇总 ==",
+        "  通过 29 / 失败 0 / 跳过 1",
+        "  结论：PASS —— 约定齐 + 生产卡数据面通（L2 已证）；线上项见上面的 PASS/SKIP"
+      ]
+    }
+  ],
+  "summary": "# T-0727 工作总结（P3 补口：演示闭环卡上公开看板）\n\n**选型**：主选 A（`--public` 生产卡），B（沙箱 + 明标\"不在公开看板\"）作为退路——两条都落地：\n\"观众自己核对\"只有 A 成立，而 A 前置不满足（断网/无权/生产仓不在本机）时必须能安全退 B，\n且退 B 的剧本话术已改写，不再出现\"给几次提示都无解\"。\n\n**改动**（只碰卡面 3 条 paths）\n- `scripts/demo_taskasroom.sh`：新增 `--public` / `--sandbox` / `--public-dir` / `--confirm-public` /\n  `--public-prep` / `--archive-public`。生产模式写死 project=`hiveteam-demo`、series=`demo-closure`、\n  号段 `T-8800~T-8899`（含归档查重，绝不串正式号）；不加 `--confirm-public` 一律降级预演、生产仓一字不写；\n  卡不删；第 6 步后新增\"观众核对\"分段，按落点给两套可执行答案（卡号从 `[1/6]` 那行读、在哪一列）。\n- `scripts/p4_demo_public_check.sh`（新增）：L1 静态约定 + L2 数据面端到端（临时准生产仓真跑 `--public`，\n  再用 `dashboard_api --once` 断言卡在 summary 已完成列）+ L3 线上；断言只用 shell 内建，\n  不调 grep/head/awk，避免判据机缺工具被误判成 exit 255 假失败。\n- `docs/p3-演示剧本.md`：新增 §2.5 选型取舍表；改写 §4 3:40–4:30 为 A/B 两套答案；\n  更新准备清单、时间轴、§7 对应表、§8 已知限制、预案 A（断网降级 B）。\n\n**验证**\n- `bash scripts/p4_demo_public_check.sh` → **rc=0**，29 通过 / 0 失败 / 1 跳过（约 2.5 分钟）。\n- 生产模式**对临时准生产协调仓**真跑：T-8800 六步 88s，卡面 `tasks/hiveteam-demo/T-8800.md`\n  state=done，聚合器读出 `T-8800 / done / series=demo-closure` —— 数据面确实通。\n- 沙箱老路径回归真跑 T-9150：89s，rc=0，未坏。\n- 首轮 verify 假失败已修：判据机上 `python3` 可能只是 Windows 应用商店占位 exe\n  （command -v 找得到、一执行 \"Python was not found\"），把 L2/L3 误判成失败；\n  现在先探路再跑 `import sys` 验证，补了 `~/.workbuddy/binaries/python` 路径，\n  解释器不可用一律 SKIP；用\"从 PATH 里去掉 workbuddy python\"复现判据机环境重跑：rc=0。\n\n**遗留风险（不粉饰）**\n- **真生产没写**：本卡按边界只做到临时准生产仓级验证；写生产还差\"人工确认 + 服务器侧一次性登记\"\n  （`--public --public-dir /hive-coord --public-prep --confirm-public`），所以 L3 线上判据是 SKIP 不是 PASS。\n- 生产协调仓必须配 origin、演示机可达；演示产品仓与 agent 配置要在同一台机器上（路径写进 `agents/*.json`）。\n- L2 每条要真跑一次闭环（本机约 2.5 分钟）；判据机若无 python/hive/git 会自动 SKIP 并打印原因。\n- 宿主 safe-delete 守卫会拦批量删除，临时目录可能残留（脚本结尾会打印路径与清理命令）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_taskasroom.sh",
+    "scripts/p4_demo_public_check.sh",
+    "docs/p3-演示剧本.md"
+  ],
+  "changed_files": [
+    "docs/p3-演示剧本.md",
+    "scripts/demo_taskasroom.sh",
+    "scripts/p4_demo_public_check.sh"
+  ],
+  "out_of_paths": [],
+  "lease_id": "d9f09f251b9a43e1864b6df95a79ac4a"
+}
