@@ -70,3 +70,94 @@ def test_refresh_uses_utf8_and_current_interpreter():
     assert (src.count("env=PYTHON_ENV")
             + src.count("env=DETACHED_PYTHON_ENV")) >= 2
     assert src.count('encoding="utf-8"') >= 2
+
+
+# ---- 传输层：gzip + ETag/304（T-0736）--------------------------------- #
+
+def _big_status(tmp_path, rows=60):
+    """造一份 > GZIP_MIN_BYTES 的状态文件（586 卡时是 3MB 量级）。"""
+    status = tmp_path / "status.json"
+    data = [{"id": "T-%04d" % i, "title": "任务 %d" % i, "state": "ready",
+             "result_summary": "占位文本 " * 8} for i in range(rows)]
+    status.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return status
+
+
+def _request(base, path, headers=None):
+    """裸 HTTP 请求（urllib 会自己改 Accept-Encoding，这里要精确控制）。"""
+    import http.client
+    host, _, port = base.split("//", 1)[1].partition(":")
+    if "/" in port:
+        port = port.split("/", 1)[0]
+    conn = http.client.HTTPConnection(host, int(port), timeout=10)
+    try:
+        conn.request("GET", path, headers=headers or {})
+        resp = conn.getresponse()
+        return resp.status, dict(resp.getheaders()), resp.read()
+    finally:
+        conn.close()
+
+
+def test_api_status_gzip_roundtrip(tmp_path):
+    """Accept-Encoding: gzip → Content-Encoding: gzip，解压后与原文一致。"""
+    import gzip
+    base, shutdown = _serve_once(_big_status(tmp_path))
+    try:
+        plain_status, plain_headers, plain = _request(base, "/api/status")
+        assert plain_status == 200
+        assert "Content-Encoding" not in plain_headers
+        assert len(plain) >= serve.GZIP_MIN_BYTES
+
+        gz_status, gz_headers, gz = _request(
+            base, "/api/status", {"Accept-Encoding": "gzip"})
+        assert gz_status == 200
+        assert gz_headers.get("Content-Encoding") == "gzip"
+        assert gz_headers.get("Vary") == "Accept-Encoding"
+        assert len(gz) < len(plain), "3MB → 几百 KB 才有意义"
+        assert gzip.decompress(gz) == plain
+    finally:
+        shutdown()
+
+
+def test_api_status_etag_then_304(tmp_path):
+    """同一份快照：第二次带 If-None-Match 回 304 且无体。"""
+    base, shutdown = _serve_once(_big_status(tmp_path))
+    try:
+        status, headers, body = _request(base, "/api/status")
+        assert status == 200
+        etag = headers.get("ETag")
+        assert etag and etag.startswith('"')
+        assert body
+
+        status2, headers2, body2 = _request(
+            base, "/api/status", {"If-None-Match": etag})
+        assert status2 == 304
+        assert body2 == b""
+        assert headers2.get("ETag") == etag
+
+        # 不匹配的 ETag 照旧 200 全量，不能被 304 吞掉
+        status3, _h3, body3 = _request(
+            base, "/api/status", {"If-None-Match": '"nope"'})
+        assert status3 == 200 and body3 == body
+    finally:
+        shutdown()
+
+
+def test_api_status_reports_refresh_meta(tmp_path):
+    """节拍元信息：响应头 + dict 形态的 refresh 字段（旧客户端忽略即可）。"""
+    status = tmp_path / "status.json"
+    status.write_text(json.dumps({"tasks": [{"id": "T-0001", "state": "ready"}],
+                                  "sync_health": {}}), encoding="utf-8")
+    serve.touch_refresh_stamp(status, duration_s=138.4, busy=False)
+    base, shutdown = _serve_once(status)
+    try:
+        code, headers, body = _request(base, "/api/status")
+        assert code == 200
+        assert headers.get("X-Hive-Refresh-Busy") == "0"
+        assert float(headers["X-Hive-Snapshot-Age-S"]) >= 0
+        assert headers.get("X-Hive-Refresh-Duration-S") == "138.400"
+        payload = json.loads(body.decode("utf-8"))
+        assert payload["refresh"]["last_duration_s"] == 138.4
+        assert payload["refresh"]["busy"] is False
+    finally:
+        shutdown()
