@@ -1,0 +1,41 @@
+{
+  "task": "T-0726",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0726",
+  "base": "main",
+  "head": "aa73f12be512b0267fce48c1331c7399dd2e3cdc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T11:46:35+08:00",
+  "finished_at": "2026-12-09T11:47:51+08:00",
+  "duration_s": 76.8,
+  "verify": [
+    {
+      "cmd": "bash scripts/p4_routes_check.sh",
+      "code": 0,
+      "tail": [
+        "  [OK]   / → 200",
+        "  [OK]   /__p4_routes_check_missing__ → 404",
+        "  [OK]   /dashboard/zh-stack.html → 302 https://hiveteam.quye.com/zh-stack.html",
+        "",
+        "结论：PASS（静态断言全过；线上 WARN 0 项不影响退出码）"
+      ]
+    }
+  ],
+  "summary": "# T-0726 小结：Caddy 路由三修 + 线上部署复验\n\n## 做了什么\n\n1. `deploy/Caddyfile`：\n   - 根域 `@root_html` 只匹配 `path /` + `GET/HEAD` + `Accept: *text/html*`，302 到 `/dashboard`；\n     显式排除 `application/nostr+json` 与 `Upgrade`，NIP-11/WS 继续走 relay。\n   - 新增 `handle /zh-stack*`，用 `/srv/dashboard` 根提供 `zh-stack.html`（`/zh-stack` 与\n     `/zh-stack.html` 都能打开）。\n   - `/dashboard/zh-stack*` 用顶层命名 matcher `@dashboard_zh_stack` + `redir` 302 到\n     `/zh-stack.html`；修正了「handle 内裸 redir 第一个参数被当 matcher」导致的\n     `Location: 302` 误解析。\n   - 路由表同步更新；`/api/*`、`/dashboard*` 原路由保持不变。\n2. `web/dashboard.html` 冷启动文案：503 warming → 「数据正在生成，约 1 分钟，页面会自动重连」，\n   顶部显示「数据生成中…」；转轮询时说明每 5 秒刷新。\n3. `scripts/p4_routes_check.sh`：静态断言 + 线上只读探测；**线上状态不符默认阻断**\n   （`P4_STRICT` 默认 1），只有连不上站点才 WARN。新增 `/zh-stack` 与\n   `/dashboard/zh-stack.html` 探测。\n\n## 线上部署与复验（2026-12-09 11:47，ECS 58.60.231.187）\n\n- 把 Caddyfile 复制到 `/home/workbuddy/hiveteam/deploy/Caddyfile`（先备份\n  `Caddyfile.bak-<ts>`），用容器内 `caddy validate` 通过后 `caddy reload`；\n  `web/zh-stack.html` 已放到 `/home/workbuddy/hiveteam/web/`。\n- 复验结果：\n  - `GET /` + `Accept: text/html` → **302 `/dashboard`**\n  - `GET /` + `Accept: application/nostr+json` → **200 application/json**（NIP-11 未被抢）\n  - `GET /zh-stack.html`、`GET /zh-stack` → **200，17,360 字节**\n  - `GET /dashboard/zh-stack.html` → **302 `/zh-stack.html`**\n  - `/dashboard` 仍是 67,641 字节，md5 `ad164502…`（与 origin/main 9738983 一致）\n  - WS 握手 → **101**；`/api/summary` → 200\n- `bash scripts/p4_routes_check.sh`（默认 strict）→ **RC=0，WARN 0**；\n  `LC_ALL=C` 下同样通过。\n\n## 备注\n\n- 首次用 `mv` 替换文件后 reload 不生效：Caddy 单文件 bind mount 绑定的是旧 inode；\n  改为 `cp` 原地覆盖（保留 inode）再 reload，无需重启容器。此前一次实验性重启已恢复。\n- 未改 relay 容器、未动 quye.com 主域、未写入 token/密钥。",
+  "error": "",
+  "declared_paths": [
+    "deploy/Caddyfile",
+    "web/dashboard.html",
+    "scripts/p4_routes_check.sh"
+  ],
+  "changed_files": [
+    "deploy/Caddyfile",
+    "scripts/p4_routes_check.sh",
+    "web/dashboard.html"
+  ],
+  "out_of_paths": [],
+  "lease_id": "9eb0ea3def6040f9aa50b74163e07be7"
+}
