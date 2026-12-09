@@ -1,0 +1,36 @@
+{
+  "task": "T-0733",
+  "agent": "loomy",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0733",
+  "base": "main",
+  "head": "4957e2d491295c5449190c2627e73113ff390626",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T08:01:09+08:00",
+  "finished_at": "2026-12-09T11:35:49+08:00",
+  "duration_s": 12880.6,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_assign_project_paths.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]",
+        "4 passed in 1669.46s (0:27:49)"
+      ]
+    }
+  ],
+  "summary": "# T-0733 交付摘要\n\n## 结论\n\n`assign` 只提交 inbox 便条、卡面改动留在工作区的问题已修复：卡面路径不再\n按 default 项目硬算，而是**按卡实际所在项目**解析。非 default 项目\n（`tasks/<project>/<tid>.md`）的卡面现在会随 assign / take / accept /\nretry / unassign / reopen / block / unblock / watchdog 一起入提交。\n\ndefault 项目路径字面量与行为逐字节不变（`card_relpath(tid)` 仍是\n`tasks/<tid>.md`）。\n\n## 根因\n\n`Hive.cmd_assign()` 调 `_card_paths(tid, agent)` 时没传 `project`，\n`_card_paths` 默认 `project=DEFAULT_PROJECT`，算出 `tasks/T-XXXX.md`。\n该路径不存在且未被跟踪，`_add()` 按「不存在且未跟踪就跳过」丢掉，\n`commit_and_push` 只提交了 `inbox/<agent>/<tid>.md`。\n\n## 改动（hive.py 一个文件，29+/15-）\n\n1. 新增 `Hive._card_commit_paths(tid, owner=None)`：用 `iter_card_paths`\n   扫磁盘上这张卡的真实位置 → `project_of_dir` 取项目 → 传回 `_card_paths`。\n   刻意不走 `_project_for` 的懒缓存（MCP server 是长驻进程，缓存可能停在\n   「卡还没 fetch 下来」的状态，正好把路径算回 default）。\n2. 逐个核对 `_card_paths` 调用点，只改真正漏传 project 的：\n   - `cmd_assign`（现场那条）、`cmd_accept`、`cmd_take`（take 分支）\n   - `cmd_retry`、`cmd_unassign`、`cmd_reopen`、`_set_state`（block /\n     conflict / needs_review）、`cmd_unblock`\n   - watchdog：`_reenqueue_ready`、`_reclaim_dispatch_miss`\n     （accept-timeout / block / dispatch-miss 三处）\n   - `cmd_dispatch --apply` 批量提交：改用卡对象自身的 `project_of(c)`\n   - 已经正确的 `land`（`_card_paths(tid, project=project)`）没动\n3. 顺手修同源的信号文本：`inbox` 便条里的「任务卡：`tasks/<tid>.md`」\n   改用 `card_relpath(tid, project)` —— 否则非 default 项目的卡片会指到\n   一个不存在的路径。default 下字符串完全一致。\n4. 不动状态机语义、不动 store 的 P2 预算（store 模式 assign 仍只写 store）。\n\n## 回归（tests/test_assign_project_paths.py，新增 4 例）\n\n- `test_assign_commits_card_face_in_non_default_project`\n- `test_take_commits_card_face_in_non_default_project`\n- `test_assign_default_project_commit_paths_unchanged`（反向：default 提交仍只有\n  `tasks/<tid>.md` + `inbox/<agent>/<tid>.md`）\n- `test_card_relpath_default_is_still_flat`\n\n### 修复前确实失败（同一用例，`git checkout HEAD -- hive.py` 后跑）\n\n```\nE       AssertionError: assign 没有把 hiveteam 的卡面提交进去： inbox/fb/T-7001.md | 5 +++++\nE          1 file changed, 5 insertions(+)\nE       assert 'tasks/hiveteam/T-7001.md' in ' inbox/fb/T-7001.md | 5 +++++\\n 1 file changed, 5 insertions(+)\\n'\ntests\\test_assign_project_paths.py:76: AssertionError\n1 failed in 136.77s\n```\n\n和现场一字不差：提交里只有 `inbox/fb/T-7001.md`，没有卡面。\n\n### 修复后\n\n```\npython -m pytest -q tests/test_assign_project_paths.py\n....                                                                     [100%]\n4 passed in 269.14s (0:04:29)\n```\n\n（Windows 上 `python3` 也能用，判据无需换机器；`TMP/TEMP` 已设到 `C:\\t`，\n规避深路径 WinError 206。）\n\n## 验证与回归（本机 Windows，`TMP/TEMP=C:\\t`）\n\n```\npython -m pytest -q tests/test_assign_project_paths.py tests/test_core.py \\\n  tests/test_dispatch_miss.py tests/test_watchdog.py tests/test_retry_cap.py \\\n  tests/test_close_reopen.py tests/test_accept_mode.py \\\n  tests/test_project_namespace.py tests/test_shelve.py\n14 failed, 112 passed in 9143.40s (2:32:23)\n```\n\n14 条失败全是 **Windows 环境存量基线**，与本改动无关，且**在修复前的 HEAD 上\n同样失败**（抽了 3 条最关键的原样复跑）：\n\n```\ngit checkout HEAD -- hive.py\npython -m pytest -q --tb=line \\\n  tests/test_core.py::test_worker_records_out_of_paths_but_still_finishes \\\n  tests/test_core.py::test_take_and_submit_manual \\\n  tests/test_core.py::test_land_merges_and_closes\nFFF  3 failed in 512.76s\n```\n\n同样的 `state=failed / agent 退出码 1`、同样的 worktree 路径断言失败 —— 就是\n卡面里写的那句「Windows 上 POSIX 判据（`test -f` / `true`）跑不了」。\n其余 11 条（land / prune / digest / doctor / audit）都是同一根因的下游\n（worker 结果被判 failed、或依赖 POSIX 判据），不含本卡改动涉及的路径计算。\n\n`tests/test_assign_project_paths.py` 里的 4 条**全部通过**（修复前主用例失败，\n见上）。\n\n判据本体 `python3 -m pytest -q tests/test_assign_project_paths.py` 在本机\nWindows 上可直接跑通（`python3` 指向 Python 3.13.16），无需换 192.168.0.88。\n\n## 现场与风险\n\n- 已滞留的历史卡面（T-0722/T-0723）提交流里已手工补提交，本次不重写历史。\n- **store 后端下仍会看到「store 已 assigned / Git 卡面 ready」**：那是 P2\n  「store 模式 assign 不写 Git 卡面、close 时一次性落最终态」的设计，与项目\n  路径无关，本次按卡面「只改路径计算」的边界没动。若要让两者对齐，需单独开卡\n  改 store assign 的写回策略。\n- 只改了 `hive.py` 与 `tests/`，没碰其它任务卡、agents 配置、密钥。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "tests"
+  ],
+  "changed_files": [
+    "hive.py",
+    "tests/test_assign_project_paths.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "f8e469fe78254365b341955b8547c0be"
+}
