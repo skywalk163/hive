@@ -1,0 +1,79 @@
+{
+  "task": "T-0742",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0742",
+  "base": "main",
+  "head": "fd40f35b778d650533d3f8e133e4ee60e9bc400c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T21:56:19+08:00",
+  "finished_at": "2026-12-09T21:58:08+08:00",
+  "duration_s": 109.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0741_零产出侦察.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 46.16s"
+      ]
+    },
+    {
+      "cmd": "python 运行.py examples/test_重复提醒.light",
+      "code": 0,
+      "tail": [
+        "--- 重复工具提醒守卫（模块23）测试通过 ---"
+      ]
+    },
+    {
+      "cmd": "python 运行.py examples/test_调度深化.light",
+      "code": 0,
+      "tail": [
+        "===== 第 15 轮任务 4：schedule 深化 + jobs 品牌/类型域（纯逻辑面）=====",
+        "test_调度深化 PASS"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_R37_代理循环统一_token.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 4.96s"
+      ]
+    }
+  ],
+  "summary": "T-0742 已完成：零产出侦察守卫 + 接线既有重复提醒器。\n\n1. 新增 `src/侦察预算.light`：判据是「连续只读步数 × 工作区零改动」，只读判定复用 `工具面装配.可逆性表`（不另造表），阈值 4/8/12 三档 advisory；成功写入清零、失败写入不清零、指纹未知降级为「未知」不误报。\n2. `src/代理.light`：工具结果落事件后观察两类守卫（重复提醒器 exact-match + 侦察预算器零产出），只入队不否决；`驱动` 与 `驱动异步` 两条路径均在步边界（含轮末兜底）推 `user/message`，新用户消息到来时重置两条链。\n3. `src/总入口.light`：宿主侧 git 指纹（`status --porcelain` + HEAD，200ms 超时，失败返回空）经 `工作区指纹器` 注入，CLI/web 都走 `跑一轮`；`src/web服务器.light`：提醒落消息层（状态 advisory、来源 kind 可查），与插话 steered 状态分开。\n4. `src/重复提醒.light`：补跨模块导出，exact-match 语义零改；新增 `examples/test_侦察预算.light`、`tests/test_T0741_零产出侦察.py`、`docs/侦察预算.md`，并在 `docs/webui-对标dsh.md` 记录与 dsh 的差异。\n5. 四条验收命令全绿：T0741 纯逻辑+静态+E2E **5 passed**；`test_重复提醒.light`、`test_调度深化.light` 通过；R37 **7 passed**。相邻回归 T0741/T0623/T0640/T0421/T0739/T0472 单进程 **53 passed**。\n6. 静态核对：`grep -c \"侦察预算\" src/代理.light` = 13（≥2）；`grep -c \"导出\" src/重复提醒.light` = 2；`repeat-tool-reminder` 在侦察预算/代理均命中。\n7. 反跑口径：把 `侦察预算.light` 的 `计入只读` 改成「工具名 == 上次工具」→ 参数各不同的用例立红（测试已内置）；删掉 `代理.light` 的 `观察守卫` → E2E 无 advisory；把指纹失败当 clean → 未知指纹用例立红。\n8. 后台 verify 的 E2E 曾偶发失败：宿主机 git 抖动（200ms 超时降级为未知）+ 临时目录绝对路径被工具层偶发判越界。已加宿主级固定指纹注入点 `HARNESS_RECON_FINGERPRINT`（生产默认仍走真 git），mock 只读路径改工作区内相对路径；用 hive 自己的验收器连跑 5 次 + 四条命令逐条验收全绿（5 passed / 7 passed）。\n9. 遗留风险：真机 60s 以上长侦察的三档节奏未人工实测；超大仓的 git status 可能接近 200ms 超时而降级为不提醒（安全侧，不误报）。",
+  "error": "",
+  "declared_paths": [
+    "src/侦察预算.light",
+    "src/代理.light",
+    "src/重复提醒.light",
+    "src/web服务器.light",
+    "src/总入口.light",
+    "tests/test_T0741_零产出侦察.py",
+    "examples/test_侦察预算.light",
+    "docs/侦察预算.md",
+    "docs/webui-对标dsh.md"
+  ],
+  "changed_files": [
+    "docs/webui-对标dsh.md",
+    "docs/侦察预算.md",
+    "examples/test_侦察预算.light",
+    "src/web服务器.light",
+    "src/代理.light",
+    "src/侦察预算.light",
+    "src/总入口.light",
+    "src/重复提醒.light",
+    "tests/test_T0741_零产出侦察.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "2100bc0a71e84802b57731865254b8d8"
+}
