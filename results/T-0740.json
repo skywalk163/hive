@@ -1,0 +1,67 @@
+{
+  "task": "T-0740",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0740",
+  "base": "main",
+  "head": "b9bb6fb586a1f10ea9020cc682afe25c8d6df834",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T19:33:41+08:00",
+  "finished_at": "2026-12-09T19:48:41+08:00",
+  "duration_s": 900.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0739_队列区折叠.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........                                                                [100%]",
+        "9 passed in 7.49s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0555_前台排队可见.py tests/test_T0634_队列dock.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "................                                                         [100%]",
+        "16 passed in 8.13s"
+      ]
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "T-0740 完成：队列区按 dsh QueueDock 收口，用户三次反馈的「插入/排队区臃肿顶掉输出」已处理。\n结构合并：删除 `webui/index.html` 的 `#queue-bar-list` 整块，`#dock-list` 成为唯一队列列表；`webui/app.js` 删掉 `renderQueueBar` 里的 qb-list 渲染与 `queueBarItems` 节点池，统一由 `renderQueueList()` 复用 `dockItems`（3 条 = 3 个 li，绝不翻倍）。`/queue` 待办在 `/dock` 无项时兜底，并把「已等/剩余」并入同一行，收起不丢信息。\n折叠：≥2 条时 `#queue-bar-head` 变成真正的 `<button>` + `aria-expanded`/`aria-controls`，文案「排队 N 条 ▾/▴」，默认收起只切 `hidden`（DOM 节点保留）；1 条不画头、直接显示；点按钮展开/收起，键盘可达。\n样式：`webui/style.css` 收紧 queue-bar gap/padding；`.dock-list` 加 `max-height:180px; overflow-y:auto`；`.dock-item` 改 nowrap、文本 `flex:1; min-width:0; ellipsis`，转移按钮行内，不再换行占位。运行段仍是一行；`#steer-btn`/`#task-stop-btn`/`#queue-bar-stop` 与 dock 三态、转移协议未动；placeholder 与 shortcut-hint 去重（留 placeholder）。\n测试：新增 `tests/test_T0739_队列区折叠.py`（空/1 条/3 条默认收起/点击展开且 3 个 li/重复渲染不累积/目标状态可见 + 两条反跑）；`test_T0555`/`test_T0557`/`test_T0634` 断言同步改为新结构（读 `dock-list`、1 条不画头、计数头 button），未删测试。\n验证：三条验收命令全绿（T0739 9 passed；T0555+T0634 16 passed；node --check 通过）；另跑 T0557 9 passed 与 T0741/T0623/T0640/T0421 回归 32 passed。静态核对：`id=\"queue-bar-list\"`=0、`qb-item`=0、`aria-expanded`=5、`.dock-list` 含 max-height 180px。\n遗留风险：真机浏览器里 20 条队列的滚动手感与 hover 操作密度未人工实测；node 桩按 id 平铺 DOM，折叠节点复用由子节点数判据钉住，实际布局仍建议真机点一遍。",
+  "error": "",
+  "declared_paths": [
+    "webui/index.html",
+    "webui/style.css",
+    "webui/app.js",
+    "tests/test_T0739_队列区折叠.py",
+    "tests/test_T0555_前台排队可见.py",
+    "tests/test_T0557_排队全链路E2E.py",
+    "tests/test_T0634_队列dock.py",
+    "docs/webui-对标dsh.md"
+  ],
+  "changed_files": [
+    "docs/webui-对标dsh.md",
+    "tests/test_T0555_前台排队可见.py",
+    "tests/test_T0557_排队全链路E2E.py",
+    "tests/test_T0634_队列dock.py",
+    "webui/app.js",
+    "webui/index.html",
+    "webui/style.css",
+    "tests/test_T0739_队列区折叠.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "9a5edf5a794d4f6ab6a41436b7163dbd"
+}
