@@ -4515,6 +4515,25 @@ class Hive:
         out.append(f"results/{tid}.json")
         return out
 
+    def _card_commit_paths(self, tid: str, owner: str | None = None) -> list[str]:
+        """``_card_paths`` 的项目感知版：按卡**实际所在项目**算卡面路径（T-0733）。
+
+        非 default 项目的卡面在 ``tasks/<project>/<tid>.md``，而 ``_card_paths``
+        默认按 ``tasks/<tid>.md`` 算。后者不存在、又没被跟踪，``_add`` 会按
+        「不存在且未跟踪就跳过」静默丢掉 —— assign/take/retry 之类只写一张卡的
+        入口就只提交了 inbox 便条，卡面改动留在工作区（T-0722/T-0723 现场，
+        store 后端下更隐蔽：store 已 assigned、Git 卡面还是 ready）。
+
+        刻意按**磁盘上卡文件的位置**解析（``iter_card_paths``，几次 stat），
+        不用 ``_project_for`` 的懒缓存：MCP server 是长驻进程，缓存可能停留在
+        「这张卡还没 fetch 下来」时的状态，正好会把路径算回 default。
+
+        default 项目下与 ``_card_paths(tid, owner)`` 逐字节相同，零迁移。
+        """
+        found = iter_card_paths(self.dir, tid)
+        project = project_of_dir(found[0], self.dir) if found else DEFAULT_PROJECT
+        return self._card_paths(tid, owner, project=project)
+
     def _overlay_store_state(self, data: dict) -> dict:
         """store 模式下用运行时 state/owner/retries 覆盖 Git 卡面。
 
@@ -4796,7 +4815,7 @@ class Hive:
             return
         self._assign_local(tid, agent)
         self.commit_and_push(f"assign {tid} -> {agent}",
-                             self._card_paths(tid, agent))
+                             self._card_commit_paths(tid, agent))
         log(f"{tid} 已分派给 {agent}")
 
     def cmd_accept(self, tid: str, agent: str) -> None:
@@ -4833,7 +4852,7 @@ class Hive:
         data2["accepted_at"] = iso()
         write_card(p, data2, body2)
         self.commit_and_push(f"accept {tid} -> {agent}",
-                             self._card_paths(tid, agent))
+                             self._card_commit_paths(tid, agent))
         log(f"{tid} 接单成功（{agent}），worktree 见上面的 take 输出")
 
     def cmd_close(self, tid: str, note: str = "", done: bool | None = None) -> None:
@@ -5002,7 +5021,7 @@ class Hive:
                     + f"{extra}\n")
             self.save_card(card, body)
             self.commit_and_push(f"reopen {tid}" + (f": {reason}" if reason else ""),
-                                 self._card_paths(tid))
+                                 self._card_commit_paths(tid))
         except Exception as exc:                            # noqa: BLE001
             if not store_mode:
                 raise
@@ -5820,7 +5839,7 @@ class Hive:
         (inbox / f"{tid}.md").write_text(
             f"# {tid} -> {agent}\n\n"
             f"assigned_at: {stamp}\n\n"
-            f"任务卡：`tasks/{tid}.md`\n",
+            f"任务卡：`{card_relpath(tid, project_of(card))}`\n",
             encoding="utf-8",
         )
 
@@ -6043,7 +6062,7 @@ class Hive:
             summary = ", ".join(f"{c['id']}->{n}" for c, n, _r in plan)
             paths: list[str] = []
             for c, n, _r in plan:
-                paths += self._card_paths(c["id"], n)
+                paths += self._card_paths(c["id"], n, project=project_of(c))
             self.commit_and_push(f"dispatch: {summary}", paths)
             log(f"已分派 {len(plan)} 张卡")
         elif plan:
@@ -7523,7 +7542,7 @@ class Hive:
         if claim_backend() != "store":
             self._assign_local(tid, agent)
             self.commit_and_push(f"take {tid} -> {agent}",
-                                 self._card_paths(tid, agent))
+                                 self._card_commit_paths(tid, agent))
 
         if not (wt / ".hive" / "task.md").exists():
             w.prepare(tid)
@@ -8657,7 +8676,7 @@ class Hive:
         body = (card["_body"] + f"\n\n---\n\n**{state}（{iso()}，by {who}）**：{reason}\n")
         self.save_card(card, body)
         self.commit_and_push(f"{state} {tid} by {who}: {reason}",
-                             self._card_paths(tid))
+                             self._card_commit_paths(tid))
         log(f"{tid}: {old} -> {state}（{reason}）")
 
     def cmd_block(self, tid: str, reason: str = "", who: str = "controller") -> None:
@@ -8682,7 +8701,7 @@ class Hive:
         body = (card["_body"] + f"\n\n---\n\n**unblock（{iso()}，by {who}）**："
                 f"{reason or '已解除挂起'}，回到 {card['state']}\n")
         self.save_card(card, body)
-        self.commit_and_push(f"unblock {tid} by {who}", self._card_paths(tid))
+        self.commit_and_push(f"unblock {tid} by {who}", self._card_commit_paths(tid))
         log(f"{tid} 已回到 {card['state']}")
 
     def cmd_retry(self, tid: str, agent: str | None = None, fresh: bool = False) -> None:
@@ -8726,12 +8745,13 @@ class Hive:
             inbox = self.dir / "inbox" / target
             inbox.mkdir(parents=True, exist_ok=True)
             (inbox / f"{tid}.md").write_text(
-                f"# {tid} -> {target}\n\nretry_at: {iso()}\n\n任务卡：`tasks/{tid}.md`\n",
+                f"# {tid} -> {target}\n\nretry_at: {iso()}\n\n"
+                f"任务卡：`{card_relpath(tid, project)}`\n",
                 encoding="utf-8")
         archived = self.dir / "results" / f"{tid}.json"
         if archived.exists():
             archived.unlink()  # 重新入队时把归档也撤掉，否则 worker 会以为已完成
-        self.commit_and_push(f"retry {tid}", self._card_paths(tid, target))
+        self.commit_and_push(f"retry {tid}", self._card_commit_paths(tid, target))
         cluster_release_lease(tid)
         log(f"{tid} 已重新入队 -> {target}")
 
@@ -8773,7 +8793,7 @@ class Hive:
                 + f"从 {old_owner or '（无主）'} 退回未分配（ready）\n")
         self.save_card(card, body)
         self.commit_and_push(f"unassign {tid}" + (f": {reason}" if reason else ""),
-                             self._card_paths(tid))
+                             self._card_commit_paths(tid))
         cluster_release_lease(tid)
         log(f"{tid} 已退回 ready 并未分配（原 owner={old_owner or '无'}）")
 
@@ -9152,7 +9172,7 @@ class Hive:
         body = (card["_body"]
                 + f"\n\n---\n\n**watchdog 回收（{iso()}）**：{reason}，回到 ready\n")
         self.save_card(card, body)
-        self.commit_and_push(f"watchdog reclaim {tid}: {reason}", self._card_paths(tid))
+        self.commit_and_push(f"watchdog reclaim {tid}: {reason}", self._card_commit_paths(tid))
         log(f"{tid} 已退回 ready（{reason}）")
 
     def _reclaim_dispatch_miss(self, tid: str, minutes: int = 0,
@@ -9192,7 +9212,7 @@ class Hive:
                     f"不计 dispatch_miss、不转 blocked。\n")
             self.save_card(card, card["_body"] + note)
             self.commit_and_push(f"watchdog accept-timeout {tid}",
-                                 self._card_paths(tid, old_owner))
+                                 self._card_commit_paths(tid, old_owner))
             log(f"{tid} accept 单 {wait_min} 分钟未接单，退回 ready 等下一轮")
             return
         wait_min = minutes
@@ -9217,13 +9237,13 @@ class Hive:
                 f"，连续 {DISPATCH_MISS_BLOCK_AT} 次派发无人领取，转人工（不再自动派发）\n")
             self.save_card(card, body)
             self.commit_and_push(f"watchdog block {tid}: dispatch_miss={miss}",
-                                 self._card_paths(tid, old_owner))
+                                 self._card_commit_paths(tid, old_owner))
             log(f"{tid} 连续 {miss} 次派发无人领取，转 blocked 等人工")
             return
         card["state"] = "ready"
         body = card["_body"] + note + "，退回 ready（TTL 内不再重复派发）\n"
         self.save_card(card, body)
-        self.commit_and_push(f"watchdog dispatch-miss {tid}", self._card_paths(tid, old_owner))
+        self.commit_and_push(f"watchdog dispatch-miss {tid}", self._card_commit_paths(tid, old_owner))
         log(f"{tid} 派发 {wait_min} 分钟无人领取，退回 ready（dispatch_miss={miss}）")
 
     def cmd_watchdog(self, minutes: int | None = None, apply: bool = False,
