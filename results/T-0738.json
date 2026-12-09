@@ -1,0 +1,53 @@
+{
+  "task": "T-0738",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0738",
+  "base": "main",
+  "head": "9dcb4678aafc72515ce60b3cbbac0e3924bbdc45",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T12:34:34+08:00",
+  "finished_at": "2026-12-09T12:35:45+08:00",
+  "duration_s": 71.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_dashboard_api.py tests/test_dashboard_html.py",
+      "code": 0,
+      "tail": [
+        "...........................................................              [100%]",
+        "59 passed in 2.29s"
+      ]
+    },
+    {
+      "cmd": "bash scripts/dashboard_smoke.sh",
+      "code": 0,
+      "tail": [
+        "[smoke] PASS fallback 示例数据同源可读",
+        "[smoke] PASS SSE 至少收到 1 个事件 — 帧数=2 格式OK=True",
+        "[smoke] PASS SSE 推送间隔可测 — 1.02s",
+        "[smoke] 数据源=fixture hive取数=0s",
+        "[smoke] ALL PASS rc=0"
+      ]
+    }
+  ],
+  "summary": "# T-0738 工作说明\n\n## 做了什么（B：时间戳诚实性 + smoke 断言）\n\n按 deepseek-win 对 T-0677 的复核意见落地，只治「时间戳撒谎」，不碰 ECS 活源（A 另卡）。\n\n1. **后端 `scripts/dashboard_api.py`**\n   - 新增 `data_generated_at` / `data_time_source` / `data_age_s` / `data_level` / `data_stale` 口径；顶层 `generated_at` 与 meta 同名别名**都等于数据时刻**，不再是\"我刚刷新了一下\"。\n   - `StatusFile`：数据时刻取快照顶层 `data_generated_at`/`generated_at` 等（标 `payload:<key>`），否则取**文件 mtime**（标 `file-mtime`），绝不拿\"我现在读它\"的时刻冒充。\n   - `StatusCommand`：status JSON 自带时刻优先，否则用命令完成时刻（标 `command-finish`）。\n   - 取不到时刻 → `data_generated_at=null` + `data_time_source=unknown`；`Snapshot.payload()` 按数据年龄分级 ok/warn/critical/unknown（默认 10min 黄 / 30min 红，可配 `--data-warn-seconds` / `--data-critical-seconds` 或环境变量）。\n   - `meta.age_s`/`stale` 保留为**缓存取数年龄**（调度口径），不再冒充数据新鲜度；`load_cache()` 恢复时把 `data_generated_at` 一起带回，旧缓存标 unknown 不编造。\n   - `/api/healthz` 增加三个数据新鲜度字段供运维巡检。\n\n2. **前端 `web/dashboard.html`**\n   - 顶栏新增数据时刻 pill（`dataPill`）：ok 绿 / warn 黄「滞后」/ critical 与 unknown 红「严重滞后」「未标注」。\n   - 页脚时钟改显示**数据时刻**与「距今 N 分钟」，超阈值给黄/红文案「数据已滞后 / 不可信，请勿据此判断现场」；「实时连接」绿灯旁就是数据时刻，不再永远绿灯。\n   - SSE 断线轮询降级逻辑未动。\n\n3. **`scripts/dashboard_smoke.sh`**\n   - 本地硬断言：`meta` 同时有 `data_generated_at` 与 `fetched_at`；`generated_at == data_generated_at`；`data_age_s`/`data_level` 合法。\n   - 反证：复制 fixture、mtime 回拨 34 小时，进程内直接调聚合器必须报 `critical`，防止「永远绿灯」回归。\n   - 线上断言：拉 `https://hiveteam.quye.com/api/summary`，`data_generated_at` 距今 < 10min 才 PASS；不可达或线上尚未部署新口径（缺字段）给 WARN，字段存在但过期给 FAIL。可用 `DASHBOARD_SMOKE_ONLINE=0` 显式跳过。\n   - fixture 模式仍可离线跑通（线上只 WARN 不 FAIL）。\n\n4. **测试与文档**\n   - `tests/test_dashboard_api.py` 新增 7 条：时刻分离、无时刻不编造、mtime 兜底、payload 时刻优先、分级、Dashboard 透传、缓存恢复。\n   - 顺手修掉一条既有 flake：`test_failed_refresh_keeps_last_snapshot` 原靠 `ttl=0` + 墙钟，在低精度时钟上 `age_s` 可能为 0 导致假红；改为显式把快照取数时刻推到过去，判据语义不变。\n   - `docs/p3-看板联调.md` 新增 §8：字段契约表、前端表现、阈值配置、线上断言用法、A（活源）未覆盖说明。\n\n## 验收\n\n- `python -m pytest -q tests/test_dashboard_api.py tests/test_dashboard_html.py` → 59 passed（含新增 7 条）。\n- `bash scripts/dashboard_smoke.sh` → ALL PASS rc=0；本地三条新断言全 PASS，旧 mtime 反证 PASS，线上断言因线上尚未部署新口径给 WARN（如实，不伪装成 PASS）。\n- 手工实测：新写的文件 → `data_level=ok / age_s=0.3 / source=file-mtime`；mtime 回拨 34h → `critical`。\n- 改动文件均在卡面 paths 内：`scripts/dashboard_api.py`、`web/dashboard.html`、`scripts/dashboard_smoke.sh`、`tests/test_dashboard_api.py`、`docs/p3-看板联调.md`。\n\n## 已知边界\n\n- 线上 API 还是旧代码（无 `data_generated_at`），本卡只交付代码与判据；要线上真正显示诚实时刻，需把本分支合入并重新部署 dashboard-api（A 活源仍需 ECS 权限另卡）。\n- 本节点无 ECS/容器权限，未改容器启动参数、未建 crontab/timer；`status.json` 目前仍靠人工刷新，超过 10 分钟前端会如实变黄/红——这是设计行为，不是回归。\n- 未做真人浏览器目检；前端分级由静态 DOM/CSS 断言 + HTTP 契约覆盖。\n\n## 重交说明（2026-12-09 12:34）\n\n第一次后台 verify：pytest 59 passed（183s，harness 下偏慢但绿），smoke 红——\nharness 的 PATH 把 `python3` 解析到 Windows 应用商店占位 exe（`Python was not found`），\n服务根本没起来。与产物无关，是 T-0727 已记录过的环境坑。已按同一口径给\n`scripts/dashboard_smoke.sh` 加解释器探路（先 `-c 'import sys'` 验证再使用），\n`env -i PATH=/usr/bin:/bin:/c/Windows/System32` 限 PATH 复跑 smoke → ALL PASS rc=0。\ncli `hive retry T-0738` 清掉旧 failed 结果后重领重交；分支新增提交 `9dcb467`。",
+  "error": "",
+  "declared_paths": [
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "scripts/dashboard_smoke.sh",
+    "tests/test_dashboard_api.py",
+    "docs/p3-看板联调.md"
+  ],
+  "changed_files": [
+    "docs/p3-看板联调.md",
+    "scripts/dashboard_api.py",
+    "scripts/dashboard_smoke.sh",
+    "tests/test_dashboard_api.py",
+    "web/dashboard.html"
+  ],
+  "out_of_paths": [],
+  "lease_id": "6ce5cc163a16467387d94babeeda428b"
+}
