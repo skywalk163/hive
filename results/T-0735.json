@@ -1,0 +1,44 @@
+{
+  "task": "T-0735",
+  "agent": "loomy",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0735",
+  "base": "main",
+  "head": "c1570545c46ecf7a426781967b7fc999cbd689de",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-09T12:10:47+08:00",
+  "finished_at": "2026-12-09T12:26:57+08:00",
+  "duration_s": 970.9,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_status_ref_cache.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 3.77s"
+      ]
+    },
+    {
+      "cmd": "python3 -m pytest -q tests/test_status_git.py tests/test_status_fast_path.py",
+      "code": 0,
+      "tail": [
+        "........................                                                 [100%]",
+        "24 passed in 523.78s (0:08:43)"
+      ]
+    }
+  ],
+  "summary": "# T-0735 交付摘要\n\n## 结论\n\n`status` 的逐卡路径**一次 git 子进程都不起了**。真实协调仓（590 张热卡）实测：\n\n| 阶段 | 修复前（586 卡） | 修复后（589 卡） |\n|---|---|---|\n| cards+sync | 27.8s | 21.8s |\n| 逐卡 rows | **110.4s** | **31.4s** |\n| render | 0.2s | 0.3s |\n| 合计 `status --json` | **138s**（另一次 193s） | **53.5s** |\n\n逐卡读取单独对拍（同一实例、同一份仓）：**52.5s → 4.8s，git 进程 69 → 0**。\n\n## 根因（两处，都是「缓存没命中 → 逐卡 git show」）\n\n1. `cmd_status` 手工拼预热 spec：`origin/claim/<tid>` / `origin/status/<tid>`，\n   **不带项目段**；而 `claim_info()` / `status_info()` 读的是\n   `origin/{branch_ref(kind, tid, project)}`。非 default 项目的卡 100% miss，\n   45 张 hiveteam 卡贡献 45 次回退、约 23s。\n2. `result_info()` 第三层对「卡面终态、工作区没有 `results/<tid>.json`」的卡\n   逐张 `git show origin/main:results/<tid>.json`，23 张贡献约 12s。\n   （Windows 上一次 git 进程约 0.5s，所以 69 次就吃掉 49s。）\n\n## 改动（hive.py 一个文件）\n\n- 新增纯函数 `status_prime_specs(cards, kinds=(\"claim\",\"status\"))`：按\n  `project_of(card)` 生成 `origin/{branch_ref(...)}:{dir}/{tid}.json`；\n  `cmd_status` 改用它（`res` 仍走 `prime_ref_cache`，它本来就 project-aware）。\n- 新增 `ARCHIVED_RESULT_REF` / `archived_result_spec(tid)`：归档结果的读取 key\n  前后端共用同一份字符串，避免又一次「写的和读的不是一个 key」。\n- `prime_ref_cache()`：`res` 那轮把「终态卡且工作区无 results 文件」的\n  `origin/main:results/<tid>.json` 也塞进同一次 `cat-file --batch`。\n- `result_info()` 第三层改走 `_read_ref_cached(...)`：命中缓存零进程，\n  miss（批量失败）仍回退 `read_ref_file`，与原行为一致。\n- 不动显示态、状态机语义、JSON 字段。\n\n## 验证\n\n```\npython -m pytest -q tests/test_status_ref_cache.py     → 7 passed (29.7s)\n```\n\n- 新用例覆盖：项目命名空间 spec、default 仍平路径、归档结果入批量、\n  本地有 results 文件时不重复预热、非终态卡不碰归档、批量失败回退不丢数据。\n\n```python -m pytest -q tests/test_status_git.py tests/test_status_fast_path.py\n```\n\n（结果见 result JSON 的 verify 段。）\n\n真实仓对拍：\n\n```\n# 修复前（main 上的 hive.py）\n[profile] cards+sync=27823ms rows=110368ms render=217ms total=138409ms cards=586\n# 修复后（本卡 worktree）\n[profile] cards+sync=21765ms rows=31388ms render=338ms total=53491ms cards=589\n```\n\n逐卡阶段 git 进程计数（monkeypatch `hive.git`）：\n\n```\ncards=590 cards()=11.7s prime=13.6s reads=4.8s\n逐卡 git 进程 = 0（0.0s）\n```\n\n## 剩余（不在本卡边界）\n\n- `cards()` 解析 590 个卡面 11.7s、一次 `cat-file --batch` 13.6s、`status --json`\n  3MB —— 都是与卡数成正比的成本，下一步要么把 rows 阶段也压到毫秒级\n  （键值缓存），要么按面板卡（T-0736）走快照 + 后台刷新。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "tests"
+  ],
+  "changed_files": [
+    "hive.py",
+    "tests/test_status_ref_cache.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "b2e96bd606944c05b1a917d71d2acee1"
+}
