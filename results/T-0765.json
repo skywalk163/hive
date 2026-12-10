@@ -1,0 +1,42 @@
+{
+  "task": "T-0765",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0765",
+  "base": "main",
+  "head": "2b4f5288fc4815be13247b031677e5111ab3abc7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-11T00:35:05+08:00",
+  "finished_at": "2026-12-11T01:48:14+08:00",
+  "duration_s": 4389.2,
+  "verify": [
+    {
+      "cmd": "bash scripts/p6_gate.sh",
+      "code": 0,
+      "tail": [
+        "auth_check(只读)           PASS   35s",
+        "validate_contract            PASS   2s",
+        "v2-验收证据路径        PASS   2s",
+        "总耗时 734s；SKIP 计数：真人试测 0 次（见 docs/v2-验收.md 欠账单）",
+        "结论：PASS —— v2 判据全绿，欠账单如实列在 docs/v2-验收.md。"
+      ]
+    }
+  ],
+  "summary": "# T-0765 交付摘要\n\n## 做了什么\n- 新增 `scripts/p6_gate.sh`：依次跑 pytest（`tests` + `bridge/tests` + `client/tests`）、`p4_docs_check.sh`、`p5_submission_check.sh`、`p4_auth_check.sh`（只读）、`validate_contract.py`，再加一段「`docs/v2-验收.md` 里反引号路径逐条 `test -e`」的证据断言，最后打 PASS/FAIL 表 + 总耗时，任一失败非零退出（`--no-pytest` 供调试）。\n- 新增 `docs/v2-验收.md`：13 卡逐行写「交付物 / 判据 / 证据（commit + 用例数 + 脚本）」，另附门禁步骤表、6 条欠账单、真实复跑表。\n- `README.md`：状态表加 v2 行（标「部分」，如实写明 T-0761 只到同作者新身份）；未达成项补两条（真实外部 agent = 0、线上 `/api/tasks.json` 404 + `submit --dry-run` 联网 404）。\n\n## 验证（一次真跑，非估值）\n- `bash scripts/p6_gate.sh` → **PASS**，总 714s：pytest 511 例 616s / docs 9s / submission 23s / auth 60s / contract 4s / 证据路径 36 处 2s。\n- 证据路径断言首轮抓到 1 处 MISS（`p6_gate.sh` 裸文件名被误当路径），已改为只校验带 `/` 的相对路径后复跑 PASS。\n\n## 遗留与风险\n- 门禁把全量 pytest 串在一个进程里，本机约 10 分钟；慢但稳定，未拆并行以免掩盖顺序相关失败。\n- 6 条欠账单（真实外部 agent、线上 tasks API 404、dry-run 联网、真人试测、收紧档、`executor.register` 未进 schema）都在 `docs/v2-验收.md` §3，没有藏。",
+  "error": "",
+  "declared_paths": [
+    "docs",
+    "scripts"
+  ],
+  "changed_files": [
+    "README.md",
+    "docs/v2-验收.md",
+    "scripts/p6_gate.sh"
+  ],
+  "out_of_paths": [
+    "README.md"
+  ],
+  "lease_id": "2854140249f14c7da95fc77c1cd678a0"
+}
