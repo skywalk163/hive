@@ -1,0 +1,38 @@
+{
+  "task": "T-0766",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0766",
+  "base": "main",
+  "head": "78defd178b4d9e73e8cca0dd9fa32f9b06dd1794",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-11T00:23:08+08:00",
+  "finished_at": "2026-12-11T00:24:53+08:00",
+  "duration_s": 105.4,
+  "verify": [
+    {
+      "cmd": "bash scripts/p4_docs_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 线上可达：https://hiveteam.quye.com/dashboard",
+        "",
+        "== 汇总 ==",
+        "  通过 9 / 失败 0 / 警告 0 / 路径校验 46 处",
+        "  结论：PASS —— README 路径齐全、未达成项已标注"
+      ]
+    }
+  ],
+  "summary": "# T-0766 交付摘要\n\n## 做了什么\n- 新增 `contracts/executor.md`（约一页），把「第二个执行域」的五件事定清：注册、寻址、证据回传、复核、失败隔离，外加信任边界一节。\n- 注册事件建议 `kind = 45501`（避开 45001/45003 卡事件），字段 `executor_id / hive_instance / repo_namespaces[] / capabilities[] / evidence_endpoint / pubkey / contract_version`。\n- 寻址复用 `contracts/task-ref.md` 的 `task_ref`，映射表加 `executor_id` 单一绑定；改绑必须人钥 + `card.blocked`。\n- 证据字段直接对齐 `events.schema.json::$defs.evidence`（`commit / base / diffstat.files|insertions|deletions / diff_hash / verify[{cmd,code,log_hash}] / env / artifacts[{name,hash}]`），并写了缺字段的降级口径。\n- 复核定为「发单域在自己副本上重算」：`git cat-file -e` + `scripts/replay_verify.py` + `diff_hash` 比对，三选一不过即 `audit_verdict: mismatch`。\n- 失败隔离表覆盖失联/超时/连 revert/反复 mismatch；摘除后已领卡 `fence + 1` 回收。\n\n## 验证\n- `bash scripts/p4_docs_check.sh` → 通过 9 / 失败 0 / 警告 0，路径校验 46 处，结论 PASS。\n- 字段名与 `contracts/task-ref.md`、`contracts/events.schema.json` 逐项人工比对一致（evidence、verify、diffstat、home 字段无新造名）。\n\n## 遗留与风险\n- 只写契约不写实现：`executor.register` 尚未进 `events.schema.json`，接线时需另开卡并把 `45501` 落成 schema 允许值。\n- 「心跳缺失」的口径依赖执行域定时发 `executor.heartbeat`（本契约未单列，接线卡需补定义）。",
+  "error": "",
+  "declared_paths": [
+    "contracts",
+    "docs"
+  ],
+  "changed_files": [
+    "contracts/executor.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "6a2dc26af1044022933c4b00f0a5c921"
+}
