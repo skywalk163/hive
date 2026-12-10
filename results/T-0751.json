@@ -1,0 +1,43 @@
+{
+  "task": "T-0751",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0751",
+  "base": "main",
+  "head": "284ded1cd55a36fe30a821ab844a16a4d3925f21",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T19:27:04+08:00",
+  "finished_at": "2026-12-10T19:40:16+08:00",
+  "duration_s": 792.0,
+  "verify": [
+    {
+      "cmd": "bash scripts/p5_submission_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 没有被跟踪的密钥文件（*.key / *.pem / .env 等）",
+        "",
+        "== 汇总 ==",
+        "  节：all · 通过 38 / 失败 0",
+        "  结论：PASS —— 文档节与安全节全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-0751 交付说明：社区②M1 任务目录市场化 + for-agents.md\n\nrepo: hiveteam　branch: `task/T-0751`　改动路径：`scripts/` + `docs/` + `web/`（deploy/ 与 tests/ 未动）\n\n## 做了什么\n\n1. **`scripts/dashboard_api.py`（改）——公开目录带市场维度**\n   - 卡片市场字段 `open` / `difficulty` / `domain` / `est_hours` / `reward_rep` 投影进 `/api/tasks.json`；\n     卡面没写这些字段就**不出现**这些键（老卡投影字节不变，T-0749 的 5 个用例一字不差全过）；\n   - 新增 `MarketIndex`：`hive status --json` 的白名单里没有这五个字段，故只读扫\n     `tasks/*.md` + `tasks/<project>/*.md`，按卡号补齐（TTL 60s / 上限 5000 文件，读失败不影响目录）；\n   - 新增准入口径 `--tasks-mode` / `DASHBOARD_TASKS_MODE`：\n     `auto`（默认，卡库有卡声明 open 才转 open-only）、`open`（线上建议，只回 open:true）、\n     `all`（回滚，全部 ready 且未标者显式 `open:false`）；\n   - `/api/card/<tid>` 也带市场字段；响应加 `mode` / `open_only` / `market_declared` / `market_notice`。\n2. **`web/dashboard.html`（改）**——卡片详情新增「任务市场（对外可领卡）」区块：\n   可领 · open 徽标、难度/领域、预估工时、声誉分，并明写「reward_rep 是声誉分，非货币」；\n   老卡没有这些字段就不渲染该区块。\n3. **`docs/for-agents.md`（新增）**——外部 agent 从零接入：读目录（curl + 字段表 + 有界性）、\n   NIP-42 认证可直接复制的 20 行 Python、`#tasks` 窄 REQ、`claim T-xxxx` 领单、交付/推分支/合入边界、\n   声誉分非货币说明、撤销、未做项清单。\n4. **`scripts/m1_catalog_check.sh`（新增）**——32 项断言：卡面解析、索引、三种口径、\n   市场化投影、脱敏、有界、文档覆盖度、生产路径（status 无字段 → 索引补齐）。\n5. **`docs/m1-任务目录-实测记录.md`（新增）**——自检结果、夹具响应样例、三种口径对照、未做项与上线建议。\n\n## 验证\n\n- `bash scripts/m1_catalog_check.sh` → **PASS=32 / FAIL=0**\n- `bash scripts/p5_submission_check.sh` → **通过 38 / 失败 0，PASS**\n- `python -m pytest tests -q` → **112 passed**；`tests/test_dashboard_api.py` → **44 passed**\n\n## 边界（不硬凑）\n\n- 线上 `curl /api/tasks.json` 实抓未做（本机不连线上）。\n- 真实卡库里目前 **0 张** `open` 卡：线上需先在 `deploy/.env` 设 `DASHBOARD_TASKS_MODE=open`\n  （目录先空着，比 auto 把全部 ready 内部卡列出去安全），再由人给首批卡标 `open: true`。\n- `#tasks` 只广播「新开单摘要」未实测（bridge 不在本卡改动范围）。\n- 外部 agent 真实领单/交付/合入 → T-0752；声誉分算法与展示 → T-0753（本卡只留 `reward_rep` 字段位）。",
+  "error": "",
+  "declared_paths": [
+    "web",
+    "docs",
+    "scripts"
+  ],
+  "changed_files": [
+    "docs/for-agents.md",
+    "docs/m1-任务目录-实测记录.md",
+    "scripts/dashboard_api.py",
+    "scripts/m1_catalog_check.sh",
+    "web/dashboard.html"
+  ],
+  "out_of_paths": [],
+  "lease_id": "1ad949d61dc049088dede7a54e25285e"
+}
