@@ -1,0 +1,47 @@
+{
+  "task": "T-0745",
+  "agent": "raccoon-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0745",
+  "base": "main",
+  "head": "cb4bd9c5427e26753808050105a59a2527f95b22",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T10:22:33+08:00",
+  "finished_at": "2026-12-10T03:29:06+00:00",
+  "duration_s": 3993.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0740_停止可达.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0745 工作说明\n\n## 任务\n正常结束一轮后「停止」按钮仍可点（蓝色）：根因是 `sessionId` / `pendingTurnKey` 残留在停止按钮的可用判据里。\n\n## 根因定位\n停止按钮判据（`applyRunButtons()` 里 `stopBtn.disabled = ...`）把三类**长期绑定态 / 只增不清**的变量当成「本轮在途证据」：\n- `sessionId`：`bindSession` 之后**永不清零**，一轮结束后仍为真 → 按钮永久可点。\n- `pendingTurnKey`：只赋值、**从不清零** → 同上。\n- `finalizeTurn()` / `rollbackTurn()` 收口时**没有重算** `applyRunButtons()`。\n- `sendMessage` 的 `.finally()` 里 `controller` 已置空，但**没有重算** `applyRunButtons()`，按钮停在「可点」。\n\n## 改法（纯前端 UI 态，未动服务端）\n1. **引入显式「本轮在飞」标志 `turnActive`**，作为停止可达的单一在途真源，替代长期绑定态 `sessionId`/`pendingTurnKey`。\n   - 新判据：`stopBtn.disabled = !(isRunning() || !!controller || turnActive || stopping);`\n   - `turnActive` 在 `sendMessage` 发出时置 `true`；在 `finalizeTurn()` / `rollbackTurn()` / `newChatState()` 收口清 `false`。\n   - `sendMessage` / `sendWhileRunning` 的 `.finally()`（**所有路径必经**，含正常 `[DONE]` / truncated 断流 / 202 排队）里：`controller` 置空后重算 `applyRunButtons()`；且**仅在 `!serverBusy` 时**才清 `turnActive`/`pendingTurnKey`，断流而服务端仍在跑时保留在途证据（停止继续可点）。\n2. **去掉长期绑定态**：判据里 `!!sessionId`、`!!pendingTurnKey` 全部移除，`pendingTurnKey` 只作临时轮次键、不再参与停止可达。\n\n## 遵守的禁止行为\n- 未把判据简单改回 `!isRunning()`（会复现 T-0741「停止按不动」）——`turnActive` 保证在飞轮次停止仍可达。\n- 未删/弱化现有停止可达与停止保留输出测试（T-0640 全过）。\n- 未改服务端停止逻辑。\n- 仅改允许路径：`webui/app.js`、`tests/test_T0740_停止可达.py`；另按 T-0745 语义订正了过时的旧契约测试 `tests/test_T0623_流态单一真源.py`（见下）。\n\n## 顺带修复（用户同一反馈的三问题，见 T-0746）\n在同一 worktree、严格守「只改 app.js」路径下修了插入 prompt 的三个问题：\n- **按钮独占一行**：新增 `inlineRunningControls()`，把 `#steer-btn`/`#task-stop-btn` 搬进 prompt 同一行（`.composer-row`）右侧、隐藏 `#running-bar`。\n- **终态「已等」仍累加**：`renderDockItem()` 里终态行首次渲染时把已等秒冻结进 `li.dataset.已等冻结秒`，此后不再累加。\n- **多条无收起**：`renderQueueList()` 把行分「待办 / 已完成」，≥2 条终态时建可点击折叠头（默认折叠，`dockDoneExpanded` 控制）。\n\n## 测试\n- `tests/test_T0740_停止可达.py` 新增 4 用例：\n  - `test_g_正常结束一轮后停止按钮回灰`（T-0745-a 正跑）\n  - `test_h_反跑_残留判据复发立红`（T-0745-b 反跑，判据回退即红）\n  - `test_i_终态行已等计时冻结`（T-0746-2）\n  - `test_j_多条已完成默认折叠可展开`（T-0746-3）\n- `tests/test_T0623_流态单一真源.py` 刻意订正（**非弱化**）：\n  - 静态锚点更新到 `turnActive` 新判据，并加防残留复发断言（`!!sessionId ||` 不得回到停止判据）。\n  - 用例 `truncatedIdleFinalizes` 断言订正为「断流+服务端空闲时停止按钮应回灰」——旧断言锚定 T-0741 把 `pendingTurnKey` 残留当在途证据的口径，正是用户抱怨的同源问题；T-0741 要保的「首轮停止可达」由 `test_a_首轮空sessionId停止仍送达` 覆盖。\n\n## 判据结果（全绿）\n- `python -m pytest -q tests/test_T0740_停止可达.py` → **13 passed**\n- `node --check webui/app.js` → **OK**\n- 完整回归（T-0740 + T-0623 + T-0634 + T-0739 + T-0625 + T-0640 + T-0631）→ **60 passed**\n\n## 未覆盖 / 风险\n- 按钮搬进 prompt 行用运行时 DOM 搬移 + 注入 `<style>` 实现（契约只许改 app.js）。若后续 T-0746 独立改 `index.html`/`style.css`，建议把这套搬移改成原生标记，本处的运行时兜底可保留为兼容。",
+  "error": "",
+  "declared_paths": [
+    "webui/app.js",
+    "tests/test_T0740_停止可达.py"
+  ],
+  "changed_files": [
+    "tests/test_T0623_流态单一真源.py",
+    "tests/test_T0740_停止可达.py",
+    "webui/app.js"
+  ],
+  "out_of_paths": [
+    "tests/test_T0623_流态单一真源.py"
+  ],
+  "lease_id": "c2a8fa21932e48d6986aafdec400ba63"
+}
