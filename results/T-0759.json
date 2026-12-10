@@ -1,0 +1,39 @@
+{
+  "task": "T-0759",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0759",
+  "base": "main",
+  "head": "e69288f64be755f089c8f4ba4d77e64cd00c620f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T23:40:48+08:00",
+  "finished_at": "2026-12-10T23:47:43+08:00",
+  "duration_s": 415.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_proposals_api.py",
+      "code": 0,
+      "tail": [
+        "............                                                             [100%]",
+        "12 passed in 17.15s"
+      ]
+    }
+  ],
+  "summary": "## T-0759 交付摘要\n\n**做了什么**：给提案开了 HTTP 入口（签名 + 六道闸门 + 限流 + 公开投影），看板加了只读「提案」队列。\n\n**改动的文件**（`scripts/`、`web/`、`tests/`）\n- `scripts/proposals_api.py`（新增）：`ProposalStore`（JSON 落库 + 从记录复算闸门 5/6 的输入）、`RateLimiter`、NIP-98 校验（kind 27235、`created_at` ±300s、`u`/`method` 标签、id 重算、BIP340 验签，全部复用 `validate_contract`）、`public_view`（白名单 + `sanitize_text` + `assert_public` 兜底）、`submit/list_proposals/get_proposal`。\n- `scripts/dashboard_api.py`（只加路由与限流）：`do_POST /api/proposals`、`GET /api/proposals`、`GET /api/proposals/<id>`；`make_server` 新增 `proposals_file/proposals_repo`；CORS 补 `POST` 与 `Authorization`；**未改** `project_card` / `_card_view`。\n- `web/dashboard.html`：新增「提案」面板（待审 / 需补充 / 已通过 / 已拒四列，点开看理由），`loadProposals()` 每 60s 拉一次；**没有**建卡按钮。\n- `tests/test_proposals_api.py`（12 例）。\n\n**判据对照**\n- 无签名 → 401；`created_at` 偏差 1000s → 401；同 event id 重放 → 409；`proposer` 与签名者不一致 → 403；`u` 标签指向别的路径 → 401。\n- 提案里写 `/home/skywalk/work` 与 `192.168.1.5` → 公开响应里都变成 `[已脱敏]`（`skywalk163/hiveteam` 这个公开 namespace 保留）。\n- 同 pubkey 第 4 次提交 → 429 且带 `Retry-After`。\n- 未挂 `--proposals-file` 时接口回 503（不拿内存假库糊弄线上）。\n\n**验证**\n- `python -m pytest -q tests/test_proposals_api.py` → 12 passed。\n- 关联全量：`test_proposals_api / test_dashboard_api / test_public_projection / test_proposal_intake / test_dashboard_html` → 122 passed。\n\n**遗留风险**\n- 限流与防重放都在进程内存：多进程/重启后计数清零（单进程部署下成立，横向扩展前要换共享存储）。\n- 闸门 1–3 读的是 `--proposals-repo` 的本地 git（不 fetch）；提案里的 `base_commit` 需已在本地存在，否则按「不存在」拒。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "web",
+    "tests"
+  ],
+  "changed_files": [
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "scripts/proposals_api.py",
+    "tests/test_proposals_api.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "01c29194909a49148b007cda31dca66a"
+}
