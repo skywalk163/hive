@@ -1,0 +1,51 @@
+{
+  "task": "T-0758",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0758",
+  "base": "main",
+  "head": "ac8e26303e2c4bacd94850c15c26c8a68542df59",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T23:34:26+08:00",
+  "finished_at": "2026-12-10T23:38:05+08:00",
+  "duration_s": 219.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_proposal_intake.py",
+      "code": 0,
+      "tail": [
+        "...............................                                          [100%]",
+        "31 passed in 0.61s"
+      ]
+    }
+  ],
+  "summary": "## T-0758 交付摘要\n\n**做了什么**：给社区开了「任何人都能提案」的口子，同时用六道自动闸门挡住许愿池。\n\n**改动的文件**（`contracts/`、`scripts/`、`tests/`）\n- `contracts/proposal.schema.json`：只带表面信息（title/goal/repo_namespace/base_commit/paths/verify/acceptance/difficulty/est_hours/reward_rep/deadline/proposer + 可选 diff_lines/diff_files），`additionalProperties:false`。\n- `scripts/proposal_intake.py`：六道闸门 + 状态机（`accepted/rejected/needs_info/merged`）+ 配额文件；`GitRepo`（真 base 读取）与 `FixtureRepo`（离线）同接口；`--file/--dir/--check/--json/--existing/--quota/--save-quota/--now`。\n- `tests/test_proposal_intake.py`（31 例）、`tests/fixtures/proposals/`（6 组，各带 `repo.json`；第 6 组带 `existing.json`）。\n\n**闸门口径**\n1. `base_commit` 必须存在（`git cat-file -e <sha>^{commit}`）；2. verify 只认白名单解释器 + 单条命令，含 `&&/||/;/|/>/</`/$()/`python -c` 一律拒，目标脚本必须 `ls-tree` 在 base 里存在；3. paths 必须存在于 base 且落在 `docs/ web/ tests/ client/`，`hive.py deploy/ .github/ bridge/ scripts/` 永久拒；4. 声明 >200 行或 >8 文件 → `needs_info`；5. 同 repo 标题相似度 ≥0.8 且 paths 有交集 → `merged`；6. 每人每周 3 张、被拒 ≥2 次降为 1 张（按 ISO 周滚动）。\n\n**验证**\n- `python -m pytest -q tests/test_proposal_intake.py` → 31 passed。\n- `python scripts/proposal_intake.py --check --dir tests/fixtures/proposals --now 2026-12-10` → 六组分别为 accepted / rejected / rejected / rejected / needs_info / merged。\n- 真 git 冒烟：把 base 换成仓库当前 HEAD（`67aa26f9…`）→ `accepted` 并输出 `hive task new` 建议命令。\n\n**遗留风险**\n- `repo_namespace → 本地仓库` 的解析交给调用方 `--repo`，脚本不做远端探测（T-0759 接 HTTP 时由服务端固定仓库根）；base 前的 `git fetch` 也未做，远端新提交需先拉到本地。\n- `accepted` 只产出建议命令，建卡仍由主控执行（建卡权不下放，符合卡面）。",
+  "error": "",
+  "declared_paths": [
+    "contracts",
+    "scripts",
+    "tests"
+  ],
+  "changed_files": [
+    "contracts/proposal.schema.json",
+    "scripts/proposal_intake.py",
+    "tests/fixtures/proposals/01_normal/proposal.json",
+    "tests/fixtures/proposals/01_normal/repo.json",
+    "tests/fixtures/proposals/02_no_verify/proposal.json",
+    "tests/fixtures/proposals/02_no_verify/repo.json",
+    "tests/fixtures/proposals/03_inline_python/proposal.json",
+    "tests/fixtures/proposals/03_inline_python/repo.json",
+    "tests/fixtures/proposals/04_danger_path/proposal.json",
+    "tests/fixtures/proposals/04_danger_path/repo.json",
+    "tests/fixtures/proposals/05_oversize/proposal.json",
+    "tests/fixtures/proposals/05_oversize/repo.json",
+    "tests/fixtures/proposals/06_duplicate/existing.json",
+    "tests/fixtures/proposals/06_duplicate/proposal.json",
+    "tests/fixtures/proposals/06_duplicate/repo.json",
+    "tests/test_proposal_intake.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "021ab48c742549968ba10f83185e6df4"
+}
