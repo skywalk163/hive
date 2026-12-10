@@ -1,0 +1,40 @@
+{
+  "task": "T-0755",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0755",
+  "base": "main",
+  "head": "0cae7f6a8eae6a09951f72d998b98db89166294f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T23:12:29+08:00",
+  "finished_at": "2026-12-10T23:17:44+08:00",
+  "duration_s": 316.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_public_projection.py tests/test_api_redaction.py tests/test_dashboard_api.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 96%]",
+        "...                                                                      [100%]",
+        "75 passed in 17.94s"
+      ]
+    }
+  ],
+  "summary": "# T-0755 交付小结：对外投影白名单 + 单一 projector + 脱敏断言\n\n## 做了什么\n\n1. **`scripts/public_projection.py`**（单一 projector，零依赖）\n   - `PUBLIC_CARD_FIELDS`（16 项）+ `PUBLIC_CARD_DETAIL_EXTRA`（13 项）是唯一白名单；\n   - `project_card(card, detail=False, mask=None)`：白名单外字段一律丢弃，`owner/claim_agent/result_agent` 走传入的 `mask_agent`；\n   - `assert_public()`：递归扫描，命中用户主目录 / Windows 绝对路径 / 内网 IP / 内部机器名 / `nsec` / 密钥形 64-hex 就抛 `PublicLeakError`（fail closed，不静默替换）；\n   - `sanitize_text()`：自由文本里的路径、内网地址、机器名替换为 `[已脱敏]`；\n   - `evidence_summary()`：把 evidence 折成 commit / files / verify 结果码 / audit / reverts，不含日志正文。\n2. **`scripts/dashboard_api.py`**\n   - `_card_view` / `_card_detail` 改为调用 projector（不再 `dict(card)` 全量外发）；\n   - 原始 `summary` 不再出，改 `result_summary`（洗过）；`source_path`、`worktree`、`internal_note` 等内部字段不外发；\n   - 新增 `commit`、`evidence_summary`、`task_ref`（若卡面有）。\n3. **`contracts/public-card.schema.json`**：白名单字段的 JSON Schema，`additionalProperties: false`；单测断言 schema 字段与 projector 字段集**完全一致**（新增字段必须两处同时改）。\n4. **`tests/test_public_projection.py`**：15 例，覆盖丢字段、脱敏、fail closed、自由文本、证据折叠、dashboard 接线、aggregate 快照无内部路径。\n\n## 判据证据\n\n- `python -m pytest -q tests/test_public_projection.py tests/test_api_redaction.py tests/test_dashboard_api.py` → **75 passed**\n- `bash scripts/p4_docs_check.sh` → **9 通过 / 0 失败 / 46 路径**\n- 单测注入 `internal_note: /home/skywalk/...`、`worktree`、`192.168.1.5`、`doubao-win`：公开 JSON 与聚合快照均查不到。\n\n## 兼容性取舍（如实记）\n\n- 详情页原本靠 `dict(card)` 拿 `result` / `detail_truncated`，这两个是状态字段、无泄漏风险，已加入白名单，前端不受影响。\n- `summary` 是自由文本，直接从公开面移除；前端用 `result_summary`（`c.result_summary || c.summary`，取前者）。\n- 未改 `bridge/hive_buzz_bridge.py`（Owner T-0754）：事件 payload 是签名契约，不是自由卡视图，过度过滤会破坏已签事件；bridge 侧的字段由 T-0754 的 `events.schema.json` 管。\n- 机器名黑名单默认含 `skywalk/doubao-win/scnet-win/workbuddy/fb98-dsh/...`，可用 `HIVE_INTERNAL_NAMES` 覆盖。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "contracts",
+    "tests"
+  ],
+  "changed_files": [
+    "scripts/dashboard_api.py",
+    "contracts/public-card.schema.json",
+    "scripts/public_projection.py",
+    "tests/test_public_projection.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "c89603157d4441908ad7d81859d8d6b2"
+}
