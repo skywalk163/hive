@@ -1,0 +1,44 @@
+{
+  "task": "T-0753",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0753",
+  "base": "main",
+  "head": "6393da13f90e2a7b66c69f77c2e75d1a7a5b7b1a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T21:39:09+08:00",
+  "finished_at": "2026-12-10T21:56:53+08:00",
+  "duration_s": 1064.7,
+  "verify": [
+    {
+      "cmd": "bash scripts/p5_submission_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 没有被跟踪的密钥文件（*.key / *.pem / .env 等）",
+        "",
+        "== 汇总 ==",
+        "  节：all · 通过 38 / 失败 0",
+        "  结论：PASS —— 文档节与安全节全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-0753 声誉市场（M3）交付小结\n\n## 做了什么\n\n**1. 声誉分（bridge/reputation.py，零依赖）**\n- 输入只有一件东西：T-0752 的自动合入审计 `.hive/auto-land-audit.jsonl`（`card.landed` 行 + `action: revert` 行）。没走过护栏、没进过审计的「交付」不算数。\n- 计分：干净交付 **+10**；被 revert 的那次交付**不计正分且倒扣 15**（净负）。`pass_rate = 干净 / 交付`。\n- 领域（domains）：卡面 `domain` 优先，否则取 `paths` 首个非 tasks 目录；每个 agent 最多 8 个领域标签。\n- 防刷结构（不是靠信任）：\n  1. 没有「加分」接口，只有 `add_row()`，且只认 `type=card.landed` + 有 `task` + 有 `commit`；\n  2. 数据源是主控侧独占写权限的 JSONL，外部 agent 改不到；\n  3. 伪造/自报行（`type=self-report`、缺 commit、`claimed` 之类）一律进 `skipped`；\n  4. revert 让那次交付从正分变负分，互刷 revert 只会两败俱伤。\n\n**2. NIP-33 名片战绩**\n- 仍是 kind **30078** + `d=agent-card`，同 (kind,pubkey,d) 原地覆盖，不刷屏、不新增事件类型。\n- `comms` 的 content 里追加 `record` 字段（`hiveteam.agent-record/v1`：deliveries/clean/reverted/pass_rate/domains/score/`currency: none`/updated_at），仍走 `comms.events.sign_event` 签名，测试里用 `verify_event` 验签通过。\n- `record` 有白名单校验：多一个字段、`currency != none`、领域标签含非 `[a-z0-9._-]` 一律拒绝。\n- `scripts/reputation.py card|publish`：密钥只从环境变量（默认 `HIVE_AGENT_SECRET`）取，不落盘；`publish` 复用 `comms.RelayClient`。\n\n**3. 战绩榜（非货币）**\n- `scripts/reputation.py build` 产出 `<hive>/.hive/reputation.json`（含 `7d / 30d / all` 三档榜）。\n- 看板新增 `GET /api/leaderboard.json?window=7d|30d|all&limit=N`：只回白名单字段（ref/score/deliveries/clean/reverted/pass_rate/domains/last_at/window），内部字段（agent、commit 等）直接丢弃；`ref` 形状不合法就走原有的 `mask_agent`（T-0743 口径）。\n- `web/dashboard.html` 新增「战绩榜」面板：只显示 ref / 分数 / 交付 / 通过率 / 领域，**没有任何兑换、报价、结算入口**。\n- 对外标识：有公钥就是 `npub1…`，否则 `agent-<sha256 前 8 位>`，内部机器名不外泄。\n\n## 未做什么（non-goal，明确不做）\n\n无资金流、无报价/竞价、无资金托管、无结算；`reward_rep` 只累计为声誉，不可兑换。声誉不参与任何定价。\n\n## 证据\n\n- `python -m pytest tests -q` → **301 passed**（新增 32 例：聚合/时段榜/防自报/revert 扣分/脱敏/名片签名与原地更新/HTTP 接口 200-400-空榜）。\n- `bash scripts/p5_submission_check.sh` → 38 通过 / 0 失败。\n- 提交 `6393da1`，已推 `origin/task/T-0753`。\n\n## 边界（如实记）\n\n- 没有真 relay 的端到端演示：名片 `publish` 路径只做到「事件构造 + 签名可验 + 复用 RelayClient 的连接代码」，本机没有 relay 凭据，未实发；榜单数据源当前是空审计（现网没有自动合入记录），所以接口实跑是 `available: true / items: []` 或快照缺失时 `available: false` 的空榜，不是假数据。\n- `comms/` 不在本卡允许路径内，所以 `record` 字段是在 bridge 层拼进 content 的（kind/d/签名仍复用 comms）；`comms.events.parse_card_event` 不认 `record`（会原样忽略），读取方要看战绩得读 raw content。\n- 熔断「revert 次数」信号仍来自 M2 的 BreakerStore/审计行，本卡没有额外接 NIP-56 举报流。",
+  "error": "",
+  "declared_paths": [
+    "bridge",
+    "web",
+    "scripts",
+    "tests"
+  ],
+  "changed_files": [
+    "bridge/reputation.py",
+    "scripts/dashboard_api.py",
+    "scripts/reputation.py",
+    "tests/test_reputation.py",
+    "web/dashboard.html"
+  ],
+  "out_of_paths": [],
+  "lease_id": "a047fa28db51465ea51eb512a835f7a9"
+}
