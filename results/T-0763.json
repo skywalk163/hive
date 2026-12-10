@@ -1,0 +1,42 @@
+{
+  "task": "T-0763",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0763",
+  "base": "main",
+  "head": "8eab1c74bc6d4d24486d1be5b8da8bb3f2cf0cad",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-11T00:06:39+08:00",
+  "finished_at": "2026-12-11T00:12:52+08:00",
+  "duration_s": 373.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_reputation.py tests/test_rep_replay.py",
+      "code": 0,
+      "tail": [
+        "......................................                                   [100%]",
+        "38 passed in 8.25s"
+      ]
+    }
+  ],
+  "summary": "# T-0763 交付摘要\n\n## 做了什么\n- `bridge/reputation.py`：新增 `details(book)` 与 `recompute(rows, now)`，分数公式不变（land +10 / revert -15），另出逐卡明细（task/commit/domain/reverted/at），键为 `rep.ref`，不出现机器名。\n- `scripts/rep_replay.py`：读 `auto-land-audit.jsonl` + `results/<ref>/audit.json` 重放声誉，输出与 `reputation.py build` 同构；标出缺审计的卡（只报缺口，不臆造扣分）。CLI `--hive-dir/--audit/--results-dir/--now/--json/--details-out`。\n- `scripts/public_projection.py`：`evidence_summary` 增 `added/removed`（取 evidence.diffstat，回退卡面 changed_lines_*）。\n- `scripts/dashboard_api.py`：`_attach_audit()` 把 `audit_verdict` 挂到卡详情；`make_server(..., results_dir=)`、`--results-dir`（env `HIVE_RESULTS_DIR`）。\n- `web/dashboard.html`：卡详情新增证据段（提交短号 / +added −removed / 审计结论 / 撤回次数 / verify 码 chips），不展示日志正文。\n- `tests/test_rep_replay.py`（9 例）。\n\n## 验证\n- `python -m pytest -q tests/test_rep_replay.py tests/test_reputation.py` → 38 passed。\n- `tests/test_dashboard_html.py` + `tests/test_public_projection.py` → 35 passed。\n- 一致性判据：同一 audit 下 replay 与 build 输出逐字段相同，仅生成时刻类字段（`generated_at`、`updated_at`）除外，测试内显式剥离并注明。\n\n## 遗留与风险\n- 明细里的 `ref` 是脱敏身份（npub 或 `agent-<sha8>`），要与卡面 T-ID 互查仍需 `results/<key>/audit.json`；缺审计的卡在 `gaps` 中列出，不扣分。\n- 前端证据段只在 `--results-dir` 有值时出现，未配时页面行为与旧版一致。",
+  "error": "",
+  "declared_paths": [
+    "bridge",
+    "scripts",
+    "web",
+    "tests"
+  ],
+  "changed_files": [
+    "bridge/reputation.py",
+    "scripts/dashboard_api.py",
+    "scripts/public_projection.py",
+    "web/dashboard.html",
+    "scripts/rep_replay.py",
+    "tests/test_rep_replay.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "090a275caaac46d69fe1052daa29f187"
+}
