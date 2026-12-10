@@ -1,0 +1,48 @@
+{
+  "task": "T-0749",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0749",
+  "base": "main",
+  "head": "5143b04348de0373bf97b06828c89c0e03c7740a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T16:23:40+08:00",
+  "finished_at": "2026-12-10T17:11:38+08:00",
+  "duration_s": 2878.5,
+  "verify": [
+    {
+      "cmd": "bash scripts/p5_submission_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 没有被跟踪的密钥文件（*.key / *.pem / .env 等）",
+        "",
+        "== 汇总 ==",
+        "  节：all · 通过 38 / 失败 0",
+        "  结论：PASS —— 文档节与安全节全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-0749 交付说明：社区②M0 前置防护（连接/订阅/查询上限 + 只读压测）\n\nrepo: hiveteam　branch: `task/T-0749`　路径：scripts / deploy / tests（未改其它目录）\n\n## 做了什么\n\n1. **护栏本体** `scripts/relay_guard.py`（新增，纯标准库）\n   - 连接上限 `GUARD_MAX_CONNS=200`：超出直接 503 + `too_many_connections`，不落到 relay；\n   - 单连接订阅上限 `GUARD_MAX_SUBS=8`、全局订阅上限 `GUARD_MAX_SUBS_TOTAL=800`：\n     超限只对该 sub 回 `CLOSED`，不转发给 relay；\n   - 单次查询事件上限 `GUARD_MAX_EVENTS=500`：REQ 的 `limit` 缺失或过大时改写，\n     并按订阅计数，超了就截断 + 对客户端 `CLOSED` + 对 relay `CLOSE`（真正停发）；\n   - `GUARD_ENABLED=0` = 纯透传，用来一条开关回滚/二分定位；\n   - `GET /_guard/stats` 给运维看当前连接/订阅/被拒数；stderr 定期打 `guard_stats` JSON。\n   - 不动协议语义：AUTH/EVENT/回执原样透传，不持密钥、不做内容过滤。\n2. **deploy 接线**（可一键回滚）\n   - `deploy/compose.limits.yml`（新增）：`relay-guard` 容器（128m/0.5 核 + healthcheck），\n     并把 caddy 的 `RELAY_UPSTREAM` 指到 `relay-guard:3100`；\n   - `deploy/Caddyfile`：relay 兜底路由改成 `reverse_proxy {$RELAY_UPSTREAM:relay:3000}`\n     —— 默认行为与今天完全一致，只有带叠加层才启用护栏；\n   - `deploy/limits.md`（新增）：为什么不能靠 relay 配置（设计 v0 §2）、上限取值依据、\n     上线/回滚命令、复验命令、未覆盖项（per-key 限流留阶段 ③）。\n3. **只读压测** `scripts/p5_loadtest_readonly.py`（新增，stdlib + comms）\n   - N 并发连接（默认 200），可选 NIP-42 认证，全量 REQ；\n   - `docker stats` 采样内存峰值；5xx 单独计数；断流后窗口内重试探针；\n   - 采不到 docker 内存时如实标 `mem_gap` 并判 FAIL，不拿估算值凑数。\n4. **目录限条数** `scripts/dashboard_api.py`\n   - 新增 `/api/tasks.json`：只回 `ready` 卡、只投影外部需要的字段（不含 owner/result）；\n   - `?limit=` 默认 50、硬上限 200，超了夹到 200 并回 `limit_clamped`，\n     同时给 `total_ready/truncated`——目录接口本身也是放大器。\n5. **复验入口** `scripts/p5_m0_guard_check.sh`（新增）\n   - 离线断言三条上限的落地代码、deploy 接线、目录有界，并跑护栏单测。\n\n## 验证证据\n\n```\n$ python -m pytest tests -q\n112 passed in 90.67s\n\n$ python -m pytest tests/test_relay_guard.py -q\n9 passed          # 连接 503 / limit 夹紧 / 缺省 limit / 订阅 CLOSED / 事件截断+CLOSE / 关闸透传 / stats\n\n$ bash scripts/p5_m0_guard_check.sh        # Git Bash / FreeBSD 均可\n通过 24 / 失败 0\n结论：PASS —— 三条只读上限有落地代码、deploy 可换上游且一条命令回滚、目录有界\n\n$ bash scripts/p5_submission_check.sh     # 本卡 verify\n通过 38 / 失败 0\n结论：PASS —— 文档节与安全节全部通过\n```\n\n功能实测（本机，无 docker；**不是预发内存结论**）：\n\n```\n200 并发连接走「护栏 → 本机假 relay」：200/200 成功，0 个 5xx，1000 条事件，\n延迟 p50 1147ms / max 2474ms，断流后 recovered=true。\n内存峰值：未采到（本机无 docker）→ 脚本如实 FAIL，不用估算值。\n```\n\n## 未覆盖 / 尚未完成的判据\n\n- **200 并发内存峰值 < 3G 还没有实测数字**：本机（Windows）没有 docker，无法采样六容器内存。\n  需要到有 docker 的预发按 `deploy/limits.md` §4 第 3 条命令补测；P4 基线（20 连接 /\n  30 秒，六容器峰值 227.87 MiB）只能作参照，不能直接外推。\n- per-key 分级限流（信任分）不在本卡范围（relay 0.3.0 无配置项/钩子），留阶段 ③。\n- 按 IP / 按 pubkey 的连接配额、写入频率配额同样未做（分别属阶段 ③ / 阶段 ②）。\n- 未对线上 relay 打 200 并发（卡面要求：只在预发/本机打）。\n\n## 回滚\n\n```sh\ndocker compose -f deploy/compose.yml -f deploy/compose.tls.yml up -d\n```\n\n不带 `compose.limits.yml` 即回到 `relay:3000` 直连，不改任何文件；\n临时只想关护栏判定：`GUARD_ENABLED=0 docker compose ... up -d relay-guard`。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "deploy",
+    "tests"
+  ],
+  "changed_files": [
+    "deploy/Caddyfile",
+    "deploy/compose.limits.yml",
+    "deploy/limits.md",
+    "scripts/dashboard_api.py",
+    "scripts/p5_loadtest_readonly.py",
+    "scripts/p5_m0_guard_check.sh",
+    "scripts/relay_guard.py",
+    "tests/test_dashboard_api.py",
+    "tests/test_relay_guard.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "fd719ba7a43e424cbabbc1c0c3a3cfa1",
+  "store_write_error": "T-0749 store 写入失败，已落本地队列 G:\\dswork\\duan-light-merge\\hive\\.hive\\store-queue\\T-0749.json（`hive store sync --task T-0749` 可补写）：T-0749 结果写入 leader store 失败（已尝试 4 次）：T-0749 的租约已过期，结果被拒（lease lost）"
+}
