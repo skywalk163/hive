@@ -1,0 +1,50 @@
+{
+  "task": "T-0747",
+  "agent": "deepseek-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0747",
+  "base": "main",
+  "head": "49e6f8b424cd3b2ff4054e785524994d2e2fccce",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T18:55:29+08:00",
+  "finished_at": "2026-12-10T19:04:32+08:00",
+  "duration_s": 543.9,
+  "verify": [
+    {
+      "cmd": "bash scripts/p5_submission_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 没有被跟踪的密钥文件（*.key / *.pem / .env 等）",
+        "",
+        "== 汇总 ==",
+        "  节：all · 通过 38 / 失败 0",
+        "  结论：PASS —— 文档节与安全节全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-0747 · agent 通信 M2：四信封 + progress + L3 可恢复会话\n\n> 接续 T-0744（M1 能力目录，已 land）。按 `docs/agent-通信-开发计划-v1.md` §6 的 M2 落地。\n> 改动范围：`comms/`、`docs/agent-comms-协议.md`、`tests/`（未动其它路径）。\n> 分支 `task/T-0747`：`f7eae9f`（主体）+ `49e6f8b`（补 progress + 硬杀恢复），已 rebase 到最新 `origin/main`。\n\n## 交付了什么\n\n### L2 信封：request / reply / delegate / result（签名明文）\n\n新增 `comms/envelope.py`。四个关键决策：\n\n1. **kind 落在 40001–40005，不是 M1 的 30078。**\n   30000–39999 是 NIP-33 **可替换**段：同一 `(kind,pubkey,d)` 只留最新一条。\n   信封若用这个号段，thread 里第 2 条消息会把第 1 条覆盖掉，会话历史直接丢。\n   因此用 NIP-01 的 40000–49999「应用自定义、非可替换」段，一种消息一个 kind。\n   基址可用 `HIVE_COMMS_KIND_BASE` 平移（40000–49995），换号段是部署参数不是协议变更。\n\n2. **身份靠签名，不靠声明。** `content.from` 必须等于事件 `pubkey`，parse 时强校验。\n   伪造路径逐条堵死：改 content → id 变 → 签名失效；重新签名 `from=A` → 签出来是 B 的 pubkey，与 from 不符。\n   另有 `p`/`e` 标签与 content 交叉校验，防「标签指向 A、content 指向 B」的分裂信封。\n\n3. **`reply`/`result`/`progress` 必须挂在已有父事件上**，`request`/`delegate` 才是起 thread 的类型。\n   `result` **必须带 `status`**（ok/error/partial），不让「没说成败」被默认当成成功。\n\n4. **明文层就守隐私红线**：复用 M1 的扫描器，构建期拒收内部账户名 / 绝对路径 / 明文凭据。\n\n### progress 事件（kind 40005）—— 卡面交付物 4\n\n**有 kind 但不是信封**：不期待回执、不起 thread、不参与「谁欠谁」的待办计算。\n存在理由是计划 §6.5 原则 2：delegate 可能跑几十分钟，只靠 `delegate→result` 两跳，\n发起方看不出对方还在动还是已经死了。\n\n- `body` 允许 `text` / `pct` / `data`，`pct` 是 0–100 整数（显式拒收布尔值——\n  Python 里 `True` 是 `int` 子类，不排除就会被当成 1%）；\n- 进度取**最后一条**而不是历史最大值：agent 发现做错了要重来，进度条该跟着真实自述走；\n- `Agent.report()` 写，`Session.progress_events()/latest_progress()/progress_pct()` 读。\n\n> ⚠️ 这里踩过一个真 bug 并修掉：progress 也带 `reply_to`，早期用 `replies_to()`\n> 判断「是否已回复」→ 一条进度事件就让 delegate 显示成已回复，`deliver()` 直接报\n> 「没有欠回复的信封」。新增 `answers_to()` / `is_answered()` 只认 `reply`/`result`，\n> `replies_to()` 保留「所有后续消息」原语义。`test_progress_does_not_answer_the_delegate` 钉住。\n\n### L3 会话：一个 thread 一份 append-only JSONL\n\n新增 `comms/session.py`。对应计划 §6.5 原则 2：\n\n- **原子写**：临时文件 → `fsync` → `os.replace`。进程任意时刻被杀，最坏丢正在写的那一行；\n- **恢复不猜状态**：`Session.load()` 只从盘上的信封重建，不信任任何退出时快照；\n- **损坏要报**：有行解析不了就抛错并说明「已确认的 N 条仍可用」，不静默丢弃；\n- **存整个签名事件**而不是解析后字段 —— 恢复时能重新验签，盘被改过就发现得了；\n- **幂等**：同一条重复投递不重复写盘；\n- **断点续传**：`pending()` 从盘上现算 `awaiting`/`owed`，配合 `progress_pct()`\n  回答「我还欠谁一条什么、上次干到哪一段」。\n\n### 编排层 `comms/conversation.py`\n\n`Agent`（ask / delegate / answer / deliver / report / pull / resume / progress）只做编排。\n**发消息先落盘再上 relay**：relay 挂了本地仍留下「我发过」，恢复时看得见。\n\n### CLI\n\n`python -m comms` 新增 `envelope-selftest` / `send` / `pull` / `reply` / `progress` /\n`progress-show` / `thread` / `resume`。`thread`、`progress-show`、`resume` **只读本地**，不拨 relay。\n\n## 验收\n\n| 判据 | 结果 |\n| --- | --- |\n| `bash scripts/p5_submission_check.sh` | **PASS，38/38**（脱敏扫描 0 命中） |\n| `python -m pytest -q tests/` | **228 passed**（rebase 到最新 main 后，含别人新增的 14 条） |\n| `python -m comms envelope-selftest` | ok=true，五类消息往返 + 落盘恢复 + 进度恢复 |\n| M2 判据：A→B delegate、B 收到、回 result、A 验签通过 | **已过**（内存 relay + 真 WebSocket 双路径） |\n| 卡面判据：中途杀进程再重启，未完成会话能恢复继续 | **已过**，`tests/test_comms_recovery.py` 用 subprocess + `os._exit(1)` **真硬杀** |\n| 卡面判据：支持写入 progress 事件 | **已过** |\n\n### 协议文档同步\n\n`docs/agent-comms-协议.md` 扩成三层（§10–§17），并加一组**文档↔代码一致性测试**\n（`tests/test_comms_protocol_doc.py`）：kind 号段、body 允许键、会话状态名、文件格式、\n隐私红线、防伪规则、progress 的三条「不算」都由断言钉住。\n\n## 已知代价（已写进协议 §17）\n\n- **签名慢**：`comms/keys.py` 是零依赖纯 Python 仿射点运算，\n  实测本机 **签名 ≈386 ms / 验签 ≈170 ms**。一轮 delegate→result 约 1.1 s 纯计算，\n  对分钟级 agent 协作够用，**不适合高频消息**。提速要换 Jacobian 坐标或接 libsecp256k1。\n- **relay 白名单未实测**：kind 40001–40005 是否被生产 relay 放行尚未验证（本地最小 relay 已过）。\n- **明文可读**：M2 刻意不做加密（计划 §6.5 原则 3），正文对 relay 与有读权限者可见。\n\n## 未做（明确划界，见协议 §16）\n\n加密（NIP-17 gift-wrap，M2.5 叠加层）、会话树 DAG、附件传输、在线状态（progress 是任务进度不是 agent 存活）、\n进度的事件溯源重放、L4 挂账（M3）、反垃圾配额。\n\n## 过程中的两件事（供复盘，非本卡产出）\n\n1. **配置登记把 agent 配置清空了**：`hive agent add --name deepseek-win --projects default hiveteam`\n   只给了两个参数，而 `hive.py:11167-11181` 会**整份重建** JSON——\n   `abilities`/`capabilities`/`repos`/`worktrees` 不继承，`mode` 缺省成 `exec` 但 `command` 为空\n   （`hive.py:9711` 直接抛错）。表现是领卡报「没配置 command」。\n   已用完整参数重新登记修复（含 projects），并确认 `origin/main` 上配置正确。\n   建议：`agent add` 对 `repos`/`worktrees`/`abilities` 也做「不传即继承」，与 T-0259 的 dispatchable 同款处理。\n2. **worktree 冲突**：主工作区 `hiveteam` 占着 `task/T-0747` 分支，MCP 建同分支 worktree 失败。\n   把主工作区切回 `main` 后正常。",
+  "error": "",
+  "declared_paths": [
+    "comms",
+    "docs/agent-comms-协议.md",
+    "tests"
+  ],
+  "changed_files": [
+    "comms/__init__.py",
+    "comms/cli.py",
+    "comms/conversation.py",
+    "comms/envelope.py",
+    "comms/keys.py",
+    "comms/session.py",
+    "docs/agent-comms-协议.md",
+    "tests/test_comms_cli.py",
+    "tests/test_comms_l2.py",
+    "tests/test_comms_l3.py",
+    "tests/test_comms_protocol_doc.py",
+    "tests/test_comms_recovery.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "6f08e02f8ffa4bd7a92f4a36e9cb9f81"
+}
