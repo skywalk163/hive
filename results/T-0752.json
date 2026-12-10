@@ -1,0 +1,54 @@
+{
+  "task": "T-0752",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0752",
+  "base": "main",
+  "head": "5f10d6d4143928d17d3e5da28295f634b37e34ca",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T20:39:38+08:00",
+  "finished_at": "2026-12-10T21:16:27+08:00",
+  "duration_s": 2209.8,
+  "verify": [
+    {
+      "cmd": "bash scripts/p5_submission_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 没有被跟踪的密钥文件（*.key / *.pem / .env 等）",
+        "",
+        "== 汇总 ==",
+        "  节：all · 通过 38 / 失败 0",
+        "  结论：PASS —— 文档节与安全节全部通过"
+      ]
+    },
+    {
+      "cmd": "bash scripts/p5_final_check.sh",
+      "code": 0,
+      "tail": [
+        "== 汇总 ==",
+        "  阻断项：6 通过 / 0 失败（共 6 项）",
+        "  参考项：4 通过 / 0 失败 / 0 跳过",
+        "  总耗时：252 秒",
+        "  结论：PASS —— 阻断项全过，线上参考项全过"
+      ]
+    }
+  ],
+  "summary": "# T-0752 受限自动合入（M2）交付小结\n\n## 做了什么\n\n**1. 合入 bot（bridge/auto_land.py，零依赖）**\n- `CardPolicy`：只认卡面 `auto-land: allow`；`auto-land.paths` / `auto-land.max_lines` / `auto-land.max_files` 可平滑写法或扁平写法；**缺省人工**。\n- `Guards` 逐条落 §2.3 七条护栏：card（allow + state=submitted/done）、verify（复用 `hive result` 的 verify 全绿）、fencing（lease_id 一致 + fence 未前进）、paths（`auto-land.paths` 白名单 + 硬禁区 `hive.py`/`deploy/`/`.github/`/`scripts/`/`bridge/`）、size（默认 200 行 / 8 文件）、intent（改动文件集合与声明范围一致）、audit（合入后必写 `card.landed`）、breaker（降级即退回人工）。任一不满足 → `allow=False`，退回人工。\n- `AuditLog`：JSONL `card.landed`，含 commit / guards 快照 / 卡策略快照 / `revert: git revert <sha>`。\n- `BreakerStore`：连续 revert ≥ K（默认 3）或 NIP-56 举报累计 ≥ 阈值（默认 3）→ 该 agent 降级只读+人工审；只有 `recover(by_human=True)` 才清零。\n- `AutoLander.apply()`：过护栏后**主控侧代跑** `hive.py land <tid> --apply`，成功写审计 + 熔断清零；外部 agent 全流程没有 main 的 push 权。\n\n**2. 三层回滚**：`HIVE_AUTO_LAND=0` 全局开关 → 卡面撤掉 `auto-land: allow` → `git revert <sha>`（审计里直接给出命令）。\n\n**3. 外部 agent 写入面（交付物 1）**\n- 认领链路复用现有 bridge：频道 `claim T-xxxx` → `hive take` 回写；agent 推 `task/*` 分支 + `hive submit` → 现有 bridge 按 §4.2 用 bridge 钥发 `card.landed`。\n- 新增 `scripts/agent_push_guard.py`（可直接装成裸仓 pre-receive）：外部 agent 不能 push `main`、只能推 `refs/heads/task/<ID>`、不能删分支、不能改别人的 `tasks/*/T-xxxx.md`、不能碰 `hive.py`/`deploy/`/`.github/`/`scripts/`/`bridge/`、一次只许一个 ref。角色由服务端环境 `HIVE_PUSH_ROLE` 决定，不接受提交里的自称。\n\n**4. CLI（scripts/auto_land.py）**：`plan` / `apply [--dry-run]` / `breaker` / `audit` / `report <agent>` / `revert-record --agent --commit [--apply]` / `recover <agent> --by-human`；退出码 0 放行 / 1 退回人工 / 2 环境错误。\n\n## 证据\n\n- `python -m pytest tests -q` → **269 passed**（其中新加 41：23 自动合入 + 18 推送护栏；用例全部在临时真 git 仓里造分支与护栏场景）。\n- `bash scripts/p5_submission_check.sh` → 38 通过 / 0 失败。\n- `bash scripts/p5_final_check.sh` → 阻断项 6 通过 / 0 失败；线上只读 4 项全过（本机 Git Bash 跑，非 fb98）。\n- 提交：`5f10d6d`，已推 `origin/task/T-0752`。\n\n## 边界（如实记）\n\n- 护栏判据用临时 git 仓 + 假 `hive land` 返回值验证；**没有**真 external agent 打真 relay 跑完整「领单→交付→自动合入」，也没有线上 relay 的 `card.landed` 端到端抓包（与 T-0749/0750/0751 同口径：本机模拟 + 诚实边界）。\n- 熔断的「人钥重新担保才恢复」目前是 CLI 的 `recover --by-human` 语义约定，**未**接人钥签名的 kind:9000 验签（那张是 T-0750 的担保 SOP，可后续复用 `scripts/m0_guarantee.py` 接上）。\n- 灰度未启用：`HIVE_AUTO_LAND` 默认 1，但没有任何卡声明 `auto-land: allow`，因此现网实际行为仍是全人工。",
+  "error": "",
+  "declared_paths": [
+    "bridge",
+    "scripts",
+    "tests"
+  ],
+  "changed_files": [
+    "bridge/auto_land.py",
+    "scripts/agent_push_guard.py",
+    "scripts/auto_land.py",
+    "tests/test_agent_push_guard.py",
+    "tests/test_auto_land.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "d101f189889543bfbed4d9673fafd4a0"
+}
