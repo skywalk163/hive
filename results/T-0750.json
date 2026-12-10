@@ -1,0 +1,52 @@
+{
+  "task": "T-0750",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0750",
+  "base": "main",
+  "head": "f0bef34df074440870a08a67dab3b33db75add58",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T17:50:35+08:00",
+  "finished_at": "2026-12-10T18:21:32+08:00",
+  "duration_s": 1857.4,
+  "verify": [
+    {
+      "cmd": "bash scripts/p4_auth_check.sh",
+      "code": 0,
+      "tail": [
+        "",
+        "== 汇总: PASS=29 FAIL=0 ==",
+        "== 全部通过 ==",
+        "   注意：本脚本只证明「配置写法自洽」，不证明线上已收紧、也不证明演示仍正常。",
+        "   那两件事见 docs/p4-认证档位.md §3（人工步骤）。"
+      ]
+    },
+    {
+      "cmd": "bash scripts/p5_submission_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 没有被跟踪的密钥文件（*.key / *.pem / .env 等）",
+        "",
+        "== 汇总 ==",
+        "  节：all · 通过 38 / 失败 0",
+        "  结论：PASS —— 文档节与安全节全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-0750 交付说明：社区②M0 担保注册 SOP（人钥签 kind:9000 + 冲突 A 粒度确认）\n\nrepo: hiveteam　branch: `task/T-0750`　改动路径：`scripts/` + `docs/`（未动其它目录，deploy/ 零改动）\n\n## 做了什么\n\n1. **`scripts/m0_guarantee.py`（新增，纯标准库）**——担保事件的构造与签名\n   - `build`：构造 NIP-29 `kind:9000`（add-user），字段 `h`=频道 uuid、`p`=[agent 公钥, role]，\n     role 只允许 member/admin/owner，`content` 为空；\n   - `sign`：**人钥**签名（`--key-file` 600 文件 或 `--key-env` 环境变量；只读一次、不回显、不落盘），\n     自带 secp256k1 + BIP340，无第三方依赖；\n   - `verify`：重算事件 id + 独立验签 + 结构校验（h/p tag、role 取值、频道/公钥匹配）；\n   - `publish`：先 NIP-42（kind:22242，`relay` tag 与地址逐字一致）再投 `EVENT`，打印 relay 的 OK/拒绝原因；\n   - `--revoke`：同一条链路出 `kind:9001`（remove-user）= 可撤销；\n   - `self-test`：临时钥签→验→篡改必被拒，并**与仓库内独立实现 `scripts/validate_contract.py` 交叉验签**。\n2. **`scripts/m0_guarantee_e2e.py`（新增）**——WS 端到端：本机 mock relay（NIP-42 挑战应答 + 频道成员表，\n   9000/9001 只认 owner）跑通「担保前读不到 → 人钥 9000 → 读到 open 卡 → 外部钥自签 9000 被拒 → 人钥 9001 → 立刻读不到」。\n3. **`scripts/m0_guarantee_check.sh`（新增）**——一键自检：交付物在位、SOP 覆盖度、脚本自检、\n   本地门禁模拟、**deploy/ 工作区零改动**（M0 判据）、无 nsec 明文；有 websockets 时附带跑 WS 端到端。\n4. **`docs/m0-担保注册SOP.md`（新增）**——从「外部 agent 申请」到「能读 open 卡」的完整步骤：\n   三层权限（relay 成员表 / 频道成员表 / 卡属性）、构造→签名→投递→复验、最小权限清单、\n   撤销路径、冲突 A 结论、不改 relay 配置的证据、未覆盖项（T-0751 / T-0752）。\n\n## 冲突 A 粒度结论（本卡核心判定）\n\n**relay 0.3.0 没有「NIP-OA 仅担保、不代签」这一档。** 依据：NIP-OA 相关配置面只有**一个布尔键**\n`BUZZ_ALLOW_NIP_OA_AUTH`（`deploy/.env.example` / `deploy/auth-profiles.md` §2.3 / `scripts/p4_auth_check.sh` 均只认它），\n它管「带 NIP-OA tag 的身份能否通过认证」，只有 true/false，无第三个 attest-only 取值，也无 kind 级白名单。\n**退路（已采用）**：担保改用**人钥签 kind:9000**，责任落在「谁把哪个 pubkey 加进成员表」，不产生代签；\n线上收紧档继续 `BUZZ_ALLOW_NIP_OA_AUTH=false`，两者不冲突。代价是入会要人值守（人工审核），符合 M0 保守姿态。\n\n## 验证（本机 + fb98）\n\n- `python scripts/m0_guarantee.py self-test` → **PASS=12 / FAIL=0**（含独立实现交叉验签）\n- `bash scripts/m0_guarantee_check.sh` → **PASS=19 / FAIL=0**\n- `python scripts/m0_guarantee_e2e.py`（fb98，python3.12 + websockets 16.0）→ **PASS=7 / FAIL=0**\n- `bash scripts/p4_auth_check.sh` → **PASS=29 / FAIL=0**；`bash scripts/p5_submission_check.sh` → **通过 38 / 失败 0，PASS**\n- `python -m pytest tests -q` → **112 passed**\n\n## 未做 / 边界（不硬凑）\n\n- **线上真实担保未执行**：没有对 `hiveteam.quye.com` 发任何事件、没有用任何真实人钥；需人按 SOP §2 执行并留证。\n- mock relay 只模拟 NIP-42 + 频道成员表，不是 relay 本体；证明的是「构造/签名/投递/撤销链路对」，不是「线上已生效」。\n- 「门禁只认 owner 签的 9000」在 mock 里成立，但**线上负向实测未做**（依赖频道 role=owner 校验），SOP §6 已记。\n- `open` 卡标记机制 → T-0751；外部 agent 领单/合入护栏 → T-0752。\n- 全程未改 relay 配置（`git status --porcelain -- deploy` 为空，check 脚本第 5 节断言）。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/m0-担保注册SOP.md",
+    "scripts/m0_guarantee.py",
+    "scripts/m0_guarantee_check.sh",
+    "scripts/m0_guarantee_e2e.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "30b44366ee8e425eb4e6a3d928283b4a"
+}
