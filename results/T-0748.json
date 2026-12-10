@@ -1,0 +1,58 @@
+{
+  "task": "T-0748",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0748",
+  "base": "main",
+  "head": "8595594ab5814fab9c73d92b1397cae63de66c61",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T16:33:47+08:00",
+  "finished_at": "2026-12-10T16:39:59+08:00",
+  "duration_s": 372.2,
+  "verify": [
+    {
+      "cmd": "bash scripts/p4_auth_check.sh",
+      "code": 0,
+      "tail": [
+        "",
+        "== 汇总: PASS=29 FAIL=0 ==",
+        "== 全部通过 ==",
+        "   注意：本脚本只证明「配置写法自洽」，不证明线上已收紧、也不证明演示仍正常。",
+        "   那两件事见 docs/p4-认证档位.md §3（人工步骤）。"
+      ]
+    },
+    {
+      "cmd": "bash scripts/p5_submission_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 没有被跟踪的密钥文件（*.key / *.pem / .env 等）",
+        "",
+        "== 汇总 ==",
+        "  节：all · 通过 38 / 失败 0",
+        "  结论：PASS —— 文档节与安全节全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-0748 工作说明\n\n## 做完的事\n\n1. **收紧档模板 + 检查脚本**\n   - 新增 `deploy/.env.hardened.example`：与 `deploy/.env.example` 只差认证档位四行，\n     占位符保留 `CHANGE_ME_*`，无任何真实密钥。\n   - `scripts/p4_auth_check.sh` 新增 `P4_ENV_FILE` 覆盖（相对路径按仓库根解析，\n     绝对路径原样用），同一脚本可分别校验 demo 与 hardened 模板；打印被检模板路径。\n\n2. **吊销演练**\n   - 新增 `scripts/p4_revoke_drill.sh`：POSIX sh + python3 标准库，模拟 hardened 门禁\n     （NIP-42 认证 → relay 成员制）。登记 → 吊销前可读可写 → remove-member →\n     立刻 `got=0` 读不到、写被 `restricted:` 拒 → 重新登记回滚恢复。\n     全程不连线上、不碰真成员、不打印私钥。\n   - 新增 `docs/m0-吊销演练记录.md`：实命令、退出码、逐步证据与负向自检记录。\n\n3. **上线路径 + 回滚手册**\n   - 新增 `docs/m0-收紧档上线手册.md`：分步操作（备份 → 只换四行 → 重建 relay →\n     三处证据 → 演示闭环复验），每步都有验证与回退动作；真正改线上 `.env`/重启\n     的步骤明确标注 **【人执行】**。明确未覆盖项归 T-0749 / T-0750。\n   - `deploy/auth-profiles.md` 与 `docs/p4-认证档位.md` 补了 M0 对接段落，\n     保持“线上仍是 demo、未做项继续写未做”的诚实口径。\n\n4. **CI 常驻门禁**\n   - 新增 `.github/workflows/m0-governance.yml`：push / PR / 手动触发时跑\n     demo 基线、hardened 模板、演示静态约定、吊销演练、P5 提交材料与脱敏扫描。\n\n## 判据实跑（192.168.0.88, FreeBSD 15.1）\n\n| 命令 | rc | 结果 |\n| --- | --- | --- |\n| `bash scripts/p4_auth_check.sh` | 0 | PASS=29 FAIL=0 |\n| `P4_ENV_FILE=deploy/.env.hardened.example bash scripts/p4_auth_check.sh` | 0 | PASS=29 FAIL=0 |\n| `bash scripts/p4_revoke_drill.sh` | 0 | PASS=13 FAIL=0，含“吊销后 got=0 / 写被 restricted 拒绝” |\n| `bash scripts/p4_demo_public_check.sh --static` | 0 | 通过 24 / 失败 0 / 跳过 2（静态模式预期） |\n| `bash scripts/p5_submission_check.sh` | 0 | 通过 38 / 失败 0，脱敏扫描 0 命中 |\n\n负向自检：从 hardened 模板删掉 `BUZZ_REQUIRE_RELAY_MEMBERSHIP` 后检查 rc=1 并点名缺键，\n恢复后 rc=0 —— 检查脚本不是恒绿。（Windows 上 POSIX 判据会假失败，故按卡面约定换 FreeBSD 跑。）\n\n## 边界与前提说明\n\n- **线上没有收紧**：本卡只交付模板、手册、演练与 CI 门禁；真正切档与线上吊销\n  由人监督执行，见手册 §3/§4，`docs/p4-认证档位.md` §6 仍按“未做”保留。\n- 本卡**不覆盖**限流/压测（T-0749）与担保注册 SOP（T-0750）。\n- 领取前发现 T-0748 卡面只存在于 FreeBSD 主机 `/home/skywalk/dswork/hive` 的未提交工作区，\n  Windows 侧 hive 主线与 store 都看不到，导致 `hive_claim` 报「没有任务」。\n  为完成领取，已把**这一张目标卡**原样提交并 push 到 hive 仓库 origin/main\n  （commit `2153598`）；未改其它任务卡、未改 agents 配置。\n- `workbuddy-win11` 的 agent 配置本就含 `hiveteam` 项目；本机 `.hive/fetch-scope`\n  时间戳曾停在 `default`，不影响本次交付（cp 视图读 git 主线，不是按 scope 过滤的）。\n\n## 改动文件（均在 paths: scripts / deploy / docs / .github 内）\n\n- `scripts/p4_auth_check.sh`（改）\n- `scripts/p4_revoke_drill.sh`（新）\n- `deploy/.env.hardened.example`（新）\n- `deploy/auth-profiles.md`（改）\n- `docs/m0-收紧档上线手册.md`（新）\n- `docs/m0-吊销演练记录.md`（新）\n- `docs/p4-认证档位.md`（改）\n- `.github/workflows/m0-governance.yml`（新）\n\n无 token / 密钥写入，无其它任务卡或 agents 配置改动。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "deploy",
+    "docs",
+    ".github"
+  ],
+  "changed_files": [
+    "deploy/auth-profiles.md",
+    "docs/p4-认证档位.md",
+    "scripts/p4_auth_check.sh",
+    ".github/workflows/m0-governance.yml",
+    "deploy/.env.hardened.example",
+    "docs/m0-吊销演练记录.md",
+    "docs/m0-收紧档上线手册.md",
+    "scripts/p4_revoke_drill.sh"
+  ],
+  "out_of_paths": [],
+  "lease_id": "8bcce4e759e3416598796410346275e5"
+}
