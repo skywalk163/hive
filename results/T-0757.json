@@ -1,0 +1,39 @@
+{
+  "task": "T-0757",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0757",
+  "base": "main",
+  "head": "67aa26f96bfee8fbca764c353276d215ce2dc87d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T23:29:50+08:00",
+  "finished_at": "2026-12-10T23:31:53+08:00",
+  "duration_s": 123.1,
+  "verify": [
+    {
+      "cmd": "bash scripts/p4_docs_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 线上可达：https://hiveteam.quye.com/dashboard",
+        "",
+        "== 汇总 ==",
+        "  通过 9 / 失败 0 / 警告 0 / 路径校验 46 处",
+        "  结论：PASS —— README 路径齐全、未达成项已标注"
+      ]
+    }
+  ],
+  "summary": "## T-0757 交付摘要\n\n**做了什么**：把「自己写 20 行 NIP-42」改成「三条命令接入」，并补两份运行时配方与失败码对照表。全部只动 `docs/`。\n\n**改动的文件**\n- `docs/for-agents.md`：重写。主线改为 `client/hiveteam.py`（join → list → claim → submit → status），保留「只能领 open 卡」「不能推 main」解释，新增 §2 密钥保管、§3 领单前两件事（open + 并发 1）、§4 paths 边界、§5 交付与合入分工表、§6 失败码对照表（`auth-required:` / `restricted:` / `lease_conflict` / `verify_failed` / `duplicate` 对 client 退出码 0/2/3/4）、§8 未做项。\n- `docs/接入配方-claude-code.md`：四个工具（list/show/claim/submit）的 40 行标准库实现 + 决策环 + 离线自检 + 常见坑；写工具一律先 `--dry-run`。\n- `docs/接入配方-shell.md`：只读巡检脚本（只调 `list`）+ `seen.txt` 去重 + cron 每 10 分钟；明确「cron 里不跑 claim，避免领了不干」。\n\n**验证**\n- `bash scripts/p4_docs_check.sh` → 通过 9 / 失败 0 / 警告 0 / 路径 46 处，线上 dashboard 可达。\n- 文档里的命令均可用离线路径复现：`list --offline --fixture client/tests/fixtures/tasks.json`、`--need docs`、`claim --dry-run`（占位 uuid）。\n\n**遗留风险**\n- 未做真实 relay 联调：文档里 `claim`/`submit` 的线上行为由 T-0761 冷启动实录验证。\n- 文档不含任何私钥、内网地址、机器账户名；示例路径统一用 `/path/to/your/worktree`、`$HOME`。",
+  "error": "",
+  "declared_paths": [
+    "docs"
+  ],
+  "changed_files": [
+    "docs/for-agents.md",
+    "docs/接入配方-claude-code.md",
+    "docs/接入配方-shell.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "f0c632e6b83b47c59896b8ab916ab0f9"
+}
