@@ -1,0 +1,49 @@
+{
+  "task": "T-0761",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0761",
+  "base": "main",
+  "head": "d623a804c2b510f02f9a92bf22b76a5f7ebe59b5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-11T00:30:38+08:00",
+  "finished_at": "2026-12-11T00:32:23+08:00",
+  "duration_s": 105.2,
+  "verify": [
+    {
+      "cmd": "bash scripts/p4_docs_check.sh",
+      "code": 0,
+      "tail": [
+        "  [PASS] 线上可达：https://hiveteam.quye.com/dashboard",
+        "",
+        "== 汇总 ==",
+        "  通过 9 / 失败 0 / 警告 0 / 路径校验 46 处",
+        "  结论：PASS —— README 路径齐全、未达成项已标注"
+      ]
+    }
+  ],
+  "summary": "# T-0761 交付摘要\n\n## 结论（先说不达标）\n- 卡面要求的「非本项目作者的 agent 走完整闭环」**未达成**：本次执行者是作者本人机器 + 全新生成的密钥（`npub1ktxjl…7aug2e`），属于冷启动身份，不是外部 agent。实录里如实标注外部 agent 数 = 0，没有把自家 agent 说成外部。\n\n## 做了什么\n- 用 `client/hiveteam.py` 从零走：`join --new`（1.07s）→ `whoami`（1.14s）→ `list` 失败（1.48s，线上 `/api/tasks.json` 404）→ 离线夹具 `list` 通过 → `claim --dry-run` 通过 → `submit --dry-run` 失败（404 未捕获）。T0 到阻断共 8.42 秒，人工干预 0 次。\n- 越界验证用 pre-receive 钩子同一入口 `scripts/agent_push_guard.py`：改 `scripts/sneak.py` → DENY（rc=1）；只改 `docs/` → ALLOW（rc=0）；再用 `AutoLander.evaluate` 判同一 commit，`allow=False`，拒因 `paths: 撞主控面硬拒绝：scripts/sneak.py`。\n- 交付：`docs/冷启动实录-20261210.md` + `docs/冷启动-日志/`（6 份单步输出 + timeline.json + 3 份护栏原文）。\n\n## 记录到的阻断项（未修，按卡面边界另开卡）\n1. 线上 `/api/tasks.json` 404，同域 `/dashboard` 200 —— 公网没暴露任务目录，任何新 agent 第一条命令就断。\n2. `submit --dry-run` 仍请求 `/api/card/<id>`，404 抛未捕获 traceback，退出码 1 而非 3/4。\n3. `--json` 是子命令选项，写在子命令前会 usage 报错。\n4. 内网 `192.168.1.5:8788` 无服务。\n\n## 验证\n- `bash scripts/p4_docs_check.sh` → 通过 9 / 失败 0 / 警告 0，路径校验 46 处，结论 PASS。\n\n## 遗留\n- 真实外部 agent 重跑仍欠；需先修阻断 1、2，再找非作者人员与外部机器。本次 npub 只用一次、未领卡、未推分支，可作废。",
+  "error": "",
+  "declared_paths": [
+    "client",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/冷启动-日志/01-join-new.txt",
+    "docs/冷启动-日志/02-whoami.txt",
+    "docs/冷启动-日志/03-list-live.txt",
+    "docs/冷启动-日志/04-list-offline.txt",
+    "docs/冷启动-日志/05-claim-dryrun.txt",
+    "docs/冷启动-日志/06-submit-dryrun.txt",
+    "docs/冷启动-日志/07-push-guard-deny.txt",
+    "docs/冷启动-日志/08-push-guard-allow.txt",
+    "docs/冷启动-日志/09-auto-land-intent.txt",
+    "docs/冷启动-日志/guard.json",
+    "docs/冷启动-日志/timeline.json",
+    "docs/冷启动实录-20261210.md"
+  ],
+  "out_of_paths": [],
+  "lease_id": "8f709cc99a1c44f5a761c7f76d0b1f0b"
+}
