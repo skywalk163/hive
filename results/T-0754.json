@@ -1,0 +1,46 @@
+{
+  "task": "T-0754",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0754",
+  "base": "main",
+  "head": "e0f1730f8e0c1e918cf8fe69cc2027d4f5672603",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T22:58:19+08:00",
+  "finished_at": "2026-12-10T23:09:54+08:00",
+  "duration_s": 695.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q bridge/tests",
+      "code": 0,
+      "tail": [
+        ".....................................................................    [100%]",
+        "69 passed in 27.25s"
+      ]
+    }
+  ],
+  "summary": "# T-0754 交付小结：任务指针 task_ref + 映射表 + evidence\n\n## 做了什么\n\n1. **`bridge/pointers.py`**（零第三方依赖）\n   - `task_ref_for(repo, tid)`：`ht_` + base32(blake2b(\"<repo>:<TID>\",16))[:22]，定长 25、正则 `^ht_[a-z2-7]{22}$`；\n   - `PointerBook`：`bind/lookup/reverse`，只增不改，重复 bind 保留首次 `bound_at`，只补空字段；写盘走临时文件 + `os.replace`；\n   - `evidence_from_result(result)`：只搬真实字段（commit/base/diffstat.files/verify[].log_hash/env/artifacts），缺 `head` 返回 `None`；\n   - CLI：`python bridge/pointers.py get|bind|lookup`。\n2. **`bridge/hive_buzz_bridge.py`**\n   - 事件 `content` 增加 `task_ref` + `internal_id`（原 `T-xxxx` 只在 `internal_id`，不参与寻址；`tid` 过渡期保留）；\n   - `card.landed` 的 `card` 增加 `evidence`；`landed_card_payload` 在结果可读时挂载；\n   - bridge 单独部署时 import 失败会退回同公式本地实现，单测断言两条路径一致。\n3. **`contracts/events.schema.json`**：envelope 必填 `task_ref`（`internal_id` 可选）；`landedCard` 必填 `evidence`，新增 `$defs.evidence` / `evidenceCheck`。\n4. **fixtures 重签**：6 个 fixture 补 `task_ref`/`internal_id`（landed 另补 evidence），用固定测试钥重签，`scripts/validate_contract.py` 22 项全过。\n5. **`contracts/task-ref.md`**：算法、映射表规则、事件字段、证据包口径。\n\n## 判据证据\n\n- `python -m pytest -q tests/test_task_ref.py` → **15 passed**\n- `python -m pytest -q bridge/tests` → **69 passed**\n- `python scripts/validate_contract.py` → **22 checks passed / 0 failures**（6 fixtures）\n\n## 边界\n\n- 只改 `bridge/`、`contracts/`、`tests/`；未碰 `scripts/dashboard_api.py`、`web/`、`client/`。\n- 未推 `main`；分支 `task/T-0754`。\n- 渠道名仍是 `task-T-xxxx`（改频道会断已有线程），`task_ref` 先进 content，读方按需切换。\n- `project` 变化不影响 `task_ref`（有单测），为多执行域留的缝在 `contracts/executor.md`（T-0766）。",
+  "error": "",
+  "declared_paths": [
+    "bridge",
+    "contracts",
+    "tests"
+  ],
+  "changed_files": [
+    "bridge/hive_buzz_bridge.py",
+    "contracts/events.schema.json",
+    "contracts/fixtures/card.approved.json",
+    "contracts/fixtures/card.blocked.json",
+    "contracts/fixtures/card.claimed.duplicate.json",
+    "contracts/fixtures/card.claimed.json",
+    "contracts/fixtures/card.created.json",
+    "contracts/fixtures/card.landed.json",
+    "bridge/pointers.py",
+    "contracts/task-ref.md",
+    "tests/test_task_ref.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "cab331638a4949fdb2555b204c8b2428"
+}
