@@ -1,0 +1,39 @@
+{
+  "task": "T-0762",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0762",
+  "base": "main",
+  "head": "4d04e97982bbc789360ae85da5ccb0c683305593",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T23:57:23+08:00",
+  "finished_at": "2026-12-11T00:03:41+08:00",
+  "duration_s": 378.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_audit_diff.py",
+      "code": 0,
+      "tail": [
+        ".............                                                            [100%]",
+        "13 passed in 68.95s (0:01:08)"
+      ]
+    }
+  ],
+  "summary": "## T-0762 交付摘要\n\n**做了什么**：给「已 landed 的交付」补上可核实的形状审计与证据复现，第三个人不用读源码也能判断能不能收。\n\n**改动的文件**（只在 `scripts/`、`tests/`）\n- `scripts/audit_diff.py`：五条规则（paths / size / intent / sensitive / non_empty）+ `audit.json`（schema 固定）+ `evidence.json`（base/commit/diff_hash/log_hashes）+ `--verify` 重跑记哈希 + `--llm`（缺 `llm`/`ollama` 时明确「未启用」，不影响 verdict）。\n- `scripts/replay_verify.py` + `scripts/replay_verify.sh`（薄壳）：`git worktree add --detach <commit>` → 重跑 verify → 归一化日志哈希 + diff_hash 比对。\n- `scripts/audit-rules.md`（半页规则）：**卡面交付物写的是 `docs/审计规则.md`，但 paths 只给 `scripts, tests`**，为不越界落在 `scripts/audit-rules.md`，请主控决定是否搬到 `docs/`。\n- `tests/test_audit_diff.py`（13 例）。\n\n**验证**\n- `python -m pytest -q tests/test_audit_diff.py` → 13 passed。\n- 真实历史卡冒烟：T-0759（`e69288f`，base `ac8e263`）→ `[pass]`，4 文件 / 795 行，五条全 pass。\n- 篡改 `log_hash` → replay 退出码 1；篡改 `diff_hash` → 退出码 1；同一 commit 重复算 → 同值。\n- 日志归一化单测：不同时间戳/耗时/临时目录得到同一哈希，但 `passed → failed` 一定不同。\n\n**遗留风险**\n- `diff_hash` 用 `git diff --binary base..commit` 算，等价性由 git 保证；它证明「commit 没被偷换」，不证明「你本地跑的是这棵树」。\n- 日志哈希严格相等：verify 若带随机输出（时间、端口、随机种子）会天然不一致，需要先用 `normalize_log` 扩规则。\n- 审计只判形状，不判质量；`--llm` 摘要不进 verdict。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "tests"
+  ],
+  "changed_files": [
+    "scripts/audit-rules.md",
+    "scripts/audit_diff.py",
+    "scripts/replay_verify.py",
+    "scripts/replay_verify.sh",
+    "tests/test_audit_diff.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "5e40dc5250c54823aeee5be3af6911be"
+}
