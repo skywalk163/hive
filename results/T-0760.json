@@ -1,0 +1,37 @@
+{
+  "task": "T-0760",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0760",
+  "base": "main",
+  "head": "2fbd92af0009223fed8ade6bad6c864809f14443",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T23:50:18+08:00",
+  "finished_at": "2026-12-10T23:54:08+08:00",
+  "duration_s": 230.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q bridge/tests",
+      "code": 0,
+      "tail": [
+        ".....................................................................    [100%]",
+        "69 passed in 9.64s"
+      ]
+    }
+  ],
+  "summary": "## T-0760 交付摘要\n\n**做了什么**：把提案状态投影成 `#tasks` 里的两条摘要事件，让外部 agent 不用刷 HTTP 目录也知道有新需求。\n\n**改动的文件**（`bridge/`、`tests/`）\n- `bridge/proposal_feed.py`（新增，约 200 行）：`load_proposals` / `build_event` / `pending` / `mark_sent` / CLI `--file --channel --ledger --dry-run --now`。\n- `bridge/hive_buzz_bridge.py`（+34 行）：新增 `project_proposals()`，在 `run_cycle` 的 `mirror_audit` 之后调用；失败只记日志、不阻塞卡片投影。\n- `tests/test_proposal_feed.py`（13 例）。\n\n**口径**\n- 只发两种：`task.accepted`（state=accepted）、`task.proposed`（screened/needs_info/merged）；`rejected` 不发。\n- content 只有 9 个字段：`v/event/task_ref/title/difficulty/domain/est_hours/proposer_ref/state`；**不带** paths / verify / goal 正文，自由文本先过 `sanitize_text`，再 `assert_public` 兜底。\n- `task_ref` 复用 T-0754 的 `task_ref_for(repo, proposal_id)`；`proposer_ref` 是 `agent-+blake2b(pubkey)[:6]`，不可反推。\n- 幂等键 `proposal_id:event:revision`，账本挂在 `Ledger.data[\"proposals\"][\"sent\"]`（不新建账本文件，符合卡面「复用 bridge 现有 ledger」）。\n\n**验证**\n- `python -m pytest -q tests/test_proposal_feed.py` → 13 passed。\n- `python -m pytest -q bridge/tests` → 69 passed（无回归）。\n- 3 条 fixtures（accepted / needs_info / rejected）→ 输出 2 条事件；同账本重复跑 → 0 条。\n\n**遗留风险**\n- 只有提案文件 + 频道 uuid 都配了（`HIVE_PROPOSALS_FILE` / `BUZZ_TASKS_CHANNEL`）才启用，否则静默跳过——上线要记得配这两项。\n- `task.proposed` 与 `task.accepted` 都是 kind 9 文本事件，不进契约 schema（契约只认 `card.*` 状态事件），这是刻意的：广播是通知，不是状态。",
+  "error": "",
+  "declared_paths": [
+    "bridge",
+    "tests"
+  ],
+  "changed_files": [
+    "bridge/hive_buzz_bridge.py",
+    "bridge/proposal_feed.py",
+    "tests/test_proposal_feed.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "be7b5a3a32ef48f3868c212342c3b6ab"
+}
