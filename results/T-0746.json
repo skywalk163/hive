@@ -1,0 +1,49 @@
+{
+  "task": "T-0746",
+  "agent": "raccoon-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0746",
+  "base": "main",
+  "head": "0b77b0c944a1363231ece6107a286887fdbeb20f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-10T11:54:18+08:00",
+  "finished_at": "2026-12-10T04:16:39+00:00",
+  "duration_s": 1341.7,
+  "verify": [
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0740_停止可达.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-0746 工作说明\n\n## 任务\nlightharness WebUI「插入 prompt」三问题（对标 deepseek-harness / 豆包）：\n① 插入/停止入口独占一行，浪费竖向空间；② 终态行「已等 xx 秒」仍随轮询累加；③ 多条已完成占空间且无收起。\n\n## 执行契约遵守\n- 仅改允许路径：`webui/app.js`、`webui/index.html`、`webui/style.css` + 判据允许改的 `tests/test_T0740_停止可达.py`。\n- 未动服务端 `/dock`、`/queue`、steer 逻辑（纯前端呈现与计时冻结）。\n- 未删/弱化 T-0740 已有收起机制（T-0739 的 HIDDEN/POOL 锚点原样保留）与 T-0625 插话气泡终态语义，只在其上修呈现。\n\n## 改法（原生实现，优于 T-0745 的运行时搬移）\n### ① 停止/插入入口搬进 prompt 同一行\n- `index.html`：把整个 `#running-bar` 容器（含 `#steer-btn`/`#task-stop-btn`）移进 `.composer-row` 内部（textarea 之后、stop/send 之前）。\n- 保留 `id=\"running-bar\"`，因为 `test_T0472_任务控制.py` 静态断言要求它存在于 index.html（不在本卡允许改的测试清单里）。\n- `style.css`：新增 `.composer-row .running-bar` 去掉边框/背景/内边距/上边距，改 `inline-flex`，不再竖向占空间。\n- 显隐仍由 `applyRunButtons()` 里的 `runningBarEl.hidden = !isRunning()` 驱动（容器级，无需改逻辑）。\n\n### ② 终态行「已等」计时冻结\n- `renderDockItem()`：终态（`已执行`/`未生效`/`完成`/`失败`）行首次渲染到终态时把已等秒冻结进 `li.dataset.已等冻结秒`，此后一律显示冻结值。\n- dockItems 是复用节点池、`dataset` 会跨渲染残留，故**非终态行显式 `delete li.dataset.已等冻结秒`**，保证节点复用时状态隔离（等待中行照常实时刷新）。\n\n### ③ 多条已完成独立折叠\n- `index.html`：在 `#queue-bar-head`（待办计数头）之后新增 `#dock-done-head` 终态折叠头（`qb-head dock-done-head`，`aria-controls=\"dock-list\"`，默认 `hidden`）。\n- `renderQueueList()`：**先统计终态总数 `终态数`，再统一应用折叠**（不能用循环累计值，否则第一条终态永远不折叠）。`终态数 >= 2` 时显示「已完成 N 条 ▾/▴」折叠头；终态行 `hidden = 收终态`，待办行始终显示。1 条完成不画头、直接显示。\n- 点击折叠头切 `dockDoneExpanded` 并重渲染；`hideQueueBar()` 收起整条队列时一并隐藏终态折叠头。\n- `__lhTest` 新增 `toggleDockDone` 钩子；`dockState()` 探针增 `dockDoneHeadText`/`dockDoneHeadHidden`/`dockDoneHeadExpanded`。\n\n## 测试（判据允许改的 test_T0740_停止可达.py）\n- `test_g_终态行已等计时冻结`（用例 `dockDoneRowTimerFrozen`）：终态冻结、等待中实时。\n- `test_h_多条已完成默认折叠可展开`（用例 `dockManyDoneCollapsedByDefault`）：单条不折叠、多条默认折叠、展开/再收起、待办行不受影响。\n- `test_i_静态_停止插入按钮进prompt行_终态折叠头存在`：composer-row 块内含 running-bar、折叠头存在且 aria 可达、CSS 内联样式在位。\n\n## 判据结果（全绿）\n- `node --check webui/app.js` → **OK**\n- `python -m pytest -q tests/test_T0740_停止可达.py` → **12 passed**\n- 完整回归（T-0739 折叠 + T-0634 dock + T-0472 任务控制 + T-0625 插话×2 + T-0631 运行中插入 + T-0623 流态 + T-0640 停止保留输出 + T-0634 插话目标）→ **71 passed**\n\n## 与 T-0745 的关系\nT-0746 从 main（T-0742 之后）切出，**不含 T-0745**（停止按钮残留修复，仍在 task/T-0745 分支未合）。本卡三问题用原生 HTML/CSS 实现，比 T-0745 里 app.js 运行时搬移更干净；两卡合入时 T-0746 的原生实现会覆盖/取代 T-0745 的①（按钮搬移）部分，②③逻辑一致。已在 T-0746 卡面留过话说明这层关系。\n\n## 未覆盖 / 风险\n- 按钮进 prompt 行改了 HTML/CSS，真机目视未做（无浏览器环境）；已用静态断言 + 既有布局测试（T-0739/T-0634/T-0472）兜底。建议合入后真机确认一行排布与折行表现。",
+  "error": "",
+  "declared_paths": [
+    "webui/app.js",
+    "webui/index.html",
+    "webui/style.css"
+  ],
+  "changed_files": [
+    "tests/test_T0740_停止可达.py",
+    "webui/app.js",
+    "webui/index.html",
+    "webui/style.css"
+  ],
+  "out_of_paths": [
+    "tests/test_T0740_停止可达.py"
+  ],
+  "lease_id": "0e73e78b86a24251af35ae62ed0073a1"
+}
