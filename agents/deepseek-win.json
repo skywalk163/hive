@@ -1,29 +1,18 @@
 {
   "name": "deepseek-win",
-  "host": "win10",
+  "host": "fb98",
   "command": "",
-  "mode": "manual",
-  "manual": true,
-  "abilities": [
-    "code",
-    "docs",
-    "verify"
+  "mode": "exec",
+  "manual": false,
+  "abilities": [],
+  "capabilities": [],
+  "projects": [
+    "default",
+    "hiveteam"
   ],
-  "capabilities": [
-    "windows",
-    "gui",
-    "linux"
-  ],
-  "repos": {
-    "hive": "G:/dswork/duan-light-merge/hive",
-    "lightharness": "G:/dswork/duan-light-merge/lightharness",
-    "light": "G:/dswork/duan-light-merge/light-merge",
-    "lightmem": "G:/dswork/duan-light-merge/lightmem",
-    "lightplugin": "G:/dswork/duan-light-merge/lightplugin",
-    "lightprism": "G:/dswork/duan-light-merge/lightprism"
-  },
+  "repos": {},
   "launch": "",
-  "worktrees": "G:/dswork/duan-light-merge/.worktrees/deepseek-win",
+  "worktrees": "",
   "max_concurrency": 1,
-  "created": "2026-10-28T23:12:00+08:00"
+  "created": "2026-12-10T18:46:40+08:00"
 }
