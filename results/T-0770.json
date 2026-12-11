@@ -1,0 +1,39 @@
+{
+  "task": "T-0770",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0770",
+  "base": "main",
+  "head": "c8e66c25d0a4cfe1a035974b858ba61d6d26745e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-11T12:22:31+08:00",
+  "finished_at": "2026-12-11T12:22:31+08:00",
+  "duration_s": 0.6,
+  "verify": [
+    {
+      "cmd": "bash -n scripts/hive_round_new.sh",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "test -f docs/轮次制操作手册.md",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0770 总结\n\n- 做了什么：读 `cmd_init`（hive.py:10991，注意行号与卡面写的 7302 已漂移）、agent 配置与 `~/.hive/repo-bindings.json` 结构，写了轮次制一键脚本与操作手册。\n- 改了哪些文件：新增 `scripts/hive_round_new.sh`、新增 `docs/轮次制操作手册.md`（未改 hive.py / hive_*.py，未建任何真实新仓，未 push）。\n- 脚本能力：`--num/--remote/--from/--dir/--dry-run`；`set -euo pipefail`；幂等（目标已是 git 仓就跳过 init，非空非仓直接拒绝）；从上一轮复制 `agents/*.json` 并把旧轮绝对路径改写到新轮，其余字段原样留给人工核对；打印四条人工事项（Gitea 建仓、task/claim/res 分支保护、核机器字段、repo 扫绑定）。\n- 验证：`bash -n scripts/hive_round_new.sh` → SYNTAX_OK；`--help` 正常；`--num 9 --remote http://example.invalid/x.git --dry-run` 只打印命令、没有建目录/连网。\n- 手册四节齐全：阈值建议（.git>35MB、分支>800、卡>1200、fetch>90s、快照>6MB，任两条即排期）、切轮 checklist（确认无在飞→archive/prune/prune --coord→开新轮→人工补齐→试跑一张卡→切默认入口）、只读化（Gitea archive/分支保护/摘配置三档）、回滚（指回 --dir / 先落已交卡 / 改 repo 绑定 / 删新轮重来）。\n- 遗留风险：脚本故意不代做建仓与分支保护；真跑前需先在 Gitea 建好空仓，否则 `init --remote` 的 push 会失败。",
+  "error": "",
+  "declared_paths": [
+    "scripts/hive_round_new.sh",
+    "docs/轮次制操作手册.md"
+  ],
+  "changed_files": [
+    "docs/轮次制操作手册.md",
+    "scripts/hive_round_new.sh"
+  ],
+  "out_of_paths": [],
+  "lease": "missing",
+  "store_write_error": "T-0770 store 写入失败，已落本地队列 G:\\dswork\\duan-light-merge\\hive\\.hive\\store-queue\\T-0770.json（`hive store sync --task T-0770` 可补写）：T-0770 结果写入 leader store 失败（已尝试 4 次）：store result 失败（集群不可用/无主，HTTP None）"
+}
