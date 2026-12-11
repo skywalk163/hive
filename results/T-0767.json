@@ -1,0 +1,37 @@
+{
+  "task": "T-0767",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0767",
+  "base": "main",
+  "head": "ba1ab7868145cdb858c3a4c974cb0b58caf0c81b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-11T11:46:29+08:00",
+  "finished_at": "2026-12-11T11:46:29+08:00",
+  "duration_s": 0.2,
+  "verify": [
+    {
+      "cmd": "test -f docs/prune代码仓清单-2026-12.md",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "grep -q 'dry-run' docs/prune代码仓清单-2026-12.md",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0767 总结\n\n- 做了什么：对 agent 登记的 7 个代码仓逐个跑 `hive.py prune`（默认 dry-run，**未加 --apply**），把结果整理成按仓分节的清理清单。\n- 改了哪些文件：新增 `docs/prune代码仓清单-2026-12.md`（唯一改动，未碰 hive.py / 任何代码）。\n- 结果：可删 495、保留 21；保留原因全部是「未合并进 origin/main」，在飞保留 0。\n  分仓（删/留）：hive 155/5、hiveteam 60/1、light 67/9、lightharness 143/4、lightmem 21/0、lightplugin 3/0、lightprism 46/2。\n- 跑了什么验证：`test -f docs/prune代码仓清单-2026-12.md`、`grep -q 'dry-run' docs/prune代码仓清单-2026-12.md`，两条均通过（bash 里实跑，输出 VERIFY_OK）。\n- 遗留风险：首次整仓 prune 在 light 的 `git fetch` 上超 120s 阈值，改为分仓跑 + `HIVE_NET_TIMEOUT=900` 完成；协调仓 hive 自身也被登记为代码仓，其 155 个可删分支**不要**用本卡 `--apply` 去清（留给 T-0769/协调仓专项）。未合并的 21 个分支需人工判断废弃/待合入。",
+  "error": "",
+  "declared_paths": [
+    "docs/prune代码仓清单-2026-12.md"
+  ],
+  "changed_files": [
+    "docs/prune代码仓清单-2026-12.md"
+  ],
+  "out_of_paths": [],
+  "lease": "missing",
+  "store_write_error": "T-0767 store 写入失败，已落本地队列 G:\\dswork\\duan-light-merge\\hive\\.hive\\store-queue\\T-0767.json（`hive store sync --task T-0767` 可补写）：T-0767 结果写入 leader store 失败（已尝试 4 次）：store result 失败（集群不可用/无主，HTTP None）"
+}
