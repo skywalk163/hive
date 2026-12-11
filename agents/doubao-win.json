@@ -2,9 +2,13 @@
   "name": "doubao-win",
   "host": "win10",
   "command": "",
-  "mode": "exec",
+  "mode": "accept",
   "manual": false,
-  "abilities": [],
+  "abilities": [
+    "code",
+    "docs",
+    "verify"
+  ],
   "capabilities": [],
   "repos": {
     "hiveteam": "G:\\dswork\\duan-light-merge\\hiveteam"
@@ -12,5 +16,6 @@
   "launch": "",
   "worktrees": "",
   "max_concurrency": 1,
-  "created": "2026-12-11T23:18:13+08:00"
+  "created": "2026-12-12T00:28:50+08:00",
+  "accept_window_minutes": 240
 }
