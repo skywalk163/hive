@@ -1,0 +1,37 @@
+{
+  "task": "T-0768",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0768",
+  "base": "main",
+  "head": "293020996db33ead8a1675f7db7c92d8813ef33c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-11T11:58:42+08:00",
+  "finished_at": "2026-12-11T11:58:42+08:00",
+  "duration_s": 0.1,
+  "verify": [
+    {
+      "cmd": "test -f docs/worker浅拉配置.md",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "grep -q '浅拉' docs/worker浅拉配置.md",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0768 总结\n\n- 做了什么：读 `Hive.fetch()`（hive.py:4331）与 `land_one`/`_merged_into`，确认现有 worker 是全量 fetch（无 `--depth`/`--filter`）；写了 worker 浅拉配置指南。\n- 改了哪些文件：新增 `docs/worker浅拉配置.md`（唯一改动，未改任何代码与 agents 配置）。\n- 实测数据：对 Gitea 协调仓做 `git clone --filter=blob:none --depth 1 --single-branch`，`.git` 5.3MB；hive 式全 refspec fetch 后 6.77MB、耗时 40s（全量基准 16.86MB）。fetch 后 `is-shallow-repository` 仍为 true、`rev-list --count HEAD` 仍为 1，浅边界稳定。\n- 关键边界（实测）：浅仓里 `merge-base --is-ancestor origin/task/T-0739 origin/main` 返回 1，已合并分支被误判为未合并 → `prune` 会全保留、`land`/`audit` 不可信；已在文档第 3 节逐条列明。\n- 跑了什么验证：`test -f docs/worker浅拉配置.md`、`grep -q '浅拉'`，均通过（bash 实跑 VERIFY_OK）。\n- 遗留风险：文档明确标注「未对在线 worker 生效」；真正让浅拉成为默认行为需改 `Hive.fetch()`，属另一张改代码卡。",
+  "error": "",
+  "declared_paths": [
+    "docs/worker浅拉配置.md"
+  ],
+  "changed_files": [
+    "docs/worker浅拉配置.md"
+  ],
+  "out_of_paths": [],
+  "lease": "missing",
+  "store_write_error": "T-0768 store 写入失败，已落本地队列 G:\\dswork\\duan-light-merge\\hive\\.hive\\store-queue\\T-0768.json（`hive store sync --task T-0768` 可补写）：T-0768 结果写入 leader store 失败（已尝试 4 次）：store result 失败（集群不可用/无主，HTTP None）"
+}
