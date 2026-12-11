@@ -1,5 +1,40 @@
 # Changelog
 
+## 未发布 — 2026-12-11（T-0767 ~ T-0770）
+
+> 一次「协调仓别再线性膨胀」的组合拳：先量清楚能清多少、再给 prune 补上清自己的模式，
+> 顺手把「浅拉」和「切轮」两条治本路线写成可执行的文档与脚本。
+
+### Feature
+
+- **`hive prune --coord`**（T-0769）：清协调仓自己的 `task/<tid>`、`res/<tid>`，
+  三条判据全满足才删 —— 卡已归档（`tasks/archive/*/<tid>.md` 或卡面 `archived: true`，
+  或不在热目录但已有结果）、分支已合并进 `origin/main`、卡不在飞。默认 dry-run，
+  `--apply` 才 `push --delete` + 本地 `branch -D`；`claim/*`、`status/*` 不碰，
+  `--coord` 与 `--repo` 互斥。`res/*` 是提交链旁支，另认「`results/<tid>.json`
+  的 blob 与 main 相同」为已合并，否则 res 永远清不掉。
+  新增 `tests/test_prune_coord.py`（4 用例：dry-run 只报不删、apply 只删三条全满足的、
+  在飞必留、不带 `--coord` 时协调仓分支一动不动）。
+
+### Docs
+
+- **`docs/prune代码仓清单-2026-12.md`**（T-0767）：7 个登记仓的 prune dry-run 实测清单。
+  可删 495、保留 21（保留原因全部是「未合并」）；分仓删/留：hive 155/5、hiveteam 60/1、
+  light 67/9、lightharness 143/4、lightmem 21/0、lightplugin 3/0、lightprism 46/2。
+- **`docs/worker浅拉配置.md`**（T-0768）：`--filter=blob:none --depth 1` 新接入/原地迁移命令、
+  浅拉边界与告警。实测：协调仓 `.git` 16.86MB → 5.3MB，全 refspec fetch 后 6.77MB/40s；
+  但浅仓里 `merge-base --is-ancestor` 会把已合并分支误判为未合并（实测 `T-0739` 返回 1），
+  所以 `prune`/`land`/`audit` 在浅仓下不可信。
+- **`docs/轮次制操作手册.md`**（T-0770）：切轮阈值（`.git`>35MB、分支>800、卡>1200、
+  fetch>90s、快照>6MB，任两条即排期）、切轮 checklist、旧轮只读化三档、回滚路径。
+- **`docs/操作手册.md`**：prune 一节补 `--coord` 用法。
+
+### Tools
+
+- **`scripts/hive_round_new.sh`**（T-0770）：一键开新一轮协调仓。`--num/--remote/--from/--dir/--dry-run`，
+  `set -euo pipefail`，幂等（目标已是 git 仓就跳过 init）；继承 `agents/*.json` 并改写旧轮路径，
+  其余机器字段留人工核对；建仓、分支保护、repo 扫绑定只打印不代做。
+
 ## 0.16.11 — 2026-12-09（T-0600 ~ T-0608、T-0733 ~ T-0737）
 
 > 项目组 / 系列任务 / 机器条件三改收尾，外加一轮「Hive 自己变慢」的体检：
