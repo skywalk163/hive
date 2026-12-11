@@ -2,29 +2,15 @@
   "name": "doubao-win",
   "host": "win10",
   "command": "",
-  "mode": "accept",
+  "mode": "exec",
   "manual": false,
-  "abilities": [
-    "code",
-    "docs",
-    "verify"
-  ],
-  "capabilities": [
-    "windows",
-    "gui",
-    "linux"
-  ],
+  "abilities": [],
+  "capabilities": [],
   "repos": {
-    "hive": "G:/dswork/duan-light-merge/hive",
-    "lightharness": "G:/dswork/duan-light-merge/lightharness",
-    "light": "G:/dswork/duan-light-merge/light-merge",
-    "lightmem": "G:/dswork/duan-light-merge/lightmem",
-    "lightplugin": "G:/dswork/duan-light-merge/lightplugin",
-    "lightprism": "G:/dswork/duan-light-merge/lightprism"
+    "hiveteam": "G:\\dswork\\duan-light-merge\\hiveteam"
   },
   "launch": "",
-  "worktrees": "G:/dswork/duan-light-merge/.worktrees/doubao-win",
+  "worktrees": "",
   "max_concurrency": 1,
-  "created": "2026-10-26T11:42:18+08:00",
-  "accept_window_minutes": 180
+  "created": "2026-12-11T23:18:13+08:00"
 }
