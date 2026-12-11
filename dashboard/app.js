@@ -522,7 +522,10 @@
 
   // ---------- 卡片渲染 ----------
   function prioBadge(t) {
-    var p = (t.priority || '').toUpperCase();
+    // 卡面 priority 理论上都是 "P1" 这种字符串，但历史上出现过 `priority: 2`
+    // 的纯数字卡，`(t.priority || '').toUpperCase()` 会抛 TypeError 把整页刷新
+    // 打挂（2026-12-11 现场）。这里先 String() 兜一层，坏数据只影响一个徽标。
+    var p = String(t.priority || '').toUpperCase();
     var cls = p === 'P1' ? 'p1' : (p === 'P2' ? 'p2' : (p === 'P3' ? 'p3' : 'p3'));
     return '<span class="badge ' + cls + '">' + esc(t.priority || 'P?') + '</span>';
   }
@@ -1563,7 +1566,7 @@
     state.filtered = state.tasks.filter(function (t) {
       if (state.repo && t.repo !== state.repo) return false;
       if (state.owner && ownerOf(t) !== state.owner) return false;
-      if (state.prio && (t.priority || '').toUpperCase() !== state.prio) return false;
+      if (state.prio && String(t.priority || '').toUpperCase() !== state.prio) return false;
       if (state.unowned && ownerOf(t)) return false;   // 仅看无主
       if (!q) return true;
       // 搁置原因也进搜索域：回忆一张封存卡时，往往只记得「为什么停」

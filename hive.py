@@ -11573,17 +11573,23 @@ def cmd_task(args) -> None:
         body = args.body
     # 没显式给时间就按复杂度估：改一个文档和「40 个文件 + 全量回归」
     # 不该共用同一个 timeout；lease 还要覆盖派单等待、验收和写结果。
+    # 优先级统一成字符串 P<n>：`--priority 2` 这种纯数字会让看板前端
+    # `(t.priority || '').toUpperCase()` 直接抛 TypeError，整页刷新失败
+    # （2026-12-11 现场：T-0771~T-0779 九张卡 priority: 2）。写卡时就归一。
+    prio = str(args.priority or "").strip()
+    if prio.isdigit():
+        prio = "P" + prio
     draft = {
         "paths": args.paths or [], "verify": args.verify or [],
         "needs": args.needs or [], "depends_on": args.depends or [],
-        "priority": args.priority, "complexity": args.complexity or "",
+        "priority": prio, "complexity": args.complexity or "",
     }
     budget = task_budget(draft, body)
     timeout = args.timeout if args.timeout is not None else budget["timeout_minutes"]
     lease = args.lease if args.lease is not None else budget["lease_minutes"]
     card = {
         "id": tid, "title": args.title, "repo": args.repo, "base": args.base,
-        "state": "ready", "owner": None, "agent": None, "priority": args.priority,
+        "state": "ready", "owner": None, "agent": None, "priority": prio,
         **({"project": project} if project != DEFAULT_PROJECT else {}),
         **({"series": series_name} if series_name else {}),
         "needs": args.needs or [], "paths": args.paths or [], "verify": args.verify or [],
