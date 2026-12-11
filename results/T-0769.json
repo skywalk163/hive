@@ -1,0 +1,42 @@
+{
+  "task": "T-0769",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0769",
+  "base": "main",
+  "head": "3d462c6c025b03512acb17bb9bff5a9ccde671b6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-11T12:36:02+08:00",
+  "finished_at": "2026-12-11T12:36:02+08:00",
+  "duration_s": 0.4,
+  "verify": [
+    {
+      "cmd": "python3 -m py_compile hive.py",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "python3 -m pytest -q tests/test_prune_coord.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]",
+        "4 passed in 376.05s (0:06:16)"
+      ]
+    }
+  ],
+  "summary": "# T-0769 总结\n\n- 做了什么：给 `hive prune` 补了协调仓模式 `--coord`：只清协调仓自己的 `task/<tid>`、`res/<tid>`，三条判据（已归档 + 已合并进 origin/main + 不在飞）全满足才删，默认 dry-run。\n- 改了哪些文件：`hive.py`（仅 `cmd_prune` 签名加 `coord` 参数 + 新增私有 `_coord_archived`/`_coord_merged`/`_prune_coord` + CLI `--coord`）、新增 `tests/test_prune_coord.py`。未动 orchestrate/cluster/daemon/work/fetch/dispatch 任何代码，未改代码仓模式的默认语义。\n- 关键实现：`res/*` 是提交链旁支，几乎永远不是 main 祖先，故补一条「`results/<tid>.json` 的 blob 与 main 相同即视为已合并」，避免 res 永远清不掉；只删远端 `task|res` 与本地同名分支，绝不 push main，`claim/*`、`status/*` 不碰。\n- 测试：`python -m py_compile hive.py` 通过；`python -m pytest -q tests/test_prune_coord.py` → **4 passed in 444.78s**（dry-run 只报不删、apply 只删满足三条的、在飞必留、不带 --coord 时协调仓分支一动不动、`--coord`+`--repo` 互斥）。\n- 真实仓 dry-run：`python hive.py prune --coord` → **删除 0，保留 257**（当前协调仓还没有归档卡，`tasks/archive/` 为空，全部卡在「未归档」这道闸门被保留；归档后即会开始命中）。未删除任何分支。\n- 代码仓回归：`prune --repo lightplugin` → 删除 3、保留 0，与改前一致。\n- 遗留风险：`--coord --apply` 尚未在真实协调仓跑过（本卡只要求 dry-run）；真正上线前建议先 `archive --apply` 让冷卡就位，再 dry-run 核对计数。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "tests/test_prune_coord.py"
+  ],
+  "changed_files": [
+    "hive.py",
+    "tests/test_prune_coord.py"
+  ],
+  "out_of_paths": [],
+  "lease": "missing",
+  "store_write_error": "T-0769 store 写入失败，已落本地队列 G:\\dswork\\duan-light-merge\\hive\\.hive\\store-queue\\T-0769.json（`hive store sync --task T-0769` 可补写）：T-0769 结果写入 leader store 失败（已尝试 4 次）：store result 失败（集群不可用/无主，HTTP None）"
+}
