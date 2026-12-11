@@ -9583,8 +9583,21 @@ class Hive:
             return True
         return git_ok(["diff", "--quiet", branch, base], repo)
 
-    def cmd_prune(self, repo: str | None = None, apply: bool = False) -> None:
-        """清理代码仓里已合并的 task/*、verify/* 分支。默认 dry-run。"""
+    def cmd_prune(self, repo: str | None = None, apply: bool = False,
+                  coord: bool = False) -> None:
+        """清理代码仓里已合并的 task/*、verify/* 分支。默认 dry-run。
+
+        `coord=True` 走**协调仓模式**（T-0769）：清理协调仓自己的 `task/<tid>`、
+        `res/<tid>` 分支，判据比代码仓多一条「卡已归档」。两种模式互斥，
+        代码仓模式的语义一个字节都没改。
+        """
+        if coord:
+            if repo:
+                raise HiveError(
+                    "prune --coord 清的是协调仓自己，不能再叠加 --repo；"
+                    "要清代码仓就去掉 --coord")
+            self._prune_coord(apply=apply)
+            return
         self.fetch()
         repos = self.repos()
         if repo:
@@ -9658,6 +9671,100 @@ class Hive:
                     deleted += 1
                 # 删不掉说明还被某个 worktree 占着，不动它
         log(f"prune 完成：删除 {deleted}，保留 {kept}"
+            + ("" if apply else "（dry-run，加 --apply 才真删）"))
+
+    # -- 协调仓模式 -------------------------------------------------------- #
+    def _coord_archived(self, tid: str, hot: dict, cold: dict) -> bool:
+        """这张卡算不算「已归档」。
+
+        三条任一成立即可：冷目录（`tasks/archive/*/<tid>.md`）有这张卡；
+        热卡卡面写着 `archived: true`；卡已经不在热目录、但结果物还在。
+        热目录里躺着、又没标归档的卡**一律不算** —— 它的分支还有复核价值。
+        """
+        if tid in cold:
+            return True
+        card = hot.get(tid)
+        if card is not None:
+            return bool(card.get("archived"))
+        return bool(self.result_info(tid))
+
+    def _coord_merged(self, br: str, base: str) -> bool:
+        """分支内容是否已经在 main 里（协调仓口径）。
+
+        主判据与代码仓一致：tip 是 base 的祖先（或 diff 为空）。
+        对 `res/<tid>` 补一条：结果分支是提交链上的旁支，几乎永远不是 main 的祖先，
+        但它的全部价值就是 `results/<tid>.json` 这份文件；只要 main 上同名文件的
+        blob 与分支上完全相同，删分支不丢任何东西，就算「已合并」。
+        """
+        if self._merged_into(self.dir, f"origin/{br}", base):
+            return True
+        kind, _, tid = br.partition("/")
+        if kind != "res" or not tid:
+            return False
+        on_branch = git(["rev-parse", f"origin/{br}:results/{tid}.json"],
+                        self.dir, check=False).stdout.strip()
+        on_main = git(["rev-parse", f"{base}:results/{tid}.json"],
+                      self.dir, check=False).stdout.strip()
+        return bool(on_branch) and on_branch == on_main
+
+    def _prune_coord(self, apply: bool = False) -> None:
+        """协调仓模式：清「已归档 + 已合并进 main + 不在飞」的 task/res 分支。
+
+        与代码仓模式的三点不同：
+          * 对象是**协调仓自己**（`self.dir`）的 `task/<tid>`、`res/<tid>`；
+            `claim/*`、`status/*` 一律不碰（那是 gc 的事）。
+          * 多一道「卡已归档」闸门：没归档的卡哪怕已合并也不删。
+          * 只删 `task/*`、`res/*` 的远端 + 本地同名分支，**不碰 main**，
+            绝不往 main push 任何东西。
+        """
+        # 先把 origin/* 刷新到最新：判「已合并」用的就是远端引用，
+        # 拿旧引用会误删刚被别人改过的分支。
+        self.fetch()
+        base = self._default_remote_ref(self.dir)
+        if not base:
+            log("协调仓：找不到 origin/main 或 origin/master，跳过")
+            return
+        hot = self.cards()
+        cold = self.archived_cards()
+        busy = {tid for tid, c in hot.items()
+                if c.get("state") in IN_FLIGHT_STATES and not self.result_info(tid)}
+        p = git(["for-each-ref", "--format=%(refname)",
+                 "refs/remotes/origin/task/", "refs/remotes/origin/res/"],
+                self.dir, check=False)
+        branches = [r[len("refs/remotes/origin/"):] for r in p.stdout.split()]
+        current = git(["branch", "--show-current"], self.dir, check=False).stdout.strip()
+        deleted = kept = 0
+        for br in sorted(branches):
+            _kind, _, tid = br.partition("/")
+            if not tid:
+                continue
+            if tid in busy:
+                log(f"[coord] {br}: {tid} 在飞，保留")
+                kept += 1
+                continue
+            if not self._coord_archived(tid, hot, cold):
+                log(f"[coord] {br}: {tid} 未归档，保留")
+                kept += 1
+                continue
+            if not self._coord_merged(br, base):
+                log(f"[coord] {br}: 未合并进 {base}，保留")
+                kept += 1
+                continue
+            if not apply:
+                log(f"[coord][dry-run] {br}: 已归档且已合并，将删除")
+                deleted += 1
+                continue
+            d = git_net(["push", "origin", f":refs/heads/{br}"], self.dir,
+                        check=False)
+            if d.returncode != 0:
+                log(f"[coord] {br}: 远端删除失败（受保护？），保留")
+                kept += 1
+                continue
+            if br != current:  # 还被 worktree 占着的本地分支删不掉，只删远端
+                git(["branch", "-D", br], self.dir, check=False)
+            log(f"[coord] {br}: 已删除（已归档，已合并进 {base}）")
+            deleted += 1
+        log(f"prune --coord 完成：删除 {deleted}，保留 {kept}"
             + ("" if apply else "（dry-run，加 --apply 才真删）"))
 
 
@@ -12494,7 +12601,8 @@ def cmd_audit(args) -> None:
 
 
 def cmd_prune(args) -> None:
-    Hive(args.dir).cmd_prune(args.repo, args.apply)
+    Hive(args.dir).cmd_prune(args.repo, args.apply,
+                             coord=bool(getattr(args, "coord", False)))
 
 
 def cmd_retry(args) -> None:
@@ -13588,6 +13696,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("prune", help="清理代码仓里已合并的 task/verify 分支（默认 dry-run）")
     s.add_argument("--repo", help="只清这个代码仓（默认：agent 登记的所有）")
+    s.add_argument("--coord", action="store_true",
+                   help="协调仓模式：清已归档且已合并的 task/*、res/* 分支（默认 dry-run）")
     s.add_argument("--apply", action="store_true", help="真删；默认只列计划")
     s.set_defaults(func=cmd_prune)
 
