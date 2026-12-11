@@ -1,0 +1,40 @@
+{
+  "task": "T-0782",
+  "agent": "deepseek-harness",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0782",
+  "base": "main",
+  "head": "63ee1ff7b3290f56f8ad5f2f48433aed1b30b92b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-11T19:47:10+08:00",
+  "finished_at": "2026-12-11T22:13:20+08:00",
+  "duration_s": 8770.7,
+  "verify": [
+    {
+      "cmd": "python scripts/ecs_accept.py --domain hiveteam.quye.com",
+      "code": 0,
+      "tail": [
+        "PASS  freshness    generated_at 距今 1.3h（阈值 24.0h）",
+        "PASS  stream       status=200 ctype=text/event-stream; charset=utf-8",
+        "WARN  leaderboard  HTTP 404",
+        "WARN  proposals    HTTP 404",
+        "== PASS =="
+      ]
+    }
+  ],
+  "summary": "# T-0782 ECS 数据层复活 — 交付说明\n\n## 结论：已完成，ecs_accept 转绿（rc=0）\n\n## 做了什么\n1. 用 workbuddy（口令复用本机 `.env` 的 `SSH_PASS_WORKBUDDY`，sudo 免密）SSH 登录 ECS `hiveteam.quye.com`，核实六件套容器（relay/postgres/redis/minio/caddy/dashboard-api）全部 healthy。\n2. 现场核实 `~/hiveteam` 是部署副本、**无 `.git`**，`bootstrap-ecs.sh` 的 `git reset --hard origin/main` 前提不成立；唯一 FAIL 是 `freshness`：`~/dashboard-p3/status.json` mtime=2026-12-09 03:20，无 crontab/timer 刷新，导致 `/api/summary` generated_at 滞后 56h。\n3. 直接用 ECS 上现成的协调仓 `~/dashboard-p3/hive` 重新生成 557 卡真实快照（`hive.py status --json`，本地 Python 3.8 不兼容故在 ECS 上借 Docker python:3.12 执行），先备份旧档为 `status.json.bak-20261211-125616`，再覆盖 `/home/workbuddy/dashboard-p3/status.json`；dashboard-api（--status-file，每 60s 重读）自动生效，未重启容器。\n4. 综合测试：`python scripts/ecs_accept.py --domain hiveteam.quye.com` rc=0（nip11/dashboard/api-summary/freshness/stream 全 PASS，freshness 0.1h）；`python scripts/e2e_public_check.py` 3/3 PASS。\n5. Playwright 真浏览器测试：本机 FreeBSD 不支持 Playwright 浏览器二进制，改在 ECS Ubuntu 的 Docker 容器（Alpine 原生 chromium）里跑 `scripts/e2e_playwright.py`，4/4 PASS（dashboard/console-clean/nip11-json/browser-ws-auth），截图 `docs/assets/e2e-dashboard-T0782-20261211.png`（557 卡、看板正常渲染）。\n\n## 改了哪些文件（均在允许 paths 内）\n- `scripts/e2e_playwright.py`：修两个测试脚本自身缺陷（非产品缺陷）——① context 级 `Accept: application/nostr+json` 会透传到 WSS 握手导致 relay 拒绝（1006）假红，改为只在 NIP-11 单请求指定；② favicon.ico 的浏览器自动 404 不计入 console error。\n- `docs/assets/e2e-dashboard-T0782-20261211.png`：新增 Playwright 实跑截图证据。\n\n## 遗留风险 / 未做\n- `leaderboard.json`、`/api/proposals` 仍 HTTP 404（ecs_accept 只 WARN，不阻塞本卡；与卡面现状一致）。\n- 数据刷新是「一次性重新生成快照」，非长期定时机制：dashboard-api 用 `--status-file`，快照约 24h 后会再次超出 freshness 阈值。真正实时需要给采集器加定时刷新（需改部署/容器挂载，超本卡范围），建议另开卡。\n- 未执行 `bootstrap-ecs.sh` 本身：ECS 部署副本无 git 仓库，脚本设计前提不成立；采用卡面 §3.3 退化路径中「重建数据 + 让 API 重读」的等价做法，未动 `.env` 任何身份密钥，未执行 `--purge`。\n\n## 回滚\n如需回退数据快照：`cp /home/workbuddy/dashboard-p3/status.json.bak-20261211-125616 /home/workbuddy/dashboard-p3/status.json`（≤60s 后 API 自动重读）。",
+  "error": "",
+  "declared_paths": [
+    "deploy",
+    "docs",
+    "scripts"
+  ],
+  "changed_files": [
+    "docs/assets/e2e-dashboard-T0782-20261211.png",
+    "scripts/e2e_playwright.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "2ec14a0c14ab4792b953f3857a5f23ea"
+}
