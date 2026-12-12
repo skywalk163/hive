@@ -19,7 +19,12 @@ PORT="${PORT:-${HIVE_DASHBOARD_PORT:-8787}}"
 # 绑定地址：默认 0.0.0.0（局域网可访问）。收回本机：HIVE_DASHBOARD_HOST=127.0.0.1
 HOST="${HIVE_DASHBOARD_HOST:-0.0.0.0}"
 # 20s 节拍保留（T-0354 只在「序号变了」时才真正重写快照，节拍本身不改）。
+# T-0799：节拍到了也**不一定** fork status —— 先比本地事件水位，没事件就只 touch
+# 心跳，status 内部那 ~22 个 git 一个都不起。水位判据见 watermark()。
 INTERVAL="${INTERVAL:-20}"
+# 保底强制刷新：连续跳过这么多拍后无条件跑一次 status，防水位机制自身出错时把
+# 看板永久冻住。HIVE_DASH_FORCE_EVERY=1 等于退回「每拍都 fork」的旧行为。
+FORCE_EVERY="${HIVE_DASH_FORCE_EVERY:-10}"
 DASH="$DIR/dashboard"
 STATUS="$DASH/status.json"
 # 刷新循环心跳：每次 tick 都 touch，即使快照内容没变。serve.py 的
@@ -115,7 +120,96 @@ print(max(1.0, base + random.uniform(-spread, spread)))
 PY
 }
 
+# 上次真正渲染快照时记下的水位（与心跳同名前缀，命中 .gitignore 的
+# `dashboard/status.json.tmp*`，不给协调仓留未跟踪垃圾）。
+WMARK="$STAMP.wm"
+
+# 事件水位：一次极廉价的本地读取，**不碰 git、不联网**。
+# 三个来源，任何一个前进都算「有新事件」：
+#   1) 协调仓 git 内部目录里的同步记账 hive_sync_state.json（lsdb_seq，T-0353/T2）；
+#   2) 本地 main / HEAD 提交号（claim / res / close / land 都会推进它）；
+#   3) P2 store（SQLite）的 meta.last_seq（store 后端的 claim/res/close 事件序号）。
+# 读不出（不是 git 仓 / 残缺部署 / 旧目录布局）→ 打印空串：调用方退回「每拍都 fork」，
+# 宁可多跑一轮 status，也不能把看板冻在旧卡面上。
+watermark() {
+    python3 - "$HIVE" "${HIVE_STATE:-$HOME/.hive}" <<'PY' 2>/dev/null
+import json
+import os
+import sqlite3
+import sys
+
+repo, state = sys.argv[1], sys.argv[2]
+
+# git 内部目录：普通仓是 .git/，linked worktree 是 .git 里的一行 "gitdir: ..."。
+# 与 `git rev-parse --absolute-git-dir` 的口径一致（SyncThrottle 就落在那里）。
+gitdir = os.path.join(repo, ".git")
+if os.path.isfile(gitdir):
+    try:
+        with open(gitdir, encoding="utf-8") as fh:
+            line = fh.readline().strip()
+    except OSError:
+        line = ""
+    if line.startswith("gitdir:"):
+        target = line.split(":", 1)[1].strip()
+        gitdir = target if os.path.isabs(target) else os.path.join(repo, target)
+if not os.path.isdir(gitdir):
+    raise SystemExit(0)
+
+parts = []
+try:
+    with open(os.path.join(gitdir, "hive_sync_state.json"),
+              encoding="utf-8") as fh:
+        stated = json.load(fh)
+    if isinstance(stated, dict):
+        parts.append("s=%s" % stated.get("lsdb_seq", ""))
+except (OSError, ValueError):
+    pass
+for name in ("refs/heads/main", "HEAD"):
+    try:
+        with open(os.path.join(gitdir, name), encoding="utf-8") as fh:
+            parts.append("%s=%s" % (name[0], fh.read().strip()))
+    except OSError:
+        pass
+for db in (os.path.join(state, "cluster", "hive.db"),
+           os.path.join(state, "hive.db")):
+    if not os.path.isfile(db):
+        continue
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % db, uri=True, timeout=1.0)
+        try:
+            row = con.execute(
+                "select value from meta where key='last_seq'").fetchone()
+        finally:
+            con.close()
+        parts.append("d=%s" % (row[0] if row else ""))
+    except sqlite3.Error:              # 缺表 / 被锁 / 旧库：这一项缺席即可
+        pass
+    break
+print(";".join(parts))
+PY
+}
+
 refresh() {
+    # T-0799 事件闸：fork **之前**先比水位。status 一轮内部要起 ~22 个 git，
+    # T-0354 的落盘节流只在它**跑完之后**才判「序号没变就别 mv」——fork 白省。
+    force_every="${FORCE_EVERY:-10}"
+    case "$force_every" in
+        "" | *[!0-9]*) force_every=10 ;;
+    esac
+    [ "$force_every" -lt 1 ] && force_every=1
+    skipped="${SKIP_TICKS:-0}"
+    wm="$(watermark)"
+    last_wm=""
+    if [ -f "$WMARK" ]; then
+        IFS= read -r last_wm <"$WMARK" 2>/dev/null || true
+    fi
+    if [ -n "$wm" ] && [ "$wm" = "$last_wm" ] && [ -s "$STATUS" ] \
+        && [ "$skipped" -lt $((force_every - 1)) ]; then
+        # 水位没动 = 没有新 claim/res/close/对账 → 不 fork，只留心跳证据。
+        SKIP_TICKS=$((skipped + 1))
+        : >"$STAMP" 2>/dev/null || true
+        return 0
+    fi
     # tmp 名带 $$：多个实例（历史上真出现过）共用一个 status.json.tmp 时会互相踩——
     # A 写完、B 的失败分支把它 rm 掉、A 再去 mv 就报「stat 失败: 没有那个文件或目录」，
     # 这种错误会以每秒上百行的速度灌进日志（实测灌到 338MB）。各写各的 tmp 就没有竞争。
@@ -137,6 +231,15 @@ refresh() {
         # 序号或内容变了 / 首次 / 旧后端没有序号：整份替换（宁可多写也不漏变化）。
         mv -f "$tmp" "$STATUS" 2>/dev/null || rm -f "$tmp"
     fi
+    # 记下本次真正渲染时的水位：status 自己可能推进同步记账，所以**跑完再读**，
+    # 否则下一拍会把「自己造成的位移」当成新事件，白 fork 一次。
+    SKIP_TICKS=0
+    wm_after="$(watermark)"
+    if [ -n "$wm_after" ]; then
+        printf '%s\n' "$wm_after" >"$WMARK" 2>/dev/null || true
+    else
+        rm -f "$WMARK" 2>/dev/null || true
+    fi
     # 心跳独立于快照内容：刷新循环活着就要留下证据（serve.py 用它判「停摆」）。
     : >"$STAMP" 2>/dev/null || true
 }
@@ -151,6 +254,8 @@ refresh_ci() {
     fi
 }
 
+# T-0799：连续跳过 fork 的拍数（保底强制的计数；进程内有效，重启从 0 起算）。
+SKIP_TICKS=0
 refresh || true
 # 先让 serve.py 能起来，再补 CI 状态：ci-check.sh 最长要 15s（python 的 urlopen
 # timeout），放在 serve.py 启动之前会把"服务就绪"拖过 dashboard-service.sh 的等待窗口。
