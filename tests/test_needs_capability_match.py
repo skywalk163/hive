@@ -85,7 +85,11 @@ def test_doctor_lists_dead_needs_even_done(world):
     card_path.write_text(text, encoding="utf-8")
     subprocess.run(["git", "-C", str(world.hive1), "add", "tasks/T-3001.md"],
                    check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(world.hive1), "commit", "-qm", "done T-3001"],
+    # 临时仓没有全局 git 身份（CI/容器常见），按本仓测试惯例就地注入，
+    # 否则 `git commit` 直接 128 "Author identity unknown"。
+    subprocess.run(["git", "-C", str(world.hive1),
+                    "-c", "user.email=t@t", "-c", "user.name=t",
+                    "commit", "-qm", "done T-3001"],
                    check=True, capture_output=True)
     subprocess.run(["git", "-C", str(world.hive1), "push", "-q", "origin", "HEAD:main"],
                    check=True, capture_output=True)
