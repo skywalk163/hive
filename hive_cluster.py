@@ -612,6 +612,14 @@ class Config:
                                           bool(saved.get("sync", True)))
         else:
             self.sync_enabled = bool(kw.get("sync_enabled"))
+        # T-0800：纯本地同步模式。默认关（现有部署行为一个字不变）；
+        # 看板机 / 慢盘机显式开。开了之后 RepoSyncAgent 的事件循环与
+        # 本地对账都不再发网络 git，远端新鲜度只靠 T2 定时兜底。
+        if kw.get("sync_local_only") is None:
+            self.sync_local_only = _env_bool(
+                SYNC_LOCAL_ONLY_ENV, bool(saved.get("sync_local_only", False)))
+        else:
+            self.sync_local_only = bool(kw.get("sync_local_only"))
         if kw.get("mcp_enabled") is None:
             self.mcp_enabled = _env_bool("HIVE_MCP_HTTP",
                                          bool(saved.get("mcp", False)))
@@ -777,6 +785,7 @@ class Config:
             "allow_forced_promote": bool(self.allow_forced_promote),
             "strict_store_freshness": bool(self.strict_store_freshness),
             "sync": bool(self.sync_enabled),
+            "sync_local_only": bool(self.sync_local_only),
             "mcp": bool(self.mcp_enabled),
             "mcp_port": self.mcp_port,
             "mcp_bind": self.mcp_bind,
@@ -1153,6 +1162,28 @@ def _git_capture(cmd: list, timeout: float, env=None) -> tuple:
 EVENT_SYNC_MIN_ENV = "HIVE_CLUSTER_EVENT_SYNC_MIN_S"
 DEFAULT_EVENT_SYNC_MIN_S = 180.0
 
+# T-0800：纯本地同步模式。开了之后事件驱动这条线一个网络 git 都不发。
+#
+# 现场：8 个代码仓交替触发 repo.updated，15s 一 tick 就有一个仓进窗口，
+# 60s 实测 11 次 `git fetch --prune origin` + 7 次 `ls-remote`（峰值 2 并发）。
+# per-repo 180s 防抖挡不住「这一轮是 A、下一轮是 B」的交替，于是慢盘上
+# git I/O 长期打满。事件驱动本来只为「尽快看到别人的提交」，不需要每轮都
+# 去远端问一遍：远端新鲜度交给 T0/T1 事件 + T2 定时兜底（默认 300s 一次，
+# 那一次照常走网络）。
+SYNC_LOCAL_ONLY_ENV = "HIVE_CLUSTER_SYNC_LOCAL_ONLY"          # 1/0，默认 0
+SYNC_TICK_ENV = "HIVE_CLUSTER_SYNC_TICK_S"                    # 事件循环拍子
+DEFAULT_SYNC_TICK_S = 15.0
+SYNC_RECONCILE_ENV = "HIVE_CLUSTER_SYNC_RECONCILE_S"          # T2 对账周期
+DEFAULT_SYNC_RECONCILE_S = 300.0
+# T2 兜底那次对账是否走网络，以及它的周期；设 0 = 纯本地模式下彻底不联网
+SYNC_T2_REMOTE_ENV = "HIVE_CLUSTER_SYNC_T2_REMOTE_S"
+DEFAULT_SYNC_T2_REMOTE_S = 300.0
+# 纯本地模式下的**全局**同步节奏（跨仓）。per-repo 180s 防抖不跨仓，
+# 8 个仓轮着来还是能被绕过；这里再加一道全局限速，被挡下的仓进 pending，
+# 下一拍补上（不丢事件）。0 = 关闭。
+SYNC_GLOBAL_MIN_ENV = "HIVE_CLUSTER_SYNC_GLOBAL_MIN_S"
+DEFAULT_SYNC_GLOBAL_MIN_S = 30.0
+
 
 class RepoSyncAgent:
     """P0 轻量代码同步器：消费 repo.updated 事件 + 5 分钟游标补偿。
@@ -1179,11 +1210,33 @@ class RepoSyncAgent:
         self._inflight: set[str] = set()
         self.event_min_interval_s = max(
             0.0, _env_float(EVENT_SYNC_MIN_ENV, DEFAULT_EVENT_SYNC_MIN_S))
+        # T-0800：模式与节奏。纯本地模式下事件驱动那条线只读本地 ref，
+        # 一个网络 git 都不发；T2 兜底（默认 300s 一次对账）照常走网络。
+        self.local_only = bool(getattr(self.config, "sync_local_only", False))
+        self.tick_s = max(1.0, _env_float(SYNC_TICK_ENV, DEFAULT_SYNC_TICK_S))
+        self.reconcile_interval_s = max(
+            self.tick_s, _env_float(SYNC_RECONCILE_ENV,
+                                    DEFAULT_SYNC_RECONCILE_S))
+        self.t2_remote_interval_s = (
+            max(0.0, _env_float(SYNC_T2_REMOTE_ENV, DEFAULT_SYNC_T2_REMOTE_S))
+            if self.local_only else 0.0)
+        # 纯本地模式下 per-repo 防抖会被 8 仓交替绕过，再加一道跨仓全局限速。
+        self.event_global_min_interval_s = (
+            max(0.0, _env_float(SYNC_GLOBAL_MIN_ENV,
+                                DEFAULT_SYNC_GLOBAL_MIN_S))
+            if self.local_only else 0.0)
+        self._last_sync_at = 0.0
+        # 被全局限速挡下的仓：下一拍补，事件不丢。
+        self._pending: dict[str, str] = {}
         saved = _read_json(self.state_path, {}) or {}
         self._state = saved if isinstance(saved, dict) else {}
         self._state.setdefault("repos", {})
         self._last_event_id = str(self._state.get("last_event_id") or "")
         self._last_reconcile = 0.0
+        # 纯本地模式下「上次走网络的对账」从启动时刻算起：启动那一轮补偿
+        # 只读本地 ref，T2 网络兜底要在 t2_remote_interval_s 之后才发生，
+        # 否则一启动就 8 个仓各发一次 ls-remote，等于没开这个开关。
+        self._last_remote_reconcile = _now() if self.local_only else 0.0
 
     # -- 生命周期 ---------------------------------------------------------- #
     def start(self) -> None:
@@ -1193,6 +1246,11 @@ class RepoSyncAgent:
         if not (self.config.hive_dir / ".git").exists():
             _log(f"sync: {self.config.hive_dir} 不是 git 仓，跳过")
             return
+        if self.local_only:
+            _log("sync: 纯本地模式（HIVE_CLUSTER_SYNC_LOCAL_ONLY=1）：事件驱动"
+                 "与本地对账都不发网络 git；T2 兜底"
+                 + (f"每 {self.t2_remote_interval_s:g}s 走一次网络"
+                    if self.t2_remote_interval_s > 0 else "已关闭（永不联网）"))
         self._thread = threading.Thread(target=self._loop, name="hive-repo-sync",
                                         daemon=True)
         self._thread.start()
@@ -1214,18 +1272,33 @@ class RepoSyncAgent:
                 # T-0541：暴露节流配置和在飞仓，便于看板/诊断确认节流已生效。
                 "event_min_interval_s": self.event_min_interval_s,
                 "inflight": sorted(self._inflight),
+                # T-0800：纯本地模式的可见性。判据要「60 秒内网络 git 为 0」，
+                # 就必须能从状态里看出模式开没开、T2 什么时候会走网络、
+                # 有没有仓被全局限速压住等下一拍。
+                "local_only": bool(self.local_only),
+                "tick_s": self.tick_s,
+                "reconcile_interval_s": self.reconcile_interval_s,
+                "t2_remote_interval_s": self.t2_remote_interval_s,
+                "event_global_min_interval_s": self.event_global_min_interval_s,
+                "last_remote_reconcile": (_iso(self._last_remote_reconcile)
+                                          if self._last_remote_reconcile else ""),
+                "pending": sorted(self._pending),
             }
 
     # -- 主循环 ------------------------------------------------------------ #
     def _loop(self) -> None:
         # 启动先补偿一轮，避免“关机期间漏掉的事件”等 5 分钟。
+        # T-0800：纯本地模式下这一轮只读本地 ref（见 __init__ 里
+        # _last_remote_reconcile 的初值），不会一启动就打 8 次 ls-remote。
         self._safe_tick(reconcile=True)
-        while not self._stop.wait(15):
-            self._safe_tick(reconcile=(_now() - self._last_reconcile) >= 300)
+        while not self._stop.wait(self.tick_s):
+            self._safe_tick(reconcile=(_now() - self._last_reconcile)
+                            >= self.reconcile_interval_s)
 
     def _safe_tick(self, reconcile: bool = False) -> None:
         try:
             self._consume_events()
+            self._drain_pending()
             if reconcile:
                 self._reconcile()
             self._last_run = _now()
@@ -1262,6 +1335,11 @@ class RepoSyncAgent:
                 # 真同步；跳过的事件仍推进游标，避免下一 tick 重复处理。
                 if not self._event_need_sync(name, target):
                     continue
+                # T-0800：纯本地模式下的跨仓全局限速。被挡下的仓进 pending，
+                # 下一拍（_drain_pending）补上——事件仍然不丢，只是节奏变慢。
+                if not self._global_gate_ok():
+                    self._pending[name] = target
+                    continue
                 self._sync_repo(name, target)
             self._last_event_id = str(ev.get("id") or self._last_event_id)
             self._save()
@@ -1292,11 +1370,59 @@ class RepoSyncAgent:
             return False
         return True
 
+    def _global_gate_ok(self) -> bool:
+        """T-0800：跨仓的同步节奏闸门（只在纯本地模式生效）。
+
+        per-repo 的 180s 防抖能挡住「同一个仓刷屏」，挡不住「A 完了轮到 B」：
+        8 个仓交替触发时仍然是每 15s 一拍都有活干。纯本地模式下再加一道
+        跨仓限速，把「每 60 秒 sync 次数」压到 1~2 次；被挡下的仓进
+        `_pending`，`_drain_pending` 下一拍补上。
+        """
+        gap = self.event_global_min_interval_s
+        if gap <= 0:
+            return True
+        with self._lock:
+            last = self._last_sync_at
+        return (_now() - last) >= gap
+
+    def _drain_pending(self) -> None:
+        """把被全局限速挡下的仓补一轮（每拍至多一个，受同一个闸门约束）。"""
+        if not self._pending:
+            return
+        if not self._global_gate_ok():
+            return
+        name, target = next(iter(self._pending.items()))
+        with self._lock:
+            if name in self._inflight:
+                return
+        self._pending.pop(name, None)
+        cur = (self._state.get("repos") or {}).get(name) or {}
+        # 终态（ahead/diverged）且 target 没变：重跑只会撞同一堵墙，
+        # 与 `_event_need_sync` 的口径一致。
+        if (target and str(cur.get("target") or "") == target
+                and str(cur.get("status") or "") in ("ahead", "diverged")):
+            return
+        self._sync_repo(name, target)
+
     # -- 补偿 -------------------------------------------------------------- #
-    def _reconcile(self) -> None:
+    def _reconcile(self, *, remote: bool | None = None) -> None:
+        """T2 对账：全量扫一遍所有仓。
+
+        T-0800：纯本地模式下 `remote=None` 由 `_t2_remote_due()` 决定这一轮
+        走不走网络 ——
+          * 走网络（T2 兜底）：`_remote_head` 用 `git ls-remote`，同步带 fetch；
+          * 不走（常规/被关掉 T2）：`_remote_head` 只读本地
+            `refs/remotes/origin/main`，`_sync_one_repo(allow_remote=False)`。
+        默认 300s 一次，与改动前的周期一致。
+        """
         self._last_reconcile = _now()
+        if remote is None:
+            remote = self._t2_remote_due()
+        if self.local_only and remote:
+            self._last_remote_reconcile = _now()
+        allow_remote = (not self.local_only) or bool(remote)
         for name, path in self._repos().items():
-            target = self._remote_head(path)
+            target = self._remote_head(path, local=not allow_remote)
             if not target:
                 continue
             cur = (self._state.get("repos") or {}).get(name) or {}
@@ -1324,7 +1450,21 @@ class RepoSyncAgent:
                 # diverged 同样是终态：分叉要人来裁决，远端没变之前每轮重跑
                 # merge 只会反复撞同一堵墙（lightprism 就是这种）。
                 continue
-            self._sync_repo(name, target)
+            self._sync_repo(name, target, allow_remote=allow_remote)
+
+    def _t2_remote_due(self) -> bool:
+        """T-0800：这一轮 T2 对账要不要走网络。
+
+        非纯本地模式恒为 True（老行为）；纯本地模式下按
+        `HIVE_CLUSTER_SYNC_T2_REMOTE_S` 计时（0 = 永不联网）。
+        """
+        if not self.local_only:
+            return True
+        if self.t2_remote_interval_s <= 0:
+            return False
+        with self._lock:
+            last = self._last_remote_reconcile
+        return (_now() - last) >= self.t2_remote_interval_s
 
     def _repos(self) -> dict:
         h = self._hive_obj()
@@ -1351,21 +1491,30 @@ class RepoSyncAgent:
         return self._hive
 
     # -- 单仓 -------------------------------------------------------------- #
-    def _sync_repo(self, name: str, target: str = "") -> None:
+    def _sync_repo(self, name: str, target: str = "",
+                   allow_remote: bool | None = None) -> None:
         # T-0541：在飞标志。_lock 只保证同一时刻一个线程在跑，却挡不住
         # 「刚跑完又被下一条事件叫起来」；_event_need_sync 用这个集合把
         # 正在跑的仓排除掉。finally 保证异常路径也释放，不会永久钉住。
+        #
+        # T-0800：allow_remote 不传就按模式定 —— 纯本地模式下事件驱动这条线
+        # 一律不碰网络（`_sync_one_repo` 里 fetch_if_changed / ls-remote /
+        # fetch 全部跳过，只用本地 origin/* ref 做三态判定与 ff）。
+        if allow_remote is None:
+            allow_remote = not self.local_only
         with self._lock:
             if name in self._inflight:
                 return
             self._inflight.add(name)
+            self._last_sync_at = _now()
         try:
-            self._sync_repo_locked(name, target)
+            self._sync_repo_locked(name, target, allow_remote=allow_remote)
         finally:
             with self._lock:
                 self._inflight.discard(name)
 
-    def _sync_repo_locked(self, name: str, target: str = "") -> None:
+    def _sync_repo_locked(self, name: str, target: str = "",
+                          *, allow_remote: bool = True) -> None:
         """真正跑一轮 git（由 `_sync_repo` 持有在飞标志后调用）。"""
         with self._lock:
             repos = self._repos()
@@ -1377,7 +1526,13 @@ class RepoSyncAgent:
             if h is None:
                 return
             try:
-                res = h._sync_one_repo(name, path)
+                # T-0800：只有「纯本地」这条新路径才显式传 allow_remote=False。
+                # 老路径保持原调用形状（`h._sync_one_repo(name, path)`），
+                # 不打破既有测试/第三方里按两参数写的替身。
+                if allow_remote:
+                    res = h._sync_one_repo(name, path)
+                else:
+                    res = h._sync_one_repo(name, path, allow_remote=False)
             except Exception as exc:  # noqa: BLE001
                 self._record(name, str(path), "error", target, str(exc))
                 return
@@ -1429,7 +1584,20 @@ class RepoSyncAgent:
         return out.strip() if rc == 0 else ""
 
     @staticmethod
-    def _remote_head(repo: Path) -> str:
+    def _remote_head(repo: Path, *, local: bool = False) -> str:
+        """origin 主线的 SHA。
+
+        `local=True` 时只读本地 `refs/remotes/origin/*`（T-0800 纯本地模式），
+        一个网络 git 都不发：`git rev-parse` 是纯本地读 ref，和
+        `_sync_one_repo` 选 remote_ref 的顺序保持完全一致（先 main 后 master），
+        所以三态判定看到的是同一对 sha。
+        """
+        if local:
+            for ref in ("refs/remotes/origin/main", "refs/remotes/origin/master"):
+                sha = RepoSyncAgent._git_rev(repo, ref)
+                if sha:
+                    return sha
+            return ""
         rc, out, _err = _git_capture(
             ["git", "-C", str(repo), "-c", "credential.helper=",
              "ls-remote", "origin",
