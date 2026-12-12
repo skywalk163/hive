@@ -2,6 +2,14 @@
 
 ## 未发布 — 2026-12-11（T-0767 ~ T-0770）
 
+### Added
+
+- **路径漏登的流程闸门**（T-0797）：`hive submit` 现在默认拒绝「diff 里出现、
+  卡面 paths 没写」的文件，除非卡面显式 `allow_outside_paths: [...]`（放行了哪几个
+  文件会写进结果 `outside_allow_used`，`hive result` 可见）；卡面 paths 相对「新增该卡」
+  的提交被改动时，结果里留 `paths_amended: {added, removed, at, by}`；`hive task new`
+  新增 `--paths-from-commit <sha>` / `--paths-from-diff` 从已有改动反推 paths，减少手算漏项。
+
 > 一次「协调仓别再线性膨胀」的组合拳：先量清楚能清多少、再给 prune 补上清自己的模式，
 > 顺手把「浅拉」和「切轮」两条治本路线写成可执行的文档与脚本。
 
