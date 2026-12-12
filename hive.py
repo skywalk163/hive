@@ -11582,6 +11582,71 @@ def cmd_repo(args) -> None:
     raise HiveError(f"未知 repo 动作: {action}")
 
 
+_VERIFY_CJK_RE = re.compile(
+    r"[\u3400-\u4dbf\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]")
+_VERIFY_PROSE_VERBS = (
+    "启动", "确认", "检查", "跑一遍", "验证", "确保", "观察", "等待",
+    "看一眼", "看下", "统计", "测量", "复现", "比对一下",
+)
+_VERIFY_ASSERT_WORDS = (
+    "实例数为0", "实例数为 0", "实例数=0", "不变", "除外", "为0", "为 0",
+    "至少", "均为", "等于0", "等于 0", "不应", "必须",
+)
+
+
+def lint_verify_command(cmd: str) -> str:
+    """`verify` 里一条命令的静态体检；合法返回空串，不合法返回人话原因（T-0801）。
+
+    原则：verify 只放**可执行命令**，口径说明写进 body。两道闸：
+    1. 中文/全角字符 —— 说明混进命令（shell 会把中文当命令名，argparse 会当多余参数）；
+    2. 以「启动/确认/检查/跑一遍…」开头，或含「不变/为0/至少…」这类断言口吻。
+    """
+    text = str(cmd or "").strip()
+    if not text:
+        return "空命令"
+    m = _VERIFY_CJK_RE.search(text)
+    if m:
+        snippet = text[max(0, m.start() - 12):m.start() + 14]
+        return (f"混入中文/全角字符（“…{snippet}…”）：verify 只放可执行命令，"
+                f"口径说明请写进 body")
+    head = text
+    while re.match(r"^[A-Za-z_][A-Za-z0-9_]*=\S*\s+", head):
+        head = head.split(None, 1)[1]
+    first = (head.split() or [""])[0]
+    for verb in _VERIFY_PROSE_VERBS:
+        if first.startswith(verb):
+            return (f"以描述性动词 {first!r} 开头，不是可执行程序"
+                    f"（想描述口径就写进 body）")
+    for word in _VERIFY_ASSERT_WORDS:
+        if word in text:
+            return (f"含断言口吻 {word!r}；verify 只放命令，"
+                    f"“成立/不成立”的说明属于 body")
+    return ""
+
+
+def verify_lint_suggestion(cmd: str) -> str:
+    """给坏命令一条可直接粘贴的合法形式（取第一个中文前的命令前缀）。"""
+    text = str(cmd or "").strip()
+    prefix = _VERIFY_CJK_RE.split(text, 1)[0].strip()
+    # 中文说明前面常留一个裸数字（「60秒内」的 60），它不是命令参数，去掉。
+    prefix = re.sub(r"(\s+\d+)+$", "", prefix).strip()
+    if prefix and lint_verify_command(prefix) == "":
+        return prefix
+    return "python3 -m pytest -q tests/test_xxx.py"
+
+
+def lint_verify_commands(commands, prose: bool = False) -> list[tuple[str, str]]:
+    """批量体检；`prose=True`（--verify-prose）时全部放行（T-0801）。"""
+    if prose:
+        return []
+    bad: list[tuple[str, str]] = []
+    for cmd in (commands or []):
+        reason = lint_verify_command(cmd)
+        if reason:
+            bad.append((str(cmd), reason))
+    return bad
+
+
 def cmd_task(args) -> None:
     h = Hive(args.dir)
     if args.action == "list":
@@ -11740,8 +11805,25 @@ def cmd_task(args) -> None:
         log(f"从{'提交 ' + str(from_commit) if from_commit else ''}"
             f"{' / ' if from_commit and from_diff else ''}"
             f"{'当前 diff' if from_diff else ''}反推 paths：{len(paths)} 个文件")
+    # T-0801：verify 只准放可执行命令。坏判据必须在**建卡这一刻**拦下，
+    # 而不是等 worker 跑完半小时才看到「verify 未通过」。
+    verify_cmds = [str(c) for c in (args.verify or [])]
+    verify_prose = bool(getattr(args, "verify_prose", False))
+    bad_verify = lint_verify_commands(verify_cmds, prose=verify_prose)
+    if bad_verify:
+        lines = []
+        for i, (cmd, reason) in enumerate(bad_verify, 1):
+            lines.append(
+                f"  第 {i} 条：{cmd!r}\n"
+                f"    原因：{reason}\n"
+                f"    合法形式（可直接粘贴）：{verify_lint_suggestion(cmd)}")
+        raise HiveError(
+            "verify 里有不像可执行命令的条目（T-0801）：\n" + "\n".join(lines) +
+            "\n修法：把可执行命令留在 verify，口径说明移到 body；"
+            "确需人工口径判据请加 --verify-prose（卡面会留 verify_prose: true，"
+            "让总控一眼看出不是机器判据）。")
     draft = {
-        "paths": paths, "verify": args.verify or [],
+        "paths": paths, "verify": verify_cmds,
         "needs": args.needs or [], "depends_on": args.depends or [],
         "priority": prio, "complexity": args.complexity or "",
     }
@@ -11753,13 +11835,16 @@ def cmd_task(args) -> None:
         "state": "ready", "owner": None, "agent": None, "priority": prio,
         **({"project": project} if project != DEFAULT_PROJECT else {}),
         **({"series": series_name} if series_name else {}),
-        "needs": args.needs or [], "paths": paths, "verify": args.verify or [],
+        "needs": args.needs or [], "paths": paths, "verify": verify_cmds,
         "depends_on": args.depends or [], "fresh": False, "lease_minutes": lease,
         "timeout_minutes": timeout, "created": iso(),
         "max_retries": args.max_retries,
     }
     if args.complexity:
         card["complexity"] = args.complexity
+    # 显式 --verify-prose 才写：这是「人工口径判据」的可见标记，不是默认行为。
+    if verify_prose:
+        card["verify_prose"] = True
     # series_role 缺省 main：只在显式声明了非默认角色时才写卡面。
     if series_name and series_role and series_role != "main":
         card["series_role"] = series_role
@@ -13439,6 +13524,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="new 用：从当前工作区（含未跟踪）反推改动文件，并入 --paths"
                         "（T-0797）")
     s.add_argument("--verify", action="append")
+    s.add_argument("--verify-prose", dest="verify_prose", action="store_true",
+                   help="new 用：显式放行「人工口径判据」（不过静态体检），"
+                        "卡面会写 verify_prose: true（T-0801）")
     s.add_argument("--verify-requires", dest="verify_requires", nargs="*",
                    help="判据运行环境，如 torch avx2 posix；机器显式声明缺该能力时不派单")
     s.add_argument("--machine", action="append", metavar="REQ",
