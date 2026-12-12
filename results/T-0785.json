@@ -1,0 +1,67 @@
+{
+  "task": "T-0785",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0785",
+  "base": "main",
+  "head": "ce57b57d37e30271ddfad3b23a69f86cdd434d76",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T15:18:26+08:00",
+  "finished_at": "2026-12-12T15:40:40+08:00",
+  "duration_s": 1334.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_原始字符串与Windows路径.py tests/unit/test_原生腿_R11C_数据高级.py",
+      "code": 0,
+      "tail": [
+        "11.00s call     tests/unit/test_原生腿_R11C_数据高级.py::Test中国传统节日::test_O0_公历节日_对拍",
+        "10.94s call     tests/unit/test_原生腿_R11C_数据高级.py::Test中国行政区划::test_O0_城市列表_对拍",
+        "10.43s call     tests/unit/test_原始字符串与Windows路径.py::test_目录大小_原始字符串命中_普通字面量归零_原生腿",
+        "10.01s call     tests/unit/test_原生腿_R11C_数据高级.py::Test中国行政区划::test_O0_区县列表_对拍",
+        "39 passed in 116.98s (0:01:56)"
+      ]
+    }
+  ],
+  "summary": "# T-0785 交付说明（doubao-win）\n\n## 0. 卡片继承关系（先说清楚不是我一个人做的）\n\n- 本卡 2026-12-12 12:2x 先在 macOS 机器上做过一版：`7ab65318 unassign T-0785`，\n  代码推到 `task/T-0785`（head `2ab9fb75`），当时**原生腿运行时未验证**（Apple clang 14\n  不支持不透明指针），因此把卡退回等 Windows / LLVM 15+ 机器。\n- 本轮我在这个 head 上接着做，新增 `ce57b57d3`：补两腿运行时双平台复验、修正转义口径文档、\n  加 2 条口径测试。**没有推翻前一位的实现**：`src/lexer.py` 的 `r` 前缀（含中文引号）保持原样。\n\n## 1. 领取过程（记录踩到的坑）\n\n- 协调仓落后 origin/main 7 个提交，且有本地未提交改动 `hive.py` / `mcp_cache.py`\n  （内容是 `prime_kinds` 空集不预热 + 三类 ref 存续集合，属别人的在途性能改动）。\n  用 `git pull --ff-only` 快进，**没有 stash、没有 reset、没有碰这两个文件**，改动原样保留。\n- `hive claim` 走 store 后端报「集群不可用/无主，HTTP None」（本机 8788 未监听，leader 在 fb98）。\n  按已知逃生口用 `HIVE_CLAIM_BACKEND=git` 领取成功，再 `hive assign T-0785 --agent doubao-win`。\n\n## 2. 改了什么（全部在卡面 paths 内）\n\n`ce57b57d3` 相对 `2ab9fb75`：\n\n| 文件 | 改动 |\n|---|---|\n| `docs/功能对标/语言缺陷账.md` | L-263 重写：补两平台运行时证据、改病灶描述、新增「证据边界（复核修正）」一节 |\n| `docs/syntax.md` | §字符串与转义：转义**只认小写**；`\\x` 不足两位丢反斜杠；`「…」「『…』` 是字面量；删掉错误的「`\\a`→BEL」说法 |\n| `docs/language/l0-core.md` | 字符串字面量表拆成三行（普通 / 中文引号字面量 / r 前缀） |\n| `tests/unit/test_原始字符串与Windows路径.py` | 8 → 10 条，新增两条钉口径的用例 |\n\n前一位（`2ab9fb75`）已完成、本轮未改的部分：`src/lexer.py` 中文引号前缀、\n`tests/unit/test_原生腿_R11C_数据高级.py` 的 `r\"…\"` 改法、`AGENTS.md` §别做。\n\n## 3. 两平台实测（同一条卡面 verify 命令）\n\n环境：Windows 10 10.0.19045 + `.venv` Python 3.13.14 + clang 22.1.8；\nFreeBSD 15.1-RELEASE-p1 + Python 3.12.13 + clang 19.1.7（`/tmp/T0785` 从 gitea 克隆）。\n\n| 平台 | 结果 |\n|---|---|\n| Windows 10 | **39 passed in 124.84s**（0 failed / 0 skip） |\n| FreeBSD 15.1 | **39 passed in 93.34s**（0 failed / 0 skip） |\n\n0 skip 很关键：新测试里原生腿用例只在 `clang < 15` 时 skip，两台机器分别 22 / 19，\n所以原生腿**真的编译执行了**，不是被 skip 冒名。\n\n### 病灶前后对拍（Windows 10，单条用例）\n\n| 时点 | 命令 | 结果 |\n|---|---|---|\n| 改前（main `1f517422a`，`TEMP=G:\\t`） | `pytest ...::test_O0_目录大小_受控目录` | **1 failed**：`实际=0 期望=18 diff=18` |\n| 改后（`task/T-0785`，`TEMP=G:\\t`） | 同一条 | **1 passed in 6.96s** |\n| 改前，但 `TEMP` 用系统默认 `C:\\Users\\skywalk\\AppData\\Local\\Temp` | 同一条 | **1 passed**（见第 4 节：这是卡面漏掉的边界） |\n\n## 4. 关键修正：卡面的「证据边界」判断是错的\n\n卡面写：默认 Windows runner 的临时目录 `C:\\Users\\…` 含 `\\U`/`\\A`，属同类破坏，\n所以「必须补 CI Windows job 日志，否则只能算本机 `TEMP=G:\\t` 特例」。\n\n**实测推翻了这一点**：\n\n- 词法层只认小写转义 `\\n \\t \\r \\uNNNN \\xNN \\0 \\\\ \\\"`。`\\U` `\\A` `\\T` 是大写，\n  根本不在表里，原样保留。\n- `\"C:\\Users\\x\"` 得到 `C:\\Usersx`，丢的是末尾 `\\x` 的反斜杠（`\\x` 后面没有两位十六进制），\n  不是 `\\U` 吃了字符。\n- 所以系统默认 TEMP 走 `C:\\Users\\skywalk\\AppData\\Local\\Temp` 时，旧代码**本来就不会红**——\n  我在 main 上跑那条用例，`1 passed`（7.73s）。卡面说「CI 上属同类破坏」，是把大写转义当成了病灶。\n\n结论：**CI Windows job 不能作为本卡复现证据**（它在旧代码上就不会红），这一条完成标准\n在逻辑上不成立。替代证据（更强）：\n\n1. 语言级探针表：任意含 `\\t`/`\\n`/`\\uXXXX` 的路径都会被改写（与机器无关）；\n2. POSIX 上建**名字里带真反斜杠**的目录 `win\\t\\U_path`：`目录大小(r\"…\")`=15、`目录大小(\"…\")`=**0**，\n   与 Windows 同源（这条不依赖 Windows 就能复现病灶）；\n3. 两平台两腿全绿（上表）。\n\n另外补一条口径：`「…」`/`『…』` 一直是**字面量**（不翻译转义），前一位的文档把它写成\n「普通字符串、按转义表翻译」是错的。我在 `syntax.md` / `l0-core.md` 改正，并加测试钉住——\n不改它的行为（改成翻译会静默改写既有中文引号正则/路径代码）。\n\n## 5. 完成标准逐条对照\n\n| 卡面条目 | 状态 |\n|---|---|\n| R11C 整文件全绿 | ✅ Windows 29 passed / FreeBSD 同；整轮 39 passed |\n| 新测试文件全绿 | ✅ 10 passed（两平台） |\n| Windows + 一台 POSIX 各自全绿、贴两腿输出 | ✅ 124.84s / 93.34s，0 skip |\n| CI Windows job 或第二台 Windows 日志 | ⚠️ **不适用**：见第 4 节，该 job 在旧代码上不红；已用语言级探针 + POSIX 真反斜杠复现替代。若仍要 CI 证据，只能证明「修复后不回归」，不是「病灶可复现」 |\n| 缺陷账 L-263「已修复」+ 日期 + 交付物 | ✅ 2026-12-12，含两平台证据与复现命令 |\n\n## 6. 未做 / 风险\n\n- 未加 `原始\"…\"` 中文前缀（`原始` 是常用标识符，紧跟字符串会有歧义；`r` 与 Python 同构）。\n- 原生腿只在 clang 22 / 19 上验过，未覆盖 LLVM 15–18 与 macOS。\n- `「…」` 保持字面量口径（见第 4 节末），如果团队想让它也翻译转义，需要单独一张卡并做兼容评估。\n- 工作区里 `hive.py` / `mcp_cache.py` 的在途改动我没有提交、没有还原。",
+  "error": "",
+  "declared_paths": [
+    "src/lexer.py",
+    "src/code_generator.py",
+    "src/code_generator_unified.py",
+    "src/llvm/codegen_typed.py",
+    "tests/unit/test_原始字符串与Windows路径.py",
+    "tests/unit/test_原生腿_R11C_数据高级.py",
+    "docs/syntax.md",
+    "docs/功能对标/语言缺陷账.md",
+    "AGENTS.md",
+    "docs/language/l0-core.md"
+  ],
+  "changed_files": [
+    "AGENTS.md",
+    "docs/language/l0-core.md",
+    "docs/syntax.md",
+    "docs/功能对标/语言缺陷账.md",
+    "docs/原生腿能力清单.json",
+    "docs/原生腿能力边界.md",
+    "src/lexer.py",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "stdlib/编码解码.light",
+    "tests/unit/test_llvm_bytes_split.py",
+    "tests/unit/test_原始字符串与Windows路径.py",
+    "tests/unit/test_原生腿_R11C_数据高级.py",
+    "tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py"
+  ],
+  "out_of_paths": [
+    "docs/原生腿能力清单.json",
+    "docs/原生腿能力边界.md",
+    "src/llvm/runtime_typed.c",
+    "stdlib/编码解码.light",
+    "tests/unit/test_llvm_bytes_split.py",
+    "tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py"
+  ],
+  "lease_id": "358438e355064d509c46592382fc0c8f",
+  "fence": 2
+}
