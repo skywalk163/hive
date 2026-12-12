@@ -1,0 +1,76 @@
+{
+  "task": "T-0791",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0791",
+  "base": "main",
+  "head": "1a6b45fec2c7f3fa5c2f5a968c606d0d28cc2ad8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T19:15:48+08:00",
+  "finished_at": "2026-12-12T20:56:53+08:00",
+  "duration_s": 6065.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_两腿输出口径.py",
+      "code": 0,
+      "tail": [
+        "2.54s call     tests/unit/test_两腿输出口径.py::test_两腿输出逐字节一致[\\u5d4c\\u5957\\u5bb9\\u5668-  \\u8f93\\u51fa([[1, 2], {\"a\": \"b\"}])\\n]",
+        "2.51s call     tests/unit/test_两腿输出口径.py::test_两腿输出逐字节一致[\\u6574\\u6570-  \\u8f93\\u51fa(42)\\n]",
+        "2.50s call     tests/unit/test_两腿输出口径.py::test_两腿输出逐字节一致[\\u6d6e\\u70b9-  \\u8f93\\u51fa(3.5)\\n]",
+        "2.44s call     tests/unit/test_两腿输出口径.py::test_两腿输出逐字节一致[\\u591a\\u53c2\\u6570-  \\u8f93\\u51fa(\\u771f, \\u5047, \\u7a7a)\\n]",
+        "17 passed in 59.43s"
+      ]
+    }
+  ],
+  "summary": "# T-0791 交付摘要：两腿 `输出` 统一光明字面（方案 A）\n\n## 裁决\n\n采用**方案 A**：`输出` / `打印` 统一走光明字面（`真/假/空`），与原生腿 `dv_print` 对齐。\n方案 B（原生腿改 Python 风格）被否：与中文语言定位冲突，且 `空` 无法用 Python 字面表达。\n\n配套口径（与原生腿 `dv_to_string` 的 depth 语义逐字节对齐）：\n\n| 值 | stdout |\n|---|---|\n| 顶层 `真/假/空` | `真` / `假` / `空` |\n| 容器内布尔 | `true` / `false` |\n| 容器内 `空` | `空` |\n| 容器内字符串 | 带引号（`'x'`） |\n| 列表 / 字典 | `[1, 2]` / `{'a': 1}` |\n\n## 做了什么\n\n1. **`src/code_generator.py`**：`输出` / `打印` 从裸 `print` 改为 `_light_output`；\n   预导在生成代码里发射 `_light_out_fmt`（递归格式化）与 `_light_output`（逐参数格式化后 print）。\n2. **`src/llvm/codegen_typed.py` / `src/llvm/runtime_typed.c`**：核对确认原生腿已是\n   `真/假/空` + 容器 `true/false` 口径，本次**无需改动**（两文件未改）。\n3. **新门禁 `tests/unit/test_两腿输出口径.py`**：八类值 + 比较表达式 + 容器内布尔/空/字符串\n   + 嵌套容器 + 多参数，两腿 stdout **原文**逐字节比对（不归一化），17 passed。\n4. **公共 helper `tests/unit/_对拍helper.py`**：收口 `解析输出`（旧断言归一）、\n   `解析浮点`/`解析浮点或文本`、`编译运行原生`、`跑转译腿`、`原始输出`/`两腿原始输出`。\n   至少 3 个既有对拍文件已改用：`test_原生腿_R11C_数据高级.py`、`test_原生腿_R13B_能力扩展.py`、\n   `test_T5a_数学统计排序_原生腿.py`（三文件实跑 59 passed / 1 skipped）。\n5. **文档 `docs/API_REFERENCE.md`**：新增「输出 / 打印 的字面口径（两腿一致）」表。\n6. **连带适配**（卡面 paths 未列，但不改会新增失败；已在 `task:T-0791` 频道说明）：\n   - `c_backend.py`：生成代码里的 `_light_output` 按 `输出` 处理、跳过 `_light_out_fmt/_light_output`\n     函数体，C 腿继续产出 `printf(\"%s%d\", ...)`（2 个 C 全链路用例恢复绿）。\n   - 历史断言读旧口径：`test_LH08`（`_lines` 归一）、`test_light_examples_run`、`test_with`、\n     `test_L075_L077`、`test_v34_syntax_sugar`、`test_括号整除取模`、`test_c_backend`、\n     `test_interface_aliases`、`test_l0_char_aliases_paradigm_ac`、`test_modifier_await_aliases`、\n     `test_break_continue_aliases`。\n\n## 验证\n\n```\npython -m pytest -q tests/unit/test_两腿输出口径.py        -> 17 passed\npython -m pytest -q 3 个改用 helper 的原生腿文件            -> 59 passed, 1 skipped\npython -m pytest -q 上述适配的 11 个文件                    -> 279 passed, 3 skipped\npython -m pytest -q tests/unit（全量，开工基线 18 failed / 5847 passed）\n  -> 17 failed / 5865 passed（失败数低于基线，无新增稳定失败；\n     `test_CI门禁有牙::test_反跑用例注入后真红` 在全量 xdist 并发下与嵌套 pytest 抢资源偶发红，\n     单独跑该文件 24 passed / 1 skipped）\n```\n\n## 注意\n\n- 转译腿的 `输出(真)` 从 `True` 变 `真`；依赖 `True/False/None` 字面的旧脚本/文档需同步\n  （卡面允许，已在 API_REFERENCE 写明）。\n- 卡面 paths 漏列了 `c_backend.py` 与 11 个断言文件（与 T-0797 同一类出题缺陷）；\n  `hive submit` 会记越界文件，非严格模式放行。",
+  "error": "",
+  "declared_paths": [
+    "src/code_generator.py",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_两腿输出口径.py",
+    "tests/unit/_对拍helper.py",
+    "docs/API_REFERENCE.md"
+  ],
+  "changed_files": [
+    "c_backend.py",
+    "docs/API_REFERENCE.md",
+    "src/code_generator.py",
+    "tests/unit/_对拍helper.py",
+    "tests/unit/test_L075_L077.py",
+    "tests/unit/test_LH08_内置名与语义.py",
+    "tests/unit/test_T5a_数学统计排序_原生腿.py",
+    "tests/unit/test_break_continue_aliases.py",
+    "tests/unit/test_c_backend.py",
+    "tests/unit/test_interface_aliases.py",
+    "tests/unit/test_l0_char_aliases_paradigm_ac.py",
+    "tests/unit/test_light_examples_run.py",
+    "tests/unit/test_modifier_await_aliases.py",
+    "tests/unit/test_v34_syntax_sugar.py",
+    "tests/unit/test_with.py",
+    "tests/unit/test_两腿输出口径.py",
+    "tests/unit/test_原生腿_R11C_数据高级.py",
+    "tests/unit/test_原生腿_R13B_能力扩展.py",
+    "tests/unit/test_括号整除取模.py"
+  ],
+  "out_of_paths": [
+    "c_backend.py",
+    "tests/unit/test_L075_L077.py",
+    "tests/unit/test_LH08_内置名与语义.py",
+    "tests/unit/test_T5a_数学统计排序_原生腿.py",
+    "tests/unit/test_break_continue_aliases.py",
+    "tests/unit/test_c_backend.py",
+    "tests/unit/test_interface_aliases.py",
+    "tests/unit/test_l0_char_aliases_paradigm_ac.py",
+    "tests/unit/test_light_examples_run.py",
+    "tests/unit/test_modifier_await_aliases.py",
+    "tests/unit/test_v34_syntax_sugar.py",
+    "tests/unit/test_with.py",
+    "tests/unit/test_原生腿_R11C_数据高级.py",
+    "tests/unit/test_原生腿_R13B_能力扩展.py",
+    "tests/unit/test_括号整除取模.py"
+  ],
+  "lease_id": "a4b1bf49d4694140a5ff5c16a1674a20"
+}
