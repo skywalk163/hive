@@ -1,0 +1,61 @@
+{
+  "task": "T-0803",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0803",
+  "base": "main",
+  "head": "661bbd4cc9ca9877ca11dfe138acecb032bb0549",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T20:50:26+08:00",
+  "finished_at": "2026-12-12T21:13:55+08:00",
+  "duration_s": 1410.0,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest tests/test_needs_capability_match.py -q",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 23.46s"
+      ]
+    }
+  ],
+  "summary": "# T-0803 交付说明\n\n## 做了什么\n\n### 1. 建卡校验 needs 词表\n\n- 新增 `needs_vocabulary()` / `lint_needs()`：`task new` 建卡前用当前 `agents/*.json` 的\n  `abilities | capabilities` 并集校验每个 needs 词。\n- 复合词（英文/中文逗号、顿号、分号、空白）直接拒绝，报错给拆好的两项建议。\n- 未知词默认拒绝，报错列出当前完整词表并说明「这张卡会永久派不出去」；\n  `--allow-unknown-needs` 显式放行，卡面写 `allow_unknown_needs: true` 与\n  `unknown_needs: [...]`，看板/体检可识别。\n- 没有任何 agent 登记时跳过未知词校验（保留 bootstrap 能力），复合词仍拒绝。\n\n### 2. dispatch 原因三分\n\n`Hive.dispatch` 不再把每台机器的 blocked 文案去重拼一句，而是按卡汇总：\n\n- `能力缺失：无机器声明该能力 X（词表里都没有；这张卡永远派不出去）` —— 真空/死词；\n- `能力缺失（a 缺 x、b 缺 y）` —— 词表有，但候选机器不齐；\n- `人工优先：有 N 台能做（...），但全是 manual/验收模式（等人工接手，不会自动派）`；\n- `仓不匹配：没有任何 agent 登记仓 X` 或 `仓不匹配（a,b 未登记 X）`。\n\n只有「所有能做这台卡的机器都被 manual/验收模式挡住」时才打人工优先，避免把\n「负载满/路径冲突」误报成 manual。\n\n### 3. doctor 死词清单\n\n`hive doctor` 汇总所有含未知 needs 词的卡（含历史 done 卡），一行列出\n`T-xxxx:word`，只报不改；超过 20 条截断。原来每张卡一条「需要能力…但没有 agent\n声明」的噪声告警被这条清单取代。\n\n### 4. 文档口径\n\n`docs/多机并行开发.md` 的建卡范例加醒目警示：写 `python pytest` 前先看机器画像，\n当前多数具备该能力的机器是 manual，等于只能人工接手；并加表说明\n`needs`（硬闸门）与 `verify_requires`（软闸门，只拦显式声明缺能力的机器）的相反语义。\n\n## 测试\n\n新增 `tests/test_needs_capability_match.py` 6 条：\n\n1. `code,verify` 复合词被拒；\n2. 未知词 `ssh` 被拒且提示 `--allow-unknown-needs`；\n3. 放行后卡面有 `allow_unknown_needs` / `unknown_needs`；\n4. 合法词 `python pytest` 通过；\n5. dispatch 三种原因各自可复现（manual、未知死词、仓无人登记）；\n6. doctor 能列出已 done 的死词卡。\n\n回归调整：`tests/conftest.py` 的 `add_task` 增 `allow_unknown` 开关；\n`tests/test_core.py::test_dispatch_ability`、`tests/test_compat.py::test_dispatch_routes_make_cards_to_make_agents`\n这两条**故意用未来能力词测 dispatch** 的用例显式加 `--allow-unknown-needs`，\n保持它们原本的断言不变。\n\n验证结果：\n\n- `pytest tests/test_needs_capability_match.py tests/test_core.py tests/test_compat.py -q`\n  → `187 passed, 1 skipped`；\n- `pytest tests/test_machine_preflight.py tests/test_dispatch_miss.py tests/test_dispatch_tracking.py tests/test_needs_capability_match.py -q`\n  → `80 passed`；\n- `py_compile hive.py` 通过。\n\n## 卡面修正（T-0797 机制留痕）\n\n新校验会让两条存量测试在 `task new` 阶段被拦（它们故意声明当时没人认领的能力词）。\n为保持测试原意，改了 `tests/conftest.py`、`tests/test_core.py`、`tests/test_compat.py`，\n已把这三个文件补进卡面 `paths`，并加 `allow_outside_paths: [tasks/T-0803.md]`\n让修好的卡面随分支落盘。未改任何历史任务卡。\n\n## 残余风险\n\n- 当前词表来自 `agents/*.json`；新机器接入前建卡若写了它将要声明的新词，仍会被拒，\n  需要 `--allow-unknown-needs` 或先登记机器。\n- `doctor` 的死词清单只覆盖当前 `cards()` 可见的卡；已 archive 且不在 `tasks/` 的\n  历史卡不在清单内。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "tests/test_needs_capability_match.py",
+    "tests/conftest.py",
+    "tests/test_core.py",
+    "tests/test_compat.py",
+    "docs/多机并行开发.md"
+  ],
+  "changed_files": [
+    "docs/多机并行开发.md",
+    "hive.py",
+    "tasks/T-0803.md",
+    "tests/conftest.py",
+    "tests/test_compat.py",
+    "tests/test_core.py",
+    "tests/test_needs_capability_match.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "tasks/T-0803.md"
+  ],
+  "outside_allow_used": [
+    "tasks/T-0803.md"
+  ],
+  "paths_amended": {
+    "added": [
+      "tests/conftest.py",
+      "tests/test_core.py",
+      "tests/test_compat.py"
+    ],
+    "removed": [],
+    "at": "2026-12-12T21:13:55+08:00",
+    "by": "trae-mac"
+  },
+  "lease_id": "62fc0a2af4e340178dff155837db7100"
+}
