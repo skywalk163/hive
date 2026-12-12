@@ -1,0 +1,66 @@
+{
+  "task": "T-0812",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0812",
+  "base": "main",
+  "head": "5046307eae56fcec8bf0a8fd574a25501051a689",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T23:40:09+08:00",
+  "finished_at": "2026-12-13T00:22:47+08:00",
+  "duration_s": 2558.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0812_compaction_retain_budget.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 36.62s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0402_压缩升级.py tests/test_T0486_压缩接线.py tests/test_T0453_压缩后续跑.py tests/test_T0423_长任务连贯性.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........................                                                [100%]",
+        "25 passed in 79.94s (0:01:19)"
+      ]
+    }
+  ],
+  "summary": "# T-0812 小结：压缩保留 0.16→0.20 + 分母改用真实模型窗口\n\n## 根因（两处叠加）\n\n1. `web服务器.造压缩配置` 只返回 `[上下文窗口: 己.上下文窗口, 阈值比例: 0.75, 保留条数: 10]`，窗口取的是 `HARNESS_MODEL_CONTEXT_WINDOW`（默认 32768），**不是当前会话模型的真实窗口**；界面统计却已用 `取显示窗口` 拿到 1M。\n2. 保留比例全链路 0.16：`压缩管理器` 默认、`压判断触发` 缺省（`窗口×0.16`）、`压缩配套.默认保留比例`。\n\n两处叠加 → 1M 会话按 32k/128k 算预算，压缩后只剩几万 token（用户实测 2%）。\n\n## 改了什么\n\n- `src/压缩E5.light`\n  - `压缩配置解析` 新增 `HARNESS_COMPACTION_RETAIN_RATIO`（默认 0.20），非法/越界（≤0 或 ≥阈值比例）回退 0.20；返回值带 `保留比例`。\n  - `压缩配置` 增 `保留比例` 属性并在 构造/状态 中透出。\n- `src/压缩.light`\n  - `压缩管理器.保留比例` 0.16 → 0.20，构造从统一解析取缺省。\n  - `检查并压缩详情` 新增 **压缩后自检**：`压缩前 - 折叠token + 摘要token < 窗口×0.19` 时返回 `原因=保留预算异常`、不落盘（宁可这轮不压，也不许只剩摘要）。\n- `src/压缩策略.light`：`目标token` 缺省改为 `整数(窗口 × 保留比例)`，保留比例缺省 0.20（读配置）。\n- `src/压缩配套.light`：`默认保留比例` 0.16 → 0.20。\n- `src/web服务器.light`\n  - `造压缩配置`：窗口改为 `取显示窗口(己.最近统计模型)`（内置目录 → jet-hub → env → 32768），取不到才回退 `己.上下文窗口`；带 `保留比例`（来自统一解析）。\n  - 同步 `/compact` 注释口径（0.16 → 0.20）。\n- `tests/test_T0402_压缩升级.py`：旧期望 `32768×0.16=5242` 改为 `6553`（32768×0.20）。\n\n## 验证（0.86 编译器口径：`LIGHT_MERGE=G:\\t\\lm086\\light-merge`）\n\n- 新增 `tests/test_T0812_compaction_retain_budget.py` → **5 passed**：\n  - 默认比例 0.20；1M → 保留预算 **200000**、阈值 **750000**；749999 不触发 / 750000 触发、目标 200000。\n  - env 0.25 → 预算 250000；非法 0 / 1.5 / abc / -0.1 → 回退 0.20。\n  - 小窗口 40000 → 预算 8000、阈值 30000（比例语义不变）。\n  - 内置目录 `deepseek-v4-pro` → `contextWindow=1000000`（证明真实窗口可拿）。\n  - 反跑：env 0.16 → 预算 160000（旧口径复现，确认病根）。\n- 回归：`test_T0402 / T0486 / T0453 / T0423` → **25 passed**；补跑 `test_T0407_收口接线` → **10 passed**。\n- 说明：本机 `light-merge` HEAD 是 0.4.4/v7（类体 `属性 X 等于 Y` 已收紧），直接跑会与本次无关地全红；0.86 口径下全绿。\n\n## 风险 / 边界\n\n- 固定 200k 不适用于小窗口：保留量仍是比例（0.20），32k 窗口保留 6.5k。\n- 阈值比例 0.75 未动；`/compact` 对外字段、压缩事件帧、`压缩到最近` 的工具配对保护未动。\n- `保留预算异常` 自检依赖 窗口×0.19 同口径；若未来改保留比例，需同步这条自检线。",
+  "error": "",
+  "declared_paths": [
+    "src/压缩.light",
+    "src/压缩E5.light",
+    "src/压缩策略.light",
+    "src/压缩配套.light",
+    "src/web服务器.light",
+    "src/代理.light",
+    "tests/test_T0812_compaction_retain_budget.py"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/压缩.light",
+    "src/压缩E5.light",
+    "src/压缩策略.light",
+    "src/压缩配套.light",
+    "tests/test_T0402_压缩升级.py",
+    "tests/test_T0812_compaction_retain_budget.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "tests/test_T0402_压缩升级.py"
+  ],
+  "outside_allow_used": [
+    "tests/test_T0402_压缩升级.py"
+  ],
+  "lease_id": "127ee714b25d447c83fc92eb256bb97b"
+}
