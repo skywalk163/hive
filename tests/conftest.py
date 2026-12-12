@@ -207,13 +207,16 @@ class World:
         self.hive(*args)
 
     def add_task(self, tid: str, title="任务", repo="light", paths=None,
-                 needs=None, depends=None, verify=None, base="main", body="测试任务"):
+                 needs=None, depends=None, verify=None, base="main", body="测试任务",
+                 allow_unknown=False):
         args = ["task", "new", "--id", tid, "--title", title, "--repo", repo,
                 "--base", base, "--body", body]
         if paths:
             args += ["--paths", *paths]
         if needs:
             args += ["--needs", *needs]
+        if allow_unknown:
+            args += ["--allow-unknown-needs"]
         if depends:
             args += ["--depends", *depends]
         for v in verify or []:

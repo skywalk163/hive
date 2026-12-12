@@ -69,7 +69,7 @@ def test_dispatch_ability(world, fake_cmd):
                "--command", fake_cmd, "--abilities", "code", "docs",
                "--repo", f"hive={world.code_clone('fb')}")
     world.add_task("T-0001", repo="hive", needs=["code"])
-    world.add_task("T-0002", repo="hive", needs=["verify"])
+    world.add_task("T-0002", repo="hive", needs=["verify"], allow_unknown=True)
 
     out = world.hive_json("dispatch", "--max-per-repo", "2")
     plan = {p["task"]: p["agent"] for p in out["plan"]}

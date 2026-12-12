@@ -643,7 +643,8 @@ def test_dispatch_routes_make_cards_to_make_agents(world, fake_cmd):
     """真派发层回归：needs: make 的卡只给声明了 make 的 agent（hive.py 原有判据）。"""
     world.add_agent("win", "exec", caps=["windows", "python"], command=fake_cmd,
                     repos={"hive": world.code_clone("win")})
-    world.add_task("T-0001", repo="hive", needs=["make"], verify=["make demo"])
+    world.add_task("T-0001", repo="hive", needs=["make"], verify=["make demo"],
+                   allow_unknown=True)
 
     out = world.hive_json("dispatch")
     assert out["plan"] == [], out

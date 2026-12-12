@@ -6071,8 +6071,18 @@ class Hive:
                 skipped.append((c["id"], "依赖未就绪: " + ", ".join(missing)))
                 continue
             needs = set(c.get("needs") or [])
+            # T-0803：派不出去的原因要三分。先按全量词表判断「这个词根本没人
+            # 声明」，再区分「有人能做但全是 manual」和「仓没人登记」。
+            vocab = needs_vocabulary(agents)
+            unknown_needs = sorted(n for n in needs if n not in vocab)
+            repo_registered = [n for n, a in agents.items()
+                               if repo in (a.get("repos") or {})]
             cands: list[str] = []
             blocked: list[str] = []
+            repo_blocked: list[str] = []
+            cap_lacked: dict[str, list[str]] = {}
+            manual_blocked: list[str] = []
+            capable_agents: list[str] = []
             # T-0601：机器硬条件在**能力软匹配之前**先硬过滤。不满足的 agent
             # 直接不进候选集（不是降权）—— 机器不合格时「能力匹配」毫无意义，
             # 派过去只会让那台机器领走再吐回来。总控不下场调度，这里只缩小
@@ -6093,14 +6103,13 @@ class Hive:
                     machine_skip.append(f"{name}（" + "；".join(m_reasons) + "）")
                     continue
                 if repo not in (a.get("repos") or {}):
-                    blocked.append(f"仓不匹配（{name} 未登记 {repo}）")
+                    repo_blocked.append(name)
                     continue
                 # abilities 是新的能力注册表；capabilities 继续兼容旧配置
                 have = set(a.get("abilities") or []) | set(a.get("capabilities") or [])
                 lack = needs - have
                 if lack:
-                    blocked.append(
-                        f"能力缺失（{name} 缺 {', '.join(sorted(lack))}）")
+                    cap_lacked[name] = sorted(lack)
                     continue
                 # T-0344：卡面 `verify_requires` 声明判据需要的运行环境。
                 # 只拦「机器自己写了没有该能力」的情况，没声明的一律放行，
@@ -6111,6 +6120,7 @@ class Hive:
                         f"判据环境不匹配（{name} 显式声明缺 "
                         f"{', '.join(sorted(soft_lack))}，本卡 verify_requires 需要）")
                     continue
+                capable_agents.append(name)
                 mode = a.get("mode") or ("manual" if a.get("manual") else "exec")
                 # T-0259：manual 默认仍不自动派，但显式写 `dispatchable: true`
                 # 的例外。这类机器上有常驻 worker 会在收件箱里接活（建 worktree、
@@ -6119,11 +6129,10 @@ class Hive:
                 # prompt —— 这正是 2026-11-06 之前 15 个 agent 全 manual、
                 # `dispatch --apply` 恒输出「没有可分派的任务」的原因。
                 if mode == "manual" and not a.get("dispatchable"):
-                    blocked.append(f"人工优先（{name} 是 manual 模式）")
+                    manual_blocked.append(name)
                     continue
                 if mode == "verify" and (c.get("paths") or []):
-                    blocked.append(
-                        f"人工优先（{name} 是验收模式，不自动接改代码的卡）")
+                    manual_blocked.append(f"{name}(验收模式)")
                     continue
                 max_agent = int(a.get("max_concurrency") or 1)
                 if planned.get(name, 0) >= max_agent:
@@ -6144,6 +6153,28 @@ class Hive:
                 cands.append(name)
             if not cands:
                 seen: list[str] = []
+                # 原因三分（T-0803）：每条都直接回答「这张卡是不是永远派不出去」。
+                if unknown_needs:
+                    seen.append(
+                        f"能力缺失：无机器声明该能力 {', '.join(unknown_needs)}"
+                        f"（当前 {len(vocab)} 个词表里都没有；这张卡永远派不出去，"
+                        f"要改卡面或补机器声明）")
+                elif cap_lacked:
+                    detail = "、".join(
+                        f"{n} 缺 {','.join(v)}" for n, v in cap_lacked.items())
+                    seen.append(f"能力缺失（{detail}）")
+                if not repo_registered:
+                    seen.append(
+                        f"仓不匹配：没有任何 agent 登记仓 {repo or '未填'}"
+                        f"（先 `hive agent add --repo {repo or '<仓>'}...`）")
+                elif repo_blocked:
+                    seen.append(
+                        f"仓不匹配（{', '.join(repo_blocked)} 未登记 {repo}）")
+                if manual_blocked and len(capable_agents) == len(manual_blocked):
+                    seen.append(
+                        f"人工优先：有 {len(manual_blocked)} 台能做"
+                        f"（{', '.join(manual_blocked)}），但全是 manual/验收模式"
+                        f"（等人工接手，不会自动派）")
                 for r in blocked:
                     if r not in seen:
                         seen.append(r)
@@ -6665,6 +6696,7 @@ class Hive:
         warns: list[str] = []
         env_failed: list[str] = []        # 判据在本机跑不动（环境性假红）
         verdict_mismatch: list[str] = []  # 人工判绿但结果台账仍是 failed
+        dead_needs: list[str] = []        # 含未知 needs 词的卡（T-0803）
         if not (self.dir / ".git").exists():
             print("[ERR] 不是 git 仓库")
             return False
@@ -6892,7 +6924,7 @@ class Hive:
                 if not any(n in (set(a.get("abilities") or []) |
                                  set(a.get("capabilities") or []))
                            for a in agents.values()):
-                    warns.append(f"任务 {tid} 需要能力 {n!r}，但没有 agent 声明")
+                    dead_needs.append(f"{tid}:{n}")
 
         # 只活在本地工作区的卡：先于 store 体检看，因为它连「卡面」都还没进账。
         self._doctor_card_tracking(warns)
@@ -6901,6 +6933,14 @@ class Hive:
         # 某个 agent 领卡失败、报出误导文案之后才被人发现。
         if claim_backend() == "store":
             self._doctor_store_consistency(cards, errors, warns)
+
+        # T-0803：未知 needs 词是「这张卡永远派不出去」的硬账。含历史 done 卡，
+        # 只报不改；出题人照清单补词/改卡面，别等 dispatch 再说「能力缺失」。
+        if dead_needs:
+            warns.append(
+                f"{len(dead_needs)} 张卡含未知 needs 词（永久派不出去，只报不改）："
+                + ", ".join(dead_needs[:20])
+                + ("…" if len(dead_needs) > 20 else ""))
 
         # 近几天反复出现的两类「看着像坏、其实说不清」的账，单独汇总一次，
         # 别让人翻 300 张卡才找到 T-0342 / T-0344 这种环境假红。
@@ -11688,6 +11728,51 @@ def lint_verify_commands(commands, prose: bool = False) -> list[tuple[str, str]]
     return bad
 
 
+_NEEDS_SPLIT_RE = re.compile(r"[,，、;；\s]+")
+
+
+def needs_vocabulary(agents: dict) -> set[str]:
+    """所有 agent 声明的能力词并集（abilities 与 capabilities 都算）。"""
+    vocab: set[str] = set()
+    for a in (agents or {}).values():
+        vocab |= {str(x).lower() for x in (a.get("abilities") or [])}
+        vocab |= {str(x).lower() for x in (a.get("capabilities") or [])}
+    return vocab
+
+
+def lint_needs(needs, vocab: set[str], allow_unknown: bool = False):
+    """`task new` 的 needs 体检（T-0803）。
+
+    返回 (clean_needs, unknown)。复合词（`code,verify` / `python pytest`）永远
+    非法——以前它会被当成一个词，整张卡再也派不出去；未知词默认拒绝，
+    `--allow-unknown-needs` 放行并交给调用方在卡面留 `unknown_needs` 标记。
+    """
+    clean: list[str] = []
+    unknown: list[str] = []
+    for raw in (needs or []):
+        tag = str(raw).strip().lower()
+        if not tag:
+            continue
+        if _NEEDS_SPLIT_RE.search(tag):
+            parts = [x for x in _NEEDS_SPLIT_RE.split(tag) if x]
+            raise HiveError(
+                f"needs 里的 {raw!r} 是复合词（逗号/空格/顿号分隔）："
+                f"请拆成多项 {parts!r}；一项只放一个能力词（T-0803）")
+        if tag not in clean:
+            clean.append(tag)
+        if vocab and tag not in vocab and tag not in unknown:
+            unknown.append(tag)
+    if unknown and not allow_unknown:
+        known = " ".join(sorted(vocab))
+        raise HiveError(
+            f"needs 里有当前没有任何 agent 声明的词：{', '.join(unknown)}\n"
+            f"  当前词表（{len(vocab)} 个）：{known}\n"
+            f"  后果：这条 needs 会把卡永久挡在派发之外，报错只会说「能力缺失」。\n"
+            f"  修法：改成词表里的词；确需保留请加 --allow-unknown-needs"
+            f"（卡面会写 unknown_needs，体检/看板能识别）")
+    return clean, unknown
+
+
 def cmd_task(args) -> None:
     h = Hive(args.dir)
     if args.action == "list":
@@ -11846,6 +11931,17 @@ def cmd_task(args) -> None:
         log(f"从{'提交 ' + str(from_commit) if from_commit else ''}"
             f"{' / ' if from_commit and from_diff else ''}"
             f"{'当前 diff' if from_diff else ''}反推 paths：{len(paths)} 个文件")
+    # T-0803：needs 词表必须在建卡时校验。复合词/死词会让卡永远派不出去，
+    # 而且 dispatch 以前只报「能力缺失」，出题人看不出是自己写错了词。
+    needs = [str(n) for n in (args.needs or [])]
+    allow_unknown_needs = bool(getattr(args, "allow_unknown_needs", False))
+    unknown_needs: list[str] = []
+    if needs:
+        try:
+            vocab = needs_vocabulary(h.agents())
+        except Exception:  # noqa: BLE001 —— 建卡不能被坏 agent 配置拖崩
+            vocab = set()
+        needs, unknown_needs = lint_needs(needs, vocab, allow_unknown_needs)
     # T-0801：verify 只准放可执行命令。坏判据必须在**建卡这一刻**拦下，
     # 而不是等 worker 跑完半小时才看到「verify 未通过」。
     verify_cmds = [str(c) for c in (args.verify or [])]
@@ -11865,7 +11961,7 @@ def cmd_task(args) -> None:
             "让总控一眼看出不是机器判据）。")
     draft = {
         "paths": paths, "verify": verify_cmds,
-        "needs": args.needs or [], "depends_on": args.depends or [],
+        "needs": needs, "depends_on": args.depends or [],
         "priority": prio, "complexity": args.complexity or "",
     }
     budget = task_budget(draft, body)
@@ -11876,7 +11972,7 @@ def cmd_task(args) -> None:
         "state": "ready", "owner": None, "agent": None, "priority": prio,
         **({"project": project} if project != DEFAULT_PROJECT else {}),
         **({"series": series_name} if series_name else {}),
-        "needs": args.needs or [], "paths": paths, "verify": verify_cmds,
+        "needs": needs, "paths": paths, "verify": verify_cmds,
         "depends_on": args.depends or [], "fresh": False, "lease_minutes": lease,
         "timeout_minutes": timeout, "created": iso(),
         "max_retries": args.max_retries,
@@ -11886,6 +11982,10 @@ def cmd_task(args) -> None:
     # 显式 --verify-prose 才写：这是「人工口径判据」的可见标记，不是默认行为。
     if verify_prose:
         card["verify_prose"] = True
+    # 显式放行的未知 needs：卡面留死词清单，体检/看板才能把这类卡挑出来。
+    if unknown_needs:
+        card["allow_unknown_needs"] = True
+        card["unknown_needs"] = unknown_needs
     # series_role 缺省 main：只在显式声明了非默认角色时才写卡面。
     if series_name and series_role and series_role != "main":
         card["series_role"] = series_role
@@ -13566,6 +13666,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--base", default="main")
     s.add_argument("--priority", default="P1")
     s.add_argument("--needs", nargs="*", help="能力标签，如 windows exe")
+    s.add_argument("--allow-unknown-needs", dest="allow_unknown_needs",
+                   action="store_true",
+                   help="new 用：放行当前没有 agent 声明的 needs 词；"
+                        "卡面会写 unknown_needs，便于体检/看板识别（T-0803）")
     s.add_argument("--paths", nargs="*")
     s.add_argument("--paths-from-commit", dest="paths_from_commit", metavar="SHA",
                    help="new 用：从一次提交反推改动文件，并入 --paths"
