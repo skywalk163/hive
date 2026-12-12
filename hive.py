@@ -415,6 +415,19 @@ CLAIM_MAX_RETRIES_ENV = "HIVE_CLAIM_MAX_RETRIES"
 FETCH_ALWAYS_ENV = "HIVE_FETCH_ALWAYS"
 FETCH_IF_CHANGED_TTL_S = 10.0  # 进程内 ls-remote 结果缓存秒数
 
+# T-0798：status 纯本地模式。看板每 20~60s fork 一次 `status --json`，
+# cluster serve 的事件循环也在跑；两者叠加会在慢盘上产生持续的 git 网络
+# 进程。开启后 status 全程不发起 ls-remote / fetch，三态判定只读本地
+# 已有的 origin/* ref；远端新鲜度交给 T0/T1 事件与 T2 定时兜底。
+# 默认关闭（函数返回 False），不设这个 env 的调用方行为逐字节不变。
+STATUS_LOCAL_ONLY_ENV = "HIVE_STATUS_LOCAL_ONLY"
+
+
+def status_local_only() -> bool:
+    """当前进程是否请求 `status` 走纯本地（零网络探测）路径。"""
+    return (os.environ.get(STATUS_LOCAL_ONLY_ENV) or "").strip().lower() in (
+        "1", "true", "yes", "on")
+
 TASK_FIELDS = [
     "id", "title", "repo", "base", "state", "owner", "agent", "fresh",
     # T-0603：项目命名空间。缺省不写在卡面上；只在非默认项目写这一行，
@@ -8235,8 +8248,10 @@ class Hive:
         base_name = card.get("base") or "main"
         ref = next((f"{n}/task/{tid}" for n in remotes
                     if rev_parse(repo, f"refs/remotes/{n}/task/{tid}")), None)
-        if not ref:
-            # 本机跟踪引用可能只是滞后：按远端真实情况再确认一次
+        if not ref and not status_local_only():
+            # 本机跟踪引用可能只是滞后：按远端真实情况再确认一次。
+            # T-0798：纯本地模式下这一步整段跳过 —— 连 fetch / ls-remote
+            # 都不许起，分支在不在只以本地 refs/remotes/* 为准（T2 会补 fetch）。
             for name in remotes:
                 try:
                     git_net(["fetch", "--no-tags", name,
@@ -8322,9 +8337,13 @@ class Hive:
         远端探测由 hive_lsa 的 T2（1800s ±20% jitter）兜底 + T0 事件 /
         T1 组播 head_sha 变化提前触发驱动；``fetch_if_changed()`` 的
         10s TTL 前置比对原样保留，status 每 20s 一轮不再无条件连 Gitea。
+
+        T-0798：``HIVE_STATUS_LOCAL_ONLY=1`` 时本方法彻底不问远端 ——
+        不 ls-remote、不 fetch，只用本地 ``origin/main`` 做三态判定。
         """
         if hive_repos is None:  # 残缺部署（只拷了 hive.py）：只读回落
-            if fetch_if_changed(self.dir):
+            # T-0798：纯本地模式连这里的兜底探测也一起关掉。
+            if not status_local_only() and fetch_if_changed(self.dir):
                 self.fetch()
             head = rev_parse(self.dir, "HEAD") or ""
             remote = rev_parse(self.dir, "origin/main") or ""
@@ -8381,7 +8400,10 @@ class Hive:
             # fetch_if_changed() 仍做 ls-remote 前置比对 + 10s TTL 缓存。
             # T-0739：没真 fetch 就不重判 —— 三态判定一次 3 个子进程，
             # 原实现无论远端变没变都复算一遍，是重复的 4s 级开销。
-            fetched = fetch_if_changed(self.dir)
+            # T-0798：纯本地模式下 fetch_if_changed（ls-remote）与
+            # self.fetch()（fetch --prune）整段跳过；节拍仍由 T2/事件决定，
+            # 三态判定继续只读本地 refs/remotes/origin/*，语义完全不变。
+            fetched = False if status_local_only() else fetch_if_changed(self.dir)
             if fetched:
                 self.fetch()
                 assess = hive_repos.assess_sync_state(
