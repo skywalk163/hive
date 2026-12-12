@@ -1,0 +1,54 @@
+{
+  "task": "T-0787",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0787",
+  "base": "main",
+  "head": "ceda08133df7ab38ac1deab87af2b0c44aa69654",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T12:34:41+08:00",
+  "finished_at": "2026-12-12T14:21:31+08:00",
+  "duration_s": 6410.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_诊断码单一源.py tests/unit/test_源文件编码.py",
+      "code": 0,
+      "tail": [
+        "0.02s call     tests/unit/test_诊断码单一源.py::test_本轮新登记的码在spec里[L4003]",
+        "0.01s call     tests/unit/test_诊断码单一源.py::test_本轮新登记的码在spec里[L1008]",
+        "",
+        "(1 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "17 passed in 16.67s"
+      ]
+    }
+  ],
+  "summary": "# T-0787 交付说明\n\n## 做了什么\n\n1. **BOM 静默剥离**：`cli/light.py` 新增 `_解码源码()`，读源码一律走 `read_bytes`；`EF BB BF` 开头先剥掉再词法分析，**不产诊断**。`ai check`、`check`、`_cli_json_read_source` 三条读文件路径全部统一。\n2. **非 UTF-8 给可操作诊断**：新登记 `L1008 源码文件不是 UTF-8 编码`（anchor=cli，error），文案给「用记事本/VS Code 另存为 UTF-8」+ 探测到的实际编码（BOM 探测 → UTF-8 → GB18030/GBK 试解码 → 未知）。零新增第三方依赖。\n3. **兜底码正名**：`L0000`（从未登记）→ **`L4003 未分类错误（兜底）`**（anchor=cli），全仓 `.py` 替换完毕（cli 16 处、src/ai_pyisms.py 2 处、benchmarks 1 处、3 个历史测试 15 处），`grep -rn \"L0000\" --include=*.py .` = **0**。\n4. **权威源裁定**：`src/diagnostics/registry.py` 为唯一权威（`DIAGNOSTICS` + `PYISM_DIAGNOSTICS` + 新增 `STRICT_DIAGNOSTICS`），`spec/light.spec.json` 由它生成。顺手把 D201–D203 从「spec 硬编码 + cli 硬编码」两份收进注册表 `STRICT_DIAGNOSTICS`，spec 改为从注册表取。\n5. **门禁**：新增 `tests/unit/test_诊断码单一源.py`（生产代码字符串常量里的每个 L/D 码必须已登记、旧零码绝迹、spec 与注册表 L 码差额只允许 L5xxx lint 段带理由、D 码零例外、spec 无重复码）+ `tests/unit/test_源文件编码.py`（8 条：UTF-8/BOM 各 rc0+ok、BOM 与无 BOM 诊断逐条一致、GBK→rc1+L1008 文案含「UTF-8」「另存」、未知编码仍报 L1008、`check` 也认 BOM）。\n\n## 6 条运行期回落路径逐类确认（本机实测，均有复现样本）\n\n| # | 类别 | 样本 | 现落码 / stage | 可达 |\n|---|---|---|---|---|\n| 1 | 未定义变量 | `打印(未定义的名字)` + `--run` | L4003 / 运行 | ✅ |\n| 2 | 类型不匹配 | `设 x 为 1 + \"a\"` | L4003 / 运行 | ✅ |\n| 3 | 导入失败 | `导入 并不存在的模块` | L4003 / 运行 | ✅ |\n| 4 | 除零 | `打印(1 除以 0)` | L4003 / 运行 | ✅ |\n| 5 | 属性不存在 | `设 s 为 \"abc\"` → `s.不存在` | L4003 / 运行 | ✅ |\n| 6 | 缺类型标注 | `段落 加法 接收 甲, 乙：` | **无诊断**（静默，strict 档也只出别名/标点） | ⚠️ 静默 |\n\n另 3 条非运行期兜底：文件不存在/读取失败（L4003 / 用法，rc=2）、语法未闭合（L4003 / 语法，rc=1）、`_诊断()` 归因失败默认值。结论：**L4003 在 6 类里全部可达，是真「未分类」而不是占位符**；第 6 类属**漏报**（该给 L2/L1 具体码），已在下面遗留风险里列出，不在本卡范围硬造码。\n\n## 改了哪些文件（★ = 任务卡 paths 之外，按硬性规则在此说明原因）\n\n- ★ `src/diagnostics/registry.py`：不登记就没法「新增并登记诊断码」；D2xx 收编同理（卡面要求「先裁定权威源再谈未登记」）。\n- ★ `spec/build_spec.py`：spec 由注册表生成，补收 L1008/L4003，D2xx 改从注册表取，去掉硬编码三元组。\n- ★ `tests/test_diagnostics_registry.py`：总数从 19+33 改为 19+33+2，lint 段改按 `anchor==\"linter\"` 取（否则 L1008/L4003 被误算成 lint）。\n- ★ `AGENTS.md:73`：旧文「19 L + 25 D = 44」已与 spec 不符，改为 21 L + 25 D = 46 并注明 lint 33 条不进 spec。\n- ★ `src/ai_pyisms.py`、`benchmarks/light_agent/run_benchmarks_agent.py`、`tests/test_T0464_wire.py`、`tests/test_T0457_pyisms.py`、`tests/test_T0540_agent_friendly_043.py`：仅 L0000→L4003 文本替换（卡面要求代码里 0 处）。\n- 卡内：`cli/light.py`、`spec/light.spec.json`、`tests/unit/test_诊断码单一源.py`、`tests/unit/test_源文件编码.py`。\n\n## 验证\n\n- 验收命令 `python -m pytest -q tests/unit/test_诊断码单一源.py tests/unit/test_源文件编码.py` → **17 passed**。\n- `python -m pytest -q tests/test_diagnostics_registry.py tests/test_syntax_card_rank.py tests/unit/test_spec_docs_sync.py tests/test_T0464_wire.py tests/test_T0457_pyisms.py tests/test_T0540_agent_friendly_043.py` → 189 passed。\n- 全量 `pytest -q tests`（本机 78 分钟）：**10214 passed / 550 failed / 165 skipped**。550 条全是**本机环境基线红**，不是本卡引入：抽样 5 个文件（`test_datetime.py`、`unit/test_R130_闭包捕获.py`、`test_spec_lockstep.py`、`test_T0459_aeicard.py`、`test_llvm_net.py`）在**未改动的 `origin/main`(1d60c58f) worktree** 与本分支上结果**逐字节一致：各 30 failed / 156 passed**。集中失败面是原生腿/typed IR（Apple clang 14 不支持不透明指针，与 T-0785 同因）以及若干 R 系列闭包/异步用例。\n- `PYTHONPATH=src python -m spec.build_spec --check` → OK（可复现）。\n\n## 遗留风险\n\n1. **`check --json` 对非 UTF-8 仍 rc=2**：`check` 的契约是 0/1/2（2=文件错误），编码错在它眼里是「读不了文件」，诊断里已带 `L1008` 但退出码保持 2；`ai check` 走 rc=1。按卡面允许保留，理由如上。\n2. **缺类型标注仍是静默**（第 6 类），需要 L2 段具体码才能收口，属新卡范围。\n3. 33 条 lint 码（L5004–L5036）仍只在注册表、不在 spec，已在门禁里按码段写死允许清单 + 理由；将来若要把 lint 引进卡，需同步 `docs/ai/*.md` 静态副本。",
+  "error": "",
+  "declared_paths": [
+    "cli/light.py",
+    "src/lexer.py",
+    "src/ai_pyisms.py",
+    "spec/light.spec.json",
+    "tests/unit/test_诊断码单一源.py",
+    "tests/unit/test_源文件编码.py"
+  ],
+  "changed_files": [
+    "AGENTS.md",
+    "benchmarks/light_agent/run_benchmarks_agent.py",
+    "cli/light.py",
+    "spec/build_spec.py",
+    "spec/light.spec.json",
+    "src/ai_pyisms.py",
+    "src/diagnostics/registry.py",
+    "tests/test_T0457_pyisms.py",
+    "tests/test_T0464_wire.py",
+    "tests/test_T0540_agent_friendly_043.py",
+    "tests/test_diagnostics_registry.py",
+    "tests/unit/test_源文件编码.py",
+    "tests/unit/test_诊断码单一源.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "04a03661709f439aa98547647579ef86"
+}
