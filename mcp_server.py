@@ -106,7 +106,8 @@ TOOLS: list[dict] = [
         "description": "申请并领取一张卡：把卡指派给我、推 claim 租约分支（抢锁，抢不到会明确告诉你）、备好独立 worktree 和任务提示词。返回工作目录与文件路径。",
         "inputSchema": {
             "type": "object",
-            "properties": {"task_id": {"type": "string", "description": "任务号，如 T-0110"}},
+            "properties": {"task_id": {"type": "string", "description": "任务号，如 T-0110"},
+                             "force_deps": {"type": "boolean", "description": "可选：依赖未完成时人工强领（会在 store ops 留 force_deps 标记）"}},
             "required": ["task_id"],
         },
     },
@@ -732,7 +733,8 @@ class HiveMcp:
             return err(f"{tid} 已被 {claim_holder} 领取")
 
         w = self.worker()
-        if not claim_holder and not w.claim(tid):
+        if not claim_holder and not w.claim(
+                tid, manual=True, force_deps=bool(a.get('force_deps', False))):
             # store 模式：按结构化原因分类，别把「leader 没这张卡」「集群不可用」
             # 一律翻译成「已被 别人 领取，抢不到」（缺卡误导性最强，会让人去
             # 找根本不存在的持有者，而卡其实还是 ready）。
