@@ -1,0 +1,87 @@
+{
+  "task": "T-0811",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0811",
+  "base": "main",
+  "head": "0e7d340bed9eccfdfb181d9f020c5072afc66c85",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T00:02:10+08:00",
+  "finished_at": "2026-12-13T00:04:54+08:00",
+  "duration_s": 164.5,
+  "verify": [
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "node --check webui/messages.js",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0811_composer_dock_evict.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 11.33s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0631_运行中发送与插入.py tests/test_T0625_插话气泡.py tests/test_T0625_插话步内生效.py tests/test_T0555_前台排队可见.py tests/test_T0740_停止可达.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........................................                                [100%]",
+        "41 passed in 64.85s (0:01:04)"
+      ]
+    }
+  ],
+  "summary": "# T-0811 小结：输入行去「插入/重复停止」+ 已执行 prompt 出队归一\n\n## 改了什么\n\n1. **composer 只留「停止任务 / 发送」**\n   - `webui/index.html`：删除 `#steer-btn`、`#task-stop-btn`；`#running-bar` 锚点保留但清空；placeholder 改成「运行中 = 排队下一轮；要插进当前任务，先在等待区点『转移这一条』」。\n   - `webui/app.js`：删掉 `steerBtn/taskStopBtn` 变量、`applyRunButtons` 的 steer 分支、T-0746 的运行时按钮搬移（`inlineRunningControls` 整体删除）与 `taskStopBtn` 点击绑定；`steerIntoRunning()` 保留（`test_T0625` 的显式入口），但 UI 不再有按钮调用它。\n   - 运行中 Enter/发送仍只走 202 排队下一轮（T-0631 红线，未改）。\n\n2. **已执行 prompt 出队**\n   - 服务端 `src/web服务器.light::处理队列视图`：`状态 == 队状态完成` 的项直接 `继续`，`/api/sessions/<id>/dock` 不再回吐已执行项。\n   - 前端 `webui/app.js::queueRows`：对新/旧服务端返回的「已执行 / 完成」行都做防御性过滤；等待区无行且无运行段时 `hideQueueBar()` 照旧隐藏；终态折叠头口径改「未生效 N 条」。\n\n3. **插话成功归一成普通 user 消息**\n   - `webui/messages.js`：新增 `applySteerAsUser()`（摘 `.steer-badge`/`.steer-retry`、清样式、行类改回 `mrow user`）、`addSteerAsUser()`；`markSteerApplied()` 原地归一；`addSteer(state=\"applied\")` 建完即归一。\n   - 回放两处（`messages.js::renderHistory`、`app.js::appendRecord`）对 `状态=steered` 改走 `addSteerAsUser`，保留 `dataset.msgId` 幂等，同 id 不新增第二条。\n   - 失败态（未生效）保留红标与「重发这条插话」。\n\n4. **测试契约**\n   - 新增 `tests/test_T0811_composer_dock_evict.py`：静态（按钮删除/服务端过滤）+ 行为（已执行出队、等待区清空、未生效保留）+ 插话归一（无徽标/无 steer 类/正文保留/回放同口径）+ 反跑（去掉前端终态过滤立红）。\n   - 同步更新 `test_T0631`、`test_T0625_插话气泡`、`test_T0472`、`test_T0739`、`test_T0740` 的按钮/回放/终态折叠断言（只改 UI 契约，行为断言未删，终态样本改用「未生效」）。\n\n## 验证\n\n- `node --check webui/app.js` / `webui/messages.js` 通过。\n- `python -m pytest -q tests/test_T0811_composer_dock_evict.py` → **4 passed**。\n- 回归：`test_T0631 / test_T0625_插话气泡 / test_T0625_插话步内生效 / test_T0555 / test_T0740` → **41 passed**；补跑 `test_T0472 / test_T0739` → **21 passed**。\n- **编译器口径（重要）**：本机 `light-merge` 当前 HEAD 是 0.4.4 / v7 语法，类体 `属性 X 等于 Y` 已收紧；用它跑这批用例全红且与本次改动无关（主干 b5878b2 同样红）。本次验证与提交使用 0.86 编译器：`LIGHT_MERGE=G:\\t\\lm086\\light-merge`（来自根目录 `_r159_lm_086.tar.gz`），此口径下 66 条相关用例全绿。\n\n## 风险 / 边界\n\n- 插话变两步：先发（排队下一轮）→ 等待区「转移这一条」。本卡按此方案，不引入新快捷键。\n- 未改 `buildApiHistory`、`/api/task/steer` 协议、会话落库结构。\n- 4 个既有测试文件按 `allow_outside_paths` 显式放行，只改 UI 契约断言。",
+  "error": "",
+  "declared_paths": [
+    "webui/index.html",
+    "webui/app.js",
+    "webui/messages.js",
+    "webui/style.css",
+    "src/web服务器.light",
+    "tests/webui_harness.py",
+    "tests/test_T0811_composer_dock_evict.py",
+    "tests/test_T0631_运行中发送与插入.py",
+    "docs/webui-对标dsh.md"
+  ],
+  "changed_files": [
+    "src/web服务器.light",
+    "tests/test_T0472_任务控制.py",
+    "tests/test_T0625_插话气泡.py",
+    "tests/test_T0631_运行中发送与插入.py",
+    "tests/test_T0739_队列区折叠.py",
+    "tests/test_T0740_停止可达.py",
+    "tests/test_T0811_composer_dock_evict.py",
+    "webui/app.js",
+    "webui/index.html",
+    "webui/messages.js"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "tests/test_T0472_任务控制.py",
+    "tests/test_T0625_插话气泡.py",
+    "tests/test_T0739_队列区折叠.py",
+    "tests/test_T0740_停止可达.py"
+  ],
+  "outside_allow_used": [
+    "tests/test_T0472_任务控制.py",
+    "tests/test_T0625_插话气泡.py",
+    "tests/test_T0739_队列区折叠.py",
+    "tests/test_T0740_停止可达.py"
+  ],
+  "lease_id": "766349ec661c4405a0d7207eb27762d8"
+}
