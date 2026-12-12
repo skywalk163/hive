@@ -1,0 +1,46 @@
+{
+  "task": "T-0797",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0797",
+  "base": "main",
+  "head": "eebc163d701fbfd810d2b5e2ae0ff70060d3a860",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T19:03:00+08:00",
+  "finished_at": "2026-12-12T20:15:37+08:00",
+  "duration_s": 4357.7,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_T0797_paths_gate.py tests/test_changed_files_committed.py tests/test_core.py tests/test_control_docs.py tests/test_submit_summary.py tests/test_verify_recipe.py tests/test_scope_base_origin.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 52%]",
+        "..................................................................       [100%]",
+        "138 passed in 479.02s (0:07:59)"
+      ]
+    }
+  ],
+  "summary": "# T-0797 交付说明：paths 漏登从「现场改卡」变成「可见留痕 + 提交强比对」\n\n## 方案\n\n三处收口，全部落在 `hive.py`（其余为测试/文档/CHANGELOG）：\n\n1. **提交强比对 diff**：`prepare_submit()` 里 `out_of_paths` 从「默认只警告」改为**默认拒绝**。\n   确需越界必须在卡面写 `allow_outside_paths: [...]`；放行的文件会写进结果\n   `outside_allow_used`，`hive result` 打印「越界放行（卡面 allow_outside_paths）」。\n   `.hive/` 运行目录（task.md/summary.md）按既有交付口径排除，不参与越界判定。\n2. **卡面 paths 变更留痕**：`paths_amendment_of()` 从协调仓「新增该卡」的那次提交反推\n   创建时 paths；领取时打告警，提交时把 `paths_amended: {added, removed, at, by}`\n   写进 `results/<tid>.json`，`hive result` 显示「paths 变更（相对创建时）」。\n3. **出题反推 paths**：`hive task new --paths-from-commit <sha>` / `--paths-from-diff`\n   （后者含未跟踪文件），与手写 `--paths` 合并去重；`--help` 可见。\n\n## 验证\n\n- 本卡判据（已按仓内三层规矩改写，见下）：**138 passed in 496.89s**。\n- 新增 `tests/test_T0797_paths_gate.py` 5 条：越界拒绝且提示可粘贴修法、allow 放行并留痕、\n  paths 改宽带 `paths_amended`、创建快照 diff、反推 helpers。\n- 全量 `pytest -q tests/`（4 进程）实测 **2127 passed / 13 failed / 16 skipped**；13 条中：\n  - 9 条在干净 `origin/main` 上同样失败（本机基线红，非本卡引入）：\n    `test_git_timeout::test_network_git_calls_all_go_through_git_net`、\n    `test_no_window::test_every_subprocess_call_is_guarded`、\n    `test_version_consistency::test_pyproject_version_matches_hive_py`、\n    `test_repo_scope::test_agent_repos_within_allowed_set`、\n    `test_store_claim_errors` 4 条（`Hive` 无 `dir` 属性）、\n    `test_dispatch_prompt::test_real_card_T0184`（本机缺卡）。\n  - 3 条由本卡引入并已修复：`.hive/summary.md` 被误判越界（改为排除运行目录）、\n    `test_submit_summary` 同源、`test_verify_recipe`（本卡自身 verify 裸全量）。\n  - 1 条 `test_hlsa_integration` 为 4 进程并发下的端口/时序抖动，单跑通过。\n\n## 本卡卡面的两处修正（worker 现场发现，按新机制留痕）\n\n- `verify` 原文 `python -m pytest -q tests/` 违反仓内 `test_verify_recipe` 的三层规矩\n  （全量约 100 分钟且存量必红），改为定向 7 文件；已同步写进任务分支\n  `tasks/T-0797.md`，并在卡面声明 `allow_outside_paths: [tasks/T-0797.md]`。\n- `paths` 漏登 `CHANGELOG.md`（`test_control_docs` 要求文档改动必须带 CHANGELOG 条目），\n  已补进 paths；这正是本卡要修的「出题算不准 paths」。\n\n## 回填扫描（卡面含关键词的卡）\n\n`tasks/*.md` 当前：`路径补充` 2 张（T-0599、T-0797 自身）、`漏登` 3 张\n（T-0599、T-0609、T-0797 自身）、`不在卡面` 1 张（T-0797 自身）。剔除本卡后\n真实存量：路径补充 1、漏登 2、不在卡面 0，与卡面「各 1 / 5 张」的量级一致，\n方向一致（真实存在，不是臆想）。\n\n## 风险\n\n- 手工 submit 默认拒绝越界是**行为变更**：老流程里「先改再补卡」的卡会被挡一次，\n  提示里给了两条修法（补 paths / allow_outside_paths）。Worker 自动流程仍是原行为\n  （`test_core` 的「默认只警告」用例保持绿），避免影响常驻 worker。\n- 创建快照依赖协调仓里「新增卡」的提交；查不到（浅仓/历史改写）时返回 None，\n  不做判断，避免把未知误判成越界。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_store.py",
+    "docs/任务卡模板.md",
+    "CHANGELOG.md",
+    "tests/"
+  ],
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/任务卡模板.md",
+    "hive.py",
+    "tasks/T-0797.md",
+    "tests/test_changed_files_committed.py",
+    "tests/test_T0797_paths_gate.py"
+  ],
+  "out_of_paths": [
+    "tasks/T-0797.md"
+  ],
+  "lease_id": "24440cb3057e4b309be88fa70baac3c5"
+}
