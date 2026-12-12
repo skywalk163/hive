@@ -1,0 +1,50 @@
+{
+  "task": "T-0800",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "failed",
+  "branch": "task/T-0800",
+  "base": "main",
+  "head": "f9075125a207584894e8b0a4a71c773c4169ef2b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T17:45:47+08:00",
+  "finished_at": "2026-12-12T18:11:30+08:00",
+  "duration_s": 1544.0,
+  "verify": [
+    {
+      "cmd": "HIVE_CLUSTER_SYNC_LOCAL_ONLY=1 启动 cluster serve 后 60秒内协调仓 git fetch/ls-remote 实例数为0（T2兜底除外）；三态判定不变",
+      "code": 127,
+      "tail": [
+        "/bin/sh: 启动: command not found"
+      ],
+      "env_error": {
+        "kind": "command_missing",
+        "reason": "判据要调用的命令/解释器在本机不存在（平台 PATH 口径不一致）"
+      }
+    }
+  ],
+  "summary": "# T-0800 工作总结：cluster serve 纯本地同步模式\n\n## 做了什么\n\n给 `hive_cluster.py` 的 `RepoSyncAgent` 加了纯本地同步模式开关\n`HIVE_CLUSTER_SYNC_LOCAL_ONLY=1`（默认 0，现有部署行为不变）。开启后：\n\n1. **事件驱动同步零网络**：`_sync_repo` 默认按模式取 `allow_remote`，纯本地模式下\n   调 `hive.Hive._sync_one_repo(..., allow_remote=False)`，跳过\n   `fetch_if_changed` / `git ls-remote` / `git fetch --prune`，只用本地已有的\n   `origin/*` ref 做三态判定与 `merge --ff-only`。\n2. **对账读本地 ref**：`_remote_head(path, local=True)` 只做 `git rev-parse\n   refs/remotes/origin/main`（退 `master`），与 `_sync_one_repo` 选 remote_ref 的\n   顺序完全一致，一个网络 git 都不发。\n3. **T2 兜底仍走网络**：`HIVE_CLUSTER_SYNC_T2_REMOTE_S`（默认 300s，0 = 永不联网）。\n   `_last_remote_reconcile` 在纯本地模式下从**启动时刻**起算，所以启动补偿那一轮\n   只读本地 ref，不会一启动就 8 个仓各打一次 ls-remote；300s 后的那次对账照常\n   `ls-remote` + `fetch`。\n4. **跨仓全局限速**：`HIVE_CLUSTER_SYNC_GLOBAL_MIN_S`（纯本地模式默认 30s）。\n   per-repo 180s 防抖挡不住 8 仓交替，这里再加一道跨仓闸门；被挡下的仓进\n   `_pending`，`_drain_pending` 下一拍补上，**事件不丢**（终态 ahead/diverged 且\n   target 未变的不重跑，口径与 `_event_need_sync` 一致）。\n5. **可观测**：`/api/cluster/sync` 的返回新增 `local_only` / `tick_s` /\n   `reconcile_interval_s` / `t2_remote_interval_s` /\n   `event_global_min_interval_s` / `last_remote_reconcile` / `pending`；启动时打印\n   一行模式日志；`config.json` 记 `sync_local_only`。\n6. 节奏参数化：`HIVE_CLUSTER_SYNC_TICK_S`（默认 15s，与原值相同）、\n   `HIVE_CLUSTER_SYNC_RECONCILE_S`（默认 300s，与原值相同）。\n\n`hive.py` 未改：`_sync_one_repo` 的 `allow_remote` 参数本来就存在（T-0353 引入），\n本卡只是把 cluster 这条线接上去。零改动能少一个和 T-0798 抢同一文件的冲突面。\n\n## 验收实测（本机 macOS，隔离端口/状态目录，不碰线上 8788）\n\n采样方式：按 serve 进程树（`ps -axo pid,ppid,command` 递归收集后代）每 0.2s\n采一次，统计命令行含 `ls-remote` / `fetch` 的 git 实例，按 pid 去重。\n\n| 场景 | 窗口 | 网络 git 实例 |\n|---|---|---|\n| `HIVE_CLUSTER_SYNC_LOCAL_ONLY=1` 冷启动（pid 81603，:18791） | 启动后 0–60s | **0** |\n| 同模式节点（pid 76479，:18788），跨越 T2 的那 60s | 启动后 ~300s | 5 次 `ls-remote`（T2 兜底那一轮，8 个仓各一次，采样只抓到 5 个） |\n| 不加开关（对照，pid 80065，:18790） | 启动后 0–25s | 5 次 `ls-remote`（老行为） |\n\n- 启动补偿那一轮在纯本地模式下只跑本地：日志只有\n  `sync: light diverged bf778988 target=fc44c871`，没有任何 fetch/ls-remote。\n- 三态判定不变：同一轮之后 `/api/cluster/sync` 给出\n  `hive/hiveteam/lightharness/lighthive/lightmem/lightprism up-to-date`、\n  `light diverged`，与不加开关的对照节点结论逐仓一致；diverged 仓 HEAD 未动\n  （零写）。\n- 状态可自证：`{\"local_only\": true, \"tick_s\": 15.0, \"reconcile_interval_s\": 300.0,\n  \"t2_remote_interval_s\": 300.0, \"event_global_min_interval_s\": 30.0,\n  \"last_remote_reconcile\": \"2026-12-12T17:58:42+08:00\", \"pending\": []}`。\n\n采样脚本留在 worktree 的 `.hive/sample_net_git.py`（`.hive/` 被 gitignore，不随\n提交走）。\n\n## 单测\n\n新增 `tests/test_cluster_sync_local_only.py`（6 个）：\n\n1. `test_local_only_event_sync_has_no_network_git` —— 事件同步能把本地\n   `origin/main` 快进，全过程 `hive.git_net` / `fetch_if_changed` / `remote_head`\n   被替换成「一碰就炸」，且 git 调用里没有 `ls-remote` / `fetch`。\n2. `test_local_only_reconcile_reads_local_ref` —— T2 关掉（=0）时对账只读本地 ref。\n3. `test_t2_fallback_still_uses_network` —— T2 到期那一轮确实发 `ls-remote`，\n   并记下 `last_remote_reconcile`。\n4. `test_local_only_diverged_state_unchanged` —— 分叉仍判 `diverged`、HEAD 不动。\n5. `test_local_only_global_gate_spreads_repos` —— 同轮两个仓只放一个，另一个进\n   pending，下一拍补上。\n6. `test_local_only_off_by_default` —— 不设开关时 `local_only=False`、\n   `t2_remote_interval_s=0`、全局限速关闭（老行为）。\n\n既有相关模块：`tests/test_cluster*.py`、`tests/test_dashboard_cluster.py`、\n`tests/test_dev_cluster_isolation.py`、`tests/test_sync_repos.py` 合计 **195 passed**；\n`tests/test_status_autosync.py` 也在 166 passed 的那组里通过。\n\n**注意**：`tests/test_no_window.py::test_every_subprocess_call_is_guarded` 失败，\n原因是 `hive.py::spawn_status_refresh -> subprocess.Popen` 缺 no_window kwargs。\n这条在干净的 main worktree（`/Users/skywalk/dswork/hive`）上同样失败，与本卡改动\n无关（本卡未碰 hive.py），属既有问题。\n\n**路径说明**：卡面 `paths` 只写了 `hive_cluster.py` / `hive.py`，而验收第 5 条要求\n「新增单元测试」，所以多提交了一个 `tests/test_cluster_sync_local_only.py`。\n`out_of_paths` 会把它报成 1 个越界文件（默认只告警，不拦提交）。\n\n## 复验方法（POSIX：macOS / Linux / FreeBSD 都能跑）\n\n```sh\n# 1) 纯本地模式起一个隔离节点（不碰线上 8788）\nHIVE_DIR=$PWD HIVE_CLUSTER_STATE=/tmp/t0800 \\\nHIVE_CLUSTER_SYNC_LOCAL_ONLY=1 \\\n  python3 hive.py cluster serve --no-discover --port 18791 \\\n  --state-dir /tmp/t0800 --no-store &\nPID=$!\n\n# 2) 采 60s：统计该进程树里命令行含 ls-remote / fetch 的 git 实例\n#    （每 0.2s 一次 ps，递归取后代，按 pid 去重；脚本见 .hive/sample_net_git.py）\npython3 .hive/sample_net_git.py \"$PID\" 60\n# 期望输出：git fetch/ls-remote 实例（按 pid 去重）：0\n\n# 3) 想确认 T2 兜底还在：等 300s 或把周期调小\nHIVE_CLUSTER_SYNC_T2_REMOTE_S=20 ...   # 再起一个节点，20s 后应看到一轮 ls-remote\n```\n\n注意别用「`git fetch` 进程在整机是否存在」当判据：这台机器线上还跑着正常的\ncluster serve，整机会一直有别人的 git 进程。必须按进程树归属筛。\n\n## 已知限制\n\n- 纯本地模式下本地 `origin/main` 有多旧，同步结论就有多旧；上线时如果想要更快的\n  首次对齐，把 `HIVE_CLUSTER_SYNC_T2_REMOTE_S` 调小，或先手工\n  `hive sync-repos` 一次再切模式。\n- 全局限速只影响事件驱动那条线；T2 对账不受限速影响（它就是兜底）。\n- `ArchiveAgent` / store 同步等集群其他职责不在本卡范围（实测 leader 节点\n  60s 内也为 0，没有额外网络 git 混进来）。",
+  "error": "verify 未通过（疑似环境/平台不可执行，非产物判据失败）：判据要调用的命令/解释器在本机不存在（平台 PATH 口径不一致）。请到具备该依赖/平台的目标机复跑，或用人工 submit 提交目标机实测证据；本结果仍按 failed 归档、仍挡 land，绝不自动判绿。卡面可写 verify_requires 让派单避开显式声明缺该能力的机器。",
+  "declared_paths": [
+    "hive_cluster.py",
+    "hive.py"
+  ],
+  "changed_files": [
+    "hive_cluster.py",
+    "tests/test_cluster_sync_local_only.py"
+  ],
+  "out_of_paths": [
+    "tests/test_cluster_sync_local_only.py"
+  ],
+  "failure_kind": "environment",
+  "verify_env_errors": [
+    {
+      "cmd": "HIVE_CLUSTER_SYNC_LOCAL_ONLY=1 启动 cluster serve 后 60秒内协调仓 git fetch/ls-remote 实例数为0（T2兜底除外）；三态判定不变",
+      "code": 127,
+      "kind": "command_missing",
+      "reason": "判据要调用的命令/解释器在本机不存在（平台 PATH 口径不一致）"
+    }
+  ],
+  "lease_id": "6eed127da6d2409ebb0f12eac80529c0"
+}
