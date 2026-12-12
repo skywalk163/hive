@@ -1,0 +1,41 @@
+{
+  "task": "T-0802",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0802",
+  "base": "main",
+  "head": "4a961751225db2371d0af9009b67d037275144a8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T20:18:23+08:00",
+  "finished_at": "2026-12-12T20:24:42+08:00",
+  "duration_s": 379.9,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest tests/test_claim_dep_gate.py -q",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 47.64s"
+      ]
+    }
+  ],
+  "summary": "# T-0802 交付说明\n\n## 做了什么\n\n`Worker.claim()` 在机器预检之后、项目闸门之前补上依赖闸门，一次覆盖 `hive claim` / `hive take` / MCP `hive_claim` 三个显式入口：\n\n- 判定复用 `_dep_gate()`：dep 的 `result.status` 必须为 `done`；跨项目依赖沿用「告警不静默」。\n- `missing` 非空且未强领：写 `StoreCallError(kind=\"deps\", code=\"E_DEPS\")`，返回 False；**不 push claim、不建 worktree**。\n- 人工 `--force-deps`：打醒目告警，`self._force_deps=True`，随 store claim body / git claim payload 落 `force_deps: true`，事后可审计。\n- 自动 work 循环（`manual=False`）即使内部传了 `force_deps` 也拒绝，避免无人值守绕闸门。\n- 拒绝信息在 CLI 两个入口都打出来：`claim` 之前只 `sys.exit(1)` 不解释，现在打印 `describe()`；`take` 复用既有的 `StoreCallError` 分支。`describe()` 增 `deps` 分类，明说「确需强领用 --force-deps」。\n- `mcp_server.py`：`hive_claim` schema 增可选 `force_deps`，`t_claim` 传 `manual=True, force_deps=...`。\n\n## 测试\n\n新增 `tests/test_claim_dep_gate.py` 7 条：\n\n1. `claim` 与 `take` 都被拒，输出含依赖号与 `--force-deps`；\n2. MCP `hive_claim` 被拒；\n3. 依赖 done 后可领；\n4. `take --force-deps` 成功、告警可见、claim 分支 payload 带 `force_deps: true`；\n5. 依赖卡不存在按未完成拒绝；\n6. 自动循环不能强领；\n7. 跨项目依赖告警不静默（stdout+stderr 都查）。\n\n结果：`7 passed in 47.61s`；`py_compile hive.py mcp_server.py` 通过。\n\n## 卡面修正（T-0797 机制留痕）\n\n实现 MCP 入口需要改 `mcp_server.py`，原卡面 `paths` 只列了 `hive.py` 和测试文件，属越界。已把 `mcp_server.py` 补进协调仓卡面 `paths`，并加 `allow_outside_paths: [tasks/T-0802.md]` 以便随分支落盘修好的卡面；工作区卡面同步复制。\n\n## 残余风险\n\n- `force_deps` 透传到旧版 leader 时会被忽略（JSON 未知键），但拒绝仍在本机生效；强领审计标记只有在 store 新版才完整。\n- 自动循环硬挡依赖未完成卡，与 `_claimable()` 的口径现在双保险；若有人改 `_claimable` 的依赖口径，`claim()` 仍会兜住。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "mcp_server.py",
+    "tests/test_claim_dep_gate.py"
+  ],
+  "changed_files": [
+    "hive.py",
+    "mcp_server.py",
+    "tasks/T-0802.md",
+    "tests/test_claim_dep_gate.py"
+  ],
+  "out_of_paths": [
+    "tasks/T-0802.md"
+  ],
+  "lease_id": "2e6c5d32bb794371ab682c7dc5548733"
+}
