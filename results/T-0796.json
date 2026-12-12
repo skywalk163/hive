@@ -1,0 +1,76 @@
+{
+  "task": "T-0796",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0796",
+  "base": "main",
+  "head": "a647de46bf049a772a72377da8da907213f72bda",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T22:06:48+08:00",
+  "finished_at": "2026-12-12T22:16:03+08:00",
+  "duration_s": 555.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_测试模块唯一名.py",
+      "code": 0,
+      "tail": [
+        "0.12s call     tests/unit/test_测试模块唯一名.py::test_测试模块名唯一",
+        "0.11s call     tests/unit/test_测试模块唯一名.py::test_扫描面覆盖四组原重名",
+        "",
+        "(7 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "3 passed in 4.69s"
+      ]
+    }
+  ],
+  "summary": "## T-0796 完成摘要\n\n- **危害实测**：改前全量 `--collect-only -q tests` = 10974（卡面 10956，仓已增长）；4 组同名两份的节点都出现，但 `tests/test_module_system.py` 单独跑是 `1 skipped`（缺生成解析器），全量收集却在该路径下报 58 个节点——同一 basename 的模块身份随收集顺序变化，确实不稳定。\n- **改名（全仓统一目录前缀）**：`test_lexer`→`test_root_lexer`/`test_unit_lexer`；`test_parser`→`test_root_parser`/`test_unit_parser`；`test_self_host`→`test_root_self_host`/`test_unit_self_host`；`test_module_system`→`test_root_module_system`/`test_integration_module_system`。8 份内容未改，只改文件名。\n- **新增门禁** `tests/unit/test_测试模块唯一名.py`：递归扫 `tests/**/test_*.py` 的 basename，重名即红并列冲突路径；3 条（唯一性、扫描面覆盖 unit/integration、反跑人造重名）**3 passed**。\n- **收集数对账**：改后 10977 = 改前 10974 + 新门禁 3 条；原 8 份节点数与改前一一相同（10/32/23/12/5/8/58/3）。\n- **单跑**：root_lexer 10、unit_lexer 32（+89 subtests）、root_parser 23、unit_parser 12、root_self_host 5、unit_self_host 8、integration_module_system 3 全绿；`root_module_system` 因缺 ANTLR 生成解析器（`LightLangLexer`）整模块 skip，属既有欠账、非改名引入。\n- **基线迁移**：`tools/ci/assert_quality_baseline.json` 20 条路径键随改名同步迁移，条数 440 不变；`assert_quality --root .` 无新增、通过。\n- **CI 接线**：CI 的 pytest 全量会执行本门禁（tests/unit 在 testpaths 内），不需要单独 collect 步骤；卡面 paths 未含 workflow，故未改 CI 文件。",
+  "error": "",
+  "declared_paths": [
+    "tests/unit/test_测试模块唯一名.py",
+    "tests/test_lexer.py",
+    "tests/unit/test_lexer.py",
+    "tests/test_parser.py",
+    "tests/unit/test_parser.py",
+    "tests/test_self_host.py",
+    "tests/unit/test_self_host.py",
+    "tests/test_module_system.py",
+    "tests/integration/test_module_system.py"
+  ],
+  "changed_files": [
+    "tests/integration/test_integration_module_system.py",
+    "tests/test_root_lexer.py",
+    "tests/test_root_module_system.py",
+    "tests/test_root_parser.py",
+    "tests/test_root_self_host.py",
+    "tests/unit/test_unit_lexer.py",
+    "tests/unit/test_unit_parser.py",
+    "tests/unit/test_unit_self_host.py",
+    "tools/ci/assert_quality_baseline.json",
+    "tests/unit/test_测试模块唯一名.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "tests/test_root_lexer.py",
+    "tests/unit/test_unit_lexer.py",
+    "tests/test_root_parser.py",
+    "tests/unit/test_unit_parser.py",
+    "tests/test_root_self_host.py",
+    "tests/unit/test_unit_self_host.py",
+    "tests/test_root_module_system.py",
+    "tests/integration/test_integration_module_system.py",
+    "tools/ci/assert_quality_baseline.json"
+  ],
+  "outside_allow_used": [
+    "tests/integration/test_integration_module_system.py",
+    "tests/test_root_lexer.py",
+    "tests/test_root_module_system.py",
+    "tests/test_root_parser.py",
+    "tests/test_root_self_host.py",
+    "tests/unit/test_unit_lexer.py",
+    "tests/unit/test_unit_parser.py",
+    "tests/unit/test_unit_self_host.py",
+    "tools/ci/assert_quality_baseline.json"
+  ],
+  "lease_id": "516a12c6ffce425c875914063a0bffbe"
+}
