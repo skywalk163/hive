@@ -1,0 +1,48 @@
+{
+  "task": "T-0792",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0792",
+  "base": "main",
+  "head": "b615eecedf97a2cce4b09879d49bcd071f21c859",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T20:58:42+08:00",
+  "finished_at": "2026-12-12T21:03:50+08:00",
+  "duration_s": 308.6,
+  "verify": [
+    {
+      "cmd": "python tools/ci/doc_numbers.py --check",
+      "code": 0,
+      "tail": [
+        "[doc_numbers] OK stdlib 顶层=119 含子目录=124 诊断码=46 版本=0.4.4"
+      ]
+    }
+  ],
+  "summary": "# T-0792 交付摘要：文档数字单一源\n\n## 数字抽取脚本\n\n新增 `tools/ci/doc_numbers.py`：所有对外数字从真实数据算，不让人手写。\n\n| 指标 | 当前值 | 口径 |\n|---|---|---|\n| stdlib 顶层模块 | **119** | `glob stdlib/*.light` |\n| stdlib 含子目录 | **124** | `glob stdlib/**/*.light` |\n| 诊断码 | **46** | `spec/light.spec.json:diagnostics` |\n| 原生腿能力条目 | statement 24 / expression 21 / builtin 603 / runtime 348 | `docs/原生腿能力清单.json:tables.*.count` |\n| 版本 | **0.4.4** | `pyproject.toml:project.version` |\n| 基线快照 | 9421 collected / 0 failed | `tests/ci_baseline_failures.txt` 头部 |\n\n`--check` 扫 `STATUS.md` / `README.md` / `AGENTS.md` / `llms.txt` /\n`docs/STDLIB_REFERENCE.md`，逐条比对「文档写的 vs 实际算的」，并检查：\n- 模块数是否带顶层/含子目录口径、有没有 `60+` 这类模糊值；\n- STATUS 是否仍保留 `262 failed`，是否注明 `tests/unit` / 日期 / Windows / 命令；\n- 链接的基线文件是否写明「零失败快照」；\n- CI 徽章是否标注静态快照/非实时；\n- 能力清单 `snapshot_date` 是否落后 HEAD 提交日 >30 天。\n\n## 文档改动前后对照\n\n| 位置 | 旧值 | 新值 | 口径/说明 |\n|---|---|---|---|\n| `README.md:512` | `**60+个模块**` | `**119 个模块**（含子目录为 124 个）` | 顶层 `stdlib/*.light`；含子目录另列 |\n| `AGENTS.md:69` | `（109 个模块）` | `（119 个模块；含子目录 124）` | 同上 |\n| `llms.txt:12` | `109 个模块` | `119 个模块（顶层；含子目录 124）` | 同上 |\n| `STATUS.md:13` | 只链接 `tests/ci_baseline_failures.txt` | 追加「口径：Windows 本机 `python -m pytest -q tests/unit`；链接文件是 2026-10-26 freebsd15 全量零失败快照，不是本行 262 的明细」 | **262 failed 原样保留，未改 0** |\n| `STATUS.md:47` | `9421 collected、0 failed` | 前面加「2026-10-26 freebsd15 **全量零失败快照**」 | 防读者把零失败当当前状态 |\n| `README.md:8/13`、`docs/ci_badge.json` | 已由 T-0789 标注静态快照 | 保持：`kind=static-snapshot`、徽章 alt 含「静态快照 · 非实时」 | 本卡门禁继续咬住 |\n\n## 能力清单快照\n\n`scripts/gen_native_capability_json.py` 里原本硬编码：\n\n```python\n\"snapshot_date\": \"2026-10-19\",\n\"baseline_commit\": \"ebe6668e5a43\",\n```\n\n改为 `_snapshot_meta()`：每次重生成取 `datetime.date.today()` 与\n`git rev-parse --short=12 HEAD`，不再手写。门禁断 `snapshot_date` 落后\nHEAD 提交日 ≤30 天（当前落盘 2026-12-02，HEAD 2026-12-12，10 天）。\n\n## 门禁\n\n新增 `tests/unit/test_文档数字单一源.py`（8 条）：\n\n1. `doc_numbers.py --check` rc=0；\n2. `check_docs()` 无错误；\n3. stdlib 双口径真实可算；\n4. 诊断码/版本可算；\n5. STATUS 保留 262 且口径齐全；\n6. README 不再有 `60+`；\n7. 能力清单快照 ≤30 天；\n8. 生成脚本不再硬编码旧日期/commit。\n\n## 实测\n\n```\npython tools/ci/doc_numbers.py --check\n  -> [doc_numbers] OK stdlib 顶层=119 含子目录=124 诊断码=46 版本=0.4.4\npython -m pytest -q tests/unit/test_文档数字单一源.py\n  -> 8 passed\n```\n\n## 注意\n\n- `scripts/gen_native_capability_json.py --check` 仍有 T-0788 遗留的语义键/分类漂移\n  （`是字节` semantics、Bytes 分类、verification_gates），属**存量**，本卡未动；\n  重生成会覆盖这些人工补充，需另立卡收口。\n- 卡面 paths 未列 `docs/原生腿能力清单.json`（本卡只改生成脚本，未重生成 JSON，\n  避免覆盖 T-0788 的人工语义字段）。",
+  "error": "",
+  "declared_paths": [
+    "tools/ci/doc_numbers.py",
+    "tests/unit/test_文档数字单一源.py",
+    "STATUS.md",
+    "README.md",
+    "AGENTS.md",
+    "llms.txt",
+    "docs/STDLIB_REFERENCE.md",
+    "scripts/gen_native_capability_json.py"
+  ],
+  "changed_files": [
+    "AGENTS.md",
+    "README.md",
+    "STATUS.md",
+    "llms.txt",
+    "scripts/gen_native_capability_json.py",
+    "tests/unit/test_文档数字单一源.py",
+    "tools/ci/doc_numbers.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1be8ea0434ac4ca69954a8fe40e6c0b3"
+}
