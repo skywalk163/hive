@@ -1,0 +1,54 @@
+{
+  "task": "T-0786",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0786",
+  "base": "main",
+  "head": "1d60c58fc417f2d28b3de4072aa5c3cdd45b903b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T12:02:37+08:00",
+  "finished_at": "2026-12-12T12:04:30+08:00",
+  "duration_s": 113.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest --collect-only -q tests",
+      "code": 0,
+      "tail": [
+        "  /Users/skywalk/.hive/wt/mac-trae/T-0786/tests/unit/test_地板搬迁_路径_S2.py:235: SyntaxWarning: invalid escape sequence '\\c'",
+        "    \"\"\"宿主实际的分歧表 = 静态 `_取证` + 版本相关的双斜杠条目。",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html",
+        "10928 tests collected in 69.97s (0:01:09)"
+      ]
+    }
+  ],
+  "summary": "# T-0786 submission — `pytest tests` 收集期不再被脚本式测试打断\n\n## 结论\n\n`pytest --collect-only -q tests` 现在 **rc=0、零 error**（本机 macOS / Python 3.12）：\n\n| | 改前 | 改后（同一台机、同一份验证命令） |\n|---|---|---|\n| rc | 2（Interrupted） | **0** |\n| 收集数 | 10833 + 16 errors | **10928** |\n| 耗时 | 354.63s | **39.01s** |\n| 单个 LSP 文件收集 | 导入即跑 4×5s 超时 | 0.35s，零副作用 |\n\n> 收集数 +95 全部来自原先「导入即报错、整文件漏收」的模块重新被收集到。\n> 354s→39s 主要是脚本式模块在导入期起子进程（每条 5s 超时）被拿掉，另有一部分 `.pytest_cache` 命中。\n\n## 真实抛点与修法对应关系\n\n`tests/test_lsp_protocol_full.py` 的病灶是**导入期执行**，不是断言写错：\n\n1. **模块级 `os.chdir(...)`（原第 16 行）+ 模块级 `test(...)` 调用（原第 184/196/212/227 行）**\n   —— `pytestmark = skip` 只管执行、管不住模块导入。导入即跑 4 条 LSP 用例。\n2. 每条用例手工 `proc.stdin.close()`（原第 92 行）后再 `proc.communicate(timeout=5)`。\n   Python 3.12+ 本机**确定复现**：\n\n   ```\n   File \".../subprocess.py\", line 1211, in communicate\n     stdout, stderr = self._communicate(input, endtime, timeout)\n   File \".../subprocess.py\", line 2075, in _communicate\n     self.stdin.flush()\n   ValueError: I/O operation on closed file\n   ```\n\n   这条在本机被外层 `except Exception` 吞成一句「[异常]」并 `return []`，所以没有炸成 TypeError。\n3. 超时分支（原第 165–169 行）`kill()` 后再调一次 `communicate()`，然后直接\n   `len(stdout)` / `len(stderr)`。卡面记录的 Windows 现象\n   `TypeError: object of type 'NoneType' has no len()` 只能来自这三处\n   （第 169 行 `len(stdout)`/`len(stderr)`、第 103 行、`parse_lsp_response` 第 30 行）：\n   `communicate()` 返回 `None` 时没有任何归一化。\n   **本机 POSIX 复现不出 Windows 的 `None` 分支**（3.14/POSIX 返回 `''`），\n   所以不声明「已亲眼看到该 traceback」；按类型口径把三条路径一次性收口，\n   Windows 上无论走哪条都只会得到 `str`。\n\n### 改法（`tests/test_lsp_protocol_full.py`）\n\n- 模块顶层只剩定义（`pytestmark` + 纯函数 + 用例数据 `用例`），**导入零副作用**。\n- 用例挪进 `main()`，`if __name__ == \"__main__\": sys.exit(main())`，脚本模式仍可手跑。\n- 子进程改**二进制管道** + `communicate(input=..., timeout=5)`：一次调用完成\n  「写 stdin → 关 stdin → 读 stdout/stderr」，消掉上面的 ValueError，\n  也绕开 Windows text mode 对 `\\r\\n\\r\\n` 的改写。\n- 新增 `_文本()`：`None → \"\"`、`bytes → utf-8(str, errors=\"replace\")`、`str → str`，\n  所有 `len()` 前都过它，超时分支与正常分支只处理同一种类型。\n- 不再 `os.chdir`：仓库根用 `__file__` 推导，子进程 `cwd=仓库根`。\n\n## 同类「导入即执行」逐个收口（AST 扫 tests/**/test_*.py，排除 archive）\n\n| 文件 | 原模块级动作 | 处理 |\n|---|---|---|\n| `tests/test_lsp_protocol_full.py` | `os.chdir` + 4 次 `test(...)` | 全挪 `main()`，二进制管道 |\n| `tests/test_light_syntax.py` | `os.chdir` + 3 段「编译并跑子进程」 | 3 个函数 + `main()` |\n| `tests/test_light_stdlib.py` | `os.chdir` + 循环跑 4 段源码 | 循环挪 `main()` |\n| `tests/test_light_stdlib2.py` | 同上（3 段） | 同上 |\n| `tests/test_json_import.py` | `os.chdir` + 编译/子进程/打印产物 | 挪 `main()` |\n| `tests/test_class_advanced.py` | 编译器生成的演示：模块级 `小狗.叫声()` 等 | 演示段挪 `main()` |\n| `tests/test_type_annotation_parsing.py` | 10 组「解析 + assert」在模块级 | 10 组挪 `main()`（原先任一断言红＝整场收集中断） |\n\n`tests/test_frontend_blockers_run.py`、`tests/llvm运行时.py` 模块级只有常量/函数定义，无需改动。\n后者第 107 行 `f\"stdout:\\n{结果.stdout}\"` 是 Python 源码里的真换行（`\\n` 已是换行符），\n改原始字符串反而会把 `\\n` 变成字面反斜杠 n、让断言消息失真，故保留。\n\n## 新增收集门禁 `tests/unit/test_收集完整性门禁.py`\n\n1. `test_测试模块不许在导入期执行`（快，10.8s）：AST 扫全部 `test_*.py`，禁止模块顶层\n   `os.chdir` / `subprocess.*` / `sys.exit` / 调用本文件定义的函数。不是点名黑名单，\n   新写的脚本式测试当场红。\n2. `test_全量收集零错误且不少于基线`（slow，101.7s）：子进程真跑\n   `pytest --collect-only -q tests`，断言 rc==0、无 `errors during collection`、\n   收集数 ≥ `LIGHT_COLLECT_BASELINE`（默认 10800；本机 10833 / Windows 10956 向下取整），\n   可用 `LIGHT_COLLECT_BASELINE` / `LIGHT_COLLECT_TIMEOUT` 覆盖。\n\n本地实测：`2 passed in 119.88s`。\n\n## 环境噪声（不是仓库缺陷，未改仓库代码）\n\n本机 `py312` 的 site-packages 被 **speechrecognition 3.14.3** 误装了一个**顶层 `tests/` 包**。\n常规包优先于命名空间包，于是仓库里 `from tests.unit... import ...` 会解析到站外目录，\n本机出现 16 个 `ModuleNotFoundError: No module named 'tests.unit'`（`test_LH41_原生腿参数口径.py` 等）。\n这些文件**没有改**。本地验证时用 `PYTHONPATH` 里一个 `sitecustomize.py` 把仓库 `tests/`\n预注册成命名空间包绕开；门禁子进程同样预注册（代码里写明了理由）。干净环境不需要它。\n\n## 越界改动（6 个文件，已在此显式声明）\n\n`tests/test_class_advanced.py`、`test_json_import.py`、`test_light_stdlib.py`、\n`test_light_stdlib2.py`、`test_light_syntax.py`、`test_type_annotation_parsing.py`\n不在卡面 paths 里。它们属于卡面「扫一遍 tests/ 顶层，找出同类导入即执行的模块，逐个收口」，\n且现场实证会在导入期改 cwd / 跑子进程 / 跑断言。若评审认为应拆卡，可只保留\n`test_lsp_protocol_full.py` 的修复，其余回退。\n\n## 边界\n\n- `python tests/test_lsp_protocol_full.py` 本机仍「超时、0 字节 stdout」：\n  `lsp/light_lsp_server.py` 收到 `Content-Length` 后不回包（有启动日志、无响应）。\n  这是 LSP 服务器自身现有问题，不在本卡 paths 内，未动；脚本结构与超时分支已修好。\n- 未用 `--ignore` / `collect_ignore` / 删文件等任何豁免。\n- Windows 复跑未做（本机只有 macOS），卡面要求的第二平台证据仍缺，需在 Windows 补一次\n  `pytest --collect-only -q tests`。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_lsp_protocol_full.py",
+    "tests/unit/test_收集完整性门禁.py",
+    "tests/test_frontend_blockers_run.py",
+    "tests/llvm运行时.py"
+  ],
+  "changed_files": [
+    "tests/test_class_advanced.py",
+    "tests/test_json_import.py",
+    "tests/test_light_stdlib.py",
+    "tests/test_light_stdlib2.py",
+    "tests/test_light_syntax.py",
+    "tests/test_lsp_protocol_full.py",
+    "tests/test_type_annotation_parsing.py",
+    "tests/unit/test_收集完整性门禁.py"
+  ],
+  "out_of_paths": [
+    "tests/test_class_advanced.py",
+    "tests/test_json_import.py",
+    "tests/test_light_stdlib.py",
+    "tests/test_light_stdlib2.py",
+    "tests/test_light_syntax.py",
+    "tests/test_type_annotation_parsing.py"
+  ],
+  "lease_id": "f0537111bb6c4450a381940476962fc6"
+}
