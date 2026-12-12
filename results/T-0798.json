@@ -1,0 +1,36 @@
+{
+  "task": "T-0798",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "failed",
+  "branch": "task/T-0798",
+  "base": "main",
+  "head": "cc53ac53549c52f6ae7c39bdc1f8edf5e1a9fc28",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T15:16:49+08:00",
+  "finished_at": "2026-12-12T15:54:11+08:00",
+  "duration_s": 2242.2,
+  "verify": [
+    {
+      "cmd": "HIVE_STATUS_LOCAL_ONLY=1 python3 ./hive.py status --json 60秒内 git 网络进程数为0；三态判定不变",
+      "code": 2,
+      "tail": [
+        "usage: hive [-h] [--dir DIR] [--all-projects] [-V]",
+        "            {init,agent,repo,draft,task,series,take,accept,submit,pr,lease,dispatch,store,doctor,repair,upgrade,digest,stats,assign,close,reopen,land,audit,block,unblock,chat,status,archive,top,prompt,dispatch-mark,dash,dashboard,ports,retry,unassign,requeue,bounce,shelve,unshelve,resume,result,gc,watchdog,orchestrate,llm,prune,sync-repos,autoupdate,claim,mcp,cluster,daemon,work}",
+        "            ...",
+        "hive: error: unrecognized arguments: 60秒内 git 网络进程数为0；三态判定不变"
+      ]
+    }
+  ],
+  "summary": "T-0798：status 纯本地模式已实现。\n- 改动文件：仅 hive.py（26 增 4 删）。新增 STATUS_LOCAL_ONLY_ENV / status_local_only()，识别 HIVE_STATUS_LOCAL_ONLY=1/true/yes/on，默认关闭。\n- _status_autosync 路径：纯本地模式跳过 fetch_if_changed(ls-remote) 与 self.fetch()，残缺部署兜底分支同样跳过；三态判定仍走 assess_sync_state，只读本地 origin/main；干净可 ff 仍做本地 merge --ff-only，分叉不 merge，脏工作区零写。\n- _land_probe：本地 refs/remotes/* 找不到分支时，纯本地模式不再 fetch/ls-remote 补探；status --json 的字段与形状不变。\n- 验证：HIVE_STATUS_LOCAL_ONLY=1 python3 ./hive.py status --json 退出 0、输出 256 行 JSON；子进程插桩对比干净/脏/分叉三态，纯本地网络 git 调用均为 0，默认模式干净与分叉各有 1 次 ls-remote；_land_probe 插桩默认 2 次网络调用、纯本地 0 次。\n- 回归：test_status_autosync(13 项)、test_status_git/fast_path/ref_cache(22 项) 全绿；land_remote 相关测试在本机受 safe-delete 守卫影响超时/失败，基线代码同样复现，与本次改动无关（这些测试未设置该 env）。\n- 遗留风险：Windows 无 pgrep -x git + /proc 的 POSIX 判据，改用更严格的子进程调用插桩替代进程采样；远端新鲜度完全依赖 T0/T1 事件与 T2 定时兜底，两者都停时 status 看不到新卡。",
+  "error": "verify 未通过",
+  "declared_paths": [
+    "hive.py"
+  ],
+  "changed_files": [
+    "hive.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "eac9856cb95e40cfb838c4d08d1ad076"
+}
