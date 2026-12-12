@@ -1,0 +1,52 @@
+{
+  "task": "T-0789",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0789",
+  "base": "main",
+  "head": "6112766d063f941136664dd515a3a9d54000349a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T17:40:30+08:00",
+  "finished_at": "2026-12-12T18:23:56+08:00",
+  "duration_s": 2606.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_CI门禁有牙.py",
+      "code": 0,
+      "tail": [
+        "0.02s setup    tests/unit/test_CI门禁有牙.py::test_gate_台账过期也判红",
+        "0.01s setup    tests/unit/test_CI门禁有牙.py::test_lint拒绝缺到期日",
+        "",
+        "(3 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "24 passed, 1 skipped in 15.09s"
+      ]
+    }
+  ],
+  "summary": "# T-0789 交付摘要\n\n1. **治的是什么**：Windows/macOS 的 8 个矩阵 job 被 job 级 `continue-on-error` 整块放行，\n   4 处可执行 `|| true` 只证明「junit 产出了」，验收又不看环境红台账，导致「两平台全绿」\n   在 CI 结构上无法证伪。\n2. **放行可解除**：保留 `continue-on-error`（默认不阻塞合并），表达式加入\n   `workflow_dispatch && inputs.ci_canary` 出口；反跑时解除放行、矩阵收敛为\n   windows-latest × 3.11 一份，注入必红用例必须让 job 真红。\n3. **计数真发生**：Unit / Integration 现在产 `.ci/unit.xml` / `.ci/integration.xml`，\n   与 `root_other.xml` 一起喂 `tests/ci_judge_env_reds.py gate`；输出逐平台\n   `failed / collected`，台账外新增红判红、junit 未产出也按红计。\n4. **豁免有期限**：台账 46 条全部补 `到期日`（环境类 2027-06-30、负载类 2027-03-31），\n   `lint` / `gate` 对缺到期日、格式错、已过期一律判红；补登 W-49\n   `test_O0_目录大小_受控目录`（T-0785 修复后本机已 1 passed，暂留观察至 2027-03-31）。\n5. **文档与徽章**：`docs/known-issues/README.md` 新增 KI-R94-03 与 `|| true` 审计表\n   （口径：全文 19 次，15 次只在注释，可执行 4 处逐条给结论）；README 把「静态快照·\n   非实时」说明移到徽章上方并加 Actions 链接，新增 `docs/ci_badge.json` 元数据。\n6. **验证**：`python -m pytest -q tests/unit/test_CI门禁有牙.py` → **24 passed, 1 skipped**；\n   `tests/unit/test_ci_gates.py` + `round9` → 71 passed；`ci_judge_env_reds.py lint` → 通过。\n7. **反跑实证**：GitHub Actions run\n   [48961751473](https://github.com/skywalk163/light/actions/runs/48961751473)\n   （canary=true）Windows job 结论 **failure**；闸门日志：\n   `unit 2 failed / 5959 collected`、`台账内豁免 0`、`台账外新增红 2`、`台账 46 条 0 过期`。\n8. **遗留风险**：上述 2 条台账外红是 T-0787 合入后暴露的真红\n   （`test_诊断码单一源::test_旧四位零码已绝迹`、`test_R131_L186L187::…栈追踪只含本次调用链`），\n   本卡**不把它们塞进台账**——计数正是为了把它们露出来，需另立卡定因。",
+  "error": "",
+  "declared_paths": [
+    ".github/workflows/ci.yml",
+    "tests/ci_environment_reds.txt",
+    "tests/ci_judge_env_reds.py",
+    "docs/known-issues/README.md",
+    "docs/ci_badge.svg",
+    "docs/ci_badge.json",
+    "README.md"
+  ],
+  "changed_files": [
+    ".github/workflows/ci.yml",
+    "README.md",
+    "docs/ci_badge.json",
+    "docs/ci_badge.svg",
+    "docs/known-issues/README.md",
+    "tests/ci_environment_reds.txt",
+    "tests/ci_judge_env_reds.py",
+    "tests/unit/test_CI门禁有牙.py"
+  ],
+  "out_of_paths": [
+    "tests/unit/test_CI门禁有牙.py"
+  ],
+  "lease_id": "d0abc8cdd80d46a9aa29f938196a9333"
+}
