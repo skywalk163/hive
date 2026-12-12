@@ -1,0 +1,62 @@
+{
+  "task": "T-0793",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0793",
+  "base": "main",
+  "head": "429ad8efa466c2f232081d791d8ef5335c1bb427",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T21:04:53+08:00",
+  "finished_at": "2026-12-12T21:10:54+08:00",
+  "duration_s": 362.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_文档示例可自查.py",
+      "code": 0,
+      "tail": [
+        "1.52s call     tests/unit/test_文档示例可自查.py::test_文档代码块逐块过_strict",
+        "0.72s call     tests/unit/test_文档示例可自查.py::test_hello_示例零_D2xx",
+        "",
+        "(7 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "3 passed in 7.30s"
+      ]
+    }
+  ],
+  "summary": "# T-0793 完成摘要\n\n## 裁决\n保留 spec 主形式 **`印`**（`打印` 是别名，不删）。全仓文档示例统一教 `印`，并加一条「文档示例可自查」门禁，防止以后再写回旧写法。\n\n## 改动\n- `examples/hello.light`：规范写法（`印`、`段 阶乘 接收 n: 整数 返回 整数`、`若/否/遍`、英文冒号、L2 显式类型）。实测 `ai check --agent --json` **0 diagnostics**，`run` 输出 你好/120/55/完成。\n- `AGENTS.md`：一行 hello、硬规则 1（`段/若/否/遍/当/设/返回/类/引`）、规则 2（规范英文冒号）、规则 3（`print` 一律写 `印`）；两个 ```光明 代码块改为规范写法。\n- `docs/AI编程指南.md`、`docs/getting-started.md`、`docs/30分钟入门光明.md`：代码块内 `打印`→`印`，随后全文清零 `打印`（共 82 处），不再教别名。\n- 新增 `tests/unit/test_文档示例可自查.py`：抽 `AGENTS.md` / `llms.txt` / `docs/ai/*.md` 的 ```光明|light 块，逐块跑 `cli/light.py ai check --agent --json`，要求 `ok=true` 且 diagnostics 空；显式 `<!-- lint-ignore -->` 才跳过；另咬 AGENTS 教 `印`、hello 零 D2xx。**3 passed**。\n\n## 验收\n- `python -m pytest -q tests/unit/test_文档示例可自查.py`：3 passed。\n- `python -m pytest -q tests/unit/test_文档示例可自查.py tests/unit/test_light_examples_run.py`：66 passed / 3 skipped。\n- `hello.light` strict 零诊断；`AGENTS.md` 两个代码块 strict 零诊断（由门禁覆盖）。\n\n## 边界与后续\n- 未改 `spec/light.spec.json` / `cli/light.py`（paths gate 已收窄移除；`印` 本就是 spec 主形式，无需动）。\n- `llms.txt`、`docs/ai/*.md` 当前没有 ```光明 块；门禁按「抽到至少 1 块」自检，未来新增块自动纳入。\n- `AGENTS.md` 第 69 行模块数仍 `109`，属 T-0792（已改 119，分支未 land），合并时保留 T-0792 的 119 即可，本卡不重复改。\n- `打印` 作为别名仍可用，未删；只是文档与门禁只教主形式。",
+  "error": "",
+  "declared_paths": [
+    "AGENTS.md",
+    "llms.txt",
+    "docs/ai/compact.md",
+    "docs/ai/standard.md",
+    "docs/ai/README.md",
+    "docs/AI编程指南.md",
+    "docs/getting-started.md",
+    "docs/30分钟入门光明.md",
+    "examples/hello.light",
+    "tests/unit/test_文档示例可自查.py"
+  ],
+  "changed_files": [
+    "AGENTS.md",
+    "docs/30分钟入门光明.md",
+    "docs/AI编程指南.md",
+    "docs/getting-started.md",
+    "examples/hello.light",
+    "tests/unit/test_文档示例可自查.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [],
+    "removed": [
+      "cli/light.py",
+      "spec/light.spec.json"
+    ],
+    "at": "2026-12-12T21:10:54+08:00",
+    "by": "doubao-win"
+  },
+  "lease_id": "4cbeba8e929f412ba2ba4131a88caa4f"
+}
