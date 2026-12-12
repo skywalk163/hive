@@ -1,0 +1,36 @@
+{
+  "task": "T-0801",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0801",
+  "base": "main",
+  "head": "1e3752a96de1da2deb2a2053efce22bbcabb50b5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T20:15:56+08:00",
+  "finished_at": "2026-12-12T20:18:05+08:00",
+  "duration_s": 129.9,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest tests/test_verify_cmd_lint.py -q",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 6.72s"
+      ]
+    }
+  ],
+  "summary": "# T-0801 交付说明：建卡时就把「中文口径混进 verify」挡掉\n\n## 改动\n\n- `hive.py` 新增 `lint_verify_command()` / `lint_verify_commands()` / `verify_lint_suggestion()`：\n  1. 中文/全角字符（汉字、`；（）`、全角空格等）→ 判「说明混入命令」；\n  2. 以「启动/确认/检查/跑一遍/验证/确保…」开头 → 判「不是可执行程序」；\n  3. 含「不变 / 除外 / 为0 / 至少 / 实例数为0…」等断言口吻 → 拒绝。\n  报错给三条信息：第几条、原因、**可直接粘贴的合法形式**（取第一个中文前的命令前缀，\n  并去掉「60秒内」留下的裸数字）。\n- `hive task new` 在建卡/落盘前调用体检；不合法直接 `HiveError`，卡不会创建。\n- 逃生口 `--verify-prose`：显式放行人工口径判据，卡面写 `verify_prose: true`，\n  总控/看板一眼可见「这不是机器判据」。\n- 默认不放宽；只作用于 `task new`，**不回溯改老卡**（没有任何遍历/重写旧卡的代码路径）。\n\n## 验证\n\n`python3 -m pytest tests/test_verify_cmd_lint.py -q` → **7 passed**。\n\n用例覆盖：T-0798 / T-0800 两条真实坏例原文被拒；裸断言词（实例数为0 / 结果不变）被拒；\n6 条合法命令（env 前缀、`&&` 串联、带引号参数、`python3 -m pytest -q`、`bash scripts/x.sh`）\n全部通过；`--verify-prose` 放行且卡面有 `verify_prose: true`；已存在卡把 verify 改成坏例后\n`task list` 照常工作（不被回溯体检）。\n\n## 风险\n\n- 体检是**字符串级**的，不解析 shell：极端合法命令若带中文路径会被误伤；卡面给了\n  `--verify-prose` 逃生口，误伤可显式放行并留标记。\n- 只拦「建卡」入口；历史卡与直接手改卡面不受影响（按卡面要求刻意不回溯）。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "tests/test_verify_cmd_lint.py"
+  ],
+  "changed_files": [
+    "hive.py",
+    "tests/test_verify_cmd_lint.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "bddf7e03af014ecd8e59ddfbd1bf7edf"
+}
