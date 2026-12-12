@@ -3949,6 +3949,75 @@ def strict_paths(cfg: dict) -> bool:
     return bool(cfg.get("strict_paths"))
 
 
+def _card_paths_at_creation(root, tid: str, project: str = DEFAULT_PROJECT):
+    """卡面创建时的 paths（从协调仓里「新增该卡」的那次提交反推）。
+
+    返回 None 表示查不到（新卡尚未提交 / 不是 git 仓 / 历史被改写），
+    此时不做「路径被改过」的判断，避免把未知当成越界。
+    """
+    rel = card_relpath(tid, project)
+    logp = git(["log", "--diff-filter=A", "--format=%H", "--", rel],
+               root, check=False)
+    if logp.returncode != 0:
+        return None
+    shas = [x for x in logp.stdout.split() if x.strip()]
+    if not shas:
+        return None
+    sha = shas[-1]                     # git log 新→旧，最后一行才是首次新增
+    show = git(["show", f"{sha}:{rel}"], root, check=False)
+    if show.returncode != 0 or not show.stdout.strip():
+        return None
+    try:
+        data, _body = parse_card_text(show.stdout, f"{sha}:{rel}")
+    except HiveError:
+        return None
+    return [str(x) for x in (data.get("paths") or [])]
+
+
+def paths_amendment_of(root, tid: str, card) -> dict | None:
+    """卡面 paths 相对创建时的增删；没有变化/查不到返回 None（T-0797）。"""
+    created = _card_paths_at_creation(root, tid, project_of(card))
+    if created is None:
+        return None
+    current = [str(x) for x in ((card or {}).get("paths") or [])]
+    created_set, current_set = set(created), set(current)
+    added = [p for p in current if p not in created_set]
+    removed = [p for p in created if p not in current_set]
+    if not added and not removed:
+        return None
+    return {"added": added, "removed": removed}
+
+
+def task_paths_from_commit(repo: Path, sha: str) -> list[str]:
+    """从一次提交反推改动的文件列表（供 `task new --paths-from-commit`）。"""
+    p = git(["-c", "core.quotePath=false", "show", "--name-only", "--format=",
+             str(sha)], repo, check=False)
+    if p.returncode != 0:
+        raise HiveError(f"git show {sha} 失败: {p.stderr.strip()[:300]}")
+    return [ln.strip() for ln in p.stdout.splitlines() if ln.strip()]
+
+
+def task_paths_from_diff(repo: Path) -> list[str]:
+    """从当前工作区反推改动文件（含未跟踪），供 `task new --paths-from-diff`。"""
+    files: list[str] = []
+    p = git(["-c", "core.quotePath=false", "diff", "--name-only", "HEAD"],
+            repo, check=False)
+    if p.returncode != 0:
+        raise HiveError(f"git diff 失败: {p.stderr.strip()[:300]}")
+    files += [ln.strip() for ln in p.stdout.splitlines() if ln.strip()]
+    u = git(["-c", "core.quotePath=false", "ls-files", "--others",
+             "--exclude-standard"], repo, check=False)
+    if u.returncode == 0:
+        files += [ln.strip() for ln in u.stdout.splitlines() if ln.strip()]
+    # 去重且保序
+    seen, out = set(), []
+    for f in files:
+        if f not in seen:
+            seen.add(f)
+            out.append(f)
+    return out
+
+
 def _fmt_scalar(v) -> str:
     if v is None:
         return "null"
@@ -7680,22 +7749,51 @@ class Hive:
             # 交付口径：已提交（相对 base）+ 未提交的并集。agent 自己 commit 过
             # 时 changed_files() 为空，但它仍然是有效交付（T-0286）。
             changed = delivery_files(wt, base)
-            oop = out_of_paths(card.get("paths"), changed)
+            # .hive/ 是运行目录，不是交付物；除非卡面显式点名，否则不参与越界判定
+            # （否则每张卡都会被自己的 summary.md 判越界，T-0797 实测踩到）。
+            scope_files = delivery_paths(card.get("paths"), changed)
+            oop = out_of_paths(card.get("paths"), scope_files)
             if oop:
                 real, upstream = split_scope(oop, upstream_landed_files(wt, base))
                 if upstream:
                     log(f"{tid} 基线 {scope}：以下 {len(upstream)} 个文件是上游已 land "
                         f"的产物，不计本卡越界：" + ", ".join(upstream[:8]))
                     oop = real
+            allow_outside = [str(p).strip().rstrip("/")
+                             for p in (card.get("allow_outside_paths") or [])
+                             if str(p).strip()]
+            outside_allow_used: list[str] = []
+            if oop and strict_paths(cfg):
+                raise HiveError(
+                    "越界改动（严格模式），拒绝提交：" + ", ".join(oop[:8]))
+            if oop and allow_outside:
+                def _allowed(f: str) -> bool:
+                    return any(f == a or f.startswith(a + "/") for a in allow_outside)
+                outside_allow_used = [f for f in oop if _allowed(f)]
+                oop = [f for f in oop if not _allowed(f)]
+                if outside_allow_used:
+                    log(f"{tid} 按 allow_outside_paths 显式放行 "
+                        f"{len(outside_allow_used)} 个文件（会写进结果留痕）："
+                        + ", ".join(outside_allow_used[:8]))
             if oop:
+                # T-0797：paths 漏登/越界不能再静默放行。要么把文件补进 paths，
+                # 要么在卡面显式声明 allow_outside_paths 并写清理由。
                 log(f"{tid} 越界改动 {len(oop)} 个文件（基线 {scope}）："
                     + ", ".join(oop[:8]))
-                if strict_paths(cfg):
-                    raise HiveError(
-                        "越界改动（严格模式），拒绝提交：" + ", ".join(oop[:8]))
+                raise HiveError(
+                    "越界改动，拒绝提交：" + ", ".join(oop[:8]) +
+                    "。请把文件补进卡面 paths（出题可用 task new --paths-from-diff "
+                    "反推），或在卡面加 allow_outside_paths: [文件] 并写明理由；"
+                    "不会静默放行。")
             # stage 只加未提交的改动；已提交的无需再 add（也可能已被删除）。
-            stage_paths(wt, delivery_paths(card.get("paths"), changed_files(wt)),
-                        card.get("paths"))
+            # 显式 allow_outside_paths 放行的文件也必须进交付，否则「放行」
+            # 只放过了检查、没放进分支（T-0797 探针实测踩到）。
+            stage_list = delivery_paths(card.get("paths"), changed_files(wt))
+            for f in outside_allow_used:
+                if f not in stage_list:
+                    stage_list.append(f)
+            stage_paths(wt, stage_list,
+                        [*(card.get("paths") or []), *outside_allow_used])
             if git(["diff", "--cached", "--quiet"], wt, check=False).returncode != 0:
                 git([*IDENT, "commit", "-m",
                      f"hive({tid}): {card.get('title', '')} (manual submit)"], wt)
@@ -7713,6 +7811,8 @@ class Hive:
             "task": tid, "agent": owner, "card": card,
             "repo_path": str(repo), "wt": str(wt), "head": head,
             "base": base, "changed": changed, "out_of_paths": oop,
+            "allow_outside_paths": allow_outside,
+            "outside_allow_used": outside_allow_used,
             "claim": claim, "lease_id": str(claim.get("lease_id") or ""),
             "fence": claim.get("fence"), "note": note, "pr": bool(pr),
             "verify": list(card.get("verify") or []),
@@ -7735,6 +7835,9 @@ class Hive:
         base = str(ctx.get("base") or "main")
         changed = list(ctx.get("changed") or [])
         oop = list(ctx.get("out_of_paths") or [])
+        allow_outside = list(ctx.get("allow_outside_paths") or [])
+        outside_allow_used = list(ctx.get("outside_allow_used") or [])
+        paths_amended = paths_amendment_of(self.dir, tid, card)
         claim = ctx.get("claim") or {}
         note = note or str(ctx.get("note") or "")
         pr = bool(pr or ctx.get("pr"))
@@ -7791,7 +7894,11 @@ class Hive:
             "error": error,
             "declared_paths": card.get("paths") or [],
             "changed_files": changed, "out_of_paths": oop,
+            "allow_outside_paths": allow_outside,
+            "outside_allow_used": outside_allow_used,
         }
+        if paths_amended:
+            result["paths_amended"] = {**paths_amended, "at": iso(), "by": owner}
         annotate_result_failure(result)
         if claim.get("lease_id"):
             result["lease_id"] = claim["lease_id"]
@@ -10090,6 +10197,18 @@ class Worker:
                 # 显式人工领取（hive claim/take）里的 project_check=False：
                 # 人已经明确指定了这张卡，照办但要留痕，不能静默跨组。
                 log(f"⚠ {tid} 由人工显式领取，跨过项目闸门：{proj_why}")
+            # T-0797：卡面 paths 领取前后被改过必须留痕，否则越界检测建立在
+            # 一份「事后已经自洽」的路径白名单上。这里只提醒；正式记录在结果里。
+            try:
+                amend = paths_amendment_of(getattr(self.h, "dir", None),
+                                           tid, card_for_gate)
+            except Exception as exc:      # 只读诊断，绝不能把领取打断
+                amend = None
+                log(f"{tid} paths 变更检测跳过（{exc}）")
+            if amend:
+                log(f"⚠ {tid} 卡面 paths 相对创建时被改过："
+                    f"+{amend['added'] or '[]'} -{amend['removed'] or '[]'}"
+                    f"（提交时会写进结果 paths_amended）")
         if claim_backend() == "store":
             info = self.h.claim_info(tid)
             holder = _claim_holder(info)
@@ -11601,8 +11720,28 @@ def cmd_task(args) -> None:
     prio = str(args.priority or "").strip()
     if prio.isdigit():
         prio = "P" + prio
+    # T-0797：从一次提交/当前工作区反推 paths，减少手算漏项。
+    paths = [str(p) for p in (args.paths or [])]
+    from_commit = getattr(args, "paths_from_commit", None)
+    from_diff = bool(getattr(args, "paths_from_diff", False))
+    if from_commit or from_diff:
+        derived: list[str] = []
+        if from_commit:
+            derived += task_paths_from_commit(Path.cwd(), str(from_commit))
+        if from_diff:
+            derived += task_paths_from_diff(Path.cwd())
+        for p in derived:
+            if p not in paths:
+                paths.append(p)
+        if not paths:
+            raise HiveError(
+                "--paths-from-commit/--paths-from-diff 没反推出任何文件；"
+                "确认当前目录是该仓的工作区、且提交/改动非空")
+        log(f"从{'提交 ' + str(from_commit) if from_commit else ''}"
+            f"{' / ' if from_commit and from_diff else ''}"
+            f"{'当前 diff' if from_diff else ''}反推 paths：{len(paths)} 个文件")
     draft = {
-        "paths": args.paths or [], "verify": args.verify or [],
+        "paths": paths, "verify": args.verify or [],
         "needs": args.needs or [], "depends_on": args.depends or [],
         "priority": prio, "complexity": args.complexity or "",
     }
@@ -11614,7 +11753,7 @@ def cmd_task(args) -> None:
         "state": "ready", "owner": None, "agent": None, "priority": prio,
         **({"project": project} if project != DEFAULT_PROJECT else {}),
         **({"series": series_name} if series_name else {}),
-        "needs": args.needs or [], "paths": args.paths or [], "verify": args.verify or [],
+        "needs": args.needs or [], "paths": paths, "verify": args.verify or [],
         "depends_on": args.depends or [], "fresh": False, "lease_minutes": lease,
         "timeout_minutes": timeout, "created": iso(),
         "max_retries": args.max_retries,
@@ -12688,6 +12827,14 @@ def cmd_result(args) -> None:
         print(f"{res['task']}  {res['status']}  by {res['agent']}  ({res['duration_s']}s)")
         print(f"branch: {res.get('branch')}  head: {res.get('head')}")
         print(f"验收强度: {verdict['verdict']}")
+        amended = res.get("paths_amended") or {}
+        if amended:
+            print(f"paths 变更（相对创建时）: +{amended.get('added') or '[]'} "
+                  f"-{amended.get('removed') or '[]'}  "
+                  f"({amended.get('at') or '-'} by {amended.get('by') or '-'})")
+        if res.get("outside_allow_used"):
+            print("越界放行（卡面 allow_outside_paths）: "
+                  + ", ".join(res["outside_allow_used"]))
         for e in verdict["verify"]:
             env = e.get("env_error") or {}
             mark = f"  ⚠ {env['kind']}: {env['reason']}" if env else ""
@@ -13285,6 +13432,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--priority", default="P1")
     s.add_argument("--needs", nargs="*", help="能力标签，如 windows exe")
     s.add_argument("--paths", nargs="*")
+    s.add_argument("--paths-from-commit", dest="paths_from_commit", metavar="SHA",
+                   help="new 用：从一次提交反推改动文件，并入 --paths"
+                        "（减少手算漏项，T-0797）")
+    s.add_argument("--paths-from-diff", dest="paths_from_diff", action="store_true",
+                   help="new 用：从当前工作区（含未跟踪）反推改动文件，并入 --paths"
+                        "（T-0797）")
     s.add_argument("--verify", action="append")
     s.add_argument("--verify-requires", dest="verify_requires", nargs="*",
                    help="判据运行环境，如 torch avx2 posix；机器显式声明缺该能力时不派单")

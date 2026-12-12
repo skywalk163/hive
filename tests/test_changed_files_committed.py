@@ -113,12 +113,14 @@ def test_allow_empty_diff_card_still_passes(world, monkeypatch, tmp_path):
 
 
 def test_committed_out_of_paths_is_detected(world, monkeypatch, tmp_path):
-    """越界检查一并覆盖已提交文件：提交了 paths 外的文件要记进 out_of_paths。"""
+    """越界检查一并覆盖已提交文件：paths 外的文件必须拒绝提交（T-0797 起不再只警告）。"""
     tid = "T-1005"
     wt = _take(world, monkeypatch, tmp_path, tid, paths=("src/main.py",))
     (wt / "outside.txt").write_text("out of paths\n", encoding="utf-8")
     _commit(wt, world, "outside.txt")
 
-    world.hive("submit", tid)
-    res = _result(world, tid)
-    assert res["out_of_paths"] == ["outside.txt"], res["out_of_paths"]
+    p = world.hive("submit", tid, check=False)
+    out = p.stdout + p.stderr
+    assert p.returncode != 0, out
+    assert "越界改动" in out and "outside.txt" in out, out
+    assert "allow_outside_paths" in out, out
