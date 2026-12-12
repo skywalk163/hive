@@ -1,0 +1,46 @@
+{
+  "task": "T-0799",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "failed",
+  "branch": "task/T-0799",
+  "base": "main",
+  "head": "deb3200cb4a50d17d5768815306b6f27124f98c3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T15:15:56+08:00",
+  "finished_at": "2026-12-12T15:45:20+08:00",
+  "duration_s": 1764.5,
+  "verify": [
+    {
+      "cmd": "空闲5分钟看板fork status≤1次；协调仓cwd下300秒git实例≤30；有事件后≤2×INTERVAL反映",
+      "code": 127,
+      "tail": [
+        "/bin/sh: 空闲5分钟看板fork: command not found"
+      ],
+      "env_error": {
+        "kind": "command_missing",
+        "reason": "判据要调用的命令/解释器在本机不存在（平台 PATH 口径不一致）"
+      }
+    }
+  ],
+  "summary": "# T-0799 提交 — 看板事件驱动刷新：水位未变不 fork status\n\n只改了 `scripts/serve-dashboard.sh` 一个文件。\n\n## 结论（本机 macOS 12 / 真协调仓 / 真 `hive status` 实测）\n\n| 指标（同一把尺子） | 改前（main 上的旧脚本） | 改后 |\n|---|---|---|\n| 空闲 300s 内 fork `hive status` | 15 次（每 20s 一次） | **1 次**（保底强制那一次；判据 ≤1） |\n| 空闲 300s 内协调仓 `git` 调用 | ~90 次（60s 实测 18 次 ×5） | **6 次**（判据 ≤30） |\n| 新事件 → 看板反映 | 下一拍（≤INTERVAL） | **1.10s**（INTERVAL=2 时；判据 ≤2×INTERVAL=4s） |\n\n改前那 15 次 fork 里有 14 次是「序号没变也照样 fork」——T-0354 的落盘节流只在\nstatus **跑完之后**才判 `mv`，fork 本身与它内部的 git 一个都没省。现在闸在 fork 之前。\n\n### 测量方法（不改被测脚本）\n\n在 PATH 前面各放一层记录用的包装：`git` 包一层（记下每次真实 git 调用再 exec 真\n`/usr/bin/git`）、`python3` 包一层（只记含 `hive.py … status` 的 fork）。然后跑真的\n`scripts/serve-dashboard.sh`、真的 `hive status --json --sync-health`、真的协调仓：\n\n- 改后：`HIVE_DIR=<协调仓> INTERVAL=20` 起新脚本，启动渲染完成后清空日志，空闲 300s →\n  `status` 1 次、`git` 6 次（`status --porcelain` / `show-ref --head` /\n  `rev-parse --absolute-git-dir` / `rev-list --count` / `for-each-ref` …）；\n- 改前：同一套包装跑 main 上未修改的旧脚本 60s → `status` 3 次、`git` 18 次。\n\n> 顺带排掉一个坑：直接用 `pgrep -x git` 采样会数到 **104** 个实例，逐条看 ppid 全部是\n> 本机集群守护进程（pid 87311）的 `git fetch --prune origin`，与本卡无关。所以判据用\n> 「按调用点计数」而不是「按进程表采样」，才数得清到底是谁在 fork git。\n\n## 改动内容\n\n1. **`watermark()`（新增，极廉价、不碰 git、不联网）**：一次 python 读取三个本地水位，\n   拼成一行字符串——\n   - `$HIVE` 的 git 内部目录里 `hive_sync_state.json` 的 `lsdb_seq`（T-0353/T2 对账记账；\n     普通仓是 `.git/`，linked worktree 按 `gitdir:` 那行解析，口径与\n     `git rev-parse --absolute-git-dir` 一致）；\n   - 本地 `refs/heads/main` 与 `HEAD` 的提交号（claim / res / close / land / 拉取都会推进）；\n   - P2 store（`hive.db`，只读 URI `mode=ro`）的 `meta.last_seq`（store 后端的\n     claim/res/close 事件序号）。\n   读不出（不是 git 仓 / 残缺部署 / 沙箱）→ 输出空串，**调用方退回旧的「每拍都 fork」**。\n2. **`refresh()` 闸前置**：先比水位，与上次渲染时一致、且 `status.json` 非空、且未到保底\n   阈值 → 只 `touch` 心跳（`status.json.tmp.refresh`）后 `return 0`，**不 fork、零 git**。\n3. **保底强制**：连续跳过 `HIVE_DASH_FORCE_EVERY-1` 拍后必跑一次；`HIVE_DASH_FORCE_EVERY`\n   默认 10，非法值/空值退回 10，`=1` 等于退回旧行为（每拍都 fork）。\n4. **水位在 status 跑完之后再读一次并落盘**（`dashboard/status.json.tmp.wm`，命中既有\n   `.gitignore` 的 `dashboard/status.json.tmp*`，不给协调仓留未跟踪文件）：避免把\n   「status 自己推进的同步记账」当成新事件多 fork 一次。\n5. 心跳、`status.json` 结构、`CI_REPOS` 通道、`--host/--port` 参数、±20% jitter 全部未动。\n\n## 验证\n\n**a) 闸门行为（沙箱假 `hive.py`，单进程连调 refresh()）**\n\n```\nfirst calls=1 wm=s=5;r=…001;H=ref: refs/heads/main;d=3130   ← 首次必 fork\nidle3 calls=1                                              ← 连续 3 拍水位未变：0 fork\nevent1 calls=2                                             ← 改 main ref 后：+1\nevent-idle calls=2                                         ← 事件消化后：0 fork\nevent2 calls=3                                             ← 再一个事件：+1\nforced calls=4                                             ← FORCE_EVERY=1：强制 +1\n```\n\n**b) 端到端（真脚本，INTERVAL=2，假 `hive.py`）**：启动 1 次；随后 20s 空闲 0 次；\n改 main ref 后 **1.10s** 出现下一次 fork（判据 4s）；TERM 后主进程退出、锁目录清掉、\n无残留 `serve.py`。\n\n**c) 空闲 300s（INTERVAL=20、默认 FORCE_EVERY=10、假 `hive.py`）**：窗口内新增 fork\n**1 次**，时间戳落在窗口第 194s —— 正是保底强制那一次。\n\n**d) 真协调仓 300s**：`status` 1 次、`git` 6 次（见上表）。\n\n**e) 回归**：`sh -n` / `bash -n` 通过；`tests/test_dashboard_hlsa.py` +\n`tests/test_dashboard_refresh_cadence.py` 36 passed（含「THROTTLE 区块抠进沙箱真跑」的\n落盘节流用例）；其余 15 个 `tests/test_dashboard_*.py` 194 passed / 6 skipped。\n\n## 边界与风险\n\n- **水位读不出 → 退回旧行为**（每拍 fork）。宁可多跑一轮，也不能把看板冻在旧卡面。\n- 水位覆盖的是「本地可见」的事件：cluster 对账 seq、本地 main 提交、store `last_seq`。\n  纯 git 集群里**远端** agent 的事件要等本机一次对账才可见 —— 那是 T-0798/T-0800 的\n  职责（status 纯本地、事件与 T2 兜底驱动），本卡不抢。\n- 集群活跃时 store `last_seq` 会频繁前进，此时仍会每拍 fork —— 这是「真有事件」的\n  正确行为，不是回退。\n- 生产 8787 的服务已用 `dashboard-service.sh stop/start` 回收过并在本机恢复（当前跑的是\n  main 上的旧代码）；本卡分支合入后按同样方式重启即切换到新行为。刷新循环与 trap 未改，\n  TERM 清理路径已按上文 b) 验证。",
+  "error": "verify 未通过（疑似环境/平台不可执行，非产物判据失败）：判据要调用的命令/解释器在本机不存在（平台 PATH 口径不一致）。请到具备该依赖/平台的目标机复跑，或用人工 submit 提交目标机实测证据；本结果仍按 failed 归档、仍挡 land，绝不自动判绿。卡面可写 verify_requires 让派单避开显式声明缺该能力的机器。",
+  "declared_paths": [
+    "scripts/serve-dashboard.sh"
+  ],
+  "changed_files": [
+    "scripts/serve-dashboard.sh"
+  ],
+  "out_of_paths": [],
+  "failure_kind": "environment",
+  "verify_env_errors": [
+    {
+      "cmd": "空闲5分钟看板fork status≤1次；协调仓cwd下300秒git实例≤30；有事件后≤2×INTERVAL反映",
+      "code": 127,
+      "kind": "command_missing",
+      "reason": "判据要调用的命令/解释器在本机不存在（平台 PATH 口径不一致）"
+    }
+  ],
+  "lease_id": "acd45b787cbe40d5b2c34472c310c70b"
+}
