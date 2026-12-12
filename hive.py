@@ -995,6 +995,9 @@ class StoreCallError(HiveError):
         if self.kind == "unsupported":
             return (f"{tid} 领取失败：对端节点版本较旧、不支持本次操作；"
                     f"已尝试兼容回退。原始错误：{self}")
+        if self.kind == "deps":
+            return (f"{tid} 领取失败：依赖未完成，不能开工。{self}；"
+                    f"确需强领用 --force-deps（人工入口，自动循环不允许）。")
         if self.kind == "machine":
             why = "；".join(self.reasons) if self.reasons else str(self)
             return (f"{tid} 领不了：这台机器不满足卡面的机器硬条件（{why}）。"
@@ -1978,11 +1981,12 @@ def store_call(action: str, payload: dict, timeout: float = 3.0) -> dict:
 
 
 def store_claim(tid: str, agent: str, lease_minutes: int,
-                machine_digest: str = "") -> dict:
+                machine_digest: str = "", force_deps: bool = False) -> dict:
     """store 领取（leader CAS）。`machine_digest` 给 leader 做锁上二次复核。
 
     旧 leader 不认识这个字段，多传一个键不影响它（JSON body 里的未知键被忽略），
-    所以这条改动是**向前兼容**的。
+    所以这条改动是**向前兼容**的。`force_deps=True` 用于人工强领未完成依赖的卡，
+    会随 claim op 落进 store，事后可审计（T-0802）。
     """
     body = {
         "task": tid, "agent": agent, "lease_minutes": int(lease_minutes),
@@ -1991,6 +1995,8 @@ def store_claim(tid: str, agent: str, lease_minutes: int,
     }
     if machine_digest:
         body["machine_digest"] = str(machine_digest)
+    if force_deps:
+        body["force_deps"] = True
     return store_call("claim", body)
 
 
@@ -7549,7 +7555,7 @@ class Hive:
 
     # -- 手工领取 / 提交 ---------------------------------------------------- #
     def cmd_take(self, tid: str, agent: str, force: bool = False,
-                 confirm: bool = False) -> None:
+                 confirm: bool = False, force_deps: bool = False) -> None:
         """人工领取：claim + assign + 准备 worktree，不启动 worker。
 
         顺序很关键：**先抢 claim 锁，抢到才 assign**。旧顺序是先写 assign 再 claim，
@@ -7592,7 +7598,8 @@ class Hive:
 
         w = Worker(self.dir, agent)
         wt = worktree_root(agent, w.cfg, w.state) / tid
-        if not claim_holder and not w.claim(tid, project_check=False):
+        if not claim_holder and not w.claim(tid, project_check=False,
+                                            force_deps=force_deps, manual=True):
             # store 模式：Worker.claim 留下了结构化原因，按类别说人话。
             # 「leader 里没这张卡」「集群不可用」绝不能再报成「被别人抢走」。
             failure = getattr(w, "last_claim_error", None)
@@ -10040,7 +10047,8 @@ class Worker:
         except HiveError as exc:
             log(f"{tid} 租约纠正失败（不阻断领卡）: {exc}")
 
-    def claim(self, tid: str, project_check: bool = True) -> bool:
+    def claim(self, tid: str, project_check: bool = True,
+              force_deps: bool = False, manual: bool = False) -> bool:
         """抢 claim/<tid> 锁：失败后带抖动指数退避，区分「被抢」和「暂时失败」。
 
         * 已被别人领取（fetch 后能确认 claim 有主）：不重试，立即把持有者
@@ -10077,6 +10085,36 @@ class Worker:
                     f"{tid} 的机器条件与本机不符：{why}",
                     kind="machine", code="E_MACHINE_MISMATCH")
                 return False
+            # T-0802：依赖闸门必须和机器/项目闸门同层（锁前、纯读），否则
+            # `hive claim` / `hive take` / MCP `hive_claim` 三个显式入口都能绕过
+            # `_dep_gate`——它此前只挂在自动循环的候选列表 `_claimable()` 上。
+            missing = self._dep_gate(tid, card_for_gate)
+            self._force_deps = False
+            if missing:
+                statuses = {
+                    d: ((self.h.result_info(d) or {}).get("status") or "missing")
+                    for d in missing
+                }
+                detail = "、".join(f"{d}={s}" for d, s in statuses.items())
+                if not force_deps:
+                    log(f"{tid} 依赖未完成，拒绝领取（不 push claim、不建 worktree）：{detail}")
+                    self.last_claim_error = StoreCallError(
+                        f"{tid} 依赖未完成: {missing}（当前 {detail}）；"
+                        f"确需强领用 --force-deps",
+                        kind="deps", code="E_DEPS")
+                    return False
+                # 自动 work 循环绝不允许强领；只有人明确指定了这张卡才放行，
+                # 且必须打醒目告警 + 把标记透传给 store（事后可审计）。
+                if not manual:
+                    log(f"{tid} 自动 work 循环不允许强领未完成依赖：{detail}")
+                    self.last_claim_error = StoreCallError(
+                        f"{tid} 依赖未完成: {missing}（当前 {detail}）；"
+                        f"自动领取不允许强领，请人工处理",
+                        kind="deps", code="E_DEPS")
+                    return False
+                log(f"⚠ {tid} 依赖未完成仍强领（人工 --force-deps）：{detail}；"
+                    f"结果需总控确认，store ops 会带 force_deps 标记")
+                self._force_deps = True
             # T-0604：项目闸门同样锁前、同样兜住所有直接调用 claim 的入口。
             # 被人工 assign 了跨项目卡时在这里拒绝并说清原因。
             proj_ok, proj_why = project_gate(
@@ -10120,6 +10158,8 @@ class Worker:
             if card_for_gate and machine_requirements_of(card_for_gate):
                 digest = machine_digest_of(getattr(self, "cfg", None) or {})
             claim_kwargs = {"machine_digest": digest} if digest else {}
+            if getattr(self, "_force_deps", False):
+                claim_kwargs["force_deps"] = True
             for attempt in (1, 2):
                 try:
                     out = store_claim(tid, self.name, minutes, **claim_kwargs)
@@ -10164,6 +10204,7 @@ class Worker:
             "lease_id": lease_id,
             "fence": fence,
             "backend": "git",
+            **({"force_deps": True} if getattr(self, "_force_deps", False) else {}),
             "host": os.uname().nodename if hasattr(os, "uname") else os.environ.get("COMPUTERNAME", ""),
         }, ensure_ascii=False, indent=2)
 
@@ -12022,7 +12063,8 @@ def cmd_assign(args) -> None:
 def cmd_take(args) -> None:
     Hive(args.dir).cmd_take(args.task, args.agent,
                             force=bool(getattr(args, "force", False)),
-                            confirm=bool(getattr(args, "yes", False)))
+                            confirm=bool(getattr(args, "yes", False)),
+                            force_deps=bool(getattr(args, "force_deps", False)))
 
 
 def cmd_accept(args) -> None:
@@ -12708,7 +12750,15 @@ def cmd_result(args) -> None:
 def cmd_claim(args) -> None:
     w = Worker(args.dir, args.agent)
     # 显式人工领取：允许跨项目，但要打告警；自动 work 循环仍受项目闸门约束。
-    okc = w.claim(args.task, project_check=False)
+    okc = w.claim(args.task, project_check=False,
+                  force_deps=bool(getattr(args, 'force_deps', False)),
+                  manual=True)
+    if not okc:
+        failure = getattr(w, "last_claim_error", None)
+        if isinstance(failure, StoreCallError):
+            log(failure.describe(args.task))
+        else:
+            log(f"{args.task} 领取失败")
     if okc:
         # CLI 的 claim 只抢租约、不写卡面 owner；而 submit 要求 owner 存在。
         # MCP 的 hive_claim 已在 T-0147 改成「先抢锁后 assign」，CLI 这条路还没跟上，
@@ -13333,6 +13383,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "必须再加 --yes 二次确认，会打印风险并写 chat）")
     s.add_argument("--yes", action="store_true",
                    help="--force 的二次确认：明确接受「结果物不在本机、验收会失败」")
+    s.add_argument("--force-deps", dest="force_deps", action="store_true",
+                   help="依赖未完成时人工强领：打醒目告警并在 store ops 留 force_deps 标记；"
+                        "自动 work 循环不允许（T-0802）")
     s.set_defaults(func=cmd_take)
 
     s = sub.add_parser("accept", help="接单：领走派给自己的卡（派单—接单模式）")
@@ -13758,6 +13811,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("claim", help="手工领取")
     s.add_argument("task")
     s.add_argument("--agent", required=True)
+    s.add_argument("--force-deps", dest="force_deps", action="store_true",
+                   help="依赖未完成时人工强领：打醒目告警并在 store ops 留 force_deps 标记；"
+                        "自动 work 循环不允许（T-0802）")
     s.set_defaults(func=cmd_claim)
 
     s = sub.add_parser("mcp", help="启动 MCP server（stdio），让 agent 通过 MCP 查/领/交/终止任务")
