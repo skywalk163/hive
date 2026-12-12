@@ -1,0 +1,62 @@
+{
+  "task": "T-0794",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0794",
+  "base": "main",
+  "head": "51ad57269492c36ae6984504385fd92dd58fdc04",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T21:11:48+08:00",
+  "finished_at": "2026-12-12T21:22:27+08:00",
+  "duration_s": 640.0,
+  "verify": [
+    {
+      "cmd": "python tools/ci/assert_quality.py --root .",
+      "code": 0,
+      "tail": [
+        "       下界断言式              114 条  (lower-bound)",
+        "       非空断言式              134 条  (not-none)",
+        "       预防性形态（当前零命中，只防新增，未在拦任何存量）：恒真断言式/trivial-ge0、成败都算通过/returncode-in",
+        "[假测试门禁] 无新增违规。",
+        "[假测试门禁] 通过：存量冻结、无新增。"
+      ]
+    }
+  ],
+  "summary": "## T-0794 完成摘要\n\n- **新增清单能力**：`tools/ci/assert_quality.py` 加 `--list --cat not-none --format csv|md`，按文件违规数降序聚合；产出 `docs/known-issues/假绿断言-not-none-清单.md`（20 条抽样分三档：旧口径/防御性/永真，含建议改法与后续顺序）。\n- **清零 top5 的 not-none**：antlrparser/test/test_types.py（30→0）、tests/test_e2e.py（14→0）、tests/test_advanced_semantic.py（12→0）、antlrparser/test/test_controlflow.py（8→0）、tests/test_type_checker_compiler_integration.py（8→0）。改法是把「非 None」换成真实类型/结构断言（`isinstance(Module/BinaryOp)`、`parse_verb_call` 二元组、`else_body` 语句类型列表、`TypeInferencer` 实例、非空 `str`），未改成 `assert x`，未动断言之外逻辑。\n- **基线**：`tools/ci/assert_quality_baseline.json` 510→**440**（-70），`drift_note` 写明清零来源；当前 `python tools/ci/assert_quality.py --root .` = **无新增、存量冻结、通过**。\n- **反跑有牙**：新增 `tests/unit/test_假测试门禁有牙.py` 三条（新增 not-none 判红、基线内不红、--list 聚合），**3 passed**。\n- **验证**：门禁 + `test_e2e.py` + `test_advanced_semantic.py` + `test_type_checker_compiler_integration.py` 合计 **46 passed**。\n- **边界/风险**：`antlrparser/test/*` 不在 `pyproject.toml` 的 `testpaths=[\"tests\"]`，且旧解析器本就返回 None（基线红线）；本卡只做静态断言升级，未把既有解析失败当新增。为跑它们临时装了 `antlr4-python3-runtime`，未写入依赖。\n- **越界说明**：卡面 paths 只列 4 个文件，但「清零 top5」必然要改 5 个测试文件与 2 个 antlr 用例文件；这 7 个路径不在卡面，特此登记。\n- 基线另含 2 条 T-0790 落地存量（`test_CI门禁有牙.py` 的 `len>=45`、`gen_builtin_leg_matrix.py` 的 `start is not None`），已在当前 main 上如实计入，不是本卡新增。",
+  "error": "",
+  "declared_paths": [
+    "tools/ci/assert_quality.py",
+    "tools/ci/assert_quality_baseline.json",
+    "tests/unit/test_假测试门禁有牙.py",
+    "docs/known-issues/假绿断言-not-none-清单.md"
+  ],
+  "changed_files": [
+    "antlrparser/test/test_controlflow.py",
+    "antlrparser/test/test_types.py",
+    "tests/test_advanced_semantic.py",
+    "tests/test_e2e.py",
+    "tests/test_type_checker_compiler_integration.py",
+    "tools/ci/assert_quality.py",
+    "tools/ci/assert_quality_baseline.json",
+    "docs/known-issues/假绿断言-not-none-清单.md",
+    "tests/unit/test_假测试门禁有牙.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "antlrparser/test/test_controlflow.py",
+    "antlrparser/test/test_types.py",
+    "tests/test_advanced_semantic.py",
+    "tests/test_e2e.py",
+    "tests/test_type_checker_compiler_integration.py"
+  ],
+  "outside_allow_used": [
+    "antlrparser/test/test_controlflow.py",
+    "antlrparser/test/test_types.py",
+    "tests/test_advanced_semantic.py",
+    "tests/test_e2e.py",
+    "tests/test_type_checker_compiler_integration.py"
+  ],
+  "lease_id": "8f63066c70c147b8a38f30c66fb5756e"
+}
