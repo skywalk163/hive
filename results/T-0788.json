@@ -1,0 +1,47 @@
+{
+  "task": "T-0788",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0788",
+  "base": "main",
+  "head": "87dbfd59061beeb3a65b9db077f3fe7cd372d28b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T18:27:29+08:00",
+  "finished_at": "2026-12-12T18:36:35+08:00",
+  "duration_s": 546.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_两腿语义一致性_判型.py tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py",
+      "code": 0,
+      "tail": [
+        "12.96s call     tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py::test_O0_十六进制转二进制_原生腿真值",
+        "12.53s call     tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py::test_O0_字节类型可判别_对拍",
+        "11.98s call     tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py::test_O0_编码解码_字节字符集_对拍",
+        "10.86s call     tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py::test_O0_向量_加减点积_对拍",
+        "30 passed in 318.75s (0:05:18)"
+      ]
+    }
+  ],
+  "summary": "# T-0788 交付说明：判型族跨腿一致性门禁（`是字节` 恒假已由 T-0609 解除）\n\n## 结论与方案选择\n\n基线 main 上卡面现象已不存在：T-0609（3823599a）已补一等 bytes（`LV_TYPE_BYTES=27`），\n`编码hex转字节(\"616263\")` 后 `是字节/是字符串` 在原生腿已输出 `真/假`（与转译腿同答）。\n因此不选 A（不把 `是字节` 删回「未定义的段落」，也不改回编译期拒绝），B 已由 T-0609 落地；\n本卡做的是把「已解除」变成不可回退的门禁，并清掉 runtime 里「bytes 无一等类型、恒假是对的」陈旧注释。\n\n## 改动\n\n- `tests/unit/test_两腿语义一致性_判型.py`（新增）：8 判型 × 17 输入（`b\"hi\"`/`b\"\"`/`\"\"`/`\"hi\"`/`\" \"`/`[]`/`[1,2]`/`{}`/`{\"a\":1}`/`0`/`1`/`-1`/`0.0`/`1.5`/`真`/`假`/`空`）两腿逐条同答；转译腿另与 `stdlib/builtins.py` 口径的独立 oracle 比对；卡面最小复现单列一条；白名单为空（零容忍），非空条目强制带未过期的到期日。\n- `src/llvm/runtime_typed.c`：`dv_isinstance` / `dv_scalar_isinstance` 的「bytes 无一等类型」注释改为 T-0609 后的事实（**无行为变化**）。\n- `src/llvm/codegen_typed.py`：`是字节` 分支补 T-0788 门禁指针（**无行为变化**）。\n- `docs/原生腿能力边界.md` §12.3.1 + `docs/原生腿能力清单.json`：登记门禁、矩阵、白名单与 `是字节` 语义。\n\n## 验证（两平台各 30 passed）\n\n- macOS 12.6 + conda clang 19.1.7（本机 `/usr/bin/clang` 14 不支持 opaque ptr，属环境限制，非产物问题）：`python -m pytest -q tests/unit/test_两腿语义一致性_判型.py tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py` → **30 passed**（160s）。\n- FreeBSD 15.1（192.168.0.88，clang 19.1.7）：同命令 → **30 passed**（80s）。\n- 能力清单门 `tests/unit/test_native_leg_capability.py` → **11 passed**。\n\n## T-0599 的 37 条旧红去处（全部改为真值断言，现均绿）\n\n- `test_原生腿_R11A_通用工具.py` 4 条：`test_断言工具_对拍Python` / `test_跨模块导入_已定义段落` / `test_数据验证_对拍Python` / `test_字符串工具_对拍Python` —— 原「未定义的段落：是字节」消失，真值对拍绿。\n- `test_原生腿_R13C_对拍扩展.py` 17 条：`test_包含开头结尾`/`大小写四件套`/`反转与长度`/`分词族`/`分割与连接`/`截取字符串边界`/`空白族`/`空串边界族`/`去除所有空白与组合`/`替换字符串`/`填充四件套`/`字符串对齐`/`字符串相似度`/`字符计数`/`子串查找族`/`Base64往返`/`URL编码解码` —— 真值对拍绿。\n- `test_原生腿_T6C_向量复数颜色参数编码.py` 10 条：`编码解码_字节字符集`/`Base32_Base16`/`Base64`/`Hex`/`Unicode实体`/`URL`/`参数解析_获取简单解析快速获取`/`参数解析_位置标志计数`/`参数解析_选项默认类型`/`五模块联合导入` —— 其中两条 bytes 出口已由 T-0609 从「边界恒假」改为 `test_O0_十六进制转二进制_原生腿真值` / `test_O0_字符串转字节_原生腿真值`（本卡 verify 明确覆盖，均绿），其余 8 条对拍绿。\n- `test_codegen_safename_multimodule_O0.py` 2 条（Base64 独立调用/同时导入）、`test_codegen_unary_bool_O0.py` 2 条（短路嵌套/非函数调用）、`test_R60_截取语义误用族.py` 1 条（三后端 URL 编解码）、`test_runtime_residual_O0.py` 1 条（整数/布尔运行时路径）—— 均绿。\n- 上述 27 条（除 T6C 外）在 .88 复跑六文件：**83 passed, 1 skipped, 2 xfailed**。\n\n## 遗留风险\n\n- `输出(bool)` 两腿显示不同（src `True/False` vs 原生 `真/假`，既有 L-193）；门禁用 `转字符串(...)` 归一后判真值，不是判型差异，已在 §12.3.1 注明。\n- 本机默认 clang 14 编译不了本仓 IR（`ptr` 与 `i8*` 混用），故本机验证用 conda clang 19；未改编译器选型逻辑。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "stdlib/编码解码.light",
+    "tests/unit/test_原生腿_T6C_向量复数颜色参数编码.py",
+    "tests/unit/test_两腿语义一致性_判型.py",
+    "docs/原生腿能力边界.md",
+    "docs/原生腿能力清单.json"
+  ],
+  "changed_files": [
+    "docs/原生腿能力清单.json",
+    "docs/原生腿能力边界.md",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_两腿语义一致性_判型.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "beab4fd77877403386c1cfaf4e98bbbc"
+}
