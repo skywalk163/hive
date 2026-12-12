@@ -1,0 +1,41 @@
+{
+  "task": "T-0795",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0795",
+  "base": "main",
+  "head": "78fe540412c14e61083cedadf90089c11a8c5259",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T21:23:23+08:00",
+  "finished_at": "2026-12-12T22:05:44+08:00",
+  "duration_s": 2541.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_R159_顶层全套真跑门禁.py",
+      "code": 0,
+      "tail": [
+        "0.06s call     tests/unit/test_R159_顶层全套真跑门禁.py::test_仓库内模块判定有牙",
+        "0.02s call     tests/unit/test_R159_顶层全套真跑门禁.py::test_预算超时有牙",
+        "",
+        "(8 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "12 passed, 1 skipped in 19.33s"
+      ]
+    }
+  ],
+  "summary": "## T-0795 完成摘要\n\n- **POSIX 复跑（第一步）**：FreeBSD 15.1 `fb98`，`R159E_FULL=1`，192 文件 / 4434 节点。\n  `R159E_CHILD_WORKERS=4`：约 8 分钟（<900s），8 条语义失败、0 import 类红；\n  `CHILD_WORKERS=2`：977s（16:07），9 条语义失败、0 import 类红。\n  结论：33 分钟是 Windows 开发机环境上限，不是判据真红，门禁不重做。\n- **平台预算**：`_预算超时()` 优先按基线 `单文件耗时_s` 求和 ×1.5；无预算时 Windows 2700s / POSIX 1800s，上限 3600s；超时报告列出最慢 5 文件及耗时。\n- **并发默认**：POSIX 4、Windows 1（父层并发会把原生腿真编译撞出假超时；POSIX 实测 2 并发 977s 反而超 900）。\n- **分片**：新增 `R159E_SHARD=i/n`，按枚举顺序取模；单测证明三片互不重叠且合起来等于全量。\n- **基线**：`_写基线` 增 `单文件耗时_s`；full 模式落盘后可反哺逐文件预算。\n- **文档**：新建 `docs/测试套件性能.md`（原路径不存在），记录 Windows/POSIX 对照、平台预算、并发/分片用法。\n- **验证**：本机 `python -m pytest -q tests/unit/test_R159_顶层全套真跑门禁.py` → 12 passed / 1 skipped（无基线时主用例显式 skip 并打印武装指引）；新增 3 条反跑（分片、预算、最慢文件解析）全绿。\n- **风险**：POSIX full 仍有 8–9 条语义失败（spec 未同步、`_light_attr_set` 未定义、文档生成漂移等），均为 main 既有，不是本卡改动；未登记为欠账、未改 skip，留给对应产品卡修。",
+  "error": "",
+  "declared_paths": [
+    "tests/unit/test_R159_顶层全套真跑门禁.py",
+    "docs/测试套件性能.md"
+  ],
+  "changed_files": [
+    "tests/unit/test_R159_顶层全套真跑门禁.py",
+    "docs/测试套件性能.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "9bc430c320b946d794081cd2180ab64a"
+}
