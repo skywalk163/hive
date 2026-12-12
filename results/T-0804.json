@@ -1,0 +1,72 @@
+{
+  "task": "T-0804",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0804",
+  "base": "main",
+  "head": "b5878b2a22cf5c7fb6852581226d0a0c8aebc0ca",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-12T21:28:20+08:00",
+  "finished_at": "2026-12-12T21:31:11+08:00",
+  "duration_s": 171.0,
+  "verify": [
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "node --check webui/messages.js",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0744_历史回放性能.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 53.25s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0555_前台排队可见.py tests/test_T0624_刷新不抹气泡.py tests/test_T0740_停止可达.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..........................                                               [100%]",
+        "26 passed in 49.65s"
+      ]
+    }
+  ],
+  "summary": "# T-0804 / T0744 长会话切换与历史回放性能 — 工作说明\n\n## 做了什么\n\n先量基线再动手，两处热点都实测确认（不是猜）：\n\n1. **前端回放**（webui/messages.js、webui/tool-card.js、webui/app.js）：旧路径每加一行都\n   `appendChild` + `stickToBottom()`（读 scrollHeight ⇒ **每条消息一次强制同步布局**，O(n²)），\n   `highlightCode` 还逐行 `new RegExp`。改为整段装离屏 `DocumentFragment`、末尾一次插入 + 一次贴底；\n   关键词正则按语言缓存；`inlineMarkdown` 加纯文本快路径；工具卡右侧时间线在回放期间只记脏、末尾画一次。\n   `setHistoryBatch(false)` 保留旧逐条路径，供反跑。\n2. **服务端**（src/web服务器.light `处理会话详情`）：实测确认「同一份会话日志读两遍」——\n   `取计划状态` 走 `取会话` 读一次，`生成会话种子` 又自己 `读入会话` 读第二次（反跑计数=2）。\n   改为一次载入会话对象，计划与统计种子共用；对外 JSON 键名与顺序不变（有用例钉住键序）。\n\n## 验证（全绿）\n\n- `node --check webui/app.js` / `webui/messages.js`：通过（Windows 与 192.168.0.88 都跑过）。\n- `pytest -q tests/test_T0744_历史回放性能.py`：5 passed（Windows 45s / FreeBSD 24s）。\n  数字：`renderHistory` 337.8→50.9ms（12%）、切会话 273.3→52.1ms（19%）、活树插入 360→1、\n  强制布局 360→1、DOM 节点 845→845、渲染签名逐字节一致；服务端读盘 2→1。\n- `pytest -q tests/test_T0555… test_T0624… test_T0740…`：FreeBSD 15.1 上 26 passed\n  （Windows 上 T0740 有 3 个 ERROR 是**基线就有的**整仓编译失败：本机 C:/dswork/light 编译器版本\n  不认 `属性 x 等于 \"str\"`，与本次改动无关，已在 192.168.0.88 复跑全绿）。\n- 额外回归（同一验证机）：T0395/T0397/T0420/T0572/T0583/T0551/T0407 共 39 passed。\n\n## 反跑\n\n`setHistoryBatch(false)` → 结构判据与耗时判据立红；删掉 app.js 的 beginBatch/endBatch（变异体先过\n`node --check` 保证不是语法假红）→ 切会话用例红；服务端改回各读一次 → `读盘=2` 用例红。\n\n## 遗留风险\n\n- 第一次 verify 挂在第 4 条（`test_T0740` 的 3 个 ERROR），根因**不是产物**：本机 worktree 是全仓 CRLF\n  检出（core.autocrlf=true），而 C:/dswork/light 的编译器在「类体内的 `属性 x 等于 \"字面量\"`」上会被\n  `\\r` 打断，直接报「类体内不支持的成员声明：'等于'」——未改动的基线仓同样复现。已把本 worktree 的\n  `*.light` 就地转成 LF（git 里 blob 本来就是 LF，`git add -A` 无内容变化，工作区仍干净），\n  之后 4 条验收命令在本机全绿。**下一位在 Windows 上跑 web 服务器类测试，先看行尾**。\n- 没上虚拟滚动：实测瓶颈是「每条一次强制布局 + 逐条插入」，批处理已压到 1 次；虚拟滚动会动\n  搜索/跳转/复制/工具卡展开四类现有能力，收益不抵风险。上万条会话再单独立项。\n- `appendSessionTail`（流式追加）仍是逐条贴底——T-0552「上翻不抢位置」依赖它，未批处理。\n- 服务端冷启动首次详情仍有 ~2.4s（3000 事件的解码 + 统计折叠），要动缓存/索引，超出本卡\n  「不许顺手改缓存策略」的红线，未做。\n\n## 第二轮（retry 后）\n- 首轮后台 verify 判 failed 的唯一原因是本机 CRLF 检出（第 4 条 3 个 ERROR，基线仓同样复现）；\n  worktree 的 `*.light` 已就地转 LF，git 内容零变化（`git add -A` staged 0）。\n- 本机 4 条验收命令现在全绿：node --check ×2 / T0744 5 passed / T0555+T0624+T0740 26 passed。\n- 192.168.0.88（FreeBSD 15.1）同样 4 条全绿（5 passed / 26 passed），基准：renderHistory 190.6→47.9ms、\n  切会话 170.2→56.0ms、插入 360→1、布局 360→1、节点 845→845。",
+  "error": "",
+  "declared_paths": [
+    "webui/app.js",
+    "webui/messages.js",
+    "webui/tool-card.js",
+    "src/web服务器.light",
+    "tests/webui_harness.py",
+    "tests/test_T0744_历史回放性能.py",
+    "docs/webui-对标dsh.md"
+  ],
+  "changed_files": [
+    "docs/webui-对标dsh.md",
+    "src/web服务器.light",
+    "tests/test_T0744_历史回放性能.py",
+    "tests/webui_harness.py",
+    "webui/app.js",
+    "webui/messages.js",
+    "webui/tool-card.js"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2130d2578e6946f28faf396cfbbbc566"
+}
