@@ -1,0 +1,58 @@
+{
+  "task": "T-0814",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0814",
+  "base": "main",
+  "head": "4b8cb29917ee5bc943c085169e58aac1c4485c9a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T08:50:53+08:00",
+  "finished_at": "2026-12-13T09:19:39+08:00",
+  "duration_s": 1726.7,
+  "verify": [
+    {
+      "cmd": "bash scripts/g1_gate.sh --selftest",
+      "code": 0,
+      "tail": [
+        "PASS 假仓：退出码 3 → SKIP（不计 PASS）",
+        "PASS 假仓：缺依赖文件 → SKIP",
+        "PASS 走查脚本自检通过（5 场景 × 3 视口 × 4 步）",
+        "",
+        "自检通过：段落定义、汇总逻辑（SKIP≠PASS）、失败归因、走查声明"
+      ]
+    },
+    {
+      "cmd": "python3 -m pytest -q tests/gate",
+      "code": 0,
+      "tail": [
+        "...........................                                              [100%]",
+        "27 passed in 47.11s"
+      ]
+    }
+  ],
+  "summary": "# T-0814 G1 门禁：六段串测 + 代理走查协议\n\n## 交付\n\n1. **`scripts/g1_gate.sh`** —— 六段串测，逐段 PASS / FAIL / SKIP，末尾汇总。\n   - 退出码：0 全 PASS / 1 有 FAIL / 2 有 SKIP（INCOMPLETE）。**SKIP 不计入 PASS**；段内退出码 3 按各脚本约定照抄成 SKIP。\n   - FAIL 时打印「第几段 / 卡在哪条断言 / 复现命令 / 日志路径」，不是一句「跑完了」。\n   - `--only` 只用于调试：子集全绿也判 INCOMPLETE，不冒充整门禁绿。\n   - `--json` 落机器可读报告；`--selftest` 不碰生产与浏览器（段落齐全、汇总逻辑、SKIP≠PASS、失败归因、走查声明）。\n   - 生产发布项：`release_verify --base <生产>` 属人授权，门禁只跑 `--selftest`，生产核对记 **deploy-pending**，不用本地站顶替。\n2. **`scripts/walkthrough.sh` + `tests/gate/walkthrough.mjs`** —— 5 场景 × 3 视口（1280×800 / 768×1024 / 390×844）× 4 步 = 60 步，七条硬断言（0 console error、0 横向溢出、首屏 ≤3000ms、详情四项、Tab 可达全部可操作元素、Enter 开详情、文案无调试命令），四个可读性代理指标（firstInteractiveMs / visibleChips / minTap / minFont）。\n   - 默认起 `tests/gate/fixture_api.py`：只读、只绑 127.0.0.1、只服务 `web/`，把 `/api/summary`、`/api/card/<tid>` 按真实形状返回（head 是夹具值），让详情走「真取数」而不是缓存兜底。\n   - 缺 node / 缺 playwright / 页面还没有首访能力（T-0813 未合入）→ **SKIP（退出码 3）**，不冒充通过。\n3. **`docs/G1-门禁.md`** —— 六段判据表、状态词口径、走查协议、记录写法与硬性禁令。\n4. **`docs/走查记录-2026-12-13-g1.md`** —— 六段结果、走查 73 通过 / 0 失败、代理指标、豁免表（豁免人 / 豁免原因 / 复核触发条件）、deploy-pending、复跑抖动记录。\n5. **`tests/gate/`** —— 27 条测试：门禁自身的假仓行为（全绿 / 红段点名 / SKIP 不冒充 / 缺文件 / --only / JSON 形状）、走查契约（5/3/4 声明、硬断言在场、缺能力 SKIP、读不到页面必须红）、文档契约（状态词、豁免字段、禁用表述）。\n\n## 验证\n\n```\n$ bash scripts/g1_gate.sh --selftest\n自检通过：段落定义、汇总逻辑（SKIP≠PASS）、失败归因、走查声明\n\n$ python3 -m pytest -q tests/gate\n27 passed\n\n$ bash scripts/walkthrough.sh --selftest\n走查自检通过：5 场景 × 3 视口 × 4 步、七条硬断言、四个代理指标\n```\n\n**真跑证据**（临时树：`main@91b6e2c` + `work/g1-foundation` + `task/T-0813` + 本卡，2026-12-13 09:02）：\n\n```\nPASS [1] 全链路离线验证（T-0806 verify_all）（30s）\nPASS [2] 发布一致性闸门自检（T-0807 release_verify）（1s）\nPASS [3] metrics 故障注入（T-0808）（2s）\nPASS [4] 看板可用性 + 结构断言（T-0810）（4s）\nPASS [5] 开发期令牌自检（T-0809）（0s）\nPASS [6] 代理走查（T-0813 首访四步，5 场景 × 3 视口 × 4 步）（41s）\n统计：6 段参与 · PASS 6 · FAIL 0 · SKIP 0 —— 结论：PASS（6 段全绿）\n```\n\n走查：`=== 73 通过 / 0 失败 ===`，首屏到可操作 880ms，横向溢出 0，详情四项齐全（夹具 head `a1b2c3d4e5f6`），沙箱非 GET 请求 0 条。\n\n## 边界与遗留\n\n- 未改业务代码与页面逻辑；未写生产、未部署。生产核对记 deploy-pending。\n- 真人项不由本卡关闭：记录里是 `human-waived`（豁免人 / 原因 / 复核触发条件齐全），不写「非技术观众已验证看懂」，文档测试会把这类表述当红。\n- **门禁发现的真实问题（本卡不改，建议另开卡）**：T-0806 的 `test_aggregate_is_fast_on_555_cards` 用绝对阈值 0.5s，本机高负载（load ≈ 22）下在 0.65–1.14s 抖动，全量复跑时红过一次（09:16，段 ① 0.89s），单段复跑有时通过。门禁如实报红，未吞。建议改相对基线或按 CI 机器标定。\n- 视觉基线（T-0810）随页面变更需重拍，属该卡产物；门禁只跑 `visual_check --selftest` + 结构断言，不静默重拍。\n- 走查的「提交号」依赖数据有 `head`；纯静态示例数据没有，页面写「暂无提交证据」，记录里按未提供标注。\n- 环境提示：`python3 hive.py submit` 取到的 python 无 pytest，verify 会假红；本次用 `PATH=/tmp/pybin:$PATH`（py312）提交。",
+  "error": "",
+  "declared_paths": [
+    "scripts/g1_gate.sh",
+    "scripts/walkthrough.sh",
+    "tests/gate",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/G1-门禁.md",
+    "docs/走查记录-2026-12-13-g1.md",
+    "scripts/g1_gate.sh",
+    "scripts/walkthrough.sh",
+    "tests/gate/fixture_api.py",
+    "tests/gate/test_docs.py",
+    "tests/gate/test_g1_gate.py",
+    "tests/gate/test_walkthrough_contract.py",
+    "tests/gate/walkthrough.mjs"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ad1faf4f96344759a8691b2ca2fc5909"
+}
