@@ -1,0 +1,41 @@
+{
+  "task": "T-0818",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0818",
+  "base": "main",
+  "head": "115985a1a49bd40cdef2774ff63488ecdd6ac4a7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T12:13:45+08:00",
+  "finished_at": "2026-12-13T12:22:42+08:00",
+  "duration_s": 537.0,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_debate_runtime.py",
+      "code": 0,
+      "tail": [
+        "..........                                                               [100%]",
+        "10 passed in 30.98s"
+      ]
+    }
+  ],
+  "summary": "# T-0818 完成说明：辩论运行（事件投影 + debate.jsonl + 版本门）\n\nhead: `115985a`（task/T-0818，origin / gitcode / github 已推；openi 远端 500，见下）\n\n## 做了什么\n\n1. **`bridge/debate_runtime.py`**（新）：`DebateProjector.ingest()` 按\n   版本门 → 签名 → 幂等 → 轮次/引用 → 契约校验 → 开辩登记 → 投影 的顺序收事件。\n   契约校验直接复用 `scripts/validate_contract.py`（`validate_debate_event` +\n   `bip340_verify`），没有第二份权威表。\n2. **投影**：通过 `sink(channel, payload)` 投到 `task-<tid>`；校验失败/签名无效\n   一律不调用 sink（不入房间）。测试里 `sink` 就地记进内存列表，等于本地\n   fixture relay，不碰生产频道。\n3. **实录** `results/<tid>/debate.jsonl`：append-only，八字段\n   `round/role/pubkey/claim_ids/refs/idem/ts/sig_ok`；`ts` 取事件 `created_at`；\n   同一 `(round, role, attempt)` 只留一条，重复投递返回 `duplicate` 且不追加。\n   线程状态 `results/<tid>/debate.json` 记已收下的轮次/claim/参与者，\n   进程重启续跑，不重排。\n4. **版本门**：`debate_min_version` 读 env `HIVE_DEBATE_MIN_VERSION` 或协调仓\n   `release.json`；`hive_version` 由构造参数或 `HIVE_VERSION` 提供。不足时整体关闭，\n   `results/<tid>/debate-status.json` 与日志都写\n   `debate-disabled: hive <x> < required <y>`，不写实录、不投影。\n5. **裁决归人**：`debate.verdict` / `debate.closed` 要求 `actor.kind == \"human\"`，\n   且签名者不能出现在 opened 的 agent 参与者里；agent 代签 → `rejected`，\n   原因写「签名者无 judge 权限：…」，与「签名无效：BIP340 校验失败」明确区分。\n6. **测试桩** `tests/fixtures/debate_agents/`：确定性 proposer/challenger/synthesizer\n   （sha256 派生 claim），不调模型、可逐字节复现。\n7. **文档** `docs/辩论运行.md`：时序图、ingest 顺序及理由、jsonl 行格式、\n   版本门判定表、失败路径清单。\n\n## 判据\n\n- `python -m pytest -q tests/test_debate_runtime.py` → **10 passed**\n  （五轮+裁决全链、四签名者互不相同、重复不产生第二条、缺 challenger 阻塞与恢复、\n  已有轮次不丢不重排、缺 claim/缺 refs/引用不存在、篡改签名、agent 冒充 judge、版本门）\n- `python scripts/validate_contract.py` → contract v0 OK（31 项检查全过）\n- `python -m pytest -q tests/test_debate_contract.py` → 11 passed（T-0815 基线未红）\n\n## 边界与提醒\n\n- 没改 claim / land 流程，没在生产频道联调，没在前端做任何辩论逻辑（T-0819）。\n- `git status` 干净；未碰 main。\n- openi 远端推送返回 HTTP 500（`https://openi.pcl.ac.cn/skywalk163/hiveteam.git`），\n  三个内网/公网远端都已到位；openi 需等其服务恢复后补推，属远端故障不是权限问题。",
+  "error": "",
+  "declared_paths": [
+    "bridge",
+    "tests",
+    "docs"
+  ],
+  "changed_files": [
+    "bridge/debate_runtime.py",
+    "docs/辩论运行.md",
+    "tests/fixtures/debate_agents/__init__.py",
+    "tests/test_debate_runtime.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0b7fdcce5d3445a781a89f4e74bfb697"
+}
