@@ -281,6 +281,21 @@ def test_已完成的卡不进四组():
     assert sum(len(v) for v in groups.values()) == 0
 
 
+def test_已关闭的卡带failed结果也不进异常():
+    """T-0798/0799/0800 现场：判据写坏导致 result=failed，人工裁定后关闭，
+    结果 JSON 仍是 failed。这类卡不是待办，不能永久占着「异常」列。"""
+    for state in ("done", "closed"):
+        row = {"id": "T-9101", "title": "已关闭但结果是 failed",
+               "state": state, "result_status": "failed"}
+        assert hive_tui.classify(
+            hive_tui.snapshot([row], source="http")["tasks"][0]) is None
+    # 反证：同一个 failed 结果落在还在跑的卡上，仍然是异常（别把真问题也吞了）
+    live = {"id": "T-9102", "title": "在跑但 verify 失败",
+            "state": "assigned", "result_status": "failed"}
+    assert hive_tui.classify(
+        hive_tui.snapshot([live], source="http")["tasks"][0]) == hive_tui.GROUP_BAD
+
+
 def test_高度裁剪后不出屏且标明显示几张():
     """窗口只有 14 行：整帧必须 ≤ 14 行，被裁掉的组要在标题里说清楚。"""
     rows = [{"id": f"T-9{i:03d}", "title": "很长的中文标题" * 3, "state": "ready"}

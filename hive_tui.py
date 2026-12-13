@@ -144,6 +144,12 @@ def classify(task: dict) -> str | None:
     # 被算进「异常」——它不是出了事，是情况已知、暂时封存。
     if state == "shelved":
         return GROUP_SHELVED
+    # 已完成/已作废的卡同样先判：它们的 failed 结果只是历史留痕（典型是判据被
+    # 写成中文说明句导致的假失败，主控人工裁定后关闭），不是待办。留在这里会
+    # 永久占着「异常」列（T-0798/T-0799/T-0800 就是这样赖了一整天），把真异常
+    # 淹没；网页看板早就按「done/closed 先归档」处理，两边口径要一致。
+    if state in ("done", "closed"):
+        return None
     if task.get("stale") or task.get("fenced") or result in BAD_RESULTS:
         return GROUP_BAD
     if state in BAD_STATES:
