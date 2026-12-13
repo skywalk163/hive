@@ -1,0 +1,74 @@
+{
+  "task": "T-0829",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0829",
+  "base": "main",
+  "head": "65c2b3933dd3d7a30424107f2cbd09862581b469",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T18:35:07+08:00",
+  "finished_at": "2026-12-13T18:45:01+08:00",
+  "duration_s": 594.8,
+  "verify": [
+    {
+      "cmd": "python3 scripts/mcp_demo.py --selftest",
+      "code": 0,
+      "tail": [
+        "⑧ 客户端读回                T-1001 → submitted，结果：demo 交付：文档 + 样例 + 测试",
+        "⑨ 审计                   7 行，3 行带签名事件，最后 actor=demo-client",
+        "房间文件：audit.jsonl, created_index.json, events.jsonl, store.db, store.db-shm, store.db-wal",
+        "工具数 10 / 卡 T-1001 / 审计 7 行（其中签名 3）",
+        "结论：PASS（外部客户端建卡 → worker 领卡提交 → 客户端读回，两条反例都被拒）"
+      ]
+    },
+    {
+      "cmd": "python3 -m pytest -q tests/test_mcp_demo.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]",
+        "15 passed in 38.27s"
+      ]
+    }
+  ],
+  "summary": "# T-0829 结果：MCP 客户端接入包与端到端样例\n\n## 做了什么\n\n- `examples/mcp/`：`jsonrpc_min.py`（标准库最小 MCP 客户端：initialize / tools/list / tools/call，stdio 与 HTTP 两种 transport）、\n  `stdio_client.py`（命令行外壳：`--whoami/--list/--create/--claim/--submit/--get/--audit`，工具错误退 3、协议错误退 1）、\n  `http_client.py`（`--health/--list/--whoami/--rooms`）、`config/` 三份占位符配置（Claude Desktop / Cursor / 通用 HTTP）。\n- `scripts/mcp_demo.py` + `scripts/mcp_demo.sh`（薄包装）：临时目录生成两把演示密钥、起两个 stdio 服务，\n  走「客户端建卡 → worker 领卡 → 假租约提交被拒 → 真提交 → 重复提交被拒 → 客户端读回 → 审计」九步，退出 0。\n- `scripts/mcp_config_check.py`：R1–R7 校验配置片段（结构、`room_server.py`、绝对路径、真 token/私钥、占位符形状、env 必备键）。\n- `docs/MCP接入.md`：§9 快速开始（可直接复制执行）+ §10 故障排查表（token 无效 / 内核不可用 / 契约违规 / 租约过期 / 重复提交 / 领卡冲突，各配错误码与可复现命令）。\n- `tests/test_mcp_demo.py`：15 条，覆盖双入口同退出码、stdio 全链路、HTTP 客户端、三份配置与反例配置、五条错误路径、`examples/` 无敏感信息。\n\n## 顺带补齐（为什么动了 mcp/）\n\ndemo 第⑨步要「客户端读回 + 读审计」，发现 T-0828 的审计只记写操作，读调用不留痕。已把审计下沉到 `RoomService.call()` 统一写：\n**每次调用一行**（读/写、成功/失败都写），行里带 `event_id`（写操作才有）与 `result_sha256`。`mcp/` 在卡面 `allow_outside_paths` 放行，\n没有改工具集、没有改服务语义；T-0828 的 50 条测试复跑仍全绿。\n\n同时修 `tests/test_mcp_spec.py` 一个过窄断言：文档里出现「文件名表格」（配置片段那三行）会被误判成清单外工具，改成跳过含 `/` 或 `.` 的名字。\n\n## verify\n\n```\n$ python3 scripts/mcp_demo.py --selftest\n①…⑨ 九步全过，末尾：结论：PASS（外部客户端建卡 → worker 领卡提交 → 客户端读回，两条反例都被拒）\n$ bash scripts/mcp_demo.sh --selftest     # 同 rc=0\n$ python3 -m pytest -q tests/test_mcp_demo.py\n15 passed\n```\n\n顺带复跑：`tests/test_mcp_spec.py` 18 passed、`tests/test_mcp_server.py` 32 passed。\n\n## 风险与遗留\n\n- demo 不含真 relay：房间层用临时 store 当「fake relay」，所以演示不依赖网络——这是有意为之，文档 §9.1 已写明。\n- 客户端配置只做了「片段 + 校验脚本」，没有真的塞进某个具体客户端的安装目录（那要动用户机器，留给用的人）。\n- G2 门禁状态仍如实为 `machine-pass / human-pending`（③ 真实卡辩论实录 SKIP，等 skywalk 真人样本），本卡没有把它当 pass 引用。",
+  "error": "",
+  "declared_paths": [
+    "examples",
+    "scripts",
+    "docs",
+    "tests"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/MCP接入.md",
+    "examples/mcp/config/claude_desktop.json",
+    "examples/mcp/config/cursor.json",
+    "examples/mcp/config/generic_streamable_http.json",
+    "examples/mcp/http_client.py",
+    "examples/mcp/jsonrpc_min.py",
+    "examples/mcp/stdio_client.py",
+    "mcp/nostr_sign.py",
+    "mcp/room_core.py",
+    "mcp/room_server.py",
+    "mcp/room_tools.json",
+    "scripts/mcp_config_check.py",
+    "scripts/mcp_demo.py",
+    "scripts/mcp_demo.sh",
+    "scripts/validate_mcp_spec.py",
+    "tests/test_mcp_demo.py",
+    "tests/test_mcp_server.py",
+    "tests/test_mcp_spec.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "mcp"
+  ],
+  "outside_allow_used": [
+    "mcp/nostr_sign.py",
+    "mcp/room_core.py",
+    "mcp/room_server.py"
+  ],
+  "lease_id": "182eddb6ad0d4a8b8b4228dda76a2cd1"
+}
