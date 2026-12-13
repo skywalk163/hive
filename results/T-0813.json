@@ -1,0 +1,59 @@
+{
+  "task": "T-0813",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0813",
+  "base": "main",
+  "head": "de9659fb32a71e2f6efa382a1600f8175858f11c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T08:48:50+08:00",
+  "finished_at": "2026-12-13T08:49:28+08:00",
+  "duration_s": 38.7,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_dashboard_html.py tests/test_first_use.py",
+      "code": 0,
+      "tail": [
+        "............................................                             [100%]",
+        "44 passed in 0.59s"
+      ]
+    },
+    {
+      "cmd": "bash scripts/p3_accept.sh --offline",
+      "code": 0,
+      "tail": [
+        "离线模式：跳过网络与演示检查",
+        "",
+        "阻断项 12 通过 / 0 失败；参考项 0 通过 / 0 失败",
+        "总耗时 1s",
+        "结论：PASS（仅离线）"
+      ]
+    }
+  ],
+  "summary": "# T-0813 G1-T05 首访路径：引导 + 搜索 + 深链 + 纯前端沙箱试卡\n\n## 做了什么\n\n`web/dashboard.html`（仍是单文件、无框架、无构建链）：\n\n1. **引导**：首访自动弹 3 步（这块屏幕讲什么 / 一张卡怎么走 / 点开看什么），可用 ×、跳过、Esc、点遮罩关闭；状态存 `localStorage[\"hiveteam.guide.v1\"]`；顶栏常驻「这是啥」可重看。末步按钮为「开始看」，不做「已验证/已确认看懂」这类表述。\n2. **搜索**：按卡号 / 标题 / agent / 仓库 / 系列匹配，大小写不敏感、可粘 `#T-0813`；回车开第一条命中；唯一命中的卡高亮（`data-hit`）并滚到可视区。\n3. **筛选**：全部 / 进行中 / 待领取 / 已完成，与搜索叠加；无结果显示页面级空态与列内提示，不报错、不白屏。\n4. **卡面**：卡号后显示标题（单行省略，`title` 保留全文）。\n5. **深链**：开详情写 `#T-xxxx`（`replaceState`，失败退化 `location.hash`），关闭清掉；带 hash 进入时等首屏数据落地再开（`pendingHashTid`），`hashchange` 可切卡；详情接口失败先用页面缓存渲染并标注来源，403 单独话术。\n6. **试卡沙箱**：`T-DEMO` 示例卡 900ms 一格走完 5 步，标注「示例，不写生产」，只操作 DOM；走查监听非 GET 请求为 0，刷新回真实/示例数据。\n7. **文案**：冷启动 / 断网降级 / 断网硬失败 / 空数据 / 权限不足五套观众话术集中到 `COPY`；页面里删掉了 `python3 -m http.server` 类调试命令（README 里保留起服务说明）。\n\n配套产物：\n- `tests/test_first_use.py`（21 条静态契约：结构、搜索字段、深链接线、引导三步、沙箱无网络、四类话术、只读边界、单文件离线）\n- `tests/visual/first_use_walkthrough.mjs`（真实 Chromium 走查：引导、搜索、空态、筛选、深链刷新、沙箱无写请求、390×844 命中、Tab 顺序）\n- `docs/p4-首访体验.md`（引导步骤、搜索与深链行为、四类文案对照、走查输出原文）\n- `web/README.md` 增补「首访路径」一节\n\n## 验证\n\n```\n$ python3 -m pytest -q tests/test_dashboard_html.py tests/test_first_use.py\n44 passed\n\n$ python3 -m pytest -q tests\n533 passed in 497s\n\n$ bash scripts/p3_accept.sh --offline\n阻断项 12 通过 / 0 失败；结论：PASS（仅离线）\n\n$ node tests/visual/first_use_walkthrough.mjs http://127.0.0.1:8765/dashboard.html\n=== 28 通过 / 0 失败 ===\n```\n\n走查覆盖：引导自动出现/关闭/记住/再开；搜卡号只剩目标卡且高亮；标题可搜；空结果空态且不报错；清空恢复；已完成筛选；点卡开详情且地址带 `#T-0671`；带 hash 刷新仍开同一张；关闭清 hash；沙箱 5 步、非 GET 请求 0；刷新回真实数据；断网降级文案无调试命令；390×844 卡片可点中；Tab 顺序可达 searchInput 与筛选按钮。\n\n## 边界与遗留\n\n- 未做「观众写真实卡」：页面无任何非 GET 请求，未改 `/api/*` 只读属性，未新增写接口。要开放写入需另开卡做鉴权、限流、审核与滥用防护。\n- 搜索范围是 `/api/summary` 返回的卡；`dashboard_api.py` 默认只给 120 张已完成卡（`DEFAULT_MAX_DONE_CARDS`），更早的历史卡搜不到。要「搜全量历史」需给只读接口加查询参数，另开卡。\n- **合入注意**：本卡基于 main `91b6e2c`，页面新增工具条与沙箱区块会改变页面高度；与 `work/g1-foundation`（T-0810 视觉基线）合入后，`tests/visual/baseline/*.jpg` + `manifest.json` 需按新页面重拍一次，否则视觉回归会因高度变化报红。该动作属于 T-0810 的产物，本卡未改其基线。\n- 本 worktree 基于 main，`scripts/p3_accept.sh` 带着已修过的 `$PY（中文）` unbound variable bug；为让卡面 verify 跑通，cherry-pick 了既有修复提交 `173ef8a`（只动 `scripts/p3_accept.sh`，已在 `work/g1-foundation` 上审过），并已在卡面 `allow_outside_paths` 留痕。\n- 环境提示：直接 `python3 hive.py submit` 时 hive 取到的是不带 pytest 的 python，verify 会假红「No module named pytest」；本次用 `PATH=/tmp/pybin:$PATH`（py312）提交。",
+  "error": "",
+  "declared_paths": [
+    "web/dashboard.html",
+    "web/README.md",
+    "tests",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/p4-首访体验.md",
+    "scripts/p3_accept.sh",
+    "tests/test_first_use.py",
+    "tests/visual/first_use_walkthrough.mjs",
+    "web/README.md",
+    "web/dashboard.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "scripts/p3_accept.sh"
+  ],
+  "outside_allow_used": [
+    "scripts/p3_accept.sh"
+  ],
+  "lease_id": "c7152576df454ee2bec2226565743707"
+}
