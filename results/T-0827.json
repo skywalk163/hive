@@ -1,0 +1,54 @@
+{
+  "task": "T-0827",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0827",
+  "base": "main",
+  "head": "f90058ce58174ecb9b30f07df7bb82aa6b9f7fdb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T18:10:21+08:00",
+  "finished_at": "2026-12-13T18:13:05+08:00",
+  "duration_s": 164.2,
+  "verify": [
+    {
+      "cmd": "python3 scripts/validate_mcp_spec.py",
+      "code": 0,
+      "tail": [
+        "清单：/Users/skywalk/.hive/wt/mac-trae/T-0827/mcp/room_tools.json",
+        "工具 11 个（写 6 个）：agent 可见 10，human-only 1",
+        "错误码 14 条",
+        "",
+        "结论：PASS（工具名唯一、写必签名、card_approve 仅人可见、schema 字段齐全、错误码表非空）"
+      ]
+    },
+    {
+      "cmd": "python3 -m pytest -q tests/test_mcp_spec.py",
+      "code": 0,
+      "tail": [
+        "..................                                                       [100%]",
+        "18 passed in 1.34s"
+      ]
+    }
+  ],
+  "summary": "# T-0827 结果：MCP 接口草案\n\n## 交付物\n\n- `mcp/room_tools.json`：机器可读工具契约。11 个工具（10 个 agent 可见 + 1 个 `card_approve` human-only）；\n  6 条 scope（`room:read` / `card:create` / `card:claim` / `card:submit` / `audit:read` / `card:approve`）；\n  14 条错误码（code/http/means/hint）；每个工具有 `mutates` / `signed` / `group` / `input_schema`（字段全带 description）；\n  `not_included` 列 8 项总控写操作及理由；`kernel` 段写死复用方式。\n- `scripts/validate_mcp_spec.py`：8 条规则校验（结构 / 名唯一 / scope 合法 / **写必 signed** / group 合法 /\n  schema 字段齐 / 错误码表非空 / 不外放总控写）。退出码 0/1/2，`--json` 可机读。\n- `docs/MCP接入.md`：能力边界、工具清单（含 scope 与是否需要签名）、身份绑定、鉴权、错误码表、故障排查、\n  **复用方式判定**、以及「不做什么」。\n- `tests/test_mcp_spec.py`：18 条断言，含清单合法、工具集恰为计划 §4.2 的 10+1、文档↔清单双向对齐、\n  6 条故意破坏（改 `card_claim.signed=false`、`card_approve` 改 agent 组、清空错误码、未知 scope、\n  required 里的字段不在 properties、外放 `card_land`）。\n\n## 复用方式判定（写死）\n\n`kernel.decision = \"import\"`：`sys.path.insert(0, HIVE_DIR)` 后 `import hive_store`，用 `Store.claim/renew/release/result/assign/task/tasks`，\n异常 `hive_store.StoreError`（带 `code`）。实测依据：`/Users/skywalk/dswork/hive/hive_store.py` 存在上述方法，导入无副作用。\n找不到 `hive_store.py` 时拒绝启动；CLI 兜底只走 `--allow-cli-fallback` 且需显式标注；**不复制 `hive/mcp_server.py`**。\n\n## verify\n\n```\n$ python3 scripts/validate_mcp_spec.py\n工具 11 个（写 6 个）：agent 可见 10，human-only 1\n错误码 14 条\n结论：PASS\n\n$ python3 -m pytest -q tests/test_mcp_spec.py\n18 passed\n```\n\n## 越界说明\n\n改动全部落在卡面 `paths`（`mcp` / `docs` / `scripts` / `tests`）内，未越界。\n\n## 留给后续卡\n\nT-0828 直接 `import hive_store` 实现 `mcp/room_server.py`；事件签名用 `mcp/nostr_sign.py`（BIP340 纯 Python，参考\n`scripts/d6_nip42_auth.py` 的实现，不直接 import 它——它顶部依赖 `websockets`）。文档 §8 两节留给 T-0828/T-0829 补。",
+  "error": "",
+  "declared_paths": [
+    "mcp",
+    "docs",
+    "scripts",
+    "tests"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/MCP接入.md",
+    "mcp/room_tools.json",
+    "scripts/validate_mcp_spec.py",
+    "tests/test_mcp_spec.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "59cacf2d08884238986d765471e81c7a"
+}
