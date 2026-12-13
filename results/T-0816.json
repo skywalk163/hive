@@ -1,0 +1,70 @@
+{
+  "task": "T-0816",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0816",
+  "base": "main",
+  "head": "a11d275f57d92c0abd22dc00460a8609c7d9b851",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T09:22:26+08:00",
+  "finished_at": "2026-12-13T09:30:12+08:00",
+  "duration_s": 466.8,
+  "verify": [
+    {
+      "cmd": "node --check webui/messages.js",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "node --check webui/tool-card.js",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0816_tool_group.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0744_*.py tests/test_T0621_*.py tests/test_T0811_*.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "T-0816 完成：工具调用批折叠（对标 deepseek-harness）。\n\n- `webui/messages.js`：连续 `addToolCard` 收进批次容器，消息流只露一行「执行了命令并已调用工具 · N 条 · 状态 · 累计耗时」，默认 `body.hidden=true`；点击批次头展开/收起并同步 `aria-expanded`。任何非工具行追加后自动另起一批；实时 SSE 与 `renderHistory` 共用同一路径。\n- 批次归属挂在卡片元素（`__lhGroup`/`__lhGroupItem`），不依赖 `closest()`；并行结果晚到按归属回填原批次。失败自动展开批次、状态变 ✗；单卡失败自动展开契约不变。\n- `webui/tool-card.js`：右侧时间线点击卡片先 `__lhOpenGroup()` 再 `scrollIntoView`，避免只滚到折叠摘要。\n- `webui/style.css`：新增 `.tool-group*` 低调摘要行 + 展开区导引线，单卡视觉/交互不变。\n- `tests/test_T0816_tool_group.py`：6 例，覆盖三连折叠、正文断批、晚到结果回填、失败自动展开、回放同口径、静态锚点。\n- 实测：同一段 3 连工具调用，消息区从 3 个 `.mrow.tool` 变为 1 个批次行；真实 Chromium 冒烟 5 连工具 → 1 行（5 张卡），点击后展开（aria=false→true）。pytest T0816=6 passed；T0744/T0621/T0811=12 passed；两份 JS `node --check` 通过。\n- 文档：`CHANGELOG.md` 与 `docs/webui-对标dsh.md` 已补 T-0816 口径。\n- 遗留风险：批次头在窄屏仍可能截断标题（条数/状态优先保留，参数摘要收在单卡内）；未做跨轮批次持久化（刷新后按回放重新折叠，符合默认折叠口径）。",
+  "error": "",
+  "declared_paths": [
+    "webui/messages.js",
+    "webui/tool-card.js",
+    "webui/style.css",
+    "tests/test_T0816_tool_group.py",
+    "docs/webui-对标dsh.md",
+    "CHANGELOG.md"
+  ],
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/webui-对标dsh.md",
+    "tests/test_T0816_tool_group.py",
+    "webui/messages.js",
+    "webui/style.css",
+    "webui/tool-card.js"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cdf0f5d41b6d4649b6e6be43dfb7af7a"
+}
