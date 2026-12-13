@@ -1,0 +1,75 @@
+{
+  "task": "T-0826",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0826",
+  "base": "main",
+  "head": "b0e491d5efd12c3e687bae4d71a8b991dcc11ce1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T15:08:44+08:00",
+  "finished_at": "2026-12-13T15:21:32+08:00",
+  "duration_s": 768.8,
+  "verify": [
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0826_session_autoname.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0557_*.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0816_tool_group.py tests/test_T0824_think_stream_perf.py tests/test_T0582_*.py tests/test_T0626_*.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "T-0826 完成：新会话首条消息自动命名（WebUI 流式路径补齐）。\n\n- 根因：非流式 `跑非流式轮程` 有标题生成，WebUI 默认走流式 `后台跑一轮` 没有；前端也没有标题变化帧处理，所以一直叫「新会话」。\n- `src/web服务器.light`：新增唯一入口 `自动命名会话(服务, 会话标识, 首条文本)`；先取首句（中文句读/换行前）、去「咱们的/请帮我/帮我」等口头前缀，再用既有 `生成标题` 做 30 字上限；只在标题仍为「新会话」时更新，手动命名不覆盖。流式首轮开始即调用并推 `会话标题` 帧；非流式共用同一入口。\n- `webui/app.js`：处理 `会话标题` 帧，更新顶栏 + `Sidebar.updateTitleLocal` 即时重绘侧栏。\n- `tests/test_T0826_session_autoname.py`：三条（真服务 + mock LLM）E2E + 静态锚点。首轮流式后实测标题 `lightharness项目`，SSE `会话标题` 帧与会话库一致；第二条不覆盖；手动命名保持「我手动起的名字」。\n- 回归：T0826 3 passed；T0557 9 passed；T0816/T0824/T0582/T0626 40 passed；`node --check webui/app.js` 通过。\n- 说明：本卡只补既有确定性命名，不做 LLM 标题生成；LLM 标题可另立项。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "webui/app.js",
+    "tests/test_T0826_session_autoname.py",
+    "docs/webui-对标dsh.md",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/webui-对标dsh.md",
+    "src/web服务器.light",
+    "tests/test_T0826_session_autoname.py",
+    "webui/app.js"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c63936f424e1407b91d1cd03a9253a46"
+}
