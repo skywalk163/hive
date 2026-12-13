@@ -1,0 +1,54 @@
+{
+  "task": "T-0831",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0831",
+  "base": "main",
+  "head": "1511e6b980bd83e2ab6360438e1895eb1352fa70",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T18:56:17+08:00",
+  "finished_at": "2026-12-13T19:01:33+08:00",
+  "duration_s": 316.0,
+  "verify": [
+    {
+      "cmd": "python3 scripts/devtoken.py --selftest",
+      "code": 0,
+      "tail": [
+        "PASS 跨房间 403 room_denied",
+        "PASS 授权房间放行",
+        "",
+        "devtoken selftest：46/46 通过",
+        "devtoken selftest OK"
+      ]
+    },
+    {
+      "cmd": "python3 -m pytest -q tests/test_token_scope.py tests/test_quota.py tests/test_audit_trail.py",
+      "code": 0,
+      "tail": [
+        "......................................                                   [100%]",
+        "38 passed in 1.44s"
+      ]
+    }
+  ],
+  "summary": "# T-0831 交付摘要（G1-T07 权限 / 配额 / 审计）\n\n## 做了什么\n\n在 `scripts/devtoken.py`（G1-T06 产物）上**扩展**，没有重写：保留 `Store / issue / verify / revoke / renew` 的\n原有语义与全部 G1 自检，新增三块能力。\n\n1. **scoped token**：默认 scope 换成 agent 侧 5 个（`room:read / card:create / card:claim / card:submit / audit:read`），\n   `card:approve` 仍在 `FORBIDDEN_SCOPES`，签发阶段就 `ValueError`；新增 `--rooms` 房间白名单，\n   `verify --room` 越界直接 403 `room_denied`。生产签发 `--env prod` 强制 `--approved-by + --ticket + issued_by=human`，\n   二审信息写进注册表行与审计，被拒不留半条注册表。\n2. **配额（按 pubkey 计，不按 token）**：`QuotaLedger`，三类额度 `max_leases / writes_per_min / max_payload`，\n   台账 `quota_leases.jsonl` + `quota_events.jsonl`。**先判定再落账**：被拒的请求一行都不写，\n   所以「触发 → 重试 → 成功」不会留半写状态，也不会把一次写记成两条。\n3. **轮换**：`rotate` 先撤旧再发新，继承 host/agents/env/aud/scopes/rooms，旧 token 立刻 401，无「两把同时有效」窗口；\n   已吊销的 token 拒绝再轮换。\n4. **审计**：`verify` 拆成「包装 + 实现」，**放行记 `ok`、拒绝记 `denied` + 理由码，每次调用一行**；\n   `detail` 硬截断 160 字，明文 token / 正文 / prompt / 签名材料都不进审计；append-only，跨实例历史行不改写。\n5. **假时钟** `devtoken.set_clock(fn)`：TTL 与配额窗口靠推进假钟验证，测试里 sleep 秒数为 0。\n\n## 证据（本机实跑，粘的是真实输出）\n\n```\n$ python3 scripts/devtoken.py --selftest | tail -3\ndevtoken selftest：46/46 通过\ndevtoken selftest OK\n\n$ python3 -m pytest -q tests/test_token_scope.py tests/test_quota.py tests/test_audit_trail.py\n......................................                                   [100%]\n38 passed in 0.92s\n\n$ python3 -m pytest -q tests/test_devtoken.py     # G1 老测试回归，未被改坏\n................                                                         [100%]\n16 passed in 1.04s\n```\n\n三类反例均已成测试并跑绿：轮换/吊销后旧 token 立刻 401、跨房间 403、越权 `card:approve` 403（且签不出来）。\n\n## 交付文件\n\n- `scripts/devtoken.py`（扩展：`set_clock` / `QuotaLedger` / `rotate` / rooms / 生产二审 / 审计包装 / CLI `rotate`+`quota`）\n- `docs/安全模型.md`（scope 矩阵、配额口径、轮换、审计字段、反例命令、生产签发、已知边界）\n- `tests/test_token_scope.py`（17）、`tests/test_quota.py`（12）、`tests/test_audit_trail.py`（9）\n\n## 偏差与取舍（照实写）\n\n- 卡面举的 CLI 形如 `hiveteam token issue --agent ...`；本仓没有 `hiveteam` 统一入口，沿用 G1 既有\n  `devtoken.py issue --host ... --agents ...`，参数名语义一致（`--agents` 即可多个 agent、`--rooms`、`--scopes`）。\n- scope 命名按卡面对齐到 `room:read/card:create/...`；G1 老名字（`session:create/card:read/event:read`）仍可显式签发，\n  兼容保留、不做迁移，避免动 G1 的既有证据。\n- 审计是「够复盘」不是「防篡改」：append-only + 文件权限，没有哈希链，已在文档 §8 写明。\n- 配额台账是单机实现；多机并发写同一目录需外部串行化，同样写进 §8。\n- 未做：生产网关/TLS/全局限流，未写生产、未部署（卡面禁止项）。",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "docs",
+    "tests"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/安全模型.md",
+    "scripts/devtoken.py",
+    "tests/test_audit_trail.py",
+    "tests/test_quota.py",
+    "tests/test_token_scope.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5b150e78d5da44b2b73552e395b9adc4"
+}
