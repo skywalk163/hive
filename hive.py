@@ -3569,9 +3569,34 @@ def parse_card_text(text: str, source: str = "<card>"):
         raise HiveError(f"{path} frontmatter 没有结束标记")
     head, body = text[4:end], text[end + 5:]
     data: dict = {}
-    key = None
+    key = None    # 当前顶层键：后面的列表项或二级块都挂在它下面
+    sub = None    # 二级块里的子键（`debate:` 这类块）
     for lineno, line in enumerate(head.splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        stripped = line.strip()
+        # 二级块（T-0817）：`debate:` 下挂 roles / max_rounds 这种子键。
+        # 只对「顶层键是空列表、或已经是 dict」生效 —— 历史卡面里 paths: 之类的
+        # 标量列表项同样两空格缩进，不能混进来。
+        if indent >= 2 and key and not stripped.startswith("- "):
+            parent = data.get(key)
+            if isinstance(parent, dict) or (isinstance(parent, list) and not parent):
+                if not isinstance(parent, dict):
+                    data[key] = parent = {}
+                if ":" not in stripped:
+                    raise HiveError(f"{path}:{lineno} 块内无法解析: {line!r}")
+                k2, v2 = stripped.split(":", 1)
+                k2, v2 = k2.strip(), v2.strip()
+                if not v2 or v2 == "[]":
+                    parent[k2], sub = [], k2
+                else:
+                    parent[k2], sub = _scalar(v2), None
+                continue
+        if indent >= 2 and stripped.startswith("- ") and isinstance(data.get(key), dict):
+            if sub is None or not isinstance(data[key].get(sub), list):
+                raise HiveError(f"{path}:{lineno} 块内列表项没有归属: {line!r}")
+            data[key][sub].append(_unquote(stripped[2:]))
             continue
         if line.startswith("  - ") or line.startswith("- "):
             if key is None or not isinstance(data.get(key), list):
@@ -4036,6 +4061,17 @@ def write_card(path: Path, data: dict, body: str) -> None:
     lines = ["---"]
 
     def _emit(k: str, v) -> None:
+        # 二级块（T-0817）：`debate:` 这类结构，只支持两层 —— 子键是标量或
+        # 标量列表。卡面语法到此为止，再深就明确报错，不做「猜缩进」。
+        if isinstance(v, dict):
+            lines.append(f"{k}:")
+            for k2, v2 in v.items():
+                if isinstance(v2, list):
+                    lines.append(f"  {k2}:")
+                    lines.extend(f"    - {_fmt_scalar(x)}" for x in v2)
+                else:
+                    lines.append(f"  {k2}: {_fmt_scalar(v2)}")
+            return
         if isinstance(v, list):
             if not v:
                 lines.append(f"{k}:")
@@ -12844,6 +12880,214 @@ def cmd_unblock(args) -> None:
     Hive(args.dir).cmd_unblock(args.task, args.reason or "", who="controller")
 
 
+# --------------------------------------------------------------------------- #
+# 辩论卡型与轮次调度（T-0817）
+# --------------------------------------------------------------------------- #
+# 这里只做调度：卡能被声明成辩论卡、按角色顺序推轮次、把调度态记在卡面。
+# 不做裁决（归人）、不发事件、不写 results/<tid>/debate.jsonl（T-0818 独占）、
+# 不碰 claim/lease/land 任何路径。
+#
+# 辩论态一律写独立字段（debate_state / debate_round / ...），**不进 state**：
+# 既有监听器、看板、dispatch 都按 state 判活，混进一个新的 debating 态会被
+# 当成未知状态处理。默认关闭：HIVE_DEBATE 不为真值时 `hive debate *` 直接
+# 拒绝，卡面与没有这个功能时逐字相同。
+
+DEBATE_ENV = "HIVE_DEBATE"
+DEBATE_ROLES = ("proposer", "challenger", "synthesizer", "judge")
+# 推轮次时只数发言角色：judge 是裁决位，归人，不开轮。
+DEBATE_SPEAKING_ROLES = ("proposer", "challenger", "synthesizer")
+DEBATE_STATES = ("ready", "debating", "judged", "blocked")
+DEBATE_REF_PREFIXES = ("commit:", "test:", "fixture:")
+
+
+def debate_enabled() -> bool:
+    """HIVE_DEBATE 开关（默认关）。只认显式真值，拼错等于没开。"""
+    return (os.environ.get(DEBATE_ENV) or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _vtuple(v: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", v or ""))
+
+
+def debate_min_version() -> str:
+    """辩论卡型所需的最低 hive 版本（协调仓 release.json 的 debate_min_version）。
+
+    给 T-0818 判兼容用：hiveteam 在投影辩论事件前先比这个值。
+    读不到/坏了就回落到当前 VERSION —— 能跑这份代码就说明版本够。
+    """
+    try:
+        rel = json.loads((Path(__file__).resolve().parent / RELEASE_FILE)
+                         .read_text(encoding="utf-8"))
+        need = str(rel.get("debate_min_version") or "").strip()
+    except (OSError, ValueError):
+        need = ""
+    return need or VERSION
+
+
+def debate_version_gate() -> None:
+    """版本不够就明确拒绝并给出所需版本，不做「旧版本静默兼容」。"""
+    need = debate_min_version()
+    if _vtuple(VERSION) < _vtuple(need):
+        raise HiveError(f"辩论卡型需要 hive >= {need}，当前 {VERSION}；"
+                        "请先关掉本功能或升级 hive 再试")
+
+
+def debate_spec(card: dict, tid: str) -> tuple:
+    """取卡面的 debate 块并校验，返回 (块, 角色顺序)。"""
+    block = card.get("debate")
+    if not isinstance(block, dict) or not block:
+        raise HiveError(f"{tid} 不是辩论卡：卡面没有 debate 块"
+                        "（需要 roles / max_rounds / require_evidence）")
+    roles = [r.strip() for r in str(block.get("roles") or "").split(",") if r.strip()]
+    if not roles:
+        raise HiveError(f"{tid} 的 debate.roles 为空，不知道该按谁的顺序推轮次")
+    unknown = [r for r in roles if r not in DEBATE_ROLES]
+    if unknown:
+        raise HiveError(f"{tid} 的 debate.roles 含未知角色 {unknown}"
+                        f"（合法值：{', '.join(DEBATE_ROLES)}）")
+    return block, roles
+
+
+def debate_state(card: dict) -> str:
+    return str(card.get("debate_state") or "ready")
+
+
+def _debate_save(hive, tid: str, card: dict, msg: str) -> None:
+    hive.save_card(card)
+    # 协调仓没有 origin（测试仓/离线副本）就只写本地卡面：辩论是调度态，
+    # 不值得为了一次收口失败把合法推进判成错误。
+    if git(["remote", "get-url", "origin"], hive.dir, check=False).returncode == 0:
+        hive.commit_and_push(msg, hive._card_commit_paths(tid))
+    else:
+        log(f"{tid}: 辩论态已写卡面（协调仓没有 origin，未收口）")
+
+
+def _debate_blocked(hive, tid: str, card: dict, reason: str) -> None:
+    card["debate_state"] = "blocked"
+    card["debate_blocked_reason"] = reason
+    _debate_save(hive, tid, card, f"debate blocked {tid}: {reason}")
+    print(f"{tid}: 辩论卡进 blocked —— {reason}")
+
+
+def cmd_debate_open(hive, args) -> None:
+    tid = args.task
+    card = hive.card(tid)
+    block, roles = debate_spec(card, tid)
+    state = debate_state(card)
+    if state == "debating":
+        raise HiveError(f"{tid} 已在辩论中（第 {card.get('debate_round')} 轮）；"
+                        f"要重开先 hive debate close {tid}")
+    if state == "judged":
+        raise HiveError(f"{tid} 已裁决（{card.get('debate_verdict') or '无说明'}）；"
+                        "裁决不可重开，换一张卡")
+    speakers = {}
+    for r in DEBATE_ROLES:
+        name = (getattr(args, r, "") or "").strip()
+        if name:
+            speakers[r] = name
+    # judge 是裁决位、归人，可以空缺；发言角色缺一个就打不开。
+    missing = [r for r in roles if r in DEBATE_SPEAKING_ROLES and r not in speakers]
+    if missing:
+        _debate_blocked(hive, tid, card,
+                        f"缺角色：{', '.join(missing)}"
+                        f"（补 {' '.join('--' + r for r in missing)} 后重开）")
+        return
+    # blocked → open 是「补齐后续跑」：不动已有轮次与发言记录。
+    card["debate_state"] = "debating"
+    card["debate_round"] = int(card.get("debate_round") or 0) or 1
+    card["debate_speakers"] = ";".join(f"{r}={speakers[r]}" for r in roles if r in speakers)
+    card.pop("debate_blocked_reason", None)
+    _debate_save(hive, tid, card,
+                 f"debate open {tid}: 第 {card['debate_round']} 轮，角色 {card['debate_speakers']}")
+    print(f"{tid}: 辩论开始（第 {card['debate_round']} 轮；"
+          f"max_rounds={block.get('max_rounds') or 5}；"
+          f"角色 {card['debate_speakers']}）")
+
+
+def cmd_debate_say(hive, args) -> None:
+    """一次发言 = 一条调度记录。不签名、不发事件、不判对错。"""
+    tid = args.task
+    card = hive.card(tid)
+    block, roles = debate_spec(card, tid)
+    if debate_state(card) != "debating":
+        raise HiveError(f"{tid} 的状态是 {debate_state(card)}，不在辩论中；"
+                        f"先 hive debate open {tid}")
+    role = (args.role or "").strip()
+    if role not in roles:
+        raise HiveError(f"{tid} 没有角色 {role!r}（卡面 roles：{', '.join(roles)}）")
+    if role not in DEBATE_SPEAKING_ROLES:
+        raise HiveError(f"{tid}: {role} 不是发言角色（{'/'.join(DEBATE_SPEAKING_ROLES)}）；"
+                        "裁决用 hive debate close --role " + role)
+    cur = int(card.get("debate_round") or 1)
+    want = int(args.round or 0) or cur
+    if want != cur:
+        raise HiveError(f"{tid} 当前是第 {cur} 轮，收到第 {want} 轮的发言"
+                        "（轮次乱序，这次 say 被拒绝）")
+    logs = card.get("debate_log")
+    logs = logs if isinstance(logs, list) else []
+    if any(e.startswith(f"r{cur}|{role}|") for e in logs):
+        raise HiveError(f"{tid} 第 {cur} 轮的 {role} 已经发过言了，一张卡一轮一角色只说一次")
+    max_rounds = int(block.get("max_rounds") or 5)
+    if cur > max_rounds:
+        _debate_blocked(hive, tid, card, f"超出 max_rounds={max_rounds}（已到第 {cur} 轮）")
+        return
+    claims = [c.strip() for c in (args.claims or "").split(",") if c.strip()]
+    refs = [r.strip() for r in (args.refs or "").split(",") if r.strip()]
+    budget = int(block.get("max_chars") or 0)
+    total = sum(len(x) for x in claims) + sum(len(x) for x in refs)
+    if budget and total > budget:
+        _debate_blocked(hive, tid, card, f"预算超限：{total} 字 > max_chars={budget}")
+        return
+    if block.get("require_evidence", True) is not False and not refs:
+        _debate_blocked(hive, tid, card,
+                        f"{role} 的发言没有引用（require_evidence: true，"
+                        f"引用前缀 {'/'.join(DEBATE_REF_PREFIXES)}）")
+        return
+    bad = [r for r in refs if not r.startswith(DEBATE_REF_PREFIXES)]
+    if bad:
+        _debate_blocked(hive, tid, card,
+                        f"引用非法：{bad}（合法前缀 {'/'.join(DEBATE_REF_PREFIXES)}）")
+        return
+    logs.append(f"r{cur}|{role}|{','.join(claims)}|{','.join(refs)}")
+    card["debate_log"] = logs
+    spoke = {e.split("|")[1] for e in logs if e.startswith(f"r{cur}|")}
+    needed = [r for r in roles if r in DEBATE_SPEAKING_ROLES]
+    if needed and all(r in spoke for r in needed):
+        card["debate_round"] = cur + 1
+    _debate_save(hive, tid, card,
+                 f"debate say {tid} r{cur} {role}: {','.join(claims) or '(无主张)'}")
+    nxt = card.get("debate_round")
+    extra = f"，进第 {nxt} 轮" if nxt != cur else "，本轮还没齐"
+    print(f"{tid}: 记下第 {cur} 轮 {role} 的发言{extra}")
+
+
+def cmd_debate_close(hive, args) -> None:
+    tid = args.task
+    card = hive.card(tid)
+    debate_spec(card, tid)
+    if debate_state(card) != "debating":
+        raise HiveError(f"{tid} 的状态是 {debate_state(card)}，不在辩论中；只有 debating 才能裁决")
+    reason = (args.reason or "").strip()
+    if not reason:
+        raise HiveError(f"{tid}: 裁决定论必须写 --reason（裁决归人，hive 只记录）")
+    who = (args.role or "controller").strip()
+    card["debate_state"] = "judged"
+    card["debate_verdict"] = f"{iso()} by {who}: {reason}"
+    _debate_save(hive, tid, card, f"debate close {tid} by {who}: {reason}")
+    print(f"{tid}: 已裁决 —— {card['debate_verdict']}")
+
+
+def cmd_debate(args) -> None:
+    if not debate_enabled():
+        raise HiveError(f"辩论功能默认关闭：设置 {DEBATE_ENV}=1（true/yes/on 亦可）后"
+                        f"再用 hive debate（需要 hive >= {debate_min_version()}）")
+    debate_version_gate()
+    hive = Hive(args.dir)
+    handlers = {"open": cmd_debate_open, "say": cmd_debate_say,
+                "close": cmd_debate_close}
+    handlers[args.action](hive, args)
+
+
 def cmd_close(args) -> None:
     done = None
     if getattr(args, "as_done", False):
@@ -13881,6 +14125,24 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("task")
     s.add_argument("--reason", default="")
     s.set_defaults(func=cmd_unblock)
+
+    s = sub.add_parser("debate", help="辩论卡型与轮次调度（默认关闭，HIVE_DEBATE=1 开启）")
+    s.add_argument("action", choices=["open", "say", "close"],
+                   help="open 开辩 / say 发言 / close 裁决")
+    s.add_argument("task")
+    s.add_argument("--role", default="",
+                   help="say：发言角色（必须在卡面 debate.roles 里）；close：裁决人")
+    s.add_argument("--round", type=int, default=0,
+                   help="say：轮次（默认当前轮，乱序会被拒绝）")
+    s.add_argument("--claims", default="", help="say：主张，逗号分隔")
+    s.add_argument("--refs", default="",
+                   help="say：引用，逗号分隔，前缀 commit:/test:/fixture:")
+    s.add_argument("--reason", default="", help="close：结论与理由（必填）")
+    s.add_argument("--proposer", default="")
+    s.add_argument("--challenger", default="")
+    s.add_argument("--synthesizer", default="")
+    s.add_argument("--judge", default="")
+    s.set_defaults(func=cmd_debate)
 
     # —— 跨机留言（看板聊天框的命令行入口）——
     s = sub.add_parser("chat", help="跨机留言：给某张卡/某个 agent/所有人留话，或读别人留的")
