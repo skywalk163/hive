@@ -1,0 +1,58 @@
+{
+  "task": "T-0828",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0828",
+  "base": "main",
+  "head": "9e083573516ff035903d479a8195ea2ad35967bf",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T18:13:23+08:00",
+  "finished_at": "2026-12-13T18:34:28+08:00",
+  "duration_s": 1265.4,
+  "verify": [
+    {
+      "cmd": "python3 mcp/room_server.py --selftest",
+      "code": 0,
+      "tail": [
+        "      }",
+        "    }",
+        "  }",
+        "}",
+        "结论：PASS（stdio 外壳 + 11 个工具 + 建/领/交/审计 在临时目录内自洽）"
+      ]
+    },
+    {
+      "cmd": "python3 -m pytest -q tests/test_mcp_server.py",
+      "code": 0,
+      "tail": [
+        "................................                                         [100%]",
+        "32 passed in 23.47s"
+      ]
+    }
+  ],
+  "summary": "# T-0828 结果：MCP Server 实现\n\n## 做了什么\n\n按 T-0827 的判定直接 `import hive_store`（不复制 `hive/mcp_server.py`、不把子进程当内核），把接口草案落成能跑的服务。\n\n- `mcp/room_server.py`：stdio JSON-RPC（`initialize` / `tools/list` / `tools/call` / `ping`）+ 可选 HTTP（`POST /mcp`、`GET /healthz`）；\n  `--selftest` 打印工具清单 + 客户端配置样例，在临时目录里跑一遍建/领/交/审计；缺身份直接退 2。\n- `mcp/room_core.py`：10 个 agent 工具 + 1 个 human-only 工具的实现、6 scope、14 错误码的映射、按 pubkey 的粗配额、\n  租约三连校验、写操作的签名事件、脱敏审计（`audit.jsonl` / `events.jsonl` / `evidence.jsonl`）。\n- `mcp/nostr_sign.py`：纯 Python BIP340（sign/verify/event_hash），与 `scripts/d6_nip42_auth.py` 交叉校验一致。\n- `docs/MCP接入.md`：补 §8 实现章节（启动、身份与写边界、分发、存储布局、事件与审计格式、selftest 输出、CLI 兜底边界）。\n- `tests/test_mcp_server.py`：32 条，含跨 agent 领卡/提交被拒、无租约提交不写结果、重复建卡幂等、重复提交冲突、\n  内核不可用 → `E_RELAY_UNAVAILABLE`（不返回空列表）、每条写事件验签、篡改检出、审计还原、敏感信息不落盘、\n  token 四类拒绝、配额、人类审批、stdio/HTTP 两个 transport。\n\n## 复用方式与内核发现\n\n`import hive_store`；`hive_store.py` 找不到的顺序：`--hive-dir` → `HIVEDIR` 环境变量 → `~/.hive` → 用 `git rev-parse --git-common-dir` 反推仓根旁的 `hive/`（不写死任何家目录）。\n都找不到就拒绝启动；`--allow-cli-fallback` 只支撑只读（`hive.py status --json`），写工具一律 `E_RELAY_UNAVAILABLE`。\n\n## verify\n\n```\n$ python3 mcp/room_server.py --selftest\nagent 可见 10 个：… / human-only 1 个：card_approve\n流程：建卡 T-1001（幂等 True）→ 领卡 … → 无租约提交被拒 E_NO_LEASE → 交活 submitted\n结论：PASS\n\n$ python3 -m pytest -q tests/test_mcp_server.py\n32 passed（另有 tests/test_mcp_spec.py 18 passed 一并复跑通过）\n```\n\n## 风险与遗留\n\n- T-0823（G2 门禁）状态仍是 `machine-pass / human-pending`：六段 5 PASS / 1 SKIP（③ 真实卡辩论实录缺样本，等 skywalk），\n  退出码 2（INCOMPLETE）。本卡按此现状投，**没有**把 SKIP 记成 PASS；MCP 语义层不承担补辩论实录的责任。\n- 配额只是「按 pubkey 计次数」的粗版，scoped token / 吊销 / 轮换按 T-0831 做；审计脱敏已在此打好底。\n- 房间层只做「建/领/交/阻塞/证据/读」，`land/close/retry/assign` 仍归 controller。\n- HTTP transport 只做单条 JSON-RPC，不做 SSE/流式；真客户端默认走 stdio。\n- 测试里 subprocess 收尾用 `kill()`：本机对 stdio 子进程发 SIGTERM 时 `wait()` 会挂（与产物无关，记录在此避免下次误判）。",
+  "error": "",
+  "declared_paths": [
+    "mcp",
+    "docs",
+    "tests",
+    "scripts"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/MCP接入.md",
+    "mcp/nostr_sign.py",
+    "mcp/room_core.py",
+    "mcp/room_server.py",
+    "mcp/room_tools.json",
+    "scripts/validate_mcp_spec.py",
+    "tests/test_mcp_server.py",
+    "tests/test_mcp_spec.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6b8a9c0a1d904891aba10c5ebff1a216"
+}
