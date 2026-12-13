@@ -6190,6 +6190,11 @@ class Hive:
             if not cands:
                 seen: list[str] = []
                 # 原因三分（T-0803）：每条都直接回答「这张卡是不是永远派不出去」。
+                # T-0821：能力没机器认领、但有技能承担时，直接给出技能 id/版本/指纹，
+                # 不然人只能看到「能力缺失」，不知道仓库里其实已经有这个能力包。
+                _hint = skill_hint_for(self, list(unknown_needs or []) + list(cap_lacked or []))
+                if _hint:
+                    seen.append(_hint)
                 if unknown_needs:
                     seen.append(
                         f"能力缺失：无机器声明该能力 {', '.join(unknown_needs)}"
@@ -7976,6 +7981,7 @@ class Hive:
             "duration_s": round(duration, 1), "verify": verify, "summary": summary,
             "error": error,
             "declared_paths": card.get("paths") or [],
+            "skills": skills_for_card(self, card),
             "changed_files": changed, "out_of_paths": oop,
             "allow_outside_paths": allow_outside,
             "outside_allow_used": outside_allow_used,
@@ -13818,6 +13824,231 @@ def cmd_dash(args) -> int:
     return rc
 
 
+# --------------------------------------------------------------- 技能注册表（T-0821）
+#
+# 技能包（skills/<id>/skill.json）的**唯一来源是 hiveteam 仓**，hive 只读不复制，
+# 避免两份 manifest 慢慢漂移。这里只做三件事：读、按能力匹配、把「用了哪个技能
+# 哪个版本」记进结果。执行技能不在这里（归 hiveteam 的 runtime/skill_runner.py）。
+
+SKILL_REPO = "hiveteam"
+SKILL_MANIFEST = "skill.json"
+
+
+def skills_dir_of(hive) -> Path | None:
+    """定位 hiveteam 仓的 skills/。解析不出唯一路径时返回 None，不猜。"""
+    try:
+        info = (hive.resolve_repos() or {}).get(SKILL_REPO) or {}
+    except Exception:                      # 解析器缺失/仓库没登记
+        return None
+    path = info.get("path")
+    if not path:
+        return None
+    root = Path(str(path)) / "skills"
+    return root if root.is_dir() else None
+
+
+def skill_hash(manifest: Path) -> str:
+    """技能指纹：manifest 字节的 sha256 前 12 位。改一个字节就换指纹。"""
+    import hashlib
+    return hashlib.sha256(manifest.read_bytes()).hexdigest()[:12]
+
+
+def load_skills(root: Path | None) -> list[dict]:
+    """读全部技能；坏 manifest 单独记 error，不拖垮整张列表。"""
+    out: list[dict] = []
+    if not root:
+        return out
+    for d in sorted(root.iterdir()):
+        mf = d / SKILL_MANIFEST
+        if not mf.is_file():
+            continue
+        try:
+            data = json.loads(mf.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            out.append({"id": d.name, "error": f"manifest 解析失败：{exc}",
+                        "capabilities": [], "_dir": str(d)})
+            continue
+        if not isinstance(data, dict):
+            out.append({"id": d.name, "error": "manifest 不是对象", "capabilities": [],
+                        "_dir": str(d)})
+            continue
+        data["_dir"] = str(d)
+        data["_manifest"] = str(mf)
+        try:
+            data["_hash"] = skill_hash(mf)
+        except OSError as exc:
+            data["_hash"] = ""
+            data["error"] = f"读不到 manifest：{exc}"
+        out.append(data)
+    return out
+
+
+def skill_record(skill: dict) -> dict:
+    return {"id": skill.get("id") or "", "version": str(skill.get("version") or ""),
+            "hash": skill.get("_hash") or ""}
+
+
+def skill_match(needs, skills) -> tuple[dict, list]:
+    """卡面 needs → 技能能力。精确匹配，不做「名字相近」的猜测。
+
+    返回 (matched, unmatched)：matched 是 {need: skill}，unmatched 是没被任何技能
+    声明的 need。unmatched 不等于「不可派」——普通能力词（code/python）由 agent
+    的 abilities 覆盖，这里的判定只回答「有没有技能能承担它」。
+    """
+    matched: dict = {}
+    unmatched: list = []
+    for need in [str(n).strip() for n in (needs or []) if str(n).strip()]:
+        hit = [s for s in (skills or [])
+               if need in (s.get("capabilities") or []) and not s.get("error")]
+        if hit:
+            matched[need] = hit[0]
+        else:
+            unmatched.append(need)
+    return matched, unmatched
+
+
+def skills_for_card(hive, card: dict) -> list[dict]:
+    matched, _ = skill_match(card.get("needs") or [], load_skills(skills_dir_of(hive)))
+    return [skill_record(s) for s in matched.values()]
+
+
+def skill_hint_for(hive, needs) -> str:
+    """派单失败时的技能线索：这个能力其实有技能能承担，只是没有机器登记。
+
+    只回答「有没有技能」，不承诺「派人就能跑」；没有技能认领时返回空串，
+    照旧由原有「能力缺失 / 仓不匹配」那几条原因说话。
+    """
+    try:
+        skills = load_skills(skills_dir_of(hive))
+    except Exception:
+        return ""
+    matched, _ = skill_match(needs or [], skills)
+    if not matched:
+        return ""
+    parts = [f"{need} -> {s.get('id')}@{s.get('version')}(hash={s.get('_hash')})"
+             for need, s in matched.items()]
+    return ("技能线索：" + "；".join(parts)
+            + "。技能已注册但本机没有 agent 声明对应能力，"
+              "派单前先让该 agent 的 abilities 覆盖它")
+
+
+def _skills_or_fail(hive) -> tuple[Path, list]:
+    root = skills_dir_of(hive)
+    if root is None:
+        raise HiveError(
+            f"找不到 {SKILL_REPO} 仓的 skills/：先 `hive repo list` 确认该仓路径，"
+            f"或用 `hive repo bind {SKILL_REPO} <路径>` 绑定")
+    return root, load_skills(root)
+
+
+def cmd_skill(args) -> None:
+    action = args.action
+    h = Hive(args.dir)
+    root, skills = _skills_or_fail(h)
+    if action == "list":
+        if not skills:
+            print(f"{root} 下没有技能")
+            return
+        for s in skills:
+            if s.get("error"):
+                print(f"  ! {s['id']}: {s['error']}")
+                continue
+            caps = ",".join(s.get("capabilities") or [])
+            print(f"  {s['id']}@{s.get('version')}  [{caps}]  hash={s.get('_hash')}")
+        return
+
+    if action == "show":
+        hit = [s for s in skills if s.get("id") == args.name]
+        if not hit:
+            raise HiveError(f"没有这个技能：{args.name}")
+        s = hit[0]
+        if s.get("error"):
+            raise HiveError(f"{args.name}: {s['error']}")
+        print(f"id:          {s.get('id')}")
+        print(f"version:     {s.get('version')}")
+        print(f"hash:        {s.get('_hash')}")
+        print(f"capabilities:{','.join(s.get('capabilities') or [])}")
+        print(f"owner:       {s.get('owner')}")
+        print(f"tools:       {','.join(s.get('required_tools') or [])}")
+        print(f"dir:         {s.get('_dir')}")
+        return
+
+    if action == "search":
+        q = (args.query or "").strip().lower()
+        rows = []
+        for s in skills:
+            if s.get("error"):
+                continue
+            if args.capability and args.capability not in (s.get("capabilities") or []):
+                continue
+            if args.owner and args.owner != s.get("owner"):
+                continue
+            if q and q not in json.dumps(s, ensure_ascii=False).lower():
+                continue
+            rows.append(s)
+        if not rows:
+            print("没有匹配的技能（按能力/owner/关键词过滤后为空）")
+            return
+        for s in rows:
+            print(f"  {s['id']}@{s.get('version')}  hash={s.get('_hash')}")
+        return
+
+    if action == "verify":
+        script = Path(str((h.resolve_repos() or {}).get(SKILL_REPO, {}).get("path") or "")) / "scripts" / "validate_skills.py"
+        if not script.is_file():
+            raise HiveError(f"找不到 {script}；技能校验器在 hiveteam 仓，先确认仓路径")
+        rc = subprocess.run([sys.executable, str(script)],
+                            cwd=str(script.parent.parent)).returncode
+        print("技能注册表校验通过" if rc == 0 else "技能注册表校验失败")
+        raise SystemExit(rc)
+
+    if action == "match":
+        needs = [x.strip() for x in (args.needs or "").split(",") if x.strip()]
+        matched, unmatched = skill_match(needs, skills)
+        for need in needs:
+            if need in matched:
+                s = matched[need]
+                print(f"  {need} -> {s['id']}@{s.get('version')} (hash={s.get('_hash')})")
+            else:
+                print(f"  {need} -> 无技能声明该能力（按 agent abilities 走普通派单）")
+        if args.strict and unmatched:
+            raise SystemExit(2)
+        return
+
+    raise HiveError(f"未知 skill 动作：{action}")
+
+
+def cmd_whoami(args) -> None:
+    h = Hive(args.dir)
+    host = current_host()
+    print(f"host:  {host}")
+    agents = []
+    try:
+        agents = list(h.agents().keys())
+    except Exception:
+        agents = []
+    # 只报本机的 agent：协调仓里躺着全集群的登记，别人的 abilities 与本机无关。
+    local = [n for n in agents if agent_host(agent_cfg_or_empty(h, n)) == host]
+    if not local:
+        print(f"本机（{host}）没有登记 agent，先 `hive agent add`")
+    for name in local:
+        cfg = agent_cfg_or_empty(h, name)
+        abilities = sorted(set((cfg.get("abilities") or []) + (cfg.get("capabilities") or [])))
+        repos = sorted((cfg.get("repos") or {}).keys())
+        print(f"agent: {name}")
+        print(f"  abilities: {', '.join(abilities) or '-'}")
+        print(f"  repos:     {', '.join(repos) or '-'}")
+        if args.skills:
+            root = skills_dir_of(h)
+            skills = load_skills(root)
+            covered = [s for s in skills if not s.get("error")
+                       and set(s.get("capabilities") or []) & set(abilities)]
+            if not covered:
+                print("  skills:    本机 abilities 没有覆盖任何已注册技能")
+            else:
+                for s in covered:
+                    print(f"  skills:    {s['id']}@{s.get('version')} (hash={s.get('_hash')})")
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="hive", description="多机 AI Agent 协同任务总线")
     p.add_argument("--dir", default=os.environ.get("HIVE_DIR", "."),
@@ -14125,6 +14356,21 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("task")
     s.add_argument("--reason", default="")
     s.set_defaults(func=cmd_unblock)
+
+    s = sub.add_parser("skill", help="技能注册表：列出/查看/搜索/校验/按能力匹配（读 hiveteam/skills）")
+    s.add_argument("action", choices=["list", "show", "search", "verify", "match"])
+    s.add_argument("name", nargs="?", default="", help="show：技能 id")
+    s.add_argument("--query", default="", help="search：关键词（匹配 id/描述/capability）")
+    s.add_argument("--capability", default="", help="search：只列声明了该能力的技能")
+    s.add_argument("--owner", default="", help="search：按 owner 过滤")
+    s.add_argument("--needs", default="", help="match：逗号分隔的能力清单，如 contract,release")
+    s.add_argument("--strict", action="store_true",
+                   help="match：有 need 没技能认领时退出 2（给门禁用）")
+    s.set_defaults(func=cmd_skill)
+
+    s = sub.add_parser("whoami", help="这台机器是谁：host / agent / abilities / 技能覆盖")
+    s.add_argument("--skills", action="store_true", help="附带技能覆盖（读 hiveteam/skills）")
+    s.set_defaults(func=cmd_whoami)
 
     s = sub.add_parser("debate", help="辩论卡型与轮次调度（默认关闭，HIVE_DEBATE=1 开启）")
     s.add_argument("action", choices=["open", "say", "close"],
