@@ -1,0 +1,58 @@
+{
+  "task": "T-0853",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0853",
+  "base": "main",
+  "head": "cf457389eef15bdbe7ccebc7254c6cc309bfcc42",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T15:25:27+08:00",
+  "finished_at": "2026-12-14T15:50:25+08:00",
+  "duration_s": 1498.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_T0853_print_diagnostics.py",
+      "code": 0,
+      "tail": [
+        "0.03s call     tests/unit/test_T0853_print_diagnostics.py::test_码已登记且与spec同步",
+        "0.02s teardown tests/unit/test_T0853_print_diagnostics.py::test_合法形态零误报[\\u5370(\"\\u6587\\u672c\")\\n]",
+        "",
+        "(3 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "25 passed in 221.68s (0:03:41)"
+      ]
+    },
+    {
+      "cmd": "python tools/ci/assert_quality.py --root .",
+      "code": 0,
+      "tail": [
+        "       下界断言式              114 条  (lower-bound)",
+        "       非空断言式              134 条  (not-none)",
+        "       预防性形态（当前零命中，只防新增，未在拦任何存量）：恒真断言式/trivial-ge0、成败都算通过/returncode-in",
+        "[假测试门禁] 无新增违规。",
+        "[假测试门禁] 通过：存量冻结、无新增。"
+      ]
+    }
+  ],
+  "summary": "# T-0853 执行摘要（`ai check` 对 `印` 硬诊断）\n\n## 做了什么\n补了一组**只读 token 流**的 error 级静态诊断 `L4004–L4006`，挂在 `ai check` 通道上（`--fast` / `--agent` 一律生效，不看 `--strict`）：\n\n- `L4004`：`印` 后紧跟 `[`（被解析成下标/列表字面量）→ 运行期 `name '印' is not defined`\n- `L4005`：`印(...)` 的返回值再取 `[` → 运行期 `NoneType' object is not subscriptable`\n- `L4006`：裸 `印`（缺参数，下一个 token 是 NEWLINE/EOF）→ 运行期 `name '印' is not defined`\n\n三种都实测过「`ai check` 原本 green、`light run` 必炸」，现在 `ok=false`、error 级、rc=1。别名 `打印` 同判（零存量命中）。\n\n## 与卡面的偏差（必须报）\n卡面建议的四种形态（标识符+`[` / 调用+二元运算 / 一元负号 / KEYWORD 内置）在 T-0850 合入后**全部已能跑**（本卡首段 4 条参数化用例用 `light run` 实测 3 / 1 / -1 / 6）。照卡面强推这四码会与本卡自己的「15 形态零诊断」约束冲突，因此改为覆盖实测仍必炸的三种形态；`L4004/L4005` 正好覆盖卡面举例的 `印 [1,2][0]` 场景。\n\n## 改了哪些文件\n- `src/ai_strict.py`：新增 `check_print_forms()` + `_print_form_findings()`（括号配对扫描，不做语法分析）\n- `src/diagnostics/registry.py`：`_EXTRA_SPECS` 登记 3 条 `DiagnosticSpec`（severity=error, anchor=cli）\n- `spec/light.spec.json`：`python -m spec.build_spec` 重建（46 → 49 码，`--check` 绿）\n- `tests/unit/test_T0853_print_diagnostics.py`：25 条用例\n- **越界**：`cli/light.py`（不在 card paths）+31 行——`ai check` 只有这一处汇总 diagnostics，码表↔finding 的挂载点只能在这里；改动是一个新函数 `_ai_print_form_diagnostics` + 一行 `payload['diagnostics'].extend(...)`，不动既有契约\n\n## 验证\n- `python -m pytest -q tests/unit/test_T0853_print_diagnostics.py` → **25 passed**\n- `python tools/ci/assert_quality.py --root .` → rc=0（假测试门禁「无新增违规」）\n- 反跑（把 `_PRINT_FORM_NAMES` 置空）→ **12 failed**，恢复后 25 passed\n- 误报检查：`examples/ + stdlib/ + contrib/ + docs/` 共 **336 个 .light**，`check_print_forms` 命中 **0**\n- 回归：T-0850 15 形态、`tests/test_ai_check_json.py`、`test_诊断码单一源.py`、`test_LH08` 共 55 passed\n- `python cli/light.py ai card --full | grep L4004` → 1 行（spec 已同步可见）\n\n## 遗留风险（均为基线红，本卡未引入）\n1. `tests/test_spec_lockstep.py::test_diagnostics_match_registry`、`...test_accepted_variant_compiles_to_same_code[段 加法…]`：在 HEAD（未改动的干净 worktree）实测同样 2 failed。\n2. `tests/unit/test_LH40_清单对拍.py` / `test_R220_linter清单对拍.py` 的 `取类型` 关键字式登记缺口属于 T-0851 的 9 红范围，本卡 paths 不含。",
+  "error": "",
+  "declared_paths": [
+    "src/ai_strict.py",
+    "src/diagnostics/registry.py",
+    "spec/light.spec.json",
+    "tests/unit/test_T0853_print_diagnostics.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "cli/light.py",
+    "spec/light.spec.json",
+    "src/ai_strict.py",
+    "src/diagnostics/registry.py",
+    "tests/unit/test_T0853_print_diagnostics.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "489abb3bded44b578027d1054fff5de6"
+}
