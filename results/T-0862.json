@@ -1,0 +1,38 @@
+{
+  "task": "T-0862",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0862",
+  "base": "main",
+  "head": "e9386021abbcfa8bb79eb3cd4769f5a33f8426b1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T17:02:37+08:00",
+  "finished_at": "2026-12-14T17:05:00+08:00",
+  "duration_s": 143.1,
+  "verify": [
+    {
+      "cmd": "sh -n scripts/sync_remotes.sh",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "## T-0862 三远端同步脚本 + helper-selector 固化 + 分叉停手指引\n\n- **新增 `scripts/sync_remotes.sh`**（POSIX sh，`sh -n` 通过）：固定顺序 origin→gitcode→github；每个远端推完立刻 `git ls-remote refs/heads/<branch>` 复核 SHA（最多 3 次重试），不信 `git push` 退出码；任一步失败立即停并打印「先修凭据/网络、再 --remote 单推」；`--dry-run` 只打印计划（不 fetch 不 push）；`--remote` 只推一个（非法名直接拒）；`--branch` 默认 main。\n- **推前预检**：`git status --porcelain` 非空拒绝（打印脏文件清单）；当前分支 ≠ 目标分支拒绝；先取本地 HEAD 再比对。**无任何 force push**、无 `| tail` 管道、无 `|| true`，远端配置只读。\n- **helper-selector 固化**：读 `git config --get credential.helper`，命中 `*helper-selector*` 就切 `GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c credential.helper=$GCM push`（GCM 可用 `$GCM` 覆盖）；Linux 无该配置时不触发。\n- **分叉处理**：远端 SHA 不在本地时先 `git fetch <r> <branch>` 取对象；用 `merge-base --is-ancestor` 判可快进；否则打印「远端 SHA / 本地 SHA / 共同祖先 + fetch&log 指引」并 rc=1 停手，继续推后面的远端不会被误伤。\n- **实测（本地临时 bare 仓 `/tmp/sync_test`，不碰真实远端）**：① 三远端首次推送 → 三个 `✓ SHA 复核通过` + 最终 rc=0；② 从另一 clone 向 gitcode 推一个提交、本地再提交 → 脚本在 gitcode 停手，打印 `gitcode/main = 5bcf2e5… 与本地 c1a827c… 分叉（共同祖先 98ebca2…）`，rc=1，github 未被推；③ 脏工作树（`?? sync_remotes.sh`）→ `✗ 工作树不干净，拒绝推送` rc=1；④ `--dry-run` 打印三个远端各 3 条命令并明确「未执行」；⑤ `--remote github` 单推 rc=0；⑥ 非法 `--remote bogus` → 只支持三选一，rc=1；⑦ 本地 `git config credential.helper helper-selector` 后单推 → 打印「启用 GCM 直连绕法」并成功。\n- **文档**：`README.md`「推送与远端同步」开头改成「常规同步用脚本（含三条示例命令 + 自动探测 helper-selector + 永不强推）」，原三段手工绕法保留为「脚本失败时参考」；`CONTRIBUTING.md` 在「提交 PR」的 push 示例后加一段：合入 main 后用 `./scripts/sync_remotes.sh --dry-run` 再看计划，禁止手敲一串 push / 强推。\n- **风险/遗留**：脚本按远端名硬编码三选一（新增远端要改 `REMOTES` 列表）；SHA 复核依赖 `ls-remote` 可读（凭据坏时会在第一步就停，符合「失败早暴露」；github 代理 502 的 API 兜底仍走 README 第 3 条人工路径，未自动接 `push_via_api.py`）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/sync_remotes.sh",
+    "README.md",
+    "CONTRIBUTING.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CONTRIBUTING.md",
+    "README.md",
+    "scripts/sync_remotes.sh"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "764802c91fb74244b72345da375742d2"
+}
