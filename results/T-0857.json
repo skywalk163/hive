@@ -1,0 +1,65 @@
+{
+  "task": "T-0857",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0857",
+  "base": "main",
+  "head": "11a307dc5c9dacd5fced0f8c0c9e9795da92d807",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T16:46:38+08:00",
+  "finished_at": "2026-12-14T17:03:26+08:00",
+  "duration_s": 1008.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit -k T0857",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/unit/test_T0857_sqlite.py::test_事务回滚_真的撤销",
+        "0.01s setup    tests/unit/test_T0857_json.py::test_解析与_json_loads_等价[case11]",
+        "0.01s teardown tests/unit/test_T0857_json.py::test_序列化与_json_dumps_逐字节一致[case13]",
+        "0.01s call     tests/unit/test_T0857_json.py::test_序列化与_json_dumps_逐字节一致[case9]",
+        "61 passed, 19 warnings in 54.29s"
+      ]
+    }
+  ],
+  "summary": "## T-0857 标杆包（SQLite / HTTP / JSON + 发布流程 + 端到端项目）\n\n- **SQLite数据库**：新建 `contrib/SQLite数据库.light`（169 行）。`引 Python` 只取 sqlite3 连接/游标原语；参数校验、事务状态（`sql事务` 记 `_事务中`，事务内 `执行` 不自动 commit，回滚真撤销）、错误归一成 `{\"成功\": 真/假, \"错误\": ...}` 都在光明层。接口：打开/关闭库/执行/查询/查询一行/事务开始/事务提交/事务回滚。\n- **HTTP客户端**：`contrib/HTTP客户端.light` 原文件是 Python 语法占位（`def`/`return`，strict 71 诊断），整篇重写；GET/POST（字典自动 JSON）/请求JSON/获取状态码/获取响应头/获取文本/获取错误；连接拒绝、超时、非 2xx 全部字典化不抛异常。\n- **JSON**：`stdlib/JSON核心.light` strict 244 诊断 → **0**（别名 如果/否则/抛出/跳出/遍历/导出/构造/新建 归主形式、裸 `设 X 为` 补显式类型、`遍 … 在`→`于`）；新增 `取值`/`设置值`（点号路径，字典/数组，越界掷错）并登记进 `出`。行为对拍：`tests/unit/test_T0857_json.py` 20 组边界 × 序列化/解析双向 + indent 2/4，与 Python `json.ensure_ascii=False` 逐字节一致；存量 `tests/test_json_core_light.py` + `test_地板搬迁_JSON_S2.py` + `test_R147_数学JSON补齐.py` 合计 **1016 passed**。\n- **示例**：`examples/packages/SQLite数据库.light`、`HTTP客户端.light`、`JSON.light`（`light run` 均 rc=0）；同目录另有 `数据库.light`/`客户端.light` 发布快照（原因见风险 1）。`examples/real_project/主程序.light`：HTTP 取 JSON→SQLite→GROUP BY 统计→报告，离线回退内置样例 rc=0；`tests/unit/test_T0857_real_project.py` 断言离线输出逐字一致、HTTP 路径报告部分一致。\n- **发布流程实录**：`docs/ecosystem/标杆包发布实录_20261214.md`。真跑 `pkg init → 改 package.toml → pkg build（✅）→ pkg publish（本地索引 ~/.cache/light/packages/local_registry）→ light install`；记了 4 个实测坑（.py 抢导入 / `无`≠空 / `关闭` 是保留字 / `引 Python` 下划线函数不导出、`出` 不能写在块内）。\n- **验证**：`python -m pytest -q tests/unit -k T0857` → **61 passed**；三个包 `ai check --agent --json` 均 `ok=True diagnostics=0`；`bootstrap_rate.py` 通过（75.61%→75.81%、影子未升、关键路径 100%）；`assert_quality.py` 无新增违规。\n- **偏差/越界**：① 卡面接口 `关闭` 是保留关键字，实装为 `关闭库`（已在上文与实录说明）；② 卡面 paths 不含 `tests/` 与 `examples/` 顶层文件，但「完成标准」要求 `tests/unit/test_T0857_*.py`、`examples/packages/*.light`、`examples/real_project/`，故按完成标准落盘；③ `examples/packages/` 的 `数据库.light`/`客户端.light` 是 `contrib/` 发包快照（hook `.py` 优先，否则示例导到 Python 旧类）。\n- **风险**：`contrib/SQLite数据库.py`、`contrib/HTTP客户端.py` 与同名 `.light` 并存时，仓内 `导` 仍优先 `.py`；loader 规则未改（超出 paths，属另一张卡）。",
+  "error": "",
+  "declared_paths": [
+    "contrib/SQLite数据库.light",
+    "contrib/HTTP客户端.light",
+    "stdlib/JSON核心.light",
+    "examples/packages/",
+    "examples/real_project/",
+    "docs/ecosystem/标杆包发布实录_20261214.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "contrib/HTTP客户端.light",
+    "contrib/SQLite数据库.light",
+    "docs/ecosystem/标杆包发布实录_20261214.md",
+    "examples/packages/HTTP客户端.light",
+    "examples/packages/JSON.light",
+    "examples/packages/SQLite数据库.light",
+    "examples/packages/客户端.light",
+    "examples/packages/数据库.light",
+    "examples/real_project/主程序.light",
+    "examples/real_project/客户端.light",
+    "examples/real_project/数据库.light",
+    "stdlib/JSON核心.light",
+    "tests/unit/test_T0857_http.py",
+    "tests/unit/test_T0857_json.py",
+    "tests/unit/test_T0857_real_project.py",
+    "tests/unit/test_T0857_sqlite.py"
+  ],
+  "out_of_paths": [
+    "tests/unit/test_T0857_http.py",
+    "tests/unit/test_T0857_json.py",
+    "tests/unit/test_T0857_real_project.py",
+    "tests/unit/test_T0857_sqlite.py"
+  ],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a64a21d9f7234f48922c341d527e3860"
+}
