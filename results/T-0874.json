@@ -1,0 +1,50 @@
+{
+  "task": "T-0874",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "123cc7f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T14:10:00+08:00",
+  "finished_at": "2026-12-14T15:30:00+08:00",
+  "duration_s": 2400.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_sample_freshness.py tests/test_windows_gate.py",
+      "code": 0,
+      "tail": [
+        "17 passed（test_sample_freshness 7 + test_windows_gate 10）；全量回归 57 passed",
+        "ECS crontab: refresh */5 + sample * * * * * + healthcheck */5 三条齐",
+        "ECS 真采样 12 条、间隔全 60s（07:16:01Z→07:27:01Z）",
+        "windows_gate --window-hours 24 --max-sample-gap 180 -> exit 0 | rounds=12 max=299.3 over_max=0 sample_gap_s=51.4 verdict=ok",
+        "退避注入 echo 3 > .fetch_fail -> [skip-fetch] 2026-12-14T07:13:25+00:00 距上次抓取不足 3600s（连续失败 3 次）"
+      ]
+    }
+  ],
+  "summary": "把 D1 从纸面变成在跑。① `scripts/sample_freshness.py`（新增）：每分钟落一行 `{ts,data_age_s,level,source}`，口径直接复用 healthcheck.py（同一份算法，不搞两套），超过 `--keep`（默认 10080 ≈ 7 天）留最后一半；读不出快照写 `data_age_s=999999` 的崩坏行而不是跳过。② `deploy/sample_freshness.sh`、`deploy/healthcheck_cron.sh`（新增）：flock 防叠；告警只在级别变化时写 alert.log，恢复记 `[recover]`，状态存 `.alert_state`。③ `deploy/refresh_snapshot.sh` 加退避：连续失败 n 次等 `900×2ⁿ`（封顶 3600，记 `.fetch_fail`），成功清零——GitHub flaky 时不再每轮白占 45s 锁。④ `scripts/windows_gate.py` 补两处判据缺口：`--window-hours`（否则 7 天文件里的 max 会退化成「7 天内 max」）与 `--max-sample-gap`（采样器停摆即退 2，样本再漂亮也不算数）。⑤ 现场修掉两个真坑：healthcheck.py 此前只在仓里、ECS 根本没部署（采样器 import 直接崩）；T-0872 的「内容未变不落盘」会把灯自己点亮（mtime 冻住，实测涨到 1042s 的 warn），改为 `[skip]` 时 touch，但**本轮 fetch 失败不 touch**，让龄期诚实增长。⑥ 三条 cron 已装，实采 12 条间隔全 60s，门禁 rc=0。",
+  "error": "",
+  "declared_paths": [
+    "scripts/sample_freshness.py",
+    "deploy/sample_freshness.sh",
+    "deploy/healthcheck_cron.sh",
+    "deploy/refresh_snapshot.sh",
+    "scripts/windows_gate.py",
+    "tests/test_sample_freshness.py",
+    "tests/test_windows_gate.py",
+    "docs/看板快照-刷新一条命令.md"
+  ],
+  "changed_files": [
+    "scripts/sample_freshness.py",
+    "deploy/sample_freshness.sh",
+    "deploy/healthcheck_cron.sh",
+    "deploy/refresh_snapshot.sh",
+    "scripts/windows_gate.py",
+    "tests/test_sample_freshness.py",
+    "tests/test_windows_gate.py",
+    "docs/看板快照-刷新一条命令.md"
+  ],
+  "out_of_paths": []
+}
