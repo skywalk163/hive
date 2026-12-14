@@ -1,0 +1,54 @@
+{
+  "task": "T-0879",
+  "agent": "trae-win",
+  "mode": "external",
+  "status": "done",
+  "independent": true,
+  "branch": "task/T-0879",
+  "base": "main",
+  "head": "869a98b9dd1510ba051299f6dd3e0f61cdf772d5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T21:22:26+08:00",
+  "finished_at": "2026-12-14T23:17:29+08:00",
+  "duration_s": 6903.0,
+  "verify": [
+    {
+      "cmd": "python results/T-0879-check.py",
+      "code": 0,
+      "tail": [
+        "T-0879-attack-1.jsonl: exit=1 verdict=red max=941.7 rounds=2880",
+        "T-0879-attack-2.jsonl: exit=1 verdict=red max=688.2 rounds=50",
+        "T-0879-attack-3.jsonl: exit=2 verdict=bad-input bad_lines=15 rounds=0",
+        "residual-future-ts: exit=0 verdict=ok sample_gap_s=-157680839.7",
+        "residual-sparse-sampling: exit=0 verdict=ok avg_gap_s=21600.0",
+        "PASS: attack-1/2 按预期退 1；attack-3 已按修复后的判据处理"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_windows_gate.py tests/test_audit_gate.py tests/test_sample_freshness.py",
+      "code": 0,
+      "tail": ["25 passed in 12.90s"]
+    }
+  ],
+  "summary": "防水条款（真第三方）**达成**：agent=trae-win（非作者 doubao-win），independent=true，输入自造（48h 每分钟 2880 行 / 688.2s 尖刺埋第 26 行 / 15 行省略 ts），只新增 results/ 下 5 个文件，未碰 scripts/deploy/tests/docs。\n\n验收（主控在 worktree 里亲手复跑，不是听汇报）：check.py 退 0；attack-1 max=941.7 退 1；attack-2 max=688.2 退 1（max 语义未被洗白）；attack-3 缺 ts 已由 a71eb1d 的 bad-input 拦住退 2（修复前它是绿）。阈值算式：正常上界 300s（出数周期）+60s（采样相位）=360s，叠加一次 45s fetch 超时=405s，600s 是 1.48×，判断「偏松但合理，不建议改」。\n\n它自己还报了两个**残留绕过点**（未修，属后续卡）：① residual-future-ts——把 ts 写成未来时间，sample_gap_s 变负（实测 -157680839.7），stalled 永远不触发，且 24h 窗口以 max(ts) 为基准会把旧样本全切出去；② residual-sparse-sampling——6 小时一条的稀疏采样（avg_gap=21600）照样判 ok，min-rounds 只看条数不看是否覆盖 24h。\n\n合入：hiveteam main 快进到 869a98b（origin/github/gitcode 一致），25 passed 复跑通过。原始交付 JSON 留档 results/T-0879-traewin-delivery.json；上一轮 failed 回执留档 results/T-0879-traewin-report.json；作者自领演练留档 results/T-0879-selfclaim/。",
+  "error": "",
+  "declared_paths": [
+    "results/T-0879-attack-1.jsonl",
+    "results/T-0879-attack-2.jsonl",
+    "results/T-0879-attack-3.jsonl",
+    "results/T-0879-check.py",
+    "results/T-0879.json"
+  ],
+  "changed_files": [
+    "results/T-0879-attack-1.jsonl",
+    "results/T-0879-attack-2.jsonl",
+    "results/T-0879-attack-3.jsonl",
+    "results/T-0879-check.py",
+    "results/T-0879.json"
+  ],
+  "out_of_paths": [],
+  "landed_by": "doubao-win",
+  "landed_at": "2026-12-14T23:30:00+08:00",
+  "land_note": "官方 hive land CLI 依赖 store 集群（历史不可用），本次按卡面判据人工复核后手工合入；代码仓 head 869a98b，三远端一致。"
+}
