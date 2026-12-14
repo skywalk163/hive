@@ -1,0 +1,76 @@
+{
+  "task": "T-0844",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0844",
+  "base": "main",
+  "head": "9320dfb2d816a70426d61e06e0b1186eb1eb842e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T03:20:07+08:00",
+  "finished_at": "2026-12-14T03:20:07+08:00",
+  "duration_s": 0.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests -k T0844",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 43.32s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests -k T0470",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......ss...                                                             [100%]",
+        "10 passed, 2 skipped in 49.18s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests -k T0487",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........                                                                [100%]",
+        "9 passed in 30.89s"
+      ]
+    }
+  ],
+  "summary": "# T-0844 行为约束缺口\n\n## 结论\n\n四处机制缺口全部补上，三条判据在本机兼容编译器下全绿；两处反跑已验证会立红。\n\n## 改动（仅限卡面 paths）\n\n1. `src/权限.light`\n   - 新增 `段落 是只读命令(命令)` 并导出：空白归一 → 含复合片段（`&&` `||` `;` `|` `$(` 反引号 `>` `<` 换行）即判非只读 → 首词查 `只读命令表` → 前缀匹配 `放行子命令表`（`git status/log/diff/branch/show/remote`、`pip list`、`npm list`、`docker ps`、`kubectl get`）。\n   - 复用既有两张表，没有另造只读名单。\n2. `src/工具_读文件.light`\n   - 默认 `内容` 每行 `<行号>: <原文>`，行号从「起始行」起递增（分段读取按原文件行号，不是选区下标）；新增可选 `格式:\"原文\"` 返回裸行。\n   - schema 与头部注释同步。`系统提示.light:797` 的「返回带行号」从此与实现一致。\n3. `src/代理.light`\n   - `观察守卫`：在可逆性表判定之外补 `bash` 分支——`是只读命令(参数[\"命令\"])` 为真则算只读（失败/解析异常降级为非只读，不打断守卫）。\n   - 新增模块级 `写类注册名表` + `是写类调用(注册名, 参数)`（写类显式工具 + 非只读 bash）。\n   - 新增 `开放待办数()` / `本轮有写类调用(轮次)` / `检查开放待办(轮次)`；两条驱动（`驱动`、`驱动异步`）在轮末 `推提醒事件()` 前各调一次。advisory 只排队提醒，不改轮次结束原因、不阻断。\n4. `src/系统提示.light` 规划段新增两条硬约束：\n   - 「本轮先落一个可交付物（写入文件 / 提交 / 形成结论），再继续侦察。」\n   - 「不要用『我做了什么』的复盘代替交付；结论里没验证过的内容标注为未验证。」\n5. `src/提示_纪律段.light`\n   - 新增 `证据行`：「证据纪律：结论里的行号、路径、数字必须来自本轮真实读取或真实命令输出；没验证过的写成「未验证」，不要用推算冒充证据」。\n   - 规则库 5 条 → 6 条（候选 `读文件/read_file/bash`），保持「按在场工具裁剪、少于 4 条整段不渲染」结构。\n6. `tests/test_T0844_行为约束.py`（新增，7 例）\n   - a：`是只读命令` 白名单 + 5 类复合命令保守；观察守卫 5 步 bash 只读 → 只读连续 5、第 4 步 gentle；5 步 `rm` → 只读连续 0、无「步只读」。\n   - b：读文件默认带行号、分段用原编号、`格式:\"原文\"` 裸行；提示「返回带行号」与实现同真。\n   - c：规划段两措辞 + 证据纪律都进 `生产提示文本`，且无截断标记、≤6000。\n   - d：2 项开放 + 只调 `读文件` → 推 advisory 进会话消息；同轮 `写文件` → 不推；全 completed → 不推。\n   - 静态：两条驱动各一次 `检查开放待办(轮次)`、bash 锚点、导出、纪律挂载。\n7. `tests/test_T0470_工具根与cd守卫.py:223`：精确断言 `'worktree 内容'` → `'1: worktree 内容'`。理由：读文件默认口径变更为带行号，旧断言钉的是实现细节；仍用精确相等（未放水成 `in`/`startswith`），文件内容本身仍由第 222 行按裸原文校验。\n8. `CHANGELOG.md`：T-0844 条目。\n\n## 判据实测（Windows 本机，`LIGHT_MERGE=G:\\t\\light-merge-compat`，`TMP=TEMP=G:\\t`）\n\n- `python -m pytest -q tests -k T0844` → **7 passed**\n- `python -m pytest -q tests -k T0470` → **10 passed, 2 skipped**\n- `python -m pytest -q tests -k T0487` → **9 passed**\n\n说明：本机默认编译器 `light-merge` 对「代码块内空行」报「缩进层级没有对应语句块」，基线本来就红；兼容副本 `G:\\t\\light-merge-compat`（取自 0.88 FreeBSD 15.1 的编译器 src/antlrparser/cli/stdlib）用于本机跑判据，与本次改动无关。\n\n## 反跑（两条都已验证会红）\n\n1. 删掉 `观察守卫` 的 bash 只读分支 → `test_a_bash只读计入侦察且第四步出gentle` 失败：`只读连续=0`、`含gentle=False`。\n2. `工具_读文件` 退回裸拼接（忽略带行号）→ `test_b_读文件默认带真实行号` 失败：`默认含1=False`、`分段首='第二行'`。\n\n## 残留 / 风险\n\n- 待办 advisory 只覆盖「有开放项 + 零写类调用」这一可判定组合，不判断「本轮产出质量」；这是刻意保守，避免误报。\n- `本轮有写类调用` 依赖 `tool/call` 事件的 `turn` 字段；两条驱动均按当前 `轮次` 比对，异步路径的 `轮次` 语义沿用既有实现。\n- T-0843 分支尚未合入 main；本分支基于 main，与 T-0843 的 `代理.light` hunk（映射调用模型名、观察守卫新增）不重叠，合并时应无冲突。\n- 本机 `hive_claim` MCP 未注册，领取/提交均走 scratch clone 的 `hive.py`（`HIVE_CLAIM_BACKEND=git`、`HIVE_WORKTREES=G:/dswork/duan-light-merge/.worktrees/scnet-win`）。",
+  "error": "",
+  "declared_paths": [
+    "src/代理.light",
+    "src/权限.light",
+    "src/工具_读文件.light",
+    "src/系统提示.light",
+    "src/提示_纪律段.light",
+    "tests/test_T0844_行为约束.py",
+    "tests/test_T0470_工具根与cd守卫.py",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "src/代理.light",
+    "src/工具_读文件.light",
+    "src/提示_纪律段.light",
+    "src/权限.light",
+    "src/系统提示.light",
+    "tests/test_T0470_工具根与cd守卫.py",
+    "tests/test_T0844_行为约束.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing"
+}
