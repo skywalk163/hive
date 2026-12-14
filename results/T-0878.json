@@ -1,0 +1,54 @@
+{
+  "task": "T-0878",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0878",
+  "base": "main",
+  "head": "0fd6460c1d80bd6cf93ebbb0ca2708c70154c500",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T19:39:36+08:00",
+  "finished_at": "2026-12-14T19:40:57+08:00",
+  "duration_s": 81.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests -k T0878 --ignore=tests/test_T0824_think_stream_perf.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    },
+    {
+      "cmd": "node --check webui/settings.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0878 设置-模型自定义供应商「编辑」卡补齐详情并按供应商保存\n\n## 做了什么\n\n1. **D 线补详情**：`GET /api/settings/providers` 的每行新增 `baseURL / api / 模型`\n   （`src/模型目录.light` 合并行 + `src/web服务器.light` 条目；注册未声明行给 `\"\"`/`[]`）。\n2. **编辑卡按供应商渲染**（`webui/settings.js`）：API 地址用 `p[\"baseURL\"]`、协议按 `p[\"api\"]`\n   选中、模型目录用该 provider 的 `模型`；只有 `deepseek-official` 回退全局模型行。\n3. **按供应商保存**：自定义 provider 的模型增删/恢复落 `提供商编辑草稿[route]`，保存走\n   `POST /api/settings/providers`（`编辑: true`、`设为当前: false`）；服务端编辑同 route 放行，\n   默认添加重复仍 400，内置 provider 编辑仍走原 `/api/settings/model`。\n4. **交互**：行上的「编辑」按钮补 handler，展开相邻 `<details>`（此前点了没反应）；取消丢弃草稿。\n\n## 改动的文件\n\n`src/模型目录.light`、`src/web服务器.light`、`webui/settings.js`、`CHANGELOG.md`、\n`tests/test_T0878_供应商编辑.py`（新增）、`tests/settings_provider_edit_node_test.js`（新增）。\n\n## 验证\n\n- `pytest -q tests -k T0878 --ignore=tests/test_T0824_think_stream_perf.py` → **5 passed**\n  （静态反跑 + node 纯断言 + 真服务：GET 详情、编辑同 route 更新、重复 route 400、不存在 400、内置 400）。\n- `node --check webui/settings.js` 通过；`examples/test_模型目录扩展.light` **93 断言**。\n- 既有 T-0638/T-0644/T-0645/T-0875 回归：**37 passed**。\n- 真浏览器 E2E：添加 my-edit（2 个模型）→ 点行「编辑」显示地址/协议/显示名/2 个模型 id →\n  删除 mock-alpha 保存 → `providers.json` 剩 `[\"mock-beta\"]`，再点编辑仍显示保存后的值；\n  内置 deepseek-official 编辑卡不报错。\n\n## 风险 / 遗留\n\n- providers.json 行形状未变（仍不含密钥明文）；只扩 GET 响应字段。\n- 编辑卡不提供「设为当前」；切换当前模型仍走原入口。\n- worktree 的 `docs/历史存档/R40探针/_antirun_webhookgh.py` 仍是 .gitattributes 造成的 CRLF→LF\n  既有差异，非本卡改动；提交按卡面 paths 过滤。",
+  "error": "",
+  "declared_paths": [
+    "src/模型目录.light",
+    "src/web服务器.light",
+    "webui/settings.js",
+    "tests/",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "src/web服务器.light",
+    "src/模型目录.light",
+    "tests/settings_provider_edit_node_test.js",
+    "tests/test_T0878_供应商编辑.py",
+    "webui/settings.js"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f8ef68e8bc804f68a6585d6b6bb8e5cf"
+}
