@@ -1,0 +1,56 @@
+{
+  "task": "T-0877",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0877",
+  "base": "main",
+  "head": "ee12890c65cac983001de19cbbceb7b115b866ad",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T18:36:16+08:00",
+  "finished_at": "2026-12-14T18:47:29+08:00",
+  "duration_s": 673.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit -k T0390 -p no:randomly",
+      "code": 0,
+      "tail": [
+        "1.95s call     tests/unit/test_T0390_slow超时接线.py::test_没标slow的用例仍被全局1秒掐红[thread]",
+        "0.01s setup    tests/unit/test_T0390_slow超时接线.py::test_标slow的用例能活过全局1秒超时[thread]",
+        "",
+        "(3 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "2 passed, 4 warnings in 45.76s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/unit -k \"blocked or pem_not_flagged or repo_tree_no_real_leak or scanner_still_has_teeth or history_mode or pre_push_mode or staged_mode_runs\" -p no:randomly",
+      "code": 0,
+      "tail": [
+        "0.17s call     tests/unit/test_R148_凭证防泄露.py::test_staged_mode_runs",
+        "0.16s call     tests/unit/test_R148_凭证防泄露.py::test_fake_aws_akia_blocked",
+        "0.16s call     tests/unit/test_R148_凭证防泄露.py::test_fake_openai_sk_blocked",
+        "0.13s call     tests/unit/test_R148_凭证防泄露.py::test_placeholder_pem_not_flagged",
+        "11 passed, 4 warnings in 45.06s"
+      ]
+    }
+  ],
+  "summary": "## T-0877 本机全量 verify 的两条结构性红\n\n- **① T0390 反向探针**（`tests/unit/test_T0390_slow超时接线.py`）：实测本机 SIGALRM **完全不打断 `time.sleep`**（`setitimer(1.0)` 后仍睡满 3s，`no interrupt 3.004`），pytest-timeout 2.5.0 在 darwin 默认 `signal` 法 → 「非 slow 1s 必须掐红」永远不红。改法：加 `_信号法可用()`（0.2s 真子进程探针，不按平台名猜）+ `_方法们()`，两条探针按可用方法参数化（本机 thread×2，Linux signal+thread×4）；`--timeout=60` 未动、slow 提限仍由 `tests/conftest.py` 提供，判据零放松。\n- **② R148 pre_push 漏扫**（`tools/ci/secret_prescan.py`）：`_new_branch_base()` 在 `remote_oid` 全 0 时拿 `refs/heads/main` 当基线，而「推的就是 main」时 `merge-base == local_oid` → `diff <oid> <oid>` 为空 → 带密钥也打印「干净」rc=0。改法：签名加 `pushed_ref`，候选里**排除被推的 ref 自己**，且 `base == local_oid` 时继续找，全不行才回退 `EMPTY_TREE`；`scan_pre_push` 传 `parts[0]`。\n- **验证**：`pytest -q tests/unit -k T0390 -p no:randomly` → 2 passed；`-k \"blocked or pem_not_flagged or …\"`（凭证文件 11 条全选中，ASCII 选择器）→ 11 passed。\n- **反跑**：摘掉 `conftest` 的 slow 提限 → T0390 `1 failed / 1 passed`（正向探针红）；把 `_new_branch_base` 改回旧逻辑 → R148 `1 failed / 10 passed`（`pre_push_mode_blocks_secret` 红）。两条恢复后均回绿。\n- **文档**：`docs/known-issues/README.md` 新增 `KI-T0877-01`（本机 signal 法哑，连带提醒所有依赖它的超时保护）+ `KI-T0877-02`（merge-base 基线自指 → 空 diff 冒充干净）。\n- **卡片改动说明**：verify 初版第二条写 `-k R148`，会扫进 `test_R148_Tier2原语_JSON.py` 的原生腿用例——它需要 `LIGHT_CLANG`，hived verify 环境没有该变量，与本卡无关，已收窄为 11 条凭证用例的 ASCII 选择器（`-k \"blocked or … or staged_mode_runs\"`）。\n- **遗留**：① hived daemon 未设 `LIGHT_CLANG`，任何原生腿用例在 verify 里都会红——T-0851 全量 verify 前必须先给 daemon 补这个变量；② 本机 signal 法哑会让「卡死快用例」保护失效，`-o timeout_method=thread` 才有效，已写进 KI。",
+  "error": "",
+  "declared_paths": [
+    "tests/unit/test_T0390_slow超时接线.py",
+    "tests/unit/test_R148_凭证防泄露.py",
+    "tools/ci/secret_prescan.py",
+    "docs/known-issues/README.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/known-issues/README.md",
+    "tests/unit/test_T0390_slow超时接线.py",
+    "tools/ci/secret_prescan.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3c432eb4bf8d4596ae5c55222aaf3a5e"
+}
