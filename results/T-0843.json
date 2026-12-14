@@ -1,0 +1,71 @@
+{
+  "task": "T-0843",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0843",
+  "base": "main",
+  "head": "31c2b87be6d5a83ae857af52d7a26e05c8d7f904",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T02:06:19+08:00",
+  "finished_at": "2026-12-14T02:50:25+08:00",
+  "duration_s": 2646.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests -k T0843",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 59.27s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests -k T0625",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...........                                                              [100%]",
+        "11 passed in 64.38s (0:01:04)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests -k T0741",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 43.54s"
+      ]
+    }
+  ],
+  "summary": "# T-0843 提交摘要\n\n## 现场与归因\n\n- 单会话日志 3.0MB；同一份思考在三处落盘：`assistant/chunk` 的 `reasoning-delta`、`block-end.block.text`、`assistant/message`。\n- 更重的是重发：`映射网络消息` 把每条历史 assistant 的 reasoning 拼回 `reasoning_content`，每步整段历史重发，重发上下文 91% 是思考 → 长任务触发压缩/溢出重试，用户看到「疑似卡住 296s 无活动」。\n- 本卡只做第一件（思考存三份 + 上下文膨胀）；第二件见 T-0844。\n\n## 改动（均在卡面 paths 内）\n\n1. `src/流.light`\n   - 新增 `造块结束精简(索引, 块)`：`block-end` 只带 `index + blockType`（工具调用另带 `id/name` 收尾元信息），不带块正文。\n   - `块组装器` 的 `block-end` 分支同时认旧帧（`block`）与精简帧（`blockType`）；精简帧不覆盖 `残块[\"块\"]`，收口时按已累积 delta 组装。\n2. `src/客户端.light`\n   - `翻译流` 增第四参 `精简块结束=假`；真实管线（`对话响应` 整段 + 流式两条路）传 `真`，旧调用方/示例默认仍是带整块的旧帧（API 兼容）。\n   - `映射网络消息(消息表, 模型标识=空)` 加历史 reasoning 闸门：默认 `off` 不发；`LH_REASONING_REPLAY=same-model` 时仅「来源 kind=model、来源模型==本次请求模型、`读消息回放` 校验通过」才发；非法值回落 `off`。\n3. `src/代理.light`：只在 `映射网络消息` 调用处补传 `己.客户端对象.模型名`，驱动循环结构未动。\n4. `CHANGELOG.md`：新增 T-0843 条目。\n5. `tests/test_T0843_思考不重发.py`：3 例（重发断言 / 保留断言 / block-end 瘦身 + 组装基准逐字节相等）。\n\n## 判据证据\n\n- FreeBSD 15.1（192.168.0.88，卡面指定平台）：\n  - `python -m pytest -q tests -k T0843` → **3 passed**\n  - `python -m pytest -q tests -k T0625` → **11 passed**\n  - `python -m pytest -q tests -k T0741` → **5 passed**\n  - 兼容性旁证：`examples/test_流.light`、`test_行为对照_LLM.light`（节B 流式翻译 / 节C 请求体映射）、`test_行为对照_代理循环.light` 全通过 —— 旧整块帧路径未被破坏。\n- Windows（本机）：`-k T0843` **3 passed**；T0625/T0741 在本机默认编译器（light-merge 当前构建对「块内空行」解析告警，属编译器漂移，改动前基线同样红）下假红；改用 0.88 的编译器源码（`G:\\t\\light-merge-compat`）跑，`T0625` **11 passed**、`T0741` **5 passed**，与 0.88 现场一致。\n\n## 未做 / 边界\n\n- 未动前端、未删日志里的思考（`reasoning-delta` 与 `assistant/message` 均保留，测试断言各 2000 字完整）。\n- 未改 `造块结束` 旧签名与默认 `翻译流` 行为，直接调用方/既有示例零改动。",
+  "error": "",
+  "declared_paths": [
+    "src/客户端.light",
+    "src/流.light",
+    "src/代理.light",
+    "tests/test_T0843_思考不重发.py",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "src/代理.light",
+    "src/客户端.light",
+    "src/流.light",
+    "tests/test_T0843_思考不重发.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f0eefdb259aa431086a9330bfc04705e",
+  "fence": 1
+}
