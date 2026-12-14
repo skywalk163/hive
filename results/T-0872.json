@@ -1,0 +1,46 @@
+{
+  "task": "T-0872",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "11e7875",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T14:10:00+08:00",
+  "finished_at": "2026-12-14T15:55:00+08:00",
+  "duration_s": 1200.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_refresh_cost.py",
+      "code": 0,
+      "tail": [
+        "6 passed in 0.31s",
+        "refresh_cost --log tests/fixtures/refresh_ok.log -> exit 0 | rounds=30 ok=25 skip=3 warn_fatal=2 warn_partial=1 fail_ratio=0.0667 median=300.0 p95=300.0 bytes_max=1849000",
+        "refresh_cost --log tests/fixtures/refresh_slow.log --max-gap 300 -> exit 1 | median=1800s（门禁有牙）",
+        "ECS 真日志：rounds=23 ok=22 skip=1 warn_fatal=0 warn_partial=7 fail_ratio=0.0 median=299.5s p95=507s bytes_max=1,860,697 -> verdict=ok",
+        "ECS bash -n 通过；实跑 r1=[ok] 1,860,697 bytes（拉到 db1b93f3，含三张新卡），r2=[skip-fetch]+[skip] 内容未变"
+      ]
+    }
+  ],
+  "summary": "刷新节流与成本取数。① `deploy/refresh_snapshot.sh` 重写：抓取与出数解耦（`DASHBOARD_FETCH_SECONDS` 默认 900，间隔内写 `[skip-fetch]` 并用当前镜像出数）、`DASHBOARD_FETCH_TIMEOUT` 默认 45s（**实测碰到过 git-remote-http 挂死，锁被占住后 cron 轮轮空转，已 kill 并加超时**）、内容未变不落盘（sha256 需刨掉 `sync_health.next_t2_at`/`lsdb_seq` 这两个每轮都变的元数据计数器，否则永远判不出未变）、`refresh.log` 自截断 1000 行。② `scripts/refresh_cost.py`（新增）：失败轮进分母（fatal 计轮、fetch 失败只计部分失败，不双计），`--max-gap/--max-ratio` 双门禁。③ 6 条用例 + 两份日志 fixture。④ 已部署到 ECS（备份 `refresh_snapshot.sh.bak-20261214-1530`），cron 继续每 5 分钟出数、每 15 分钟抓取；手册 §5.1 写清三个环境变量与哈希口径。",
+  "error": "",
+  "declared_paths": [
+    "deploy/refresh_snapshot.sh",
+    "scripts/refresh_cost.py",
+    "tests/test_refresh_cost.py",
+    "tests/fixtures/refresh_ok.log",
+    "tests/fixtures/refresh_slow.log",
+    "docs/看板快照-刷新一条命令.md"
+  ],
+  "changed_files": [
+    "deploy/refresh_snapshot.sh",
+    "scripts/refresh_cost.py",
+    "tests/test_refresh_cost.py",
+    "tests/fixtures/refresh_ok.log",
+    "tests/fixtures/refresh_slow.log",
+    "docs/看板快照-刷新一条命令.md"
+  ],
+  "out_of_paths": []
+}

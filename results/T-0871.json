@@ -1,0 +1,45 @@
+{
+  "task": "T-0871",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "94580f9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T14:10:00+08:00",
+  "finished_at": "2026-12-14T15:40:00+08:00",
+  "duration_s": 900.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_windows_gate.py",
+      "code": 0,
+      "tail": [
+        "8 passed in 0.40s",
+        "windows_gate --samples gate_samples_ok.jsonl --max-age 600 -> exit 0 | rounds=24 max=540.0 median=? verdict=warn",
+        "windows_gate --samples gate_samples_red.jsonl --max-age 600 -> exit 1 | rounds=25 max=7200.0 over_max=1（末尾补的 120s 没把 red 洗白）",
+        "drill_freshness --status-file tests/fixtures/status_fresh.json -> exit 0 | {stage1:critical, stage2:ok, stage3:critical, pass:true}"
+      ]
+    }
+  ],
+  "summary": "D1 门禁取证两件套。① `scripts/windows_gate.py`（新增）：读 JSONL 采样，输出 rounds/min/max/over_warn/over_max/span_hours/verdict，`--max-age 600` 为门禁、`--min-rounds 12` 样本不足即退 2（样本不够不许判 ok），坏行同样退 2；**取 max 不取 last**，实测末尾补一条 120s 也没把 7200 洗白。② `scripts/drill_freshness.py`（新增）：只对快照副本做三段演练（改老 120 分钟 → critical；改回现在 → ok；删文件 → critical），原件字节前后一致（有测试钉住），输出 pass 布尔。③ 两份 fixture（24 轮 max=540 / 含一轮 7200），8 条用例覆盖 max 语义、样本不足、坏行、缺文件、演练三段与「不动原件」。④ 手册新增 §10「D1 门禁怎么取证」，给出采样命令（每分钟 curl /api/summary 追加 JSONL）。未安装采样 cron（本卡「遗留」）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/windows_gate.py",
+    "scripts/drill_freshness.py",
+    "tests/test_windows_gate.py",
+    "tests/fixtures/gate_samples_ok.jsonl",
+    "tests/fixtures/gate_samples_red.jsonl",
+    "docs/看板快照-刷新一条命令.md"
+  ],
+  "changed_files": [
+    "scripts/windows_gate.py",
+    "scripts/drill_freshness.py",
+    "tests/test_windows_gate.py",
+    "tests/fixtures/gate_samples_ok.jsonl",
+    "tests/fixtures/gate_samples_red.jsonl",
+    "docs/看板快照-刷新一条命令.md"
+  ],
+  "out_of_paths": []
+}
