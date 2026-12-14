@@ -1,0 +1,32 @@
+{
+  "task": "T-0867",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "5478fcc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T14:10:00+08:00",
+  "finished_at": "2026-12-14T14:25:00+08:00",
+  "duration_s": 900.0,
+  "verify": [
+    {
+      "cmd": "python scripts/check_discussion.py docs/讨论/G4-C-工程成本.md --min-refs 3",
+      "code": 0,
+      "tail": [
+        "[PASS] docs/讨论/G4-C-工程成本.md | 五节齐全 | 2560 字 | 有效引用 6 处 | 节字数 结论=171 论证=1011 判据=370 风险=393 证据=512"
+      ]
+    }
+  ],
+  "summary": "席位 C（工程与成本）：2C4G/10M 下四条线均可跑，但 D1 现状成本最高——288 轮/日 fetch + 每轮重写 1.85MB status.json（写放大 519MB/日、CPU 约 14 分钟/日）。给出四条线的最小实现路径与成本排序，指出 ecs_accept（24h）与门禁（600s）两套阈值并存，判据必须是 ECS 上的 P95/24h 增量而不是单次最好值。",
+  "error": "",
+  "declared_paths": [
+    "docs/讨论/G4-C-工程成本.md"
+  ],
+  "changed_files": [
+    "docs/讨论/G4-C-工程成本.md"
+  ],
+  "out_of_paths": []
+}

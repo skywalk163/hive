@@ -1,0 +1,32 @@
+{
+  "task": "T-0866",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "5478fcc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T14:10:00+08:00",
+  "finished_at": "2026-12-14T14:25:00+08:00",
+  "duration_s": 900.0,
+  "verify": [
+    {
+      "cmd": "python scripts/check_discussion.py docs/讨论/G4-B-反方风险.md --min-refs 3",
+      "code": 0,
+      "tail": [
+        "[PASS] docs/讨论/G4-B-反方风险.md | 五节齐全 | 2555 字 | 有效引用 8 处 | 节字数 结论=161 论证=907 判据=452 风险=394 证据=533"
+      ]
+    }
+  ],
+  "summary": "席位 B（反方）：五条让 G4 绿着失败的机制——判据可由作者自造（fixture 改时间即绿）、席位制只奖励格式不奖励分歧、自愈只保证有人写不保证有人知（healthcheck 不读 data_age）、D4 的 3 个 pubkey 可由单人伪造、广场建在 Buzz 白名单上不可重建。主张给门禁加「反例由非作者提交」的防水，并给出可执行的三条元判据与 D1/D4 补丁。",
+  "error": "",
+  "declared_paths": [
+    "docs/讨论/G4-B-反方风险.md"
+  ],
+  "changed_files": [
+    "docs/讨论/G4-B-反方风险.md"
+  ],
+  "out_of_paths": []
+}
