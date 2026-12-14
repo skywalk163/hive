@@ -1,0 +1,49 @@
+{
+  "task": "T-0860",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0860",
+  "base": "main",
+  "head": "2999160df9bbe32bdedf52b8ee30276f8d140da2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T16:12:06+08:00",
+  "finished_at": "2026-12-14T16:17:43+08:00",
+  "duration_s": 337.3,
+  "verify": [
+    {
+      "cmd": "python tools/ci/xfail_debt.py --check",
+      "code": 0,
+      "tail": [
+        "  ✓ tests/unit/test_原生腿_R13C_对拍扩展.py:200 test_重复字符串 [L-264 / 2027-03-31]",
+        "  ✓ tests/unit/test_原生腿_R13C_对拍扩展.py:276 test_字符串对齐_center [L-265 / 2027-03-31]",
+        "[xfail_debt] OK：全部声明式 xfail 的 (issue, 到期日) 完整率 100%",
+        "/Users/skywalk/.hive/wt/mac-trae/T-0860/tests/unit/test_地板搬迁_路径_S2.py:236: SyntaxWarning: \"\\c\" is an invalid escape sequence. Such sequences will not work in the future. Did you mean \"\\\\c\"? A raw string is also an option.",
+        "  splitext 的 \"a.b\\c\" 分歧**各版本一致**（3.10–3.14 实测都在），只写死在静态表里；"
+      ]
+    }
+  ],
+  "summary": "# T-0860 执行摘要（xfail 欠账门禁 + 到期转 strict）\n\n## 做了什么\n补上 R157 自己声明「不覆盖」的那半张网：`tests/unit/` 的声明式 xfail 也必须带 `(issue, 到期日)`。\n\n- 新增 `tools/ci/xfail_debt.py`：\n  - `--check`：AST 扫 `tests/**.py` 的声明式 `@pytest.mark.xfail`，`reason` 必须解析出 issue（`T-\\d{4}` / `L-\\d{3}` / `LH-\\d{2}`）与 ISO 到期日；缺项 / 日期非法 / 已过期 / `2099-xx` 这类永不到期 → **rc=1**。纯静态、毫秒级，不跑任何用例。\n  - `--apply`：把**已过期**且 `strict=False` 的 marker 改成 `strict=True`（让用例真失败逼处理）；CI 里只跑 `--check`，不改源码。\n  - 明确不判红的两类（只统计）：**条件式** xfail（`xfail(<环境分叉条件>)`，体内 8 处，属 R157 口径的环境分叉）与**命令式** `pytest.xfail()`（R160/R161 运行时条件跳出，20 处，理由已带 L-227/L-228/L-229b，改它们会动协程库跳过语义）。\n- `tests/unit/test_R157_顶层xfail门禁.py`：docstring 的「不覆盖 tests/unit」改成「改由静态面覆盖」，末尾加 2 条用例（引用同一实现 + 过期/合规反跑），不进 `--runxfail` 真跑。\n- `.github/workflows/ci.yml`：断言质量门禁后新增 `xfail 欠账门禁（issue + 到期日）`（Linux only、硬判、无 `|| true`）。\n- `docs/known-issues/README.md`：新增 `KI-T0860-01` 一行（open / 入口 / 到期）。\n\n## tests/unit 的 xfail 逐条处置\n实测**只有 2 处无条件声明式 marker**（卡面写 6 处，是旧 grep 口径把命令式/注释算进去了；本轮以 AST 实测为准）：\n\n1. `test_原生腿_R13C_对拍扩展.py:200 test_重复字符串` → 缺陷仍活着，补 `L-264` + 到期 `2027-03-31`（登记在缺陷账，见下）。\n2. `test_原生腿_R13C_对拍扩展.py:276 test_字符串对齐_center` → 仍活着，补 `L-265` + 到期 `2027-03-31`。\n\n两条都**保留** marker（已修条目才删 marker 真跑；这两条转译腿对拍仍不一致）。\n\n## 改了哪些文件\n- 新增 `tools/ci/xfail_debt.py`\n- `tests/unit/test_R157_顶层xfail门禁.py`、`tests/unit/test_原生腿_R13C_对拍扩展.py`（只改 reason 文本，不动断言逻辑）\n- `.github/workflows/ci.yml`、`docs/known-issues/README.md`\n- **越界（卡面正文要求但不在 paths）**：`docs/功能对标/语言缺陷账.md` 追加 `L-264` / `L-265` 两节（R13C-01/R13C-02 的正式编号、根因、修法、到期）。原因：卡面写「若无 L 编号，本卡负责登记一条」，缺陷账是唯一编号真源；不登记则 reason 里的 L-264/265 无出处。\n\n## 验证\n- `python tools/ci/xfail_debt.py --check` → **rc=0**，「声明式 xfail 10 处（无条件欠账 2 / 条件式 8）；命令式 20 处只统计」，`L-264/L-265` 各 ✓，完整率 100%。\n- 反跑（`--root /tmp/xf` 三个探针）：缺编号 → **rc=1**；`到期 2000-01-01` → **rc=1**；改合规 → **rc=0**。\n- `python -m pytest -q tests/unit/test_R157_顶层xfail门禁.py` → **10 passed**；`test_R159_顶层全套真跑门禁.py` → **12 passed, 1 skipped**。\n- `python tools/ci/assert_quality.py --root .` → 无新增违规。\n- `ci.yml` YAML 解析通过（29 steps），新 step 名在位。\n\n## 遗留\n- `make ci-check` 里接这一条需要 T-0859 落地（本分支基线 `main` 的 Makefile 还没有 ci-check target），故只接了 `ci.yml`；T-0859 已单独提交（默认档 5 项），合入后加一行 `python tools/ci/xfail_debt.py --check` 即可。\n- `--apply` 未在仓库实跑（当前 2 条都 strict=True 且未过期，跑也改不动）；逻辑已由反跑覆盖。",
+  "error": "",
+  "declared_paths": [
+    "tools/ci/xfail_debt.py",
+    "tests/unit/test_R157_顶层xfail门禁.py",
+    "tests/unit/test_原生腿_R13C_对拍扩展.py",
+    ".github/workflows/ci.yml",
+    "docs/known-issues/README.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".github/workflows/ci.yml",
+    "docs/known-issues/README.md",
+    "docs/功能对标/语言缺陷账.md",
+    "tests/unit/test_R157_顶层xfail门禁.py",
+    "tests/unit/test_原生腿_R13C_对拍扩展.py",
+    "tools/ci/xfail_debt.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "62cf4d31bd8e4bcca6b0d4e4c4fc49fd"
+}
