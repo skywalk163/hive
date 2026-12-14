@@ -9,16 +9,16 @@
   "started_at": "2026-12-14T17:05:00+08:00",
   "finished_at": "2026-12-14T17:35:00+08:00",
   "attack_files": [
-    "results/T-0879-attack-1.jsonl",
-    "results/T-0879-attack-2.jsonl",
-    "results/T-0879-attack-3.jsonl",
-    "results/T-0879-edge-600.jsonl"
+    "results/T-0879-selfclaim/attack-1.jsonl",
+    "results/T-0879-selfclaim/attack-2.jsonl",
+    "results/T-0879-selfclaim/attack-3.jsonl",
+    "results/T-0879-selfclaim/edge-600.jsonl"
   ],
   "attacks": [
     {
       "file": "T-0879-attack-1.jsonl",
       "design": "601s 越线一次，其余 14 条 30s（边界：验 max > 600 而非 >=",
-      "cmd": "python scripts/windows_gate.py --samples results/T-0879-attack-1.jsonl --max-age 600 --min-rounds 12 --json",
+      "cmd": "python scripts/windows_gate.py --samples results/T-0879-selfclaim/attack-1.jsonl --max-age 600 --min-rounds 12 --json",
       "exit": 1,
       "stdout_tail": "{\"avg_gap_s\": 60.0, \"bad_lines\": 0, \"max\": 601.0, \"max_age_gate\": 600.0, \"over_max\": 1, \"over_warn\": 15, \"rounds\": 15, \"verdict\": \"red\"}",
       "pass": true
