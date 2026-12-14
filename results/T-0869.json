@@ -1,0 +1,49 @@
+{
+  "task": "T-0869",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "334bd83",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T14:10:00+08:00",
+  "finished_at": "2026-12-14T14:55:00+08:00",
+  "duration_s": 1800.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_healthcheck.py",
+      "code": 0,
+      "tail": [
+        "13 passed in 0.73s",
+        "python scripts/healthcheck.py --status-file tests/fixtures/status_stale.json --json -> exit 2 (level=critical, age=30003424s)"
+      ]
+    }
+  ],
+  "summary": "D1 补刀①：新鲜度判据从 ECS 脚本里拆出来，变成离线可跑的 `scripts/healthcheck.py`（纯标准库、不联网、不写文件）。判 ok/warn/critical 三态，阈值与 dashboard_api 对齐（≤10min ok、≤30min warn、更久 critical，可用 --warn-minutes/--critical-minutes/--*-hours 覆盖）；退出码 0/1/2。坏输入一律 2：文件不存在、坏 JSON、空列表、什么都不给。`deploy/healthcheck.sh` 新增 --status-file（或环境变量 HIVE_STATUS_FILE）接线，把新鲜度纳入巡检项，未给参数时给 WARN「跳过」而非假装通过；`docs/看板快照-刷新一条命令.md` 新增 §8「告警怎么验」。附带修了一个真问题：仓库没有 .gitattributes，Windows 检出为 CRLF，部署件 scp 到 ECS 后 `bash -n` 直接报语法错误 —— 已加 .gitattributes（sh/py/md 强制 LF，bat/cmd/ps1 保持 CRLF）。验证：ECS 上 `bash -n /tmp/healthcheck.sh` 通过；ECS 上对真快照跑 `python3 /tmp/healthcheck.py --status-file /home/workbuddy/dashboard-p3/status.json` 得 `level=ok / age=503s / cards=324`。ECS crontab 安装仍未做（卡内「遗留」，无凭据）。口径差异：判据按卡面原始 `state==ready` 计得 12，而线上 /api/summary 的 counts.ready=17，两者计数口径不同，未在卡内合并。",
+  "error": "",
+  "declared_paths": [
+    "scripts/healthcheck.py",
+    "deploy/healthcheck.sh",
+    "tests/test_healthcheck.py",
+    "tests/fixtures/status_fresh.json",
+    "tests/fixtures/status_stale.json",
+    "tests/fixtures/status_empty.json",
+    "tests/fixtures/status_broken.json",
+    "docs/看板快照-刷新一条命令.md",
+    ".gitattributes"
+  ],
+  "changed_files": [
+    "scripts/healthcheck.py",
+    "deploy/healthcheck.sh",
+    "tests/test_healthcheck.py",
+    "tests/fixtures/status_fresh.json",
+    "tests/fixtures/status_stale.json",
+    "tests/fixtures/status_empty.json",
+    "tests/fixtures/status_broken.json",
+    "docs/看板快照-刷新一条命令.md",
+    ".gitattributes"
+  ],
+  "out_of_paths": []
+}
