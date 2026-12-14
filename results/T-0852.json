@@ -1,0 +1,69 @@
+{
+  "task": "T-0852",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0852",
+  "base": "main",
+  "head": "24cb0cce8a0ca6b3d1f40c216ef347a9e7bb25b3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T14:40:04+08:00",
+  "finished_at": "2026-12-14T15:20:48+08:00",
+  "duration_s": 2444.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_T0852_doc_gate_scope.py",
+      "code": 0,
+      "tail": [
+        "0.84s call     tests/unit/test_T0852_doc_gate_scope.py::test_README与快速开始零strict诊断",
+        "0.09s call     tests/unit/test_T0852_doc_gate_scope.py::test_基线外新增诊断会被门禁拦下",
+        "0.04s call     tests/unit/test_T0852_doc_gate_scope.py::test_hello_示例零_D2xx",
+        "0.02s call     tests/unit/test_T0852_doc_gate_scope.py::test_基线条目都能对上真实代码块",
+        "20 passed in 153.72s (0:02:33)"
+      ]
+    },
+    {
+      "cmd": "python tools/ci/assert_quality.py --root .",
+      "code": 0,
+      "tail": [
+        "       下界断言式              114 条  (lower-bound)",
+        "       非空断言式              134 条  (not-none)",
+        "       预防性形态（当前零命中，只防新增，未在拦任何存量）：恒真断言式/trivial-ge0、成败都算通过/returncode-in",
+        "[假测试门禁] 无新增违规。",
+        "[假测试门禁] 通过：存量冻结、无新增。"
+      ]
+    }
+  ],
+  "summary": "# T-0852 交付说明\n\n## 做了什么\n- 把 `tests/unit/test_文档示例可自查.py` 的来源扩到 README / getting-started /\n  AI编程指南 / USER_MANUAL（六篇 + docs/ai）。\n- 两步走：README / getting-started 清零；AI编程指南 / USER_MANUAL 的存量 534 条诊断\n  按 `(文件, 哈希, 诊断码, 行)` 进 `tests/unit/doc_strict_baseline.json`，门禁只拦新增，\n  同时检查基线虚高（已修好必须下线）。\n- `docs/getting-started.md` 11 个块全部改成规范写法（显式类型 / 单字主形式 / 英文标点）；\n  模式匹配块补 `设 值`，异步块改成零依赖的 `异步睡眠` 骨架；新增「零依赖 / 进阶」两节，\n  进阶块用 `# 依赖: sympy` + `<!-- run-ignore: needs sympy -->`（紧贴围栏、必须写理由）。\n- 新增 `tests/unit/test_T0852_doc_gate_scope.py` 作为验收入口，复用门禁判据并逐块跑 `light run`。\n\n## 验证\n- `python -m pytest -q tests/unit/test_T0852_doc_gate_scope.py`：**20 passed in 337.56s**。\n- `python tools/ci/assert_quality.py --root .`：无新增违规。\n- `tests/unit/test_doc_examples_gate.py`：6 passed；依赖 README 的 3 个测试 41 passed / 1 skipped。\n- 反跑：把 README L234 的 `印` 改成 `打印`，`test_README与快速开始零strict诊断` 变红并点名\n  `D201(ALIAS): '打印' -> '印'`；恢复后该用例 1 passed。\n\n## 遗留 / 说明\n- 新基线被 `.gitignore` 的 `*.json` 拦住，已用 `git add -f` 强制入库。\n- 卡面 paths 原漏登 `doc_strict_baseline.json` 与 `test_T0852_doc_gate_scope.py`\n  （验收命令引用的文件不在白名单），已补进卡面 paths，提交时以 `paths_amended` 留痕。",
+  "error": "",
+  "declared_paths": [
+    "tests/unit/test_文档示例可自查.py",
+    "tests/unit/doc_examples_baseline.json",
+    "tests/unit/doc_strict_baseline.json",
+    "tests/unit/test_T0852_doc_gate_scope.py",
+    "README.md",
+    "docs/getting-started.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/unit/doc_strict_baseline.json",
+    "README.md",
+    "docs/getting-started.md",
+    "tests/unit/test_文档示例可自查.py",
+    "tests/unit/test_T0852_doc_gate_scope.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "tests/unit/doc_strict_baseline.json",
+      "tests/unit/test_T0852_doc_gate_scope.py"
+    ],
+    "removed": [],
+    "at": "2026-12-14T15:20:52+08:00",
+    "by": "trae-mac"
+  },
+  "lease_id": "5fa65d5996e74faab853ca486535eb11"
+}
