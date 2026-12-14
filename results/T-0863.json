@@ -1,0 +1,67 @@
+{
+  "task": "T-0863",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0863",
+  "base": "main",
+  "head": "b00b88bc85d2004dc180a78f23a104e5a7f21fa0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T16:38:52+08:00",
+  "finished_at": "2026-12-14T16:47:01+08:00",
+  "duration_s": 489.1,
+  "verify": [
+    {
+      "cmd": "python tools/ci/dead_code.py --check",
+      "code": 0,
+      "tail": [
+        "[dead_code] 当前 316 条 / 基线 316 条（较基线净 +0，已销账 0 条）",
+        "[dead_code] OK：无新增（存量棘轮只许下降）"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/unit/test_T0863_registry_auth.py",
+      "code": 0,
+      "tail": [
+        "0.56s call     tests/unit/test_T0863_registry_auth.py::test_publish_with_wrong_token_rejected",
+        "0.01s setup    tests/unit/test_T0863_registry_auth.py::test_publish_without_token_rejected",
+        "",
+        "(9 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "5 passed in 6.75s"
+      ]
+    }
+  ],
+  "summary": "## T-0863 死代码门禁 + 注册表鉴权提 unit 级\n\n- **新增 `tools/ci/dead_code.py`**：用 flake8 `--isolated --select=F401,F841,F811` 采 `src/`、`cli/`，按 `(文件, 码, 符号)` 记账做基线棘轮（新增即红、存量减少自动咬合）；`--check` 默认、`--explain` 打印每条修法、`--write-baseline` 仅维护者手动。首建 `tools/ci/dead_code_baseline.json` **316 条**（src 282 + cli 34）。\n- **为什么仍走 flake8**：仓规不新增依赖，flake8 已在 CI 装；vulture 的未使用函数/类检测误报率高（大量 `do_*`/注册表式代码），且本卡目标是「信号不再被静音」不是「一次清零」，故不引入（按卡面要求在 summary 说明）。\n- **未按卡面原样用 `--format=json`**：flake8 7.5 + CPython 3.14 下 json 是可选 formatter 插件，未装时会把字面 `json` 逐行打印（不是 JSON）。改用自带模板格式 `%(path)s|%(row)d|%(col)d|%(code)s|%(text)s`，零插件依赖；`--isolated` 必须，否则 `.flake8` 的 ignore 又把三码吞掉、门禁永远绿。\n- **`.flake8`**：三码仍留在 `extend-ignore`（一次放开 316 条会让 CI 长期全红），但加注释指向新门禁，明确「删本行不是修法」。`.github/workflows/ci.yml` 在断言质量门禁后加「死代码信号门禁」步（Linux 单份、装 flake8、硬判）。`make ci-check` 未接：本 worktree 的 Makefile 还没有 `ci-check`（T-0859 尚未合入），待其落地后加一行即可。\n- **新增 `tests/unit/test_T0863_registry_auth.py`**：5 条锁 `_require_admin`——无 token 401 / 错 token 401 / 对 token 201 / 未配 token 回环 201 / 未配 token 非回环 403（非回环用 monkeypatch `_client_is_loopback`，测分支而非真实网卡）。5 passed；与 e2e 鉴权组联跑 17 passed。\n- **验证**：`python tools/ci/dead_code.py --check` rc=0（316/316）；反跑在 `src/registry_server.py` 追加未使用 `import os` → rc=1 并点名 `src/registry_server.py:937 F811 'os'`，撤回后 rc=0；`python -m pytest -q tests/unit/test_T0863_registry_auth.py` 5 passed；反跑把 `_require_admin` 改成 `return True` → **3 failed / 2 passed**（无 token、错 token、非回环 403 三条真红；「对 token 201」「回环放行」这两条按设计本来就该绿，卡面「5 条全红」在物理上不成立，故按行为正确性报数）。\n- **文档**：`docs/known-issues/README.md` 新增 `KI-T0863-01` 数据行 + 「覆盖率门禁的两套口径怎么分工」一节（四文件 70% = 唯一判据；全仓 25% = 大盘参考；分母不同别混读；死代码侧同理）。\n- **越界**：无（全部改动落在 card paths 内）。**遗留**：`make ci-check` 接线依赖 T-0859 合入；基线 316 条属存量欠账，只棘轮不清理。",
+  "error": "",
+  "declared_paths": [
+    "src/registry_server.py",
+    "tests/unit/test_T0863_registry_auth.py",
+    "tools/ci/dead_code.py",
+    "tools/ci/dead_code_baseline.json",
+    ".flake8",
+    ".github/workflows/ci.yml",
+    "docs/known-issues/README.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".flake8",
+    ".github/workflows/ci.yml",
+    "docs/known-issues/README.md",
+    "tests/unit/test_T0863_registry_auth.py",
+    "tools/ci/dead_code.py",
+    "tools/ci/dead_code_baseline.json"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [],
+    "removed": [
+      "src/lightpkg.py"
+    ],
+    "at": "2026-12-14T16:47:02+08:00",
+    "by": "trae-mac"
+  },
+  "lease_id": "af50945e1b0d428a8fb6a4572878f899"
+}
