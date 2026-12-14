@@ -1,0 +1,46 @@
+{
+  "task": "T-0854",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0854",
+  "base": "main",
+  "head": "6af8d8a7d4c6ddd23b50ba6d4ee3bd42d5d2e0fb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T16:17:46+08:00",
+  "finished_at": "2026-12-14T16:38:59+08:00",
+  "duration_s": 1273.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_T0854_L2_example_contract.py",
+      "code": 0,
+      "tail": [
+        "11.54s call     tests/unit/test_T0854_L2_example_contract.py::test_别名等价_同一语义两种写法输出相同[\\u5219-\\u90a3\\u4e48]",
+        "11.30s call     tests/unit/test_T0854_L2_example_contract.py::test_别名等价_同一语义两种写法输出相同[\\u8dc3-\\u8df3\\u8fc7]",
+        "11.00s call     tests/unit/test_T0854_L2_example_contract.py::test_文体头是惰性的_三种头输出逐字节一致[-\\u65e0\\u5934]",
+        "10.66s call     tests/unit/test_T0854_L2_example_contract.py::test_别名等价_同一语义两种写法输出相同[\\u5f02-\\u5f02\\u6b65]",
+        "28 passed in 294.02s (0:04:54)"
+      ]
+    }
+  ],
+  "summary": "# T-0854 执行摘要（L2 示例可执行契约）\n\n## 做了什么\n把「方言契约」改写成可验证的「L2 示例可执行契约」，落点 `tests/unit/test_T0854_L2_example_contract.py`（28 用例）：\n\n1. **示例真跑 + 哨兵**：跑 `examples/L2_wenyan/主程序.light`，断言 rc=0 且输出含 6 条哨兵行（系统标题 / `学生[2026001] 张三（22岁） 平均分=88.75` / `等级分布` / `✓ 捕获异常` / `✓ 最终` / `L2 Demo 结束`），另断言名册三人全打印、李四平均分精确值——不只断言 rc。\n2. **文体头是惰性的**：复制示例到临时目录，分别把首行改成 `文言` / `白话` / 删掉，三种输出与仓内基线**逐字节一致**（实测 598 字节全等）。\n3. **别名等价（spec 动态派生）**：`_别名对()` 每次从 `spec/light.spec.json` 的 `keywords[].别名` 派生，实测 **20 对**（印/打印、若/如果、否/否则、遍/遍历、匹/匹配、例/情况、试/尝试、捕/捕获、掷/抛出、引/导入、承/继承、性/属性、新/新建、构/构造、异/异步、等/等待、断/跳出、跃/跳过、出/导出、则/那么）。每对跑「主形式/别名」两次，rc 都须为 0 且 stdout 逐字节相同；模板按主字登记，spec 新增主字而无模板 → 用例直接失败（不静默漏测）。\n4. **动态性反跑**：给 spec 内存注入假别名「印章」，派生列表必须立刻包含 `('印','印章')`；另有 `test_全部别名都有对拍模板` 守护覆盖完整性。\n5. **`自之` ↔ `己.`**：类内取值两种写法输出均为 `张三`，实测等价。\n\n## 改了哪些文件\n- 新增 `tests/unit/test_T0854_L2_example_contract.py`\n- `docs/L2_文言体语法规范_v4.0.md`：头部「文件头 `# 文体: 文言` 启用」订正为「约定性注释，编译器不解析；L2 差异=关键字别名+类型标注，可混用」，并附实测依据与契约文件指针（正文两处代码示例的说明同步改成「可省略」）\n- `README.md`：术语澄清加一句「文体不是运行时开关，`# 文体:` 是约定性注释」\n- `examples/L2_wenyan/*.light`：**未改**（能跑，无需动源码）\n\n## 验证\n- `python -m pytest -q tests/unit/test_T0854_L2_example_contract.py` → **28 passed**（`-n 8` 238s；默认 addopts `-n 4` 219s，单条子进程 3.5s×2/对）。\n- `python tools/ci/assert_quality.py --root .` → 无新增违规（零信号断言没被引入）。\n- `python tools/ci/doc_numbers.py --check` → OK。\n- 过程中 3 个模板先红（性/新/构：`新 甲()` 作独立语句不支持 ClassInstantiation，且类体须 2 空格 + 全角冒号 + `设 对 为 新 甲()`），已按 `examples/L0_core/06_类_面向对象.light` 的实测写法修正，未改实现。\n\n## 遗留\n- 20 对别名是 spec 当前全集；后续 spec 加别名会自动进参数表（反跑已证），但主字加新关键字时需要人补一段模板（用例会红提示）。\n- 未发现 L2 示例跑不通的段，故缺陷账本轮无新增条目。",
+  "error": "",
+  "declared_paths": [
+    "tests/unit/test_T0854_L2_example_contract.py",
+    "examples/L2_wenyan/主程序.light",
+    "examples/L2_wenyan/学生模块.light",
+    "docs/L2_文言体语法规范_v4.0.md",
+    "README.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "README.md",
+    "docs/L2_文言体语法规范_v4.0.md",
+    "tests/unit/test_T0854_L2_example_contract.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "dfd4de0eb7a54bd2bacc094bd19bfde4"
+}
