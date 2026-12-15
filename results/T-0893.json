@@ -1,0 +1,62 @@
+{
+  "task": "T-0893",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0893",
+  "base": "main",
+  "head": "b2b9fa6aa381951245a6e19643d0cc3a5879b7ec",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T14:42:39+08:00",
+  "finished_at": "2026-12-15T15:00:23+08:00",
+  "duration_s": 1064.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests -k T0893 --ignore=tests/test_T0824_think_stream_perf.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 23.05s"
+      ]
+    }
+  ],
+  "summary": "# T-0893 提交摘要\n\n## 结论：不是「xdist 没装」，是探针假红\n\nrun #286 第 8 步红在 `pytest --help | grep -qE '^  -n '`。CPython 3.13 起 argparse 把短/长选项合并，帮助行从\n\n- 3.12：`  -n numprocesses, --numprocesses=numprocesses`（`-n` 后紧跟空格，旧 grep 能过）\n- 3.13/3.14：`  -n, --numprocesses numprocesses`（`-n` 后是逗号，旧 grep 恒不匹配）\n\n变成新格式 → 判「pytest-xdist 未安装」。xdist 其实装好了。\n\n## 取证（0.88 FreeBSD 15.1 干净 venv）\n\n- 3.14 + pytest 9.2.0 / xdist 3.9.0 / timeout 2.4.0：`pytest --help` 里 **没有** `  -n ` 行；同一解释器实跑 `pytest -q -n 2 --timeout=5 --dist loadscope` → `1 passed`（xdist 完全可用）→ 假红确认。\n- 3.12 + 同版本：帮助仍在旧格式，旧 grep 能过 → 差异只在帮助文本，不在包/解释器。\n- 钉死组合 `pytest==9.1.1 / xdist==3.8.0 / timeout==2.4.0` 在 3.14 与 3.12 双环境实跑 `-n 2 --timeout=5 --dist loadscope` 均 passed。\n\n## 改了什么（全部在卡面 paths 内）\n\n1. `scripts/ci_test.py`：新增 `--check-plugins` 能力探针 —— import `pytest/xdist/pytest_timeout`（失败打完整 traceback）、`pip show` 三包、仓库外临时目录写最小用例并清掉 `PYTEST_ADDOPTS`，实跑 `-n 2 --timeout=5 --dist loadscope`，rc=0 才过；失败提示「不要再按 --help 是否有 `-n` 判定」。**无** `|| true`。\n2. `.github/workflows/ci.yml`：安装改 `python -m pip install --upgrade pip` + `python -m pip install -r requirements.txt`，并打印 `python --version` / `pip --version` / `pip show`；探针步骤改 `python scripts/ci_test.py --check-plugins`。`pytest.ini`、`-n 4`、`--timeout=60` 原样保留。\n3. `.gitea/workflows/ci.yml`：同步同一安装口径与同一探针；venv 与「逐个降级安装」保留，但降级也按同一组 pin，最终由能力探针判绿/判红。\n4. `requirements.txt`：`pytest==9.1.1`、`pytest-xdist==3.8.0`、`pytest-timeout==2.4.0`（去掉 `>=` 下界），注释写清 addopts 硬依赖与钉版本理由。\n5. `tests/test_T0893_ci_workflow.py`（新增，8 项）：静态锁两边 workflow 的 `python -m pip`、`--check-plugins`、禁止 `pytest --help`/`grep '^  -n '`/`continue-on-error`/`|| true`；锁 requirements 三个 `==` 且无 `>=`；锁探针实现要点；并**真跑一次** `--check-plugins` 断言 `import … OK` 与「实跑探针通过」。\n6. `docs/CI.md`：补「为什么不再 `pytest --help | grep`」与「依赖为什么钉死」两节；`CHANGELOG.md` 补 T-0893 条目。\n\n## 判据\n\n- `python -m pytest -q tests -k T0893 --ignore=tests/test_T0824_think_stream_perf.py` → **8 passed**。\n- 反跑（真跑）：requirements 改回 `>=` + GH 探针改回 `help | grep` → **3 failed**（`必须钉 pytest==9.1.1`、`不允许再用 pytest --help`、两 workflow 同步），恢复后 8 passed。\n- `python scripts/ci_test.py --check-plugins` → `import pytest/xdist/pytest_timeout OK` + `实跑探针通过：-n 2 --timeout=5 --dist loadscope 正常起 worker`（1 passed in 1.59s）。\n- 两份 workflow `yaml.safe_load` 通过。\n\n## 风险与边界\n\n- 无法在本机触发 GitHub Actions：需推送后看 run 的第 8 步是否转绿并真正进入「运行 CI 测试」；本地已用同解释器 + 临时目录实测同一命令通过。\n- Gitea 侧用 `--system-site-packages` 建 venv，若宿主 python3 的 pytest 版本与 pin 冲突，venv 内 pip 安装优先；探针会如实判红并打印 `pip show`，不会静默放过。\n- 依赖钉死意味着升级需人工改 `requirements.txt`（有意为之：避免「每周最新」把门禁红在装包环节）。",
+  "error": "",
+  "declared_paths": [
+    ".github/workflows/ci.yml",
+    ".gitea/workflows/ci.yml",
+    "requirements.txt",
+    "scripts/ci_test.py",
+    "tests/test_T0893_ci_workflow.py",
+    "docs/CI.md",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".gitea/workflows/ci.yml",
+    ".github/workflows/ci.yml",
+    "CHANGELOG.md",
+    "docs/CI.md",
+    "requirements.txt",
+    "scripts/ci_test.py",
+    "tests/test_T0893_ci_workflow.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "tests/test_T0893_ci_workflow.py"
+    ],
+    "removed": [
+      "tests/test_T0885_ci_workflow.py"
+    ],
+    "at": "2026-12-15T15:00:23+08:00",
+    "by": "doubao-win10"
+  },
+  "lease_id": "421c43281577467ab22bce34fb2e0d38"
+}
