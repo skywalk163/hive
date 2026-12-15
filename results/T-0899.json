@@ -1,0 +1,45 @@
+{
+  "task": "T-0899",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0899",
+  "base": "main",
+  "head": "29e9767bd76b1d8c4ccf64fea01e8b5fc8252a78",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T18:18:12+08:00",
+  "finished_at": "2026-12-15T18:18:12+08:00",
+  "duration_s": 0.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_g6_jobs.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]",
+        "15 passed in 2.89s"
+      ]
+    }
+  ],
+  "summary": "# T-0899 交付说明\n\n## 做了什么\n\n1. `examples/g6-jobs/fetch_jobs.py`：取公开 JSON（缺省夹具）→ 清洗（缺 id/标题/发布方/非 http 链接/重复一律丢弃）→ 规范 JSON 原子写（临时文件 + `os.replace`）。\n   - `--dry-run` 只跑不写；`--limit N`；`--now YYYY-MM-DD` 固定今天；日志 ≤10 行。\n   - 源失败 / 空列表 / 清洗后 0 条 → 退出码 3，**不写任何文件**。\n2. `examples/g6-jobs/fixture-sample.json`：9 条真实形状的示例（2 条过期、1 条 7 天内、5 条开放、1 条缺截止）。\n3. `examples/g6-jobs/README.md`：5 分钟上手、输入/输出形状、3 条可用、3 条禁止、退出码表。\n4. `docs/G6-数据场景.md`：最小闭环、字段口径、实测统计（open 5 / due_soon 1 / expired 2 / 缺截止 1）、可砍位置。\n5. `tests/test_g6_jobs.py`：15 条用例。\n\n## 关键取舍\n\n- 缺截止日保留 `null` + `unknown`，不按「一般两周」推算。\n- 取不到数据不写空文件：空不等于零。\n- 当天到期算 `due_soon`（还没下班），只有早于今天才算 `expired`。\n\n## 验证\n\n```\npython -m pytest -q tests/test_g6_jobs.py\n15 passed in 3.09s\n```\n\n```\npython examples/g6-jobs/fetch_jobs.py --dry-run --now 2026-12-15\n取到：9 条 → 可用 9 条（丢弃 0）\n状态：open 5 · due_soon 1 · expired 2 · 缺截止 1\n```\n\n## 遗留\n\n- 未接真实源（没有锁定稳定的公开 JSON 地址）；`--url` 已留口，接上即可。\n- 不做 URL 存活检查与分页；已在文档「已知限制」写明。",
+  "error": "",
+  "declared_paths": [
+    "examples/g6-jobs/fetch_jobs.py",
+    "examples/g6-jobs/fixture-sample.json",
+    "examples/g6-jobs/README.md",
+    "tests/test_g6_jobs.py",
+    "docs/G6-数据场景.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/G6-数据场景.md",
+    "examples/g6-jobs/README.md",
+    "examples/g6-jobs/fetch_jobs.py",
+    "examples/g6-jobs/fixture-sample.json",
+    "tests/test_g6_jobs.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing"
+}
