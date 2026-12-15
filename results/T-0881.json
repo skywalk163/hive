@@ -1,0 +1,79 @@
+{
+  "task": "T-0881",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0881",
+  "base": "main",
+  "head": "5cddf5142baa02dd937b4440d5e4d57008266484",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T08:39:55+08:00",
+  "finished_at": "2026-12-15T08:45:27+08:00",
+  "duration_s": 332.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests -k T0881 --ignore=tests/test_T0824_think_stream_perf.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........                                                                [100%]",
+        "9 passed in 26.15s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests -k T0850 --ignore=tests/test_T0824_think_stream_perf.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 24.10s"
+      ]
+    }
+  ],
+  "summary": "# T-0881 结果摘要\n\n## 现场与归因\n\n上游口径先摆正：`dsh-v0.3.0-rc.2`（`3c8592f541`）对 DeepSeek-V4.1-Flash-1214 的支持**不在客户端加分支**：\n\n- `packages/llm/llm-deepseek/src/models.ts` 在 rc.1→rc.2 **零改动**，早已声明\n  `deepseek-flash` = `DeepSeek-V4.1-Flash`、`contextWindow: 1_048_576`、`toolUpdate: 'addition-only'`；\n- rc.2 客户端侧唯一逻辑改动是 `3e2bf4b845`：清单加载成功**只在清单变化时** `info` + `notify`；\n- 连接的两个缺省在 `defaults.ts` / `config.ts:102-103`：`DEFAULT_CONTEXT_WINDOW=1_000_000`、`DEFAULT_MAX_TOKENS=256_000`。\n\n据此本仓四处落后：\n\n1. `src/客户端.light`：目录窗口写 1_000_000、`deepseek-flash` 名为 `DeepSeek-V41-Flash`（缺点号）、**无 `toolUpdate`**；\n   且没区分「连接缺省 1_000_000」与「官方窗口 1_048_576」两个口径。\n2. `src/模型信息.light`：连接无 `maxTokens` / `defaultContextWindow` 兜底 → `defaultMaxTokens` 恒空；\n   `toolUpdate` 不落 `基础`（上游 `model-info.ts:82` 会落在 `modelInfo`）。\n3. `src/模型列表缓存.light`：`启动` 每次成功都 `info`，不分清单是否变化。\n4. 连带：4 个 examples 里有旧名/旧窗口断言。\n\n## 改动\n\n- `src/客户端.light`\n  - 新增 `设 官方上下文窗口 为 1048576`（对 `OFFICIAL_CONTEXT_WINDOW`），`默认上下文窗口 = 1000000` 保留为连接缺省（对 `DEFAULT_CONTEXT_WINDOW`），注释分清两口径。\n  - `deepseek-flash`：`name` 改 `DeepSeek-V4.1-Flash`、`contextWindow` 用官方值、补 `toolUpdate: \"addition-only\"`。\n  - `deepseek-v4-pro` **维持 1_000_000**：`tests/test_T0812:110` 依赖「pro=1M」，该文件不在 paths，本卡不动。\n  - 兼容条目（v4-flash / vision-exp）保留，注释写明「上游无此条，listing 命中时以 listing 为准」，目录仍 4 条。\n- `src/模型信息.light`\n  - 新增 `缺省上下文窗口 = 1000000`、`缺省最大输出 = 256000`，`取可选(连接, …, 缺省)` 兜底。\n  - `已收录` 有 `toolUpdate` 才落 `基础[\"toolUpdate\"]`（未声明不写键，对齐上游条件展开）。\n- `src/模型列表缓存.light`\n  - `启动` 先取旧清单，`深相等JSON` 判等；不等（或首份）才 `信息(造加载消息(...))`。\n- 连带示例：`test_入口默认模型`、`test_设置模型页`（名 / 5b 窗口 / 5c 最大输出）、`test_行为对照_LLM`（名 / 窗口）、`test_R85_A_模型信息`（fixture + 2 处断言）。\n  `test_设置模型页` 的 **3d 保持「最大输出全空」**：它断言的是 `模型行集` 投影（上游 `maxTokensPlaceholder` 语义），不该被连接缺省污染；变 256000 的是 5c 的 `模型选项区`。\n- 连带修正 `tests/test_T0466_使用率显示.py`：它用内置目录 flash 窗口派生百分比（1_000_000 / 26.8 / 29.5），flash 改 1_048_576 后必红，已加进卡面 paths 并把期望改为 25.5 / 28.1。\n- 文档：`docs/宿主面登记清单.md` 末尾补登「`toolUpdate` 消费（`projectToolUpdates` / deferred tools）未移植」；`CHANGELOG.md` 加 T-0881 小节。\n\n## 判据（本机真跑）\n\n- `python3 -m pytest -q tests -k T0881` → **9 passed**（1 个 `test_T0824` 收集错误是 main 上既有问题，未改）\n- `python3 -m pytest -q tests -k T0850` → **5 passed**\n- `tests/test_T0466_使用率显示.py` → **6 passed**；`tests/test_T0812_compaction_retain_budget.py` + `tests/test_T0582_计量口径.py` → 26 passed\n\n## 反跑（三处都真跑过并确认变红，改完已还原）\n\n1. `客户端.light` 的 `官方上下文窗口` 改回 1000000 → `test_目录条目对齐_models_ts` **1 failed**（`assert '1048576' == '1000000'`）。\n2. 删掉 `模型信息.light` 的 `toolUpdate` 透传两行 → `test_模型信息_toolUpdate_透传` **error**（驱动取键即炸）。\n3. `模型列表缓存.light` 的 `如果 变了 == 真:` 改 `如果 真 == 真:` → `test_清单日志只在变化时打` **1 failed**（`重复` 期望 1、实得 2）。\n\n## 风险 / 未做\n\n- 只做 `toolUpdate` 解析与透传，**没有**消费方（上游 `llm/src/content.ts:366 projectToolUpdates`，deferred tools 激活）。要做得单独立卡，涉及延迟加载工具与工具历史折叠。\n- `deepseek-v4-pro` 仍是 1_000_000 口径，与上游 1_048_576 有一处不一致，等 T-0812 一并改。\n- worktree 里跑判据需 `LIGHT_MERGE=/home/skywalk/dswork/light`（`运行.py` 的相对探测在 `~/.hive/agents/*/wt` 下不成立）；已在卡面执行备注写明。",
+  "error": "",
+  "declared_paths": [
+    "src/客户端.light",
+    "src/模型信息.light",
+    "src/模型列表缓存.light",
+    "examples/test_入口默认模型.light",
+    "examples/test_设置模型页.light",
+    "examples/test_行为对照_LLM.light",
+    "examples/test_R85_A_模型信息.light",
+    "tests/test_T0881_模型1214.py",
+    "tests/test_T0466_使用率显示.py",
+    "docs/宿主面登记清单.md",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/宿主面登记清单.md",
+    "examples/test_R85_A_模型信息.light",
+    "examples/test_入口默认模型.light",
+    "examples/test_行为对照_LLM.light",
+    "examples/test_设置模型页.light",
+    "src/客户端.light",
+    "src/模型信息.light",
+    "src/模型列表缓存.light",
+    "tests/test_T0466_使用率显示.py",
+    "tests/test_T0881_模型1214.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "tests/test_T0466_使用率显示.py"
+    ],
+    "removed": [],
+    "at": "2026-12-15T08:45:27+08:00",
+    "by": "doubao-win10"
+  },
+  "lease_id": "1a08085afdd747d98e5b33656c54756a"
+}
