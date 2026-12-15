@@ -1,0 +1,67 @@
+{
+  "task": "T-0884",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0884",
+  "base": "main",
+  "head": "ef2fdb8e6e0496bbdcf7b6323ff893a5150a228e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T09:57:24+08:00",
+  "finished_at": "2026-12-15T10:25:54+08:00",
+  "duration_s": 1710.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests -k T0884 --ignore=tests/test_T0824_think_stream_perf.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "................                                                         [100%]",
+        "16 passed in 195.85s (0:03:15)"
+      ]
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "node --check webui/settings.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0884 提交摘要\n\n## 现场与结论\n\n`GET /api/sessions` 在启用认证的服务上**恒 200**，而 `POST /v1/chat/completions` 无令牌正常 401 —— 认证不是完全没启用，而是**敏感 GET 的白名单判据写反了**。\n\n`src/web服务器.light` 原写法：\n\n- `如果 方法 == \"GET\" 且 路径.查找(\"/api/sessions\") != 0: 白名单放行 = 真`\n- 同形两条：`/api/approvals`、`/api/permissions`\n\n`查找` 是 `str.find`：命中在开头返回 `0`，未命中返回 `-1`。三条规则**互相独立**，所以任何路径只要不含其中一段就整条放行——`/api/sessions` 不含 `/api/approvals`（-1 ≠ 0）→ 放行。等于**所有 GET 全开**，`/api/sessions`（含对话历史）、`/api/approvals`、`/api/permissions` 都裸奔；只有 POST 真正被拦。\n\n叠加第二处分叉：`认证.初始化认证` 只读 `HARNESS_WEB_TOKEN`（空则随机，令牌只打印到不可见终端），`Web服务端.配置` 却按 `HARNESS_TOKEN || HARNESS_WEB_TOKEN` 取门禁令牌；示例又在 `服务.配置` 之前抢先 `初始化认证()`，`.env` 口径被空环境变量挡住 → 用户拿到 URL 也过不了门禁，并且前端在 `replaceState` 抹掉 `?token=` 后各脚本再读 `location.search` 必然丢令牌，401 文案还把所有 401 都说成「请用带 token 的 URL 访问」。\n\n## 改动（仅限卡面 paths）\n\n1. `src/认证.light`（全量重写）：`解析配置令牌(文件取值)` 单一真源，优先级 显式参数 > `HARNESS_TOKEN` > `HARNESS_WEB_TOKEN` > `.env HARNESS_TOKEN` > `.env HARNESS_WEB_TOKEN` > 随机；`初始化认证(显式令牌=\"\", 文件取值=空)` 显式可覆盖、非随机来源幂等、随机令牌进程内稳定；新增 `取令牌来源()`；`校验令牌` 空即假。状态仍用模块级字典承载（规避「段落内改模块级变量不透出」），**不落盘、不进日志**。\n2. `src/web服务器.light`：`配置()` 不再自带 env 解析 → `初始化认证(令牌, 读取环境文件值)` 后 `令牌 = 取令牌()`、记 `属性 令牌来源`；非 loopback 且来源「随机生成」直接抛安全铁律（要求设 `HARNESS_TOKEN`/`HARNESS_WEB_TOKEN`，进程环境或项目根 `.env` 均可）；R41 门禁与 S2 认证统一 `校验令牌`；两处 401 体 `type=web_auth` + 「当前令牌来源：…」（不含令牌值）；**白名单改为先算 `敏感GET`（三个 `查找 >= 0` 任一命中）再 `GET 且 敏感GET == 假` 才放行**。\n3. `examples/运行Web服务器.light`：删掉配置前的 `初始化认证()`，改到 `服务.配置(...)` 之后取令牌并打印 `认证令牌来源: …`；文档补 `HARNESS_TOKEN` 与 `.env` 口径。\n4. `webui/app.js`：在 `replaceState` 之前建立 `window.LightHarnessAuth = { token, header() }`（内存单一源，**不写 localStorage**）；`handleHttpError` 读响应体按 `error.type` 分流——`web_auth` 才提示「用带 token 的 URL 访问」，其它 401/403 明说「是上游认证失败，不是 Web 登录问题」。\n5. `webui/settings.js` / `sidebar.js` / `new-session.js`：统一优先取内存令牌，回落 `location.search`。\n6. `tests/test_T0884_认证令牌.py`（新增）：认证单测 ×2、loopback 真服务 ×5、非 loopback 组合 ×3、安全铁律 ×1、前端静态判据 ×4、`node --check` ×1，共 16 项。\n7. `CHANGELOG.md`：补 T-0884 条目（含两条根因与实测对比）。\n\n## 判据\n\n```\npython -m pytest -q tests -k T0884 --ignore=tests/test_T0824_think_stream_perf.py   # 16 passed\nnode --check webui/app.js && node --check webui/settings.js                          # 无输出\n```\n\n反跑（真跑，不是声称）：把白名单整块还原成原三条 `!= 0` 写法 → `test_loopback_无令牌_401_且标明web_auth` **真红** `assert 200 == 401`；恢复修正版后转绿，全量 16 passed。\n\n## 真服务实测（0.88 FreeBSD 15.1）\n\n`HARNESS_WEB_TOKEN=tok-probe-1` + `HARNESS_WEB_MOCK=1` 起实例：\n\n| 请求 | 修复前 | 修复后 |\n| --- | --- | --- |\n| `GET /api/sessions`（无令牌） | 200 + 会话列表 | **401** `{\"type\":\"web_auth\",\"message\":\"未认证：缺少或无效的 X-Auth-Token（当前令牌来源：HARNESS_WEB_TOKEN…）\"}` |\n| `GET /api/sessions?token=<正确>` | 200 | 200 |\n| `GET /api/sessions?token=wrong` | 200 | **401** |\n| `GET /api/approvals`（无令牌） | 200 | **401** |\n| `GET /health` | 200 | 200（白名单仍放行） |\n| `POST /v1/chat/completions`（无令牌） | 401 | 401 |\n\n启动日志：`认证令牌来源: HARNESS_WEB_TOKEN`，`web 服务已启动: http://127.0.0.1:<port>/?token=tok-probe-1`。\n\n## 边界与风险\n\n- 未放宽任何认证：无令牌/错令牌一律 401；令牌只存内存与 401 文案的来源名，日志与摘要里**没有完整令牌**（实测值 `tok-probe-1` 为本机探针临时值，非真实生产令牌）。\n- 未动 T-0880 的自定义供应商路由与 `provider-keys.json` 落盘；未把 dsh 网关升级混进本卡。\n- 本卡未涉及模型上游 401 判定：`handleHttpError` 现在按 `error.type` 区分，上游 401 会显示「认证失败…（不是 Web 登录问题）」，可据文案定位。\n- 白名单修正会**收紧**既有行为：任何依赖「无令牌读 `/api/sessions`」的脚本会开始 401，需要带 `?token=` 或 `X-Auth-Token`。",
+  "error": "",
+  "declared_paths": [
+    "src/认证.light",
+    "src/web服务器.light",
+    "src/web_请求辅助.light",
+    "examples/运行Web服务器.light",
+    "webui/app.js",
+    "webui/settings.js",
+    "webui/sidebar.js",
+    "webui/new-session.js",
+    "tests/test_T0884_认证令牌.py",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "examples/运行Web服务器.light",
+    "src/web服务器.light",
+    "src/认证.light",
+    "tests/test_T0884_认证令牌.py",
+    "webui/app.js",
+    "webui/new-session.js",
+    "webui/settings.js",
+    "webui/sidebar.js"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3fdf6f076ea4431fbf4f9aa8b1e67310"
+}
