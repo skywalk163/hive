@@ -1,0 +1,65 @@
+{
+  "task": "T-0906",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0906",
+  "base": "main",
+  "head": "b2d9f7da013f7236f5b8d9456ec52a657340cdd3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T22:46:57+08:00",
+  "finished_at": "2026-12-15T22:58:10+08:00",
+  "duration_s": 673.4,
+  "verify": [
+    {
+      "cmd": "python scripts/g6_gate.py --base https://hiveteam.quye.com",
+      "code": 0,
+      "tail": [
+        "       证据：页面读 /api/card，线上单卡返回 id+state",
+        "[PASS] console. 无 console 错",
+        "       证据：node --check 通过 4 段内联脚本",
+        "",
+        "合计：6/6 PASS；SKIP 不计入 PASS。"
+      ]
+    }
+  ],
+  "summary": "写入口上线：密钥挂 ~/.hive 目录到 /run/secrets:ro（compose secrets 缺文件会让容器起不来，实测）；拔密钥后 summary=200 report=503；修 401 未读 body 的 keep-alive 501 并补用例；incremental.sh 纳管三模块；线上 6/6 门禁 PASS。",
+  "error": "",
+  "declared_paths": [
+    "deploy/compose.dashboard.yml",
+    "deploy/agent_secret_init.sh",
+    "deploy/incremental.sh",
+    "docs/G6-赛事云部署.md",
+    "docs/Agent互通-拓扑与密钥.md",
+    "scripts/dashboard_api.py",
+    "tests/test_agent_report.py",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "deploy/agent_secret_init.sh",
+    "deploy/compose.dashboard.yml",
+    "deploy/incremental.sh",
+    "docs/Agent互通-拓扑与密钥.md",
+    "docs/G6-赛事云部署.md",
+    "scripts/dashboard_api.py",
+    "tests/test_agent_report.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "scripts/dashboard_api.py",
+      "tests/test_agent_report.py",
+      "CHANGELOG.md"
+    ],
+    "removed": [],
+    "at": "2026-12-15T22:58:19+08:00",
+    "by": "doubao-win"
+  },
+  "lease_id": "bb53d1df9bf849b39fc7ffa91ec77d8b",
+  "fence": 1
+}
