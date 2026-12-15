@@ -1,0 +1,43 @@
+{
+  "task": "T-0896",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0896",
+  "base": "main",
+  "head": "7ad4d8b0eec59a5c035515840619f7b247be6875",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T18:03:30+08:00",
+  "finished_at": "2026-12-15T18:03:30+08:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_proof_page.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 0.42s"
+      ]
+    }
+  ],
+  "summary": "# T-0896 交付说明\n\n## 做了什么\n\n1. 新增 `web/proof.html`：`?tid=` → 现取 `/api/card/<tid>` → 页头状态徽标（颜色 + 文字）、四段真实时间线（缺段写「该卡无此段记录」）、`result_summary` 原文、`verify` 的 cmd + 退出码、取数时间与 JSON SHA-256（前 16 位 + 完整值可复制）。\n2. 三种兜底各说各话：没给卡号 / 404 / 网络失败（带 HTTP 状态）。\n3. `web/dashboard.html`：卡片详情头部加「验卡 ↗」，带 `?tid=` 新标签打开；其余逻辑未动。\n4. `docs/G6-验卡页.md`：哈希口径、三张真卡核对表、两处接口坑、已知限制。\n5. `tests/test_proof_page.py`：8 条用例 + 5 条反例。\n\n## 真数据核对（线上 /api/card，2026-12-15）\n\n- T-0890：`created=null`、`claim_agent=\"\"`，页面照实写缺段；`verify` 是**单条对象**，页面认对象也认数组。\n- T-0892：`verify=[]`、`finished_at=\"\"`，页面不补零，写「没有 verify 明细」。\n- T-0805：`closed`，走默认灰徽标 + 文字「已关闭（closed）」。\n\n## 验证\n\n```\npython -m pytest -q tests/test_proof_page.py\n8 passed\n```\n\n## 遗留\n\n- 线上两处副本与反代尚未部署（T-0900）；本卡只交页面与文档。\n- 哈希只覆盖「本次取到的 JSON」，页面已明写不证明链上事件本身。",
+  "error": "",
+  "declared_paths": [
+    "web/proof.html",
+    "web/dashboard.html",
+    "tests/test_proof_page.py",
+    "docs/G6-验卡页.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "web/dashboard.html",
+    "docs/G6-验卡页.md",
+    "tests/test_proof_page.py",
+    "web/proof.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing"
+}
