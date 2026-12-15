@@ -1,0 +1,41 @@
+{
+  "task": "T-0902",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0902",
+  "base": "main",
+  "head": "a8df04cef250f588c51db2bbe0097dc0d9431aea",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T18:30:37+08:00",
+  "finished_at": "2026-12-15T18:30:37+08:00",
+  "duration_s": 0.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_g6_gate.py",
+      "code": 0,
+      "tail": [
+        "..........                                                               [100%]",
+        "10 passed in 3.90s"
+      ]
+    }
+  ],
+  "summary": "# T-0902 交付说明\n\n## 做了什么\n\n1. `scripts/g6_gate.py`：六段门禁（链接 / 闭环 / 移动端 / 分享 / 验卡 / 无 console 错）。\n   - `--web-dir` 离线彩排；`--base` 线上模式（额外验 `/api/card` 的 `id`+`state`）；`--json` 落结果；`--allow-skip` 仅演练放行。\n   - 退出码：0 全 PASS；1 有 FAIL 或 SKIP。\n2. `docs/G6-门禁记录.md`：六段判据表、跑法、本次 6/6 PASS 的真实输出、main 现状 0/1 的反向验证、SKIP 语义、已知限制。\n3. `tests/test_g6_gate.py`：10 条用例（含缺 viewport / 断闭环 / 带 utm / 缺 markers / 坏 JS / 无 node→SKIP / 缺文件 / CLI 两态 / 真看板脚本语法）。\n\n## 预演怎么做的（如实记录）\n\nmain 上还没有 try/proof/report，用同系列分支拼出「落地后形态」：\n`dashboard`（T-0901 + 补 T-0895 的沙盒入口）、`try`（T-0895）、`proof`（T-0896）、`report`（T-0901）。\n拼装目录跑出 6/6 PASS；对 main 自己的 `web/` 跑则是 `[FAIL] links：缺文件 web\\try.html`（exit 1）。\n\n## 验证\n\n```\npython -m pytest -q tests/test_g6_gate.py     → 10 passed\npython scripts/g6_gate.py --web-dir <拼装目录> → 6/6 PASS，exit 0\npython scripts/g6_gate.py --web-dir web       → 0/1 PASS，exit 1（缺 try.html）\n```\n\n## 遗留\n\n- 第 6 段只做 `node --check` 语法检查，不捕获运行时 console 错误；需要 headless 浏览器才能补齐，已在文档写明。\n- 真线上门禁要等 T-0895/0896/0897/0900/0901 合入并部署后跑 `--base https://hiveteam.quye.com`，本卡不部署。",
+  "error": "",
+  "declared_paths": [
+    "scripts/g6_gate.py",
+    "tests/test_g6_gate.py",
+    "docs/G6-门禁记录.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/G6-门禁记录.md",
+    "scripts/g6_gate.py",
+    "tests/test_g6_gate.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing"
+}
