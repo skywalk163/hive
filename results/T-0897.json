@@ -1,0 +1,41 @@
+{
+  "task": "T-0897",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0897",
+  "base": "main",
+  "head": "a107378e85f4cba81b289243e615a99822f9ed00",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T18:08:50+08:00",
+  "finished_at": "2026-12-15T18:08:50+08:00",
+  "duration_s": 0.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_report_page.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 0.86s"
+      ]
+    }
+  ],
+  "summary": "# T-0897 交付说明\n\n## 做了什么\n\n1. 新增 `web/report.html`：3:4 卡片，三个数字全部来自 `/api/summary` 的 `counts`（`done` / `today_done.length` / `total`），主标题与一句人话由数字拼出；取不到时三个数变 `--` 并在顶部黄条写清原因。\n2. 导出：本地 `canvas` 按 1080×1440 重画同一版式，`toDataURL` + `a.download` 下载 `g6-report-YYYYMMDD.png`，不引任何外部库。\n3. 新增 `docs/G6-战报卡.md`：字段口径、实测值（done=336 / total=356 / today=1）、导出实现、已知限制。\n4. 新增 `tests/test_report_page.py`：7 条用例 + 4 条反例。\n\n## 关键数字口径\n\n- 累计完成 336，今天完成 1，在册 356。三个数不可互换，也没有做任何放大。\n- 页面里不写死任何业务数字（判据专门查 336/356 不出现在 HTML 里）。\n\n## 验证\n\n```\npython -m pytest -q tests/test_report_page.py\n7 passed\n```\n\n## 遗留\n\n- 未把 `/api/summary` 的 `meta.stale` 接进黄条（下一版）；本版只显示取数失败，不误报新鲜度。\n- 线上部署与两处副本同步属 T-0900。",
+  "error": "",
+  "declared_paths": [
+    "web/report.html",
+    "tests/test_report_page.py",
+    "docs/G6-战报卡.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/G6-战报卡.md",
+    "tests/test_report_page.py",
+    "web/report.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing"
+}
