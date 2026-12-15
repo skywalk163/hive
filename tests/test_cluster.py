@@ -2288,3 +2288,59 @@ def test_rep_shadow_empty_snapshot_says_no_snapshot(tmp_path):
     row = json.loads(log.read_text(encoding="utf-8").splitlines()[0])
     assert row["reason"] == "no-snapshot"
     assert row["changed"] is False
+
+
+def _dispatch_json(hive_dir, capsys):
+    capsys.readouterr()
+    hive.Hive(str(hive_dir)).cmd_dispatch(as_json=True)
+    return json.loads(capsys.readouterr().out)
+
+
+def test_rep_shadow_dispatch_keeps_winner(world, tmp_path, monkeypatch, capsys):
+    """走真 cmd_dispatch：开关前后 winner 逐张一致，开关关着连快照都不读。
+
+    前面的用例是拿排序逻辑单测的缩影，这一条才钉卡面要求的那种一致性——
+    影子算得再热闹，派出去的人不能变，也不能在关着的时候偷偷读盘。
+    """
+    world.add_agent("a1", repos={"hive": world.code_clone("a1")})
+    world.add_agent("a2", repos={"hive": world.code_clone("a2")})
+    world.add_task("T-0001", repo="hive", paths=["x.py"])
+    log = tmp_path / "rep-shadow.jsonl"
+    snapshot = tmp_path / "rep-snapshot.json"
+    snapshot.write_text(json.dumps({"agents": {"a1": {"score": 1},
+                                               "a2": {"score": 99}}}),
+                        encoding="utf-8")
+    monkeypatch.setenv("HIVE_REP_SHADOW_LOG", str(log))
+    monkeypatch.setenv("HIVE_REP_SNAPSHOT", str(snapshot))
+    monkeypatch.delenv("HIVE_REP_SHADOW", raising=False)
+
+    reads = []
+    real_load = hive.load_rep_scores
+
+    def _spy(*args, **kwargs):
+        reads.append(1)
+        return real_load(*args, **kwargs)
+
+    monkeypatch.setattr(hive, "load_rep_scores", _spy)
+
+    off = _dispatch_json(world.hive1, capsys)
+    assert off["rep_shadow"] == {"enabled": False}
+    assert not log.exists(), "关着开关还写日志就是「先算了再丢掉」"
+    assert reads == [], "关着开关还读快照，短路就白写了"
+    assert len(off["plan"]) == 1, off
+
+    monkeypatch.setenv("HIVE_REP_SHADOW", "1")
+    on = _dispatch_json(world.hive1, capsys)
+    # 影子只做对照：派给谁、派几张，开关前后必须一模一样
+    assert [(p["task"], p["agent"]) for p in on["plan"]] == \
+        [(p["task"], p["agent"]) for p in off["plan"]]
+
+    rows = [json.loads(line) for line in
+            log.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 1, rows
+    row = rows[0]
+    assert row["real_pick"] == hive.mask_agent(off["plan"][0]["agent"])
+    assert row["shadow_pick"] == hive.mask_agent("a2"), "快照里 a2 分高，影子该选它"
+    assert row["changed"] is True
+    stats = on["rep_shadow"]
+    assert stats["enabled"] is True and stats["total"] == 1 and stats["changed"] == 1
