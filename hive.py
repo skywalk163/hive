@@ -376,6 +376,142 @@ ACCEPT_WINDOW_ENV = "HIVE_ACCEPT_WINDOW_MINUTES"
 NET_TIMEOUT_S = 120.0
 NET_TIMEOUT_ENV = "HIVE_NET_TIMEOUT"
 
+# ---------------------------------------------------------------- 声誉影子（T-0890）
+#
+# 只做对照，不改真实排序：开 `HIVE_REP_SHADOW=1` 时，同一批候选再按声誉排一遍，
+# 把「若按 rep 排会换谁」追加到 ~/.hive/rep-shadow.jsonl。默认关闭且**短路**——
+# 关了就不读盘、不算分、不建对象，避免「先算了再丢掉」的假开销。
+REP_SHADOW_ENV = "HIVE_REP_SHADOW"
+REP_SHADOW_LOG_ENV = "HIVE_REP_SHADOW_LOG"
+REP_SHADOW_SNAPSHOT_ENV = "HIVE_REP_SNAPSHOT"
+REP_SHADOW_BUDGET_MS = 50.0      # 单卡额外耗时上限；超了就降采样
+REP_SHADOW_SAMPLE_EVERY = 10     # 降级后每 N 次采 1 次
+
+
+def rep_shadow_enabled() -> bool:
+    raw = str(os.environ.get(REP_SHADOW_ENV, "") or "").strip().lower()
+    return raw not in ("", "0", "false", "no", "off")
+
+
+def rep_shadow_log_path() -> Path:
+    raw = os.environ.get(REP_SHADOW_LOG_ENV, "").strip()
+    return Path(raw).expanduser() if raw else Path.home() / ".hive" / "rep-shadow.jsonl"
+
+
+def rep_shadow_snapshot_path() -> Path:
+    raw = os.environ.get(REP_SHADOW_SNAPSHOT_ENV, "").strip()
+    return Path(raw).expanduser() if raw else Path.home() / ".hive" / "rep-snapshot.json"
+
+
+def mask_agent(name: str) -> str:
+    """沿用 hiveteam `public_projection` 的脱敏口径：blake2b-8 取前 6 位十六进制。
+
+    写盘前就换掉，不靠事后过滤——日志一旦落盘就被备份走了。
+    """
+    text = str(name or "").strip()
+    if not text:
+        return ""
+    return "agent-" + hashlib.blake2b(text.encode("utf-8"), digest_size=8).hexdigest()[:6]
+
+
+def load_rep_scores(path: Path | None = None) -> dict:
+    """读 hiveteam 侧的声誉快照（只读，不在 hive 里存第二份真源）。
+
+    认两种形状：`{"agents": {"<name>": {"score": 12}}}`（rep_replay --details-out 的产物），
+    以及更早的 `{"agents": {"<name>": 12}}`。读不到就是空表，影子会如实记 `no-snapshot`。
+    """
+    target = path or rep_shadow_snapshot_path()
+    try:
+        doc = json.loads(Path(target).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    scores: dict = {}
+    for name, row in (doc.get("agents") or {}).items():
+        if isinstance(row, dict):
+            try:
+                scores[str(name)] = int(row.get("score") or row.get("reputation") or 0)
+            except (TypeError, ValueError):
+                scores[str(name)] = 0
+        elif isinstance(row, (int, float)):
+            scores[str(name)] = int(row)
+    return scores
+
+
+def rep_shadow_pick(cands, scores: dict, planned: dict) -> str | None:
+    """按声誉排的「影子赢家」：分数高的先，同分再看负载、名字（与真实排序同口径）。"""
+    if not cands:
+        return None
+    return sorted(cands, key=lambda n: (-scores.get(n, 0), planned.get(n, 0), n))[0]
+
+
+class RepShadow:
+    """派单里的对照记录器。它**只写日志**，返回值不回灌到真实选择。"""
+
+    def __init__(self, scores: dict | None = None, path: Path | None = None,
+                 budget_ms: float = REP_SHADOW_BUDGET_MS):
+        self.scores = load_rep_scores() if scores is None else dict(scores)
+        self.path = Path(path) if path else rep_shadow_log_path()
+        self.budget_ms = budget_ms
+        self.total = 0
+        self.changed = 0
+        self.sampled = 0
+        self.degraded = False
+        self._tick = 0
+
+    def _append(self, row: dict) -> None:
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with open(self.path, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except OSError:
+            pass  # 日志写不进去不能拖垮派单
+
+    def note(self, tid: str, cands, real: str, planned: dict) -> dict:
+        self.total += 1
+        self._tick += 1
+        if self.degraded and self._tick % REP_SHADOW_SAMPLE_EVERY != 0:
+            return {"sampled": False, "changed": False}
+        started = time.perf_counter()
+        shadow = rep_shadow_pick(cands, self.scores, planned)
+        cost_ms = (time.perf_counter() - started) * 1000.0
+        changed = bool(shadow and shadow != real)
+        reason = "no-snapshot"
+        if self.scores:
+            reason = "score real=%d shadow=%d" % (
+                self.scores.get(real, 0), self.scores.get(shadow or "", 0))
+        self._append({
+            "ts": iso(),
+            "tid": tid,
+            "real_pick": mask_agent(real),
+            "shadow_pick": mask_agent(shadow) if shadow else "",
+            "changed": changed,
+            "reason": reason,
+            "candidates": [{"agent": mask_agent(n), "score": self.scores.get(n, 0)} for n in cands],
+        })
+        self.sampled += 1
+        if changed:
+            self.changed += 1
+        if cost_ms > self.budget_ms and not self.degraded:
+            self.degraded = True
+            self._append({
+                "ts": iso(), "kind": "degraded",
+                "cost_ms": round(cost_ms, 3),
+                "reason": "单卡额外耗时超预算 %.0fms，改为每 %d 次采 1 次"
+                          % (self.budget_ms, REP_SHADOW_SAMPLE_EVERY),
+            })
+        return {"sampled": True, "changed": changed, "cost_ms": round(cost_ms, 3)}
+
+    def stats(self) -> dict:
+        return {
+            "enabled": True,
+            "total": self.total,
+            "sampled": self.sampled,
+            "changed": self.changed,
+            "changed_rate": round(self.changed / self.sampled, 4) if self.sampled else None,
+            "degraded": self.degraded,
+            "log": str(self.path),
+        }
+
 # claim 抢锁失败后的带抖动指数退避（T-0146）。
 #
 # 非快进拒绝仍是 claim 原子性的唯一来源（绝不加 --force）；这里只决定「失败之后」
@@ -6060,6 +6196,8 @@ class Hive:
         ready = still_ready
         ready.sort(key=lambda c: (PRIORITY_ORDER.get(c.get("priority"), 9), c["id"]))
 
+        # T-0890：声誉影子。开关关着就是 None，逐卡零开销（不读盘、不算分）。
+        shadow = RepShadow() if rep_shadow_enabled() else None
         plan: list[tuple[dict, str, str]] = []
         skipped: list[tuple[str, str]] = []
         planned = dict(load)
@@ -6229,6 +6367,8 @@ class Hive:
             cands.sort(key=lambda n: (planned.get(n, 0),
                                       0 if c.get("agent") == n else 1, n))
             name = cands[0]
+            if shadow is not None:
+                shadow.note(c["id"], list(cands), name, dict(planned))
             max_agent = int(agents[name].get("max_concurrency") or 1)
             reason = (f"能力匹配；仓匹配（{repo}）；"
                       f"负载 {planned.get(name, 0)}/{max_agent}；"
@@ -6246,6 +6386,7 @@ class Hive:
                            + [{"task": t, "reason": r} for t, r in ttl_cached],
                 "max_per_repo": max_per_repo,
                 "applied": bool(apply),
+                "rep_shadow": shadow.stats() if shadow is not None else {"enabled": False},
             }, ensure_ascii=False, indent=2))
             return
 
