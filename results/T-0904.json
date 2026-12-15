@@ -1,0 +1,51 @@
+{
+  "task": "T-0904",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0904",
+  "base": "main",
+  "head": "2da9a6b1e108302032cc88f4e7dc7cea3a0e1f19",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T22:29:21+08:00",
+  "finished_at": "2026-12-15T22:29:21+08:00",
+  "duration_s": 0.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_agent_token.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]",
+        "15 passed in 0.42s"
+      ]
+    }
+  ],
+  "summary": "hv_ 租约令牌落地：15 条用例过（篡改/过期/kid/scope/吊销/坏表）；CLI 实跑 mint→verify→revoke→verify 被拒；mint 只把令牌写 stdout，吊销 jti 限十六进制；文档 §4 补格式与命令。",
+  "error": "",
+  "declared_paths": [
+    "scripts/agent_token.py",
+    "tests/test_agent_token.py",
+    "docs/Agent互通-拓扑与密钥.md",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/Agent互通-拓扑与密钥.md",
+    "scripts/agent_token.py",
+    "tests/test_agent_token.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "CHANGELOG.md"
+    ],
+    "removed": [],
+    "at": "2026-12-15T22:29:27+08:00",
+    "by": "doubao-win"
+  },
+  "lease": "missing"
+}
