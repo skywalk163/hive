@@ -1,0 +1,78 @@
+{
+  "task": "T-0916",
+  "agent": "raccoon-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0916",
+  "base": "main",
+  "head": "e6ae79ee76fd95e9e529a89483ccb45047f1097e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-16T18:11:04+08:00",
+  "finished_at": "2026-12-16T19:05:40+08:00",
+  "duration_s": 3276.7,
+  "verify": [
+    {
+      "cmd": "env LIGHT_MERGE=/home/skywalk/dswork/light LIGHTPLUGIN=/home/skywalk/dswork/lightplugin python -m pytest -q tests/test_T0553_*.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    },
+    {
+      "cmd": "env LIGHT_MERGE=/home/skywalk/dswork/light LIGHTPLUGIN=/home/skywalk/dswork/lightplugin python -m pytest -q tests",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    },
+    {
+      "cmd": "/usr/bin/env LIGHT_MERGE=/home/skywalk/dswork/light LIGHTPLUGIN=/home/skywalk/dswork/lightplugin /home/skywalk/.box-agent/box-agent-runtime/runtime/python/bin/python3 scripts/ci_test.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-0916 完成总结\n\n- 修 `stdlib/事件循环.light`：selector 可能把同一 fd 读写拆成两个事件；改为先按 fd 聚合掩码，再固定「读→写」派发，`examples/test_事件循环.light` 补回归锚点。\n- 修 `examples/test_套接字.light`：200KB 大载荷改为发送线程与主线程接收并发，保留多轮 send + 完整载荷判据。\n- 修 `examples/test_进程树接线.light`：`ping -n 30` 改为跨平台 `python -c \"import time; time.sleep(30)\"`，沙箱秒数上限走挂钟超时。\n- 修 `src/沙箱_bwrap.light`：`/tmp` 纳入只读系统视图；read-only 先 `--tmpfs /tmp` 再绑定工作区，并显式 `--chdir`。\n- 修 `tests/test_T0553_沙箱端到端.py`：partial 后端显式豁免 C1；full 档要求 C4 归类为 denial。\n- 验证：全量 `pytest -q tests` 3545 passed / 23 skipped / 1 xfailed / 0 failed；`python scripts/ci_test.py` judge/pytest/smoke 全通过，退出码 0。\n- 风险：本机 bwrap 冒烟因 `/proc/sys/kernel/overflowuid` 缺失不可用，T-0553 bwrap 分支需 CI Ubuntu 复核；FreeBSD E-02 待复核。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_T0553_沙箱端到端.py",
+    "src/沙箱_bwrap.light",
+    "stdlib/事件循环.light",
+    "examples/test_事件循环.light",
+    "examples/test_套接字.light",
+    "examples/test_进程树接线.light",
+    "tests/test_回归.py",
+    "tests/ci_environment_reds.txt",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "examples/test_事件循环.light",
+    "examples/test_套接字.light",
+    "examples/test_进程树接线.light",
+    "src/沙箱_bwrap.light",
+    "stdlib/事件循环.light",
+    "tests/ci_environment_reds.txt",
+    "tests/test_T0553_沙箱端到端.py",
+    "tests/test_回归.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3ee2c8cf55664efba30025528a2b2a28"
+}
