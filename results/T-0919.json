@@ -1,0 +1,56 @@
+{
+  "task": "T-0919",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0919",
+  "base": "main",
+  "head": "ff402b33706a987d7328bca79b77e4f9c0184458",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-16T17:17:00+08:00",
+  "finished_at": "2026-12-16T17:25:31+08:00",
+  "duration_s": 511.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_proof_page.py",
+      "code": 0,
+      "tail": [
+        "............                                                             [100%]",
+        "12 passed in 0.93s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_try_page.py tests/test_report_page.py",
+      "code": 0,
+      "tail": [
+        ".................                                                        [100%]",
+        "17 passed in 1.16s"
+      ]
+    }
+  ],
+  "summary": "# T-0919 · 验卡页时间线补齐 created/claimed（缺则写明数据边界）\n\n判据：`python -m pytest -q tests/test_proof_page.py tests/test_try_page.py tests/test_report_page.py` → **29 passed**。\n\n## 交付\n\n- `scripts/dashboard_api.py`：新增 `card_timeline_scope(card)`（纯函数）+ `TIMELINE_SCOPE_NOTE`；`_handle_card` 在响应里追加 `timeline_scope`：\n  - `created`: `included` / `not_in_snapshot`\n  - `claimed`: `included` / `agent_without_time` / `not_in_snapshot`\n  - `source: \"hive-status+result\"`，`note` 含「不补零、不估时、不拿验收开始时间冒充认领时间」。\n  - 只描述覆盖情况，不推导、不补造时间；不把 `result_agent` 当认领人。\n- `web/proof.html`：新增「数据边界」面板（接口有 `note` 就显示接口的）；时间线缺段时写明「该卡无此段记录（公开快照未含创建时间 / 认领段）」；副标题与 `<title>` 收紧为「一张卡的公开快照」，不再宣称完整「证据链」四段。\n- `tests/test_proof_page.py`：判据新增数据边界要求（缺「数据边界」会红），新增 `card_timeline_scope` 两种输入（全缺 / 有值 / 有 agent 无时刻）与「不再过度宣称」用例；原反例保持。\n- `docs/G6-验卡页.md`：§2 表格 + 新增 §4.1 数据边界；`README.md`、`CHANGELOG.md` 同步。\n\n## 边界\n\n线上 `/api/card/T-0915` 实测缺 `created`、`claim_agent` 为空（认领租约合入后已清理，结果记录里只有验收 `started_at` 而非认领时刻）——按卡面要求不补造时间，改为如实标注数据边界；数据源将来若提供这些字段，页面与 `timeline_scope` 会自动显示为 `included`。",
+  "error": "",
+  "declared_paths": [
+    "web/proof.html",
+    "scripts/dashboard_api.py",
+    "tests/test_proof_page.py",
+    "docs/G6-验卡页.md",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "README.md",
+    "docs/G6-验卡页.md",
+    "scripts/dashboard_api.py",
+    "tests/test_proof_page.py",
+    "web/proof.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "32faaa99040549fbb8fd8722fe0ac8c9",
+  "fence": 1
+}
