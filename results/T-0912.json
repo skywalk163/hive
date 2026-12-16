@@ -1,0 +1,43 @@
+{
+  "task": "T-0912",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0912",
+  "base": "main",
+  "head": "67f8847046f9fbfa3bedcf3a9216f00186c6c7e4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-16T08:49:59+08:00",
+  "finished_at": "2026-12-16T08:56:34+08:00",
+  "duration_s": 395.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_collab_channel.py",
+      "code": 0,
+      "tail": [
+        "........................                                                 [100%]",
+        "24 passed in 52.17s"
+      ]
+    }
+  ],
+  "summary": "# T-0912 · 跨 OPC 签名协作频道：派发/交付/变更全程签名留痕（不登记不算数）\n\n> 分支 `task/T-0912`，仅改本卡 paths 内 4 个新增文件。\n> 验证命令：`python -m pytest -q tests/test_collab_channel.py` → **24 passed**。\n\n## 交付\n\n- `comms/collab.py`：`KIND_COLLAB=30078`、`COLLAB_TYPES`、`ROLES`、`GENESIS`、`new_thread_id`；\n  `build_event`（tags：唯一 `d=collab-<thread>-<seq>` + `hive.collab` / `hive.collab.<type>` / `client` / `p`；content 复用 `events._scan_for_private` 拒收隐私内容）；\n  `verify_event`（验签、kind、d/t/p/client 标签、schema/字段/长度、`agent==pubkey`、`from_party!=to_party`、可选 `agents_by_party` → `agent_not_in_party`）；\n  `CollabLedger`（`append` 链式+状态机校验、`timeline`、`pending_change`、`is_complete`、`export`）；\n  `audit_events`（任意乱序输入按 thread 重建，无 dispatch 的 delivery 报 `missing_dispatch`，无 change_request 的确认报 `missing_change_request`，伪造/篡改判 not ok）。\n- `contracts/collab-event.schema.json`：Nostr 外壳 + content `$defs`，均 `additionalProperties:false`，delivery 必填 64hex `artifact_digest`。\n- `tests/test_collab_channel.py`：24 例，覆盖正向链、变更 accept/reject、篡改、身份冒充、d 槽唯一/替换、状态机各拒绝路径、agents_by_party、audit 乱序/缺失 dispatch/伪造/多 thread 隔离、隐私红线、schema 一致性。\n- `docs/跨OPC签名协作.md`：kind 依据、状态机表、字段表、归属绑定用法、最小示例、audit 分歧证据用法与 non-goals。\n\n## 关键设计点\n\n- 首条必须 `dispatch` 且 `seq=1, prev=GENESIS`；后续 `seq=last+1` 且 `prev==last.id`，重复 id/跳号/分叉一律 `CollabError`。\n- `change_accept`/`change_reject` 只能由未决 `change_request.to_party` 发回 `from_party`，请求方自确认报 `self_confirm_forbidden`。\n- 未改 `comms/envelope.py` / `conversation.py` / `events.py` / `join.py` 任何既有行为，不新增 relay kind。",
+  "error": "",
+  "declared_paths": [
+    "comms/collab.py",
+    "contracts/collab-event.schema.json",
+    "tests/test_collab_channel.py",
+    "docs/跨OPC签名协作.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "comms/collab.py",
+    "contracts/collab-event.schema.json",
+    "docs/跨OPC签名协作.md",
+    "tests/test_collab_channel.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "21117bf684ac489384fa2b97947b1492"
+}
