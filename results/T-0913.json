@@ -1,0 +1,43 @@
+{
+  "task": "T-0913",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0913",
+  "base": "main",
+  "head": "f28a7344ac72939a58821b71635b3c4623168a55",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-16T08:55:33+08:00",
+  "finished_at": "2026-12-16T08:57:50+08:00",
+  "duration_s": 137.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_splits.py",
+      "code": 0,
+      "tail": [
+        "................                                                         [100%]",
+        "16 passed in 1.27s"
+      ]
+    }
+  ],
+  "summary": "# T-0913 · 分润角色绑定：角色—agent—OPC—比例四元组 + 带证据的版本化调权（不碰真实资金）\n\n> 分支 `task/T-0913`，仅改本卡 paths 内 4 个新增文件。\n> 验证命令：`python -m pytest -q tests/test_splits.py` → **16 passed**。\n\n## 交付\n\n- `governance/splits.py`：`SPLIT_SCHEMA` / `ROLES` / `DEFAULT_TEMPLATE_BP`（20/55/15/10，总和 10000）/ `SETTLEMENT_OP=\"split.trigger\"`；\n  `new_plan`（四角色 bindings 必填、比例仅整数 bp 显式拒 bool/float/str、version=1）+ `validate_plan`（schema、deal_id/version/created_at、四角色不重不漏、64hex 公钥、同 agent 不可兼两角色、share_bp 非负整数且总和 10000、history 字段完整）；\n  `adjust_plan`（深拷贝生成 version+1、history 追加 version/changes/reason/evidence_refs/approver/adjusted_at，空理由/空证据/非法 approver/未知角色/总和≠10000 均拒，旧计划不变）；\n  `compute_allocation`（Hamilton 最大余数法，余数相同按 ROLES 顺序破平局，`sum(lines) == base == total_minor`）；\n  CLI `python -m governance.splits validate|calc`。\n- `contracts/split-plan.schema.json`：顶层、`role_binding`、`history_entry` 全部 `additionalProperties:false`。\n- `tests/test_splits.py`：16 例，覆盖默认模板、非法比例/重复角色/同 agent 多角色/同 OPC 多角色、调权与旧对象不变、各类非法调权、分配总额精确、余数分配与平局、JSON 往返、CLI 退出码、schema 一致性。\n- `docs/分润角色绑定.md`：四角色职责表、默认区间与 20/55/15/10 示例、四元组含义、按角色不按 OPC 的理由、版本化调权流程、分配算法、`split.trigger` 与 L3 门禁边界、non-goals。\n\n## 边界\n\n只做分账规则与计算凭证，不执行任何转账/付款/托管/链上结算；未改 policy/gate/permissions/comms/bridge/web。",
+  "error": "",
+  "declared_paths": [
+    "governance/splits.py",
+    "contracts/split-plan.schema.json",
+    "tests/test_splits.py",
+    "docs/分润角色绑定.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "contracts/split-plan.schema.json",
+    "docs/分润角色绑定.md",
+    "governance/splits.py",
+    "tests/test_splits.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "74e3e000ca934d54aeea4aaa069d80ba"
+}

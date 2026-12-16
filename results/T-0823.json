@@ -1,0 +1,52 @@
+{
+  "task": "T-0823",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0823",
+  "base": "main",
+  "head": "92663feeaa8a3c478c687a57da5199741d1918a9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T15:29:57+08:00",
+  "finished_at": "2026-12-13T15:29:57+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python3 scripts/g2_gate.py --selftest",
+      "code": 0,
+      "tail": [
+        "自检：13 项通过，0 项失败"
+      ]
+    },
+    {
+      "cmd": "python3 -m pytest -q tests/test_g2_gate.py",
+      "code": 0,
+      "tail": [
+        "7 passed"
+      ]
+    },
+    {
+      "cmd": "bash scripts/g2_gate.sh --list",
+      "code": 0,
+      "tail": [
+        "1|协议冻结…",
+        "6|新事件审计…"
+      ]
+    }
+  ],
+  "summary": "T-0823 G2 门禁六段串测（bash+python 双入口）：scripts/g2_gate.py（唯一判据，六段，SKIP 不计 PASS，退 0/1/2，FAIL 带断言/复现/复位，--selftest 含三处故意破坏）、scripts/g2_gate.sh（只找解释器 exec 同一判据，缺解释器退 127）、tests/test_g2_gate.py 7 例、docs/G2门禁记录-v0.md、docs/p4-G2门禁.md；实跑 5 PASS/0 FAIL/1 SKIP（无真实卡实录），组状态 machine-pass / human-pending。注：bash/python 双入口跑 --only 1 均退 0（PASS）；整轮六段实跑退 2（1 段 SKIP：无真实卡实录），按 SKIP 政策不算绿。",
+  "error": "",
+  "declared_paths": "scripts/g2_gate.py,scripts/g2_gate.sh,tests/test_g2_gate.py,docs/G2门禁记录-v0.md,docs/p4-G2门禁.md",
+  "changed_files": [
+    "docs/G2门禁记录-v0.md",
+    "docs/p4-G2门禁.md",
+    "scripts/g2_gate.py",
+    "scripts/g2_gate.sh",
+    "tests/test_g2_gate.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": ""
+}

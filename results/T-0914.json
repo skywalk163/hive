@@ -1,0 +1,43 @@
+{
+  "task": "T-0914",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0914",
+  "base": "main",
+  "head": "fc7f65bdccc0b91f5ff5e50b0b3fe98a559b1f44",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-16T08:57:40+08:00",
+  "finished_at": "2026-12-16T09:01:27+08:00",
+  "duration_s": 227.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_readonly_onboarding.py",
+      "code": 0,
+      "tail": [
+        ".................                                                        [100%]",
+        "17 passed in 18.30s"
+      ]
+    }
+  ],
+  "summary": "# T-0914 · 只读协作起步：外部派单进人工中转队列，人批后才允许派给 Worker\n\n> 分支 `task/T-0914`，仅改本卡 paths 内 4 个新增文件。\n> 验证命令：`python -m pytest -q tests/test_readonly_onboarding.py` → **17 passed**；\n> `python -m comms.onboarding --self-test` 已在测试中实测退出 0 并输出 `pending_human → approved → dispatched`。\n\n## 交付\n\n- `comms/onboarding.py`：`MODES` / 8 个原因码 / `OnboardingError(code)`；\n  `ReadOnlyGateway`：`submit_inbound`（`parse_envelope` 失败→`tampered_event`，peer 不在白名单→`peer_not_allowed`，request/delegate 入 `pending_human`，其它类型只记 `observed`，绝不自动派单）、`approve_intake`（仅人钥可签，agent 钥→`approver_not_human`，同一人重复幂等）、`dispatch_to_worker`（read_only 需 approved+有效签名审批；bidirectional 直接放行 `basis=bidirectional`；二次→`already_dispatched`）、`switch_mode`（升级需人钥审批并写 `mode_history`，收紧无需审批）、`export_output`（`build_envelope` 生成签名 result 并记 outbound）、`snapshot`（可 JSON 序列化、不含私钥）；`python -m comms.onboarding --self-test`。\n- `contracts/onboarding.schema.json`：inbox 记录、签名审批、`mode_history` 三段 `$defs` 均 `additionalProperties:false`。\n- `tests/test_readonly_onboarding.py`：17 例，覆盖默认只读/暂存不派单、幂等、空/非白名单 peer、篡改事件、observed 类型、未审批拒派→人批→派一次、agent 钥不能审批、重复审批幂等、单向输出验签、模式升级/收紧与审批、bidirectional 直派、snapshot 无密钥泄漏、schema、self-test CLI。\n- `docs/只读协作起步.md`：三步流程、单向输出、升级条件、原因码表、与 T-0912 协作账本配合方式、non-goals。\n\n## 边界\n\n未改 `comms/envelope.py` / `conversation.py` / `session.py` / `cli.py` 既有行为，不连 relay、不读真实密钥、不改 bridge/web。",
+  "error": "",
+  "declared_paths": [
+    "comms/onboarding.py",
+    "contracts/onboarding.schema.json",
+    "tests/test_readonly_onboarding.py",
+    "docs/只读协作起步.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "comms/onboarding.py",
+    "contracts/onboarding.schema.json",
+    "docs/只读协作起步.md",
+    "tests/test_readonly_onboarding.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c9438fc2f0c24a81bb2cad017fa126c7"
+}

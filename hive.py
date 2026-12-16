@@ -376,6 +376,142 @@ ACCEPT_WINDOW_ENV = "HIVE_ACCEPT_WINDOW_MINUTES"
 NET_TIMEOUT_S = 120.0
 NET_TIMEOUT_ENV = "HIVE_NET_TIMEOUT"
 
+# ---------------------------------------------------------------- 声誉影子（T-0890）
+#
+# 只做对照，不改真实排序：开 `HIVE_REP_SHADOW=1` 时，同一批候选再按声誉排一遍，
+# 把「若按 rep 排会换谁」追加到 ~/.hive/rep-shadow.jsonl。默认关闭且**短路**——
+# 关了就不读盘、不算分、不建对象，避免「先算了再丢掉」的假开销。
+REP_SHADOW_ENV = "HIVE_REP_SHADOW"
+REP_SHADOW_LOG_ENV = "HIVE_REP_SHADOW_LOG"
+REP_SHADOW_SNAPSHOT_ENV = "HIVE_REP_SNAPSHOT"
+REP_SHADOW_BUDGET_MS = 50.0      # 单卡额外耗时上限；超了就降采样
+REP_SHADOW_SAMPLE_EVERY = 10     # 降级后每 N 次采 1 次
+
+
+def rep_shadow_enabled() -> bool:
+    raw = str(os.environ.get(REP_SHADOW_ENV, "") or "").strip().lower()
+    return raw not in ("", "0", "false", "no", "off")
+
+
+def rep_shadow_log_path() -> Path:
+    raw = os.environ.get(REP_SHADOW_LOG_ENV, "").strip()
+    return Path(raw).expanduser() if raw else Path.home() / ".hive" / "rep-shadow.jsonl"
+
+
+def rep_shadow_snapshot_path() -> Path:
+    raw = os.environ.get(REP_SHADOW_SNAPSHOT_ENV, "").strip()
+    return Path(raw).expanduser() if raw else Path.home() / ".hive" / "rep-snapshot.json"
+
+
+def mask_agent(name: str) -> str:
+    """沿用 hiveteam `public_projection` 的脱敏口径：blake2b-8 取前 6 位十六进制。
+
+    写盘前就换掉，不靠事后过滤——日志一旦落盘就被备份走了。
+    """
+    text = str(name or "").strip()
+    if not text:
+        return ""
+    return "agent-" + hashlib.blake2b(text.encode("utf-8"), digest_size=8).hexdigest()[:6]
+
+
+def load_rep_scores(path: Path | None = None) -> dict:
+    """读 hiveteam 侧的声誉快照（只读，不在 hive 里存第二份真源）。
+
+    认两种形状：`{"agents": {"<name>": {"score": 12}}}`（rep_replay --details-out 的产物），
+    以及更早的 `{"agents": {"<name>": 12}}`。读不到就是空表，影子会如实记 `no-snapshot`。
+    """
+    target = path or rep_shadow_snapshot_path()
+    try:
+        doc = json.loads(Path(target).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    scores: dict = {}
+    for name, row in (doc.get("agents") or {}).items():
+        if isinstance(row, dict):
+            try:
+                scores[str(name)] = int(row.get("score") or row.get("reputation") or 0)
+            except (TypeError, ValueError):
+                scores[str(name)] = 0
+        elif isinstance(row, (int, float)):
+            scores[str(name)] = int(row)
+    return scores
+
+
+def rep_shadow_pick(cands, scores: dict, planned: dict) -> str | None:
+    """按声誉排的「影子赢家」：分数高的先，同分再看负载、名字（与真实排序同口径）。"""
+    if not cands:
+        return None
+    return sorted(cands, key=lambda n: (-scores.get(n, 0), planned.get(n, 0), n))[0]
+
+
+class RepShadow:
+    """派单里的对照记录器。它**只写日志**，返回值不回灌到真实选择。"""
+
+    def __init__(self, scores: dict | None = None, path: Path | None = None,
+                 budget_ms: float = REP_SHADOW_BUDGET_MS):
+        self.scores = load_rep_scores() if scores is None else dict(scores)
+        self.path = Path(path) if path else rep_shadow_log_path()
+        self.budget_ms = budget_ms
+        self.total = 0
+        self.changed = 0
+        self.sampled = 0
+        self.degraded = False
+        self._tick = 0
+
+    def _append(self, row: dict) -> None:
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with open(self.path, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except OSError:
+            pass  # 日志写不进去不能拖垮派单
+
+    def note(self, tid: str, cands, real: str, planned: dict) -> dict:
+        self.total += 1
+        self._tick += 1
+        if self.degraded and self._tick % REP_SHADOW_SAMPLE_EVERY != 0:
+            return {"sampled": False, "changed": False}
+        started = time.perf_counter()
+        shadow = rep_shadow_pick(cands, self.scores, planned)
+        cost_ms = (time.perf_counter() - started) * 1000.0
+        changed = bool(shadow and shadow != real)
+        reason = "no-snapshot"
+        if self.scores:
+            reason = "score real=%d shadow=%d" % (
+                self.scores.get(real, 0), self.scores.get(shadow or "", 0))
+        self._append({
+            "ts": iso(),
+            "tid": tid,
+            "real_pick": mask_agent(real),
+            "shadow_pick": mask_agent(shadow) if shadow else "",
+            "changed": changed,
+            "reason": reason,
+            "candidates": [{"agent": mask_agent(n), "score": self.scores.get(n, 0)} for n in cands],
+        })
+        self.sampled += 1
+        if changed:
+            self.changed += 1
+        if cost_ms > self.budget_ms and not self.degraded:
+            self.degraded = True
+            self._append({
+                "ts": iso(), "kind": "degraded",
+                "cost_ms": round(cost_ms, 3),
+                "reason": "单卡额外耗时超预算 %.0fms，改为每 %d 次采 1 次"
+                          % (self.budget_ms, REP_SHADOW_SAMPLE_EVERY),
+            })
+        return {"sampled": True, "changed": changed, "cost_ms": round(cost_ms, 3)}
+
+    def stats(self) -> dict:
+        return {
+            "enabled": True,
+            "total": self.total,
+            "sampled": self.sampled,
+            "changed": self.changed,
+            "changed_rate": round(self.changed / self.sampled, 4) if self.sampled else None,
+            "degraded": self.degraded,
+            "log": str(self.path),
+        }
+
 # claim 抢锁失败后的带抖动指数退避（T-0146）。
 #
 # 非快进拒绝仍是 claim 原子性的唯一来源（绝不加 --force）；这里只决定「失败之后」
@@ -3569,9 +3705,34 @@ def parse_card_text(text: str, source: str = "<card>"):
         raise HiveError(f"{path} frontmatter 没有结束标记")
     head, body = text[4:end], text[end + 5:]
     data: dict = {}
-    key = None
+    key = None    # 当前顶层键：后面的列表项或二级块都挂在它下面
+    sub = None    # 二级块里的子键（`debate:` 这类块）
     for lineno, line in enumerate(head.splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        stripped = line.strip()
+        # 二级块（T-0817）：`debate:` 下挂 roles / max_rounds 这种子键。
+        # 只对「顶层键是空列表、或已经是 dict」生效 —— 历史卡面里 paths: 之类的
+        # 标量列表项同样两空格缩进，不能混进来。
+        if indent >= 2 and key and not stripped.startswith("- "):
+            parent = data.get(key)
+            if isinstance(parent, dict) or (isinstance(parent, list) and not parent):
+                if not isinstance(parent, dict):
+                    data[key] = parent = {}
+                if ":" not in stripped:
+                    raise HiveError(f"{path}:{lineno} 块内无法解析: {line!r}")
+                k2, v2 = stripped.split(":", 1)
+                k2, v2 = k2.strip(), v2.strip()
+                if not v2 or v2 == "[]":
+                    parent[k2], sub = [], k2
+                else:
+                    parent[k2], sub = _scalar(v2), None
+                continue
+        if indent >= 2 and stripped.startswith("- ") and isinstance(data.get(key), dict):
+            if sub is None or not isinstance(data[key].get(sub), list):
+                raise HiveError(f"{path}:{lineno} 块内列表项没有归属: {line!r}")
+            data[key][sub].append(_unquote(stripped[2:]))
             continue
         if line.startswith("  - ") or line.startswith("- "):
             if key is None or not isinstance(data.get(key), list):
@@ -4036,6 +4197,17 @@ def write_card(path: Path, data: dict, body: str) -> None:
     lines = ["---"]
 
     def _emit(k: str, v) -> None:
+        # 二级块（T-0817）：`debate:` 这类结构，只支持两层 —— 子键是标量或
+        # 标量列表。卡面语法到此为止，再深就明确报错，不做「猜缩进」。
+        if isinstance(v, dict):
+            lines.append(f"{k}:")
+            for k2, v2 in v.items():
+                if isinstance(v2, list):
+                    lines.append(f"  {k2}:")
+                    lines.extend(f"    - {_fmt_scalar(x)}" for x in v2)
+                else:
+                    lines.append(f"  {k2}: {_fmt_scalar(v2)}")
+            return
         if isinstance(v, list):
             if not v:
                 lines.append(f"{k}:")
@@ -6024,6 +6196,8 @@ class Hive:
         ready = still_ready
         ready.sort(key=lambda c: (PRIORITY_ORDER.get(c.get("priority"), 9), c["id"]))
 
+        # T-0890：声誉影子。开关关着就是 None，逐卡零开销（不读盘、不算分）。
+        shadow = RepShadow() if rep_shadow_enabled() else None
         plan: list[tuple[dict, str, str]] = []
         skipped: list[tuple[str, str]] = []
         planned = dict(load)
@@ -6154,6 +6328,11 @@ class Hive:
             if not cands:
                 seen: list[str] = []
                 # 原因三分（T-0803）：每条都直接回答「这张卡是不是永远派不出去」。
+                # T-0821：能力没机器认领、但有技能承担时，直接给出技能 id/版本/指纹，
+                # 不然人只能看到「能力缺失」，不知道仓库里其实已经有这个能力包。
+                _hint = skill_hint_for(self, list(unknown_needs or []) + list(cap_lacked or []))
+                if _hint:
+                    seen.append(_hint)
                 if unknown_needs:
                     seen.append(
                         f"能力缺失：无机器声明该能力 {', '.join(unknown_needs)}"
@@ -6188,6 +6367,8 @@ class Hive:
             cands.sort(key=lambda n: (planned.get(n, 0),
                                       0 if c.get("agent") == n else 1, n))
             name = cands[0]
+            if shadow is not None:
+                shadow.note(c["id"], list(cands), name, dict(planned))
             max_agent = int(agents[name].get("max_concurrency") or 1)
             reason = (f"能力匹配；仓匹配（{repo}）；"
                       f"负载 {planned.get(name, 0)}/{max_agent}；"
@@ -6205,6 +6386,7 @@ class Hive:
                            + [{"task": t, "reason": r} for t, r in ttl_cached],
                 "max_per_repo": max_per_repo,
                 "applied": bool(apply),
+                "rep_shadow": shadow.stats() if shadow is not None else {"enabled": False},
             }, ensure_ascii=False, indent=2))
             return
 
@@ -7940,6 +8122,7 @@ class Hive:
             "duration_s": round(duration, 1), "verify": verify, "summary": summary,
             "error": error,
             "declared_paths": card.get("paths") or [],
+            "skills": skills_for_card(self, card),
             "changed_files": changed, "out_of_paths": oop,
             "allow_outside_paths": allow_outside,
             "outside_allow_used": outside_allow_used,
@@ -12844,6 +13027,214 @@ def cmd_unblock(args) -> None:
     Hive(args.dir).cmd_unblock(args.task, args.reason or "", who="controller")
 
 
+# --------------------------------------------------------------------------- #
+# 辩论卡型与轮次调度（T-0817）
+# --------------------------------------------------------------------------- #
+# 这里只做调度：卡能被声明成辩论卡、按角色顺序推轮次、把调度态记在卡面。
+# 不做裁决（归人）、不发事件、不写 results/<tid>/debate.jsonl（T-0818 独占）、
+# 不碰 claim/lease/land 任何路径。
+#
+# 辩论态一律写独立字段（debate_state / debate_round / ...），**不进 state**：
+# 既有监听器、看板、dispatch 都按 state 判活，混进一个新的 debating 态会被
+# 当成未知状态处理。默认关闭：HIVE_DEBATE 不为真值时 `hive debate *` 直接
+# 拒绝，卡面与没有这个功能时逐字相同。
+
+DEBATE_ENV = "HIVE_DEBATE"
+DEBATE_ROLES = ("proposer", "challenger", "synthesizer", "judge")
+# 推轮次时只数发言角色：judge 是裁决位，归人，不开轮。
+DEBATE_SPEAKING_ROLES = ("proposer", "challenger", "synthesizer")
+DEBATE_STATES = ("ready", "debating", "judged", "blocked")
+DEBATE_REF_PREFIXES = ("commit:", "test:", "fixture:")
+
+
+def debate_enabled() -> bool:
+    """HIVE_DEBATE 开关（默认关）。只认显式真值，拼错等于没开。"""
+    return (os.environ.get(DEBATE_ENV) or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _vtuple(v: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", v or ""))
+
+
+def debate_min_version() -> str:
+    """辩论卡型所需的最低 hive 版本（协调仓 release.json 的 debate_min_version）。
+
+    给 T-0818 判兼容用：hiveteam 在投影辩论事件前先比这个值。
+    读不到/坏了就回落到当前 VERSION —— 能跑这份代码就说明版本够。
+    """
+    try:
+        rel = json.loads((Path(__file__).resolve().parent / RELEASE_FILE)
+                         .read_text(encoding="utf-8"))
+        need = str(rel.get("debate_min_version") or "").strip()
+    except (OSError, ValueError):
+        need = ""
+    return need or VERSION
+
+
+def debate_version_gate() -> None:
+    """版本不够就明确拒绝并给出所需版本，不做「旧版本静默兼容」。"""
+    need = debate_min_version()
+    if _vtuple(VERSION) < _vtuple(need):
+        raise HiveError(f"辩论卡型需要 hive >= {need}，当前 {VERSION}；"
+                        "请先关掉本功能或升级 hive 再试")
+
+
+def debate_spec(card: dict, tid: str) -> tuple:
+    """取卡面的 debate 块并校验，返回 (块, 角色顺序)。"""
+    block = card.get("debate")
+    if not isinstance(block, dict) or not block:
+        raise HiveError(f"{tid} 不是辩论卡：卡面没有 debate 块"
+                        "（需要 roles / max_rounds / require_evidence）")
+    roles = [r.strip() for r in str(block.get("roles") or "").split(",") if r.strip()]
+    if not roles:
+        raise HiveError(f"{tid} 的 debate.roles 为空，不知道该按谁的顺序推轮次")
+    unknown = [r for r in roles if r not in DEBATE_ROLES]
+    if unknown:
+        raise HiveError(f"{tid} 的 debate.roles 含未知角色 {unknown}"
+                        f"（合法值：{', '.join(DEBATE_ROLES)}）")
+    return block, roles
+
+
+def debate_state(card: dict) -> str:
+    return str(card.get("debate_state") or "ready")
+
+
+def _debate_save(hive, tid: str, card: dict, msg: str) -> None:
+    hive.save_card(card)
+    # 协调仓没有 origin（测试仓/离线副本）就只写本地卡面：辩论是调度态，
+    # 不值得为了一次收口失败把合法推进判成错误。
+    if git(["remote", "get-url", "origin"], hive.dir, check=False).returncode == 0:
+        hive.commit_and_push(msg, hive._card_commit_paths(tid))
+    else:
+        log(f"{tid}: 辩论态已写卡面（协调仓没有 origin，未收口）")
+
+
+def _debate_blocked(hive, tid: str, card: dict, reason: str) -> None:
+    card["debate_state"] = "blocked"
+    card["debate_blocked_reason"] = reason
+    _debate_save(hive, tid, card, f"debate blocked {tid}: {reason}")
+    print(f"{tid}: 辩论卡进 blocked —— {reason}")
+
+
+def cmd_debate_open(hive, args) -> None:
+    tid = args.task
+    card = hive.card(tid)
+    block, roles = debate_spec(card, tid)
+    state = debate_state(card)
+    if state == "debating":
+        raise HiveError(f"{tid} 已在辩论中（第 {card.get('debate_round')} 轮）；"
+                        f"要重开先 hive debate close {tid}")
+    if state == "judged":
+        raise HiveError(f"{tid} 已裁决（{card.get('debate_verdict') or '无说明'}）；"
+                        "裁决不可重开，换一张卡")
+    speakers = {}
+    for r in DEBATE_ROLES:
+        name = (getattr(args, r, "") or "").strip()
+        if name:
+            speakers[r] = name
+    # judge 是裁决位、归人，可以空缺；发言角色缺一个就打不开。
+    missing = [r for r in roles if r in DEBATE_SPEAKING_ROLES and r not in speakers]
+    if missing:
+        _debate_blocked(hive, tid, card,
+                        f"缺角色：{', '.join(missing)}"
+                        f"（补 {' '.join('--' + r for r in missing)} 后重开）")
+        return
+    # blocked → open 是「补齐后续跑」：不动已有轮次与发言记录。
+    card["debate_state"] = "debating"
+    card["debate_round"] = int(card.get("debate_round") or 0) or 1
+    card["debate_speakers"] = ";".join(f"{r}={speakers[r]}" for r in roles if r in speakers)
+    card.pop("debate_blocked_reason", None)
+    _debate_save(hive, tid, card,
+                 f"debate open {tid}: 第 {card['debate_round']} 轮，角色 {card['debate_speakers']}")
+    print(f"{tid}: 辩论开始（第 {card['debate_round']} 轮；"
+          f"max_rounds={block.get('max_rounds') or 5}；"
+          f"角色 {card['debate_speakers']}）")
+
+
+def cmd_debate_say(hive, args) -> None:
+    """一次发言 = 一条调度记录。不签名、不发事件、不判对错。"""
+    tid = args.task
+    card = hive.card(tid)
+    block, roles = debate_spec(card, tid)
+    if debate_state(card) != "debating":
+        raise HiveError(f"{tid} 的状态是 {debate_state(card)}，不在辩论中；"
+                        f"先 hive debate open {tid}")
+    role = (args.role or "").strip()
+    if role not in roles:
+        raise HiveError(f"{tid} 没有角色 {role!r}（卡面 roles：{', '.join(roles)}）")
+    if role not in DEBATE_SPEAKING_ROLES:
+        raise HiveError(f"{tid}: {role} 不是发言角色（{'/'.join(DEBATE_SPEAKING_ROLES)}）；"
+                        "裁决用 hive debate close --role " + role)
+    cur = int(card.get("debate_round") or 1)
+    want = int(args.round or 0) or cur
+    if want != cur:
+        raise HiveError(f"{tid} 当前是第 {cur} 轮，收到第 {want} 轮的发言"
+                        "（轮次乱序，这次 say 被拒绝）")
+    logs = card.get("debate_log")
+    logs = logs if isinstance(logs, list) else []
+    if any(e.startswith(f"r{cur}|{role}|") for e in logs):
+        raise HiveError(f"{tid} 第 {cur} 轮的 {role} 已经发过言了，一张卡一轮一角色只说一次")
+    max_rounds = int(block.get("max_rounds") or 5)
+    if cur > max_rounds:
+        _debate_blocked(hive, tid, card, f"超出 max_rounds={max_rounds}（已到第 {cur} 轮）")
+        return
+    claims = [c.strip() for c in (args.claims or "").split(",") if c.strip()]
+    refs = [r.strip() for r in (args.refs or "").split(",") if r.strip()]
+    budget = int(block.get("max_chars") or 0)
+    total = sum(len(x) for x in claims) + sum(len(x) for x in refs)
+    if budget and total > budget:
+        _debate_blocked(hive, tid, card, f"预算超限：{total} 字 > max_chars={budget}")
+        return
+    if block.get("require_evidence", True) is not False and not refs:
+        _debate_blocked(hive, tid, card,
+                        f"{role} 的发言没有引用（require_evidence: true，"
+                        f"引用前缀 {'/'.join(DEBATE_REF_PREFIXES)}）")
+        return
+    bad = [r for r in refs if not r.startswith(DEBATE_REF_PREFIXES)]
+    if bad:
+        _debate_blocked(hive, tid, card,
+                        f"引用非法：{bad}（合法前缀 {'/'.join(DEBATE_REF_PREFIXES)}）")
+        return
+    logs.append(f"r{cur}|{role}|{','.join(claims)}|{','.join(refs)}")
+    card["debate_log"] = logs
+    spoke = {e.split("|")[1] for e in logs if e.startswith(f"r{cur}|")}
+    needed = [r for r in roles if r in DEBATE_SPEAKING_ROLES]
+    if needed and all(r in spoke for r in needed):
+        card["debate_round"] = cur + 1
+    _debate_save(hive, tid, card,
+                 f"debate say {tid} r{cur} {role}: {','.join(claims) or '(无主张)'}")
+    nxt = card.get("debate_round")
+    extra = f"，进第 {nxt} 轮" if nxt != cur else "，本轮还没齐"
+    print(f"{tid}: 记下第 {cur} 轮 {role} 的发言{extra}")
+
+
+def cmd_debate_close(hive, args) -> None:
+    tid = args.task
+    card = hive.card(tid)
+    debate_spec(card, tid)
+    if debate_state(card) != "debating":
+        raise HiveError(f"{tid} 的状态是 {debate_state(card)}，不在辩论中；只有 debating 才能裁决")
+    reason = (args.reason or "").strip()
+    if not reason:
+        raise HiveError(f"{tid}: 裁决定论必须写 --reason（裁决归人，hive 只记录）")
+    who = (args.role or "controller").strip()
+    card["debate_state"] = "judged"
+    card["debate_verdict"] = f"{iso()} by {who}: {reason}"
+    _debate_save(hive, tid, card, f"debate close {tid} by {who}: {reason}")
+    print(f"{tid}: 已裁决 —— {card['debate_verdict']}")
+
+
+def cmd_debate(args) -> None:
+    if not debate_enabled():
+        raise HiveError(f"辩论功能默认关闭：设置 {DEBATE_ENV}=1（true/yes/on 亦可）后"
+                        f"再用 hive debate（需要 hive >= {debate_min_version()}）")
+    debate_version_gate()
+    hive = Hive(args.dir)
+    handlers = {"open": cmd_debate_open, "say": cmd_debate_say,
+                "close": cmd_debate_close}
+    handlers[args.action](hive, args)
+
+
 def cmd_close(args) -> None:
     done = None
     if getattr(args, "as_done", False):
@@ -13574,6 +13965,231 @@ def cmd_dash(args) -> int:
     return rc
 
 
+# --------------------------------------------------------------- 技能注册表（T-0821）
+#
+# 技能包（skills/<id>/skill.json）的**唯一来源是 hiveteam 仓**，hive 只读不复制，
+# 避免两份 manifest 慢慢漂移。这里只做三件事：读、按能力匹配、把「用了哪个技能
+# 哪个版本」记进结果。执行技能不在这里（归 hiveteam 的 runtime/skill_runner.py）。
+
+SKILL_REPO = "hiveteam"
+SKILL_MANIFEST = "skill.json"
+
+
+def skills_dir_of(hive) -> Path | None:
+    """定位 hiveteam 仓的 skills/。解析不出唯一路径时返回 None，不猜。"""
+    try:
+        info = (hive.resolve_repos() or {}).get(SKILL_REPO) or {}
+    except Exception:                      # 解析器缺失/仓库没登记
+        return None
+    path = info.get("path")
+    if not path:
+        return None
+    root = Path(str(path)) / "skills"
+    return root if root.is_dir() else None
+
+
+def skill_hash(manifest: Path) -> str:
+    """技能指纹：manifest 字节的 sha256 前 12 位。改一个字节就换指纹。"""
+    import hashlib
+    return hashlib.sha256(manifest.read_bytes()).hexdigest()[:12]
+
+
+def load_skills(root: Path | None) -> list[dict]:
+    """读全部技能；坏 manifest 单独记 error，不拖垮整张列表。"""
+    out: list[dict] = []
+    if not root:
+        return out
+    for d in sorted(root.iterdir()):
+        mf = d / SKILL_MANIFEST
+        if not mf.is_file():
+            continue
+        try:
+            data = json.loads(mf.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            out.append({"id": d.name, "error": f"manifest 解析失败：{exc}",
+                        "capabilities": [], "_dir": str(d)})
+            continue
+        if not isinstance(data, dict):
+            out.append({"id": d.name, "error": "manifest 不是对象", "capabilities": [],
+                        "_dir": str(d)})
+            continue
+        data["_dir"] = str(d)
+        data["_manifest"] = str(mf)
+        try:
+            data["_hash"] = skill_hash(mf)
+        except OSError as exc:
+            data["_hash"] = ""
+            data["error"] = f"读不到 manifest：{exc}"
+        out.append(data)
+    return out
+
+
+def skill_record(skill: dict) -> dict:
+    return {"id": skill.get("id") or "", "version": str(skill.get("version") or ""),
+            "hash": skill.get("_hash") or ""}
+
+
+def skill_match(needs, skills) -> tuple[dict, list]:
+    """卡面 needs → 技能能力。精确匹配，不做「名字相近」的猜测。
+
+    返回 (matched, unmatched)：matched 是 {need: skill}，unmatched 是没被任何技能
+    声明的 need。unmatched 不等于「不可派」——普通能力词（code/python）由 agent
+    的 abilities 覆盖，这里的判定只回答「有没有技能能承担它」。
+    """
+    matched: dict = {}
+    unmatched: list = []
+    for need in [str(n).strip() for n in (needs or []) if str(n).strip()]:
+        hit = [s for s in (skills or [])
+               if need in (s.get("capabilities") or []) and not s.get("error")]
+        if hit:
+            matched[need] = hit[0]
+        else:
+            unmatched.append(need)
+    return matched, unmatched
+
+
+def skills_for_card(hive, card: dict) -> list[dict]:
+    matched, _ = skill_match(card.get("needs") or [], load_skills(skills_dir_of(hive)))
+    return [skill_record(s) for s in matched.values()]
+
+
+def skill_hint_for(hive, needs) -> str:
+    """派单失败时的技能线索：这个能力其实有技能能承担，只是没有机器登记。
+
+    只回答「有没有技能」，不承诺「派人就能跑」；没有技能认领时返回空串，
+    照旧由原有「能力缺失 / 仓不匹配」那几条原因说话。
+    """
+    try:
+        skills = load_skills(skills_dir_of(hive))
+    except Exception:
+        return ""
+    matched, _ = skill_match(needs or [], skills)
+    if not matched:
+        return ""
+    parts = [f"{need} -> {s.get('id')}@{s.get('version')}(hash={s.get('_hash')})"
+             for need, s in matched.items()]
+    return ("技能线索：" + "；".join(parts)
+            + "。技能已注册但本机没有 agent 声明对应能力，"
+              "派单前先让该 agent 的 abilities 覆盖它")
+
+
+def _skills_or_fail(hive) -> tuple[Path, list]:
+    root = skills_dir_of(hive)
+    if root is None:
+        raise HiveError(
+            f"找不到 {SKILL_REPO} 仓的 skills/：先 `hive repo list` 确认该仓路径，"
+            f"或用 `hive repo bind {SKILL_REPO} <路径>` 绑定")
+    return root, load_skills(root)
+
+
+def cmd_skill(args) -> None:
+    action = args.action
+    h = Hive(args.dir)
+    root, skills = _skills_or_fail(h)
+    if action == "list":
+        if not skills:
+            print(f"{root} 下没有技能")
+            return
+        for s in skills:
+            if s.get("error"):
+                print(f"  ! {s['id']}: {s['error']}")
+                continue
+            caps = ",".join(s.get("capabilities") or [])
+            print(f"  {s['id']}@{s.get('version')}  [{caps}]  hash={s.get('_hash')}")
+        return
+
+    if action == "show":
+        hit = [s for s in skills if s.get("id") == args.name]
+        if not hit:
+            raise HiveError(f"没有这个技能：{args.name}")
+        s = hit[0]
+        if s.get("error"):
+            raise HiveError(f"{args.name}: {s['error']}")
+        print(f"id:          {s.get('id')}")
+        print(f"version:     {s.get('version')}")
+        print(f"hash:        {s.get('_hash')}")
+        print(f"capabilities:{','.join(s.get('capabilities') or [])}")
+        print(f"owner:       {s.get('owner')}")
+        print(f"tools:       {','.join(s.get('required_tools') or [])}")
+        print(f"dir:         {s.get('_dir')}")
+        return
+
+    if action == "search":
+        q = (args.query or "").strip().lower()
+        rows = []
+        for s in skills:
+            if s.get("error"):
+                continue
+            if args.capability and args.capability not in (s.get("capabilities") or []):
+                continue
+            if args.owner and args.owner != s.get("owner"):
+                continue
+            if q and q not in json.dumps(s, ensure_ascii=False).lower():
+                continue
+            rows.append(s)
+        if not rows:
+            print("没有匹配的技能（按能力/owner/关键词过滤后为空）")
+            return
+        for s in rows:
+            print(f"  {s['id']}@{s.get('version')}  hash={s.get('_hash')}")
+        return
+
+    if action == "verify":
+        script = Path(str((h.resolve_repos() or {}).get(SKILL_REPO, {}).get("path") or "")) / "scripts" / "validate_skills.py"
+        if not script.is_file():
+            raise HiveError(f"找不到 {script}；技能校验器在 hiveteam 仓，先确认仓路径")
+        rc = subprocess.run([sys.executable, str(script)],
+                            cwd=str(script.parent.parent)).returncode
+        print("技能注册表校验通过" if rc == 0 else "技能注册表校验失败")
+        raise SystemExit(rc)
+
+    if action == "match":
+        needs = [x.strip() for x in (args.needs or "").split(",") if x.strip()]
+        matched, unmatched = skill_match(needs, skills)
+        for need in needs:
+            if need in matched:
+                s = matched[need]
+                print(f"  {need} -> {s['id']}@{s.get('version')} (hash={s.get('_hash')})")
+            else:
+                print(f"  {need} -> 无技能声明该能力（按 agent abilities 走普通派单）")
+        if args.strict and unmatched:
+            raise SystemExit(2)
+        return
+
+    raise HiveError(f"未知 skill 动作：{action}")
+
+
+def cmd_whoami(args) -> None:
+    h = Hive(args.dir)
+    host = current_host()
+    print(f"host:  {host}")
+    agents = []
+    try:
+        agents = list(h.agents().keys())
+    except Exception:
+        agents = []
+    # 只报本机的 agent：协调仓里躺着全集群的登记，别人的 abilities 与本机无关。
+    local = [n for n in agents if agent_host(agent_cfg_or_empty(h, n)) == host]
+    if not local:
+        print(f"本机（{host}）没有登记 agent，先 `hive agent add`")
+    for name in local:
+        cfg = agent_cfg_or_empty(h, name)
+        abilities = sorted(set((cfg.get("abilities") or []) + (cfg.get("capabilities") or [])))
+        repos = sorted((cfg.get("repos") or {}).keys())
+        print(f"agent: {name}")
+        print(f"  abilities: {', '.join(abilities) or '-'}")
+        print(f"  repos:     {', '.join(repos) or '-'}")
+        if args.skills:
+            root = skills_dir_of(h)
+            skills = load_skills(root)
+            covered = [s for s in skills if not s.get("error")
+                       and set(s.get("capabilities") or []) & set(abilities)]
+            if not covered:
+                print("  skills:    本机 abilities 没有覆盖任何已注册技能")
+            else:
+                for s in covered:
+                    print(f"  skills:    {s['id']}@{s.get('version')} (hash={s.get('_hash')})")
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="hive", description="多机 AI Agent 协同任务总线")
     p.add_argument("--dir", default=os.environ.get("HIVE_DIR", "."),
@@ -13881,6 +14497,39 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("task")
     s.add_argument("--reason", default="")
     s.set_defaults(func=cmd_unblock)
+
+    s = sub.add_parser("skill", help="技能注册表：列出/查看/搜索/校验/按能力匹配（读 hiveteam/skills）")
+    s.add_argument("action", choices=["list", "show", "search", "verify", "match"])
+    s.add_argument("name", nargs="?", default="", help="show：技能 id")
+    s.add_argument("--query", default="", help="search：关键词（匹配 id/描述/capability）")
+    s.add_argument("--capability", default="", help="search：只列声明了该能力的技能")
+    s.add_argument("--owner", default="", help="search：按 owner 过滤")
+    s.add_argument("--needs", default="", help="match：逗号分隔的能力清单，如 contract,release")
+    s.add_argument("--strict", action="store_true",
+                   help="match：有 need 没技能认领时退出 2（给门禁用）")
+    s.set_defaults(func=cmd_skill)
+
+    s = sub.add_parser("whoami", help="这台机器是谁：host / agent / abilities / 技能覆盖")
+    s.add_argument("--skills", action="store_true", help="附带技能覆盖（读 hiveteam/skills）")
+    s.set_defaults(func=cmd_whoami)
+
+    s = sub.add_parser("debate", help="辩论卡型与轮次调度（默认关闭，HIVE_DEBATE=1 开启）")
+    s.add_argument("action", choices=["open", "say", "close"],
+                   help="open 开辩 / say 发言 / close 裁决")
+    s.add_argument("task")
+    s.add_argument("--role", default="",
+                   help="say：发言角色（必须在卡面 debate.roles 里）；close：裁决人")
+    s.add_argument("--round", type=int, default=0,
+                   help="say：轮次（默认当前轮，乱序会被拒绝）")
+    s.add_argument("--claims", default="", help="say：主张，逗号分隔")
+    s.add_argument("--refs", default="",
+                   help="say：引用，逗号分隔，前缀 commit:/test:/fixture:")
+    s.add_argument("--reason", default="", help="close：结论与理由（必填）")
+    s.add_argument("--proposer", default="")
+    s.add_argument("--challenger", default="")
+    s.add_argument("--synthesizer", default="")
+    s.add_argument("--judge", default="")
+    s.set_defaults(func=cmd_debate)
 
     # —— 跨机留言（看板聊天框的命令行入口）——
     s = sub.add_parser("chat", help="跨机留言：给某张卡/某个 agent/所有人留话，或读别人留的")

@@ -1,0 +1,44 @@
+{
+  "task": "T-0855",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0855",
+  "base": "main",
+  "head": "1a251442feeceff2ec93edcb51434a9ba25797e8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T12:21:58+08:00",
+  "finished_at": "2026-12-14T12:29:04+08:00",
+  "duration_s": 426.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_T0855_pkg_install_safety.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/unit/test_T0855_pkg_install_safety.py::test_本地安装_正常包名成功",
+        "0.01s setup    tests/unit/test_T0855_pkg_install_safety.py::test_包名白名单拒绝穿越与控制字符[..]",
+        "",
+        "(9 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "54 passed in 4.13s"
+      ]
+    }
+  ],
+  "summary": "# T-0855 包安装安全\n\n## 做了什么\n1. 包名白名单 `_校验包名`：拒空串/超长(>100)/首尾空白/`/`、`\\`、`..`、绝对路径、盘符、`~`、控制字符、非常规字符；放行中文名。\n2. 目录推导统一走 `_包安装目录`：白名单 + `resolve()` 边界双保险，越界抛 ValueError。四处原本直接拼 `DEFAULT_INSTALL / name` 的点（cmd_install 入口、cmd_info/cmd_metadata 读取、cmd_remove 卸载、_install_dependencies、_install_local、_remote_install）全部改用它；`cmd_remove` 同样被穿越穿越过，已一并收口。\n3. 远程 sha256 硬判：`_remote_install` 下载后先比对 sha256，不匹配或服务端未给 sha256 一律 rc=1；解压先进 `.staging-*` 暂存目录，成功才 move 到正式目录，失败清理不留半装。\n4. `_安全解压`：逐成员拒绝绝对路径、盘符、`..`、resolve 越界，再 extractall。\n5. `DEFAULT_INSTALL` 改为 `~/.light/packages`，新增 `LEGACY_INSTALL`；`_安装根目录()` 在旧目录非空且新目录不存在时一次性 rename 迁移（搬不动只提示）。`.gitignore` 补 `contrib/installed/`。\n\n## 验证\n- 验收命令 `python -m pytest -q tests/unit/test_T0855_pkg_install_safety.py` → 54 passed。\n- CLI 实测（隔离 HOME）：`install .. / ../.. / /etc / a/b` 全部 rc=2 且明确报错，fixture 里 `contrib/victim.txt`、`contrib/installed/` 完好。\n- 反跑有牙：把 `_校验包名` 改成 `return True, ''` → 23 failed / 31 passed（路径边界仍拦住部分，属预期纵深防御）；恢复后 54 passed。\n- 回归：`tests/unit/test_R137_install_publish.py` 17 passed；v4_1/root_module/module_system_v4 三文件 68 passed 3 skipped。\n- 正常本地安装（隔离 HOME）落 `~/.light/packages/测试包/`，`list` 正常；装包后 `git status` 仍干净。\n\n## 遗留风险\n- 本地注册表仍写 `contrib/registry.json`（被 `*.json` 忽略，不影响 git status），未在本卡迁到 `~/.light/registry`——属目录整体迁移的下一刀，本卡允许路径只到 `.gitignore`。\n- `registry/registry.json` 20 个包补 sha256 属 T-0856；本卡只把客户端改成「没 sha256 就拒装」。",
+  "error": "",
+  "declared_paths": [
+    "src/lightpkg.py",
+    "tests/unit/test_T0855_pkg_install_safety.py",
+    ".gitignore"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".gitignore",
+    "src/lightpkg.py",
+    "tests/unit/test_T0855_pkg_install_safety.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4d4f048e2efb4b9587fa877edd1e9079"
+}

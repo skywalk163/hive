@@ -1,0 +1,64 @@
+{
+  "task": "T-0861",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0861",
+  "base": "main",
+  "head": "b1b1740afddd697fe495e0c636361644620a377f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T16:34:09+08:00",
+  "finished_at": "2026-12-14T16:38:45+08:00",
+  "duration_s": 276.2,
+  "verify": [
+    {
+      "cmd": "python tools/ci/doc_numbers.py --check",
+      "code": 0,
+      "tail": [
+        "[doc_numbers] OK stdlib 顶层=119 含子目录=124 诊断码=49 版本=0.4.4"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/unit/test_doc_numbers_single_source.py",
+      "code": 0,
+      "tail": [
+        "0.16s call     tests/unit/test_doc_numbers_single_source.py::test_原生腿能力快照不超过_30_天",
+        "0.13s call     tests/unit/test_doc_numbers_single_source.py::test_模块数双口径真实可算",
+        "",
+        "(10 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "8 passed in 6.35s"
+      ]
+    }
+  ],
+  "summary": "## T-0861 数字对齐（原生腿 67/68 → 68/68）\n\n- **doc_numbers 扩面**：`collect()` 新增三份基线真值（native_run 68/68=100%、native_ready 72/82=87.80%、bootstrap 75.61%/影子 35），`check_docs()` 新增四篇文档；判据只匹配「当前值」写法（ROADMAP 的 `| **L1** |` 行、工程纪律的 BRIDGE 行、自举率报告 §9.3 的基线格、原生腿就绪度开头新增的「当前基线口径」行），轮次流水/历史对照不参与，避免改写留痕造假史。\n- **6 处手改**（逐处核对，未用 `--write`）：`docs/ROADMAP.md:173` 可跑 67→68、98.53%→100.00%；`docs/工程纪律_TRUNK_BRIDGE_APP.md:288` 67/68=98.53%→68/68=100.00%；`docs/自举率报告.md:230` 基线格 67/68=98.53%→68/68=100.00%（原值标注「见 R140-A」留痕）；另在 `docs/原生腿就绪度指标.md` 头部加「当前基线口径」行，把该篇历史流水与当前值分开。\n- **CI 接线**：`.github/workflows/ci.yml` 与 `.gitea/workflows/ci.yml` 各加「文档数字单一源门禁」步（Linux 单份、硬判）；两份保持同一步同判据。\n- **覆盖率口径收敛（方案 A）**：`.github/workflows/ci.yml` 新增「覆盖率门禁（核心四文件·70% 硬门槛）」，测试选择与 .gitea 权威副本一致（12 文件、去 `-n`）；`quality-gate.yml` 的 25% 全仓门改名「全仓大盘参考」并注明分母不同；`:141` 的 `continue-on-error: true` 保留但写明理由（12 份 OS×Python 矩阵有已知平台红 T0390/R148，硬判会全红；真判据在 ci.yml 的 Linux 硬门 + gitea 权威副本）。\n- **验证**：`python tools/ci/doc_numbers.py --check` rc=0（`stdlib 顶层=119 含子目录=124 诊断码=49 版本=0.4.4`）；`python -m pytest -q tests/unit/test_doc_numbers_single_source.py` 8 passed（连同中文原名共 16 passed）；`assert_quality.py --root .` 无新增违规；三份 workflow 用 PyYAML 解析通过；反跑把 ROADMAP 改回 67 个 → rc=1 并点名行号，「恢复」→ rc=0。\n- **越界说明**：① `.gitea/workflows/ci.yml`、`.github/workflows/quality-gate.yml` 在 card paths 外（卡面第 3/4 条明确要求两份副本一致 + 处理 quality-gate:141）；② 新增 `tests/unit/test_doc_numbers_single_source.py`（英文名薄包装，importlib 载入中文模块挂 `test_*`），因卡面 verify 第二条命令指向该英文路径、仓里实际只有中文名文件，不加则 pytest rc=4 假红；未复制用例、未改中文原件。\n- **未做/遗留**：问题五的脏文件 `文件系统` 当前 `git status --porcelain` 无该文件（已被清掉或从未落盘），未加 `.gitignore` 防御（不在 paths）；若复现需另开卡定位 t596 写点。`原生腿就绪度指标.md` 正文历史行的 77/87 等旧口径未动（属轮次留痕，已用头部当前口径行隔离）。",
+  "error": "",
+  "declared_paths": [
+    "tools/ci/doc_numbers.py",
+    "docs/ROADMAP.md",
+    "docs/自举率报告.md",
+    "docs/工程纪律_TRUNK_BRIDGE_APP.md",
+    "docs/原生腿就绪度指标.md",
+    ".github/workflows/ci.yml",
+    ".gitea/workflows/ci.yml"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".gitea/workflows/ci.yml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/quality-gate.yml",
+    "docs/ROADMAP.md",
+    "docs/原生腿就绪度指标.md",
+    "docs/工程纪律_TRUNK_BRIDGE_APP.md",
+    "docs/自举率报告.md",
+    "tests/unit/test_doc_numbers_single_source.py",
+    "tools/ci/doc_numbers.py"
+  ],
+  "out_of_paths": [
+    ".github/workflows/quality-gate.yml",
+    "tests/unit/test_doc_numbers_single_source.py"
+  ],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "04564fcfaeae47fb95d76ea9efcc285f"
+}

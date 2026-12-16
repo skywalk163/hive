@@ -1,0 +1,48 @@
+{
+  "task": "T-0909",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0909",
+  "base": "main",
+  "head": "15cd6106eae45b2afab5f376b9c34e48043363f6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-16T08:13:36+08:00",
+  "finished_at": "2026-12-16T08:17:09+08:00",
+  "duration_s": 213.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_agent_token.py tests/test_agent_report.py",
+      "code": 0,
+      "tail": [
+        "........................................                                 [100%]",
+        "40 passed in 2.29s"
+      ]
+    }
+  ],
+  "summary": "按 kid 选钥 8 新例通过；token+report+inbox 50 passed",
+  "error": "",
+  "declared_paths": [
+    "scripts/agent_token.py",
+    "scripts/dashboard_api.py",
+    "tests/test_agent_token.py",
+    "tests/test_agent_report.py",
+    "docs/Agent互通-拓扑与密钥.md",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/Agent互通-拓扑与密钥.md",
+    "scripts/agent_token.py",
+    "scripts/dashboard_api.py",
+    "tests/test_agent_report.py",
+    "tests/test_agent_token.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4e58976740724101964bd225f16e1c7f",
+  "fence": 1
+}

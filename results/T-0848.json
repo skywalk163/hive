@@ -1,0 +1,45 @@
+{
+  "task": "T-0848",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0848",
+  "base": "main",
+  "head": "c0ba8ad750d1c57b383bcb46988bb75b6a7c72b7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T09:55:00+08:00",
+  "finished_at": "2026-12-14T10:05:00+08:00",
+  "duration_s": 600,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests -k T0848",
+      "code": 0,
+      "tail": [
+        "5 passed in 1.54s"
+      ]
+    }
+  ],
+  "summary": "# T-0848 UI 小件\n\n## 做了什么\n\n1. `webui/app.js`：标题单击改为「更多」浮层（重命名 / 复制会话 ID），重命名写入逻辑不动；复制优先 clipboard，缺失降级 textarea+execCommand，成功/失败各给一行提示。sessionId 直接取闭包变量（与标题同源）。\n2. `webui/messages.js`：表格渲染外包 `.md-table-wrap`。\n3. `webui/style.css`：`.md-table-wrap{max-width:100%;overflow-x:auto}`、表格 `max-width:100%;table-layout:auto`、单元格 `overflow-wrap:anywhere;word-break:break-word`；新增 `.title-menu` 样式。\n\n## 验证\n\n- `tests/test_T0848_ui_small.py` 5 passed（菜单项 + clipboard 收到会话 id、clipboard 缺失降级、表格 wrap、静态锚点）。\n- `node --check webui/app.js` / `webui/messages.js` 通过。\n\n## 风险\n\n- 标题点击从「直接弹重命名」变为「先弹菜单」，是一次交互变更；菜单只有两项，不引入组件库。",
+  "error": "",
+  "declared_paths": [
+    "webui/app.js",
+    "webui/style.css",
+    "webui/messages.js",
+    "tests/test_T0848_ui_small.py",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "tests/test_T0848_ui_small.py",
+    "webui/app.js",
+    "webui/messages.js",
+    "webui/style.css"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "",
+  "fence": 1
+}

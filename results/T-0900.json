@@ -1,0 +1,38 @@
+{
+  "task": "T-0900",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0900",
+  "base": "main",
+  "head": "afca5c367adca4a1a23b770ae639c537460952d2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T18:22:37+08:00",
+  "finished_at": "2026-12-15T18:22:37+08:00",
+  "duration_s": 0.9,
+  "verify": [
+    {
+      "cmd": "bash -n deploy/incremental.sh",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0900 交付说明\n\n## 做了什么\n\n在既有 `deploy/incremental.sh`（看板层增量部署）上做四件补齐，不另起一套：\n\n1. **默认只演不练**：不加 `--apply` 时只比哈希，不写盘、不重启；`--apply` 才真部署。帮助文本与退出码同步改写。\n2. **备份保留 5 份**：`BACKUP_KEEP=5`，按时间戳目录倒序清理多余的；日志打印清理了几份。\n3. **原子替换**：每个文件先 `install` 成同目录 `.tmp.$$` 再 `mv -f`，避免 Caddy/容器读到半个文件。\n4. **四项健康检查 + 自动回滚**：`/proof.html` 200、`/api/summary` 200 且有 `meta`、`/api/card/<tid>` 有 `id`+`state`、`dashboard.html` 逐字节一致；任一不过先回滚再退出（5=已回滚，4=回滚也失败）。\n\n新增两份文档：\n\n- `deploy/赛事云部署单.md`：八步清单（每步含判断标准与失败怎么办）、一条命令、回滚、赛事云四条未知与默认假设。\n- `docs/G6-赛事云部署.md`：一条命令说明、断网彩排 8 条清单、断网可用性表、已知限制。\n\n## 验证\n\n```\nbash -n deploy/incremental.sh      → 0\nbash deploy/incremental.sh --help  → 正常打印用法\nbash deploy/incremental.sh --dry-run（本机无 docker）→ 退出码 2，提示「缺命令：docker」\n```\n\n## 遗留（重要）\n\n- 部署 `FILES` 仍只有 `dashboard_api.py` + 两份 `dashboard.html`；`proof.html`、`try.html` 要等 T-0895/T-0896 合入 main 后再加进 `targets_for`，否则脚本会因源文件缺失退出 4。已在文档「已知限制」写明。\n- 赛事云规格/出网/端口未公开，部署单按 2C4G、可 IP:端口 的假设写，拿到账号后需逐条核对。",
+  "error": "",
+  "declared_paths": [
+    "deploy/incremental.sh",
+    "deploy/赛事云部署单.md",
+    "docs/G6-赛事云部署.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "deploy/incremental.sh",
+    "deploy/赛事云部署单.md",
+    "docs/G6-赛事云部署.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing"
+}

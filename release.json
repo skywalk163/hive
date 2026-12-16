@@ -3,5 +3,6 @@
   "commit": "a02a66956183fac28bb48d9c9a81cc559fd2b6eb",
   "published_at": "2026-12-09T14:00:06+08:00",
   "published_by": "WIN10",
-  "notes": "0.16.11：status 逐卡 git 回退修复（rows 110s→44s，逐卡 git 69→0）+ 看板刷新节拍自适应/gzip/ETag（3.4MB→956KB、304）+ tools/git_hygiene.py 孤儿 idx 隔离（本仓清 11 个）+ assign 按项目路径派发"
+  "notes": "0.16.11：status 逐卡 git 回退修复（rows 110s→44s，逐卡 git 69→0）+ 看板刷新节拍自适应/gzip/ETag（3.4MB→956KB、304）+ tools/git_hygiene.py 孤儿 idx 隔离（本仓清 11 个）+ assign 按项目路径派发",
+  "debate_min_version": "0.16.11"
 }

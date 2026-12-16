@@ -1,0 +1,61 @@
+{
+  "task": "T-0905",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0905",
+  "base": "main",
+  "head": "0ee2a5caadaa5a29e356ad02c1615a4f4085a98e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T22:35:58+08:00",
+  "finished_at": "2026-12-15T22:42:55+08:00",
+  "duration_s": 417.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_agent_report.py tests/test_agent_inbox.py",
+      "code": 0,
+      "tail": [
+        "Exception occurred during processing of request from ('127.0.0.1', 64406)",
+        "----------------------------------------",
+        "Exception occurred during processing of request from ('127.0.0.1', 64408)",
+        "----------------------------------------",
+        "Exception occurred during processing of request from ('127.0.0.1', 64418)"
+      ]
+    }
+  ],
+  "summary": "写入口落地：收件箱只追加+event_id 幂等，POST /api/agent/report 走 Bearer 验签→scope→配额→入账，重放回 duplicate 不占配额；缺密钥/未启用只锁写口。tests 22 例过，手工 curl 202→duplicate 实录。",
+  "error": "",
+  "declared_paths": [
+    "scripts/agent_inbox.py",
+    "scripts/dashboard_api.py",
+    "tests/test_agent_report.py",
+    "tests/test_agent_inbox.py",
+    "README.md",
+    "docs/Agent互通-拓扑与密钥.md",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "README.md",
+    "docs/Agent互通-拓扑与密钥.md",
+    "scripts/agent_inbox.py",
+    "scripts/dashboard_api.py",
+    "tests/test_agent_inbox.py",
+    "tests/test_agent_report.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "CHANGELOG.md"
+    ],
+    "removed": [],
+    "at": "2026-12-15T22:43:01+08:00",
+    "by": "doubao-win"
+  },
+  "lease_id": "aa7ddf52b15f4130a210d4660409e0d2",
+  "fence": 1
+}

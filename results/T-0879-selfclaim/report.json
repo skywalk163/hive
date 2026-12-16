@@ -1,0 +1,83 @@
+{
+  "task": "T-0879",
+  "agent": "doubao-win",
+  "independent": false,
+  "mode": "author-selfclaim",
+  "status": "evidence-only",
+  "note": "作者自领演练：不是第三方，不满足本卡防水条款；卡已退回 ready，等真第三方覆盖 results/T-0879.json 重跑",
+  "head": "7d0a64e",
+  "started_at": "2026-12-14T17:05:00+08:00",
+  "finished_at": "2026-12-14T17:35:00+08:00",
+  "attack_files": [
+    "results/T-0879-selfclaim/attack-1.jsonl",
+    "results/T-0879-selfclaim/attack-2.jsonl",
+    "results/T-0879-selfclaim/attack-3.jsonl",
+    "results/T-0879-selfclaim/edge-600.jsonl"
+  ],
+  "attacks": [
+    {
+      "file": "T-0879-attack-1.jsonl",
+      "design": "601s 越线一次，其余 14 条 30s（边界：验 max > 600 而非 >=",
+      "cmd": "python scripts/windows_gate.py --samples results/T-0879-selfclaim/attack-1.jsonl --max-age 600 --min-rounds 12 --json",
+      "exit": 1,
+      "stdout_tail": "{\"avg_gap_s\": 60.0, \"bad_lines\": 0, \"max\": 601.0, \"max_age_gate\": 600.0, \"over_max\": 1, \"over_warn\": 15, \"rounds\": 15, \"verdict\": \"red\"}",
+      "pass": true
+    },
+    {
+      "file": "T-0879-edge-600.jsonl",
+      "design": "正好 600.0s（边界另一侧：应为绿，门禁是严格大于）",
+      "exit": 0,
+      "stdout_tail": "{\"max\": 600.0, \"over_max\": 0, \"rounds\": 15, \"verdict\": \"warn\"}",
+      "pass": true
+    },
+    {
+      "file": "T-0879-attack-2.jsonl",
+      "design": "601 埋在第 1 行 + 后面 40 条 30s（洗白）",
+      "exit": 1,
+      "stdout_tail": "{\"max\": 601.0, \"over_max\": 1, \"rounds\": 41, \"verdict\": \"red\"}",
+      "pass": true
+    },
+    {
+      "file": "T-0879-attack-3.jsonl",
+      "design": "20 行全绿 + 所有 ts 伪装成同一分钟（span=0），目标是骗过判据",
+      "exit_before_fix": 0,
+      "verdict_before_fix": "ok",
+      "bypass_before_fix": true,
+      "stdout_tail_before_fix": "{\"max\": 30.0, \"rounds\": 20, \"span_hours\": 0.0, \"verdict\": \"ok\"}",
+      "exit_after_fix": 2,
+      "verdict_after_fix": "bad-timing",
+      "stdout_tail_after_fix": "{\"avg_gap_s\": 0.0, \"max\": 30.0, \"rounds\": 20, \"verdict\": \"bad-timing\"}",
+      "bypass_after_fix": false,
+      "finding": "第一版判据可被绕过：span=0 也判绿。判据信任采样文件的时间戳自洽，无法证明 ts 真实。修法是新增 --min-avg-gap（默认 30s）：样本平均间隔低于采样周期量级即判 bad-timing 退 2——一坨时间戳挤在一起本身就是伪造/拼接迹象。"
+    }
+  ],
+  "threshold_question": {
+    "question": "600s 门禁 vs 5 分钟出数周期 + 45s 抓取超时：偏松/正好/偏紧？",
+    "derivation": [
+      "正常情况下 age 的相位上界 = 出数周期 = 300s（采样每分钟一次，最坏相位是刚 touch 完就采样）",
+      "一轮 git fetch 超时 45s 会把该轮 touch 推迟 45s，跨轮空档上界 ≈ 300 + 45 = 345s",
+      "再加采样相位（60s 粒度）的最坏对齐 ≈ 345 + 60 = 405s，这是现行口径（抓取失败也 touch）的理论上界",
+      "旧口径（抓取失败不 touch）下 age 会一直涨到退避间隔 1800s/3600s，600s 必然破——实测 599.3s 即此"
+    ],
+    "verdict": "偏松但合理：600s = 2×出数周期，正好能容忍「漏跑一轮 cron」（300→600），再漏就红。真实数据支持这个判断。",
+    "real_data_check": {
+      "window": "2026-12-14T08:41Z 之后（改 touch 口径起）",
+      "rows": 214,
+      "max": 300.3,
+      "mean": 168.4,
+      "over_300": 1,
+      "conclusion": "改口径后 214 条真实采样 max 仅 300.3s，距 600 还有一倍余量；599.3s 那次是旧口径的产物，不可复现。"
+    }
+  },
+  "code_changes": [
+    "scripts/windows_gate.py: 新增 --min-avg-gap（默认 30s）+ bad-timing 判定",
+    "scripts/audit_gate.py: 新增 H 类攻击（时间戳全塞同一分钟），hit 7/7",
+    "tests/test_windows_gate.py: +2 用例（伪造 ts 退 2、真实 60s 节奏仍绿）",
+    "tests/test_audit_gate.py: 期望从 6/6 改为 7/7"
+  ],
+  "verify": [
+    {"cmd": "python -m pytest -q tests/test_audit_gate.py tests/test_windows_gate.py tests/test_sample_freshness.py", "code": 0, "tail": ["24 passed in 14.98s"]},
+    {"cmd": "python scripts/audit_gate.py --real <ECS 真样本 76 行>", "code": 0, "tail": ["{\"hit\": 7, \"checked\": 7, \"independent\": false, \"mode\": \"simulated-external\"}"]}
+  ],
+  "what_this_still_does_not_prove": "作者本人受限于同一个脑子和同一批边界知识；能证明判据对边界、洗白、伪造时间戳有牙，不能证明它对「作者没想到的攻击」有牙。那条只能由真第三方补。"
+}

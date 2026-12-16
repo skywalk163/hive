@@ -1,0 +1,61 @@
+{
+  "task": "T-0908",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0908",
+  "base": "main",
+  "head": "de0eb7c2fa3875f23130fa01086c45bdf9ac9112",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T23:35:57+08:00",
+  "finished_at": "2026-12-15T23:45:10+08:00",
+  "duration_s": 553.2,
+  "verify": [
+    {
+      "cmd": "python examples/agent-outbox/outbox.py --self-test",
+      "code": 0,
+      "tail": [
+        "[PASS] 4xx 不重试  attempts=1 last=403 None 不重试（要人改）",
+        "[PASS] 断网不丢、恢复后补齐  断网 sent=0 仍 pending=True 恢复 sent=1",
+        "",
+        "5/5 通过",
+        "[outbox] 跳过重复 a1b2c3d400000003（已 pending，尝试 0 次）"
+      ]
+    }
+  ],
+  "summary": "自测 5/5 通过；三档配方 + 中间层守则 + 5 条踩坑",
+  "error": "",
+  "declared_paths": [
+    "docs/Agent互通-中间层配方.md",
+    "examples/agent-outbox/outbox.py",
+    "examples/agent-outbox/README.md",
+    "docs/Agent互通-拓扑与密钥.md",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "README.md",
+    "docs/Agent互通-中间层配方.md",
+    "docs/Agent互通-拓扑与密钥.md",
+    "examples/agent-outbox/README.md",
+    "examples/agent-outbox/outbox.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "docs/Agent互通-拓扑与密钥.md",
+      "README.md",
+      "CHANGELOG.md"
+    ],
+    "removed": [],
+    "at": "2026-12-15T23:45:23+08:00",
+    "by": "doubao-win"
+  },
+  "lease_id": "483f80ce059f4f478b7ba2d06c6a8cdb",
+  "fence": 1
+}

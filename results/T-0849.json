@@ -1,0 +1,43 @@
+{
+  "task": "T-0849",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0849",
+  "base": "main",
+  "head": "7aeeaf180bb5a718123602bd4753b4a8be870cca",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T10:08:00+08:00",
+  "finished_at": "2026-12-14T10:16:00+08:00",
+  "duration_s": 600,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests -k T0849",
+      "code": 0,
+      "tail": [
+        "4 passed in 7.22s"
+      ]
+    }
+  ],
+  "summary": "# T-0849 list_agents 增并发占用/上限/成员\n\n## 做了什么\n\n1. `src/团队工具.light`（勘察后真实实现处）：`列成员执行` 返回体增 `并发占用`、`并发上限`、`成员`（每项 `{id, 角色, 状态}`）；旧字段 `名单`/`有成员` 保留。\n2. 上限不新造常量：`并发上限注入槽` + `设代理并发上限`，由宿主装配时传代理实例 `己.并发上限`；未注入按缺省 4。`造代理团队能力` 增 `\"并发上限\"` 能力键。\n3. 占用态判定：running/waiting/provisioning（含中文 运行中/等待中）。\n4. 未改 `src/代理.light` 的并发调度与上限语义。\n\n## 验证\n\n- `tests/test_T0849_list_agents_enrich.py` 4 passed（0 成员、3 运行+1 完成、上限 8 注入、缺键回落 4、静态锚点）。\n\n## 风险\n\n- 宿主未调用 `设代理并发上限` 时上限恒为缺省 4（与当前实例值一致，但不随配置变化）。",
+  "error": "",
+  "declared_paths": [
+    "src/代理团队.light",
+    "src/子智能体.light",
+    "src/团队工具.light",
+    "tests/test_T0849_list_agents_enrich.py",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "src/团队工具.light",
+    "tests/test_T0849_list_agents_enrich.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "",
+  "fence": 1
+}

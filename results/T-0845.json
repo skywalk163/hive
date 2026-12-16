@@ -1,0 +1,57 @@
+{
+  "task": "T-0845",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0845",
+  "base": "main",
+  "head": "b983aaf90e4800272cf3986344ae6b06befd46d4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T08:49:44+08:00",
+  "finished_at": "2026-12-14T08:49:44+08:00",
+  "duration_s": 0.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests -k T0845",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 37.29s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests -k T0826",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 60.47s (0:01:00)"
+      ]
+    }
+  ],
+  "summary": "# T-0845 待办提醒（todo-nudge）\n\n## 结论\n\n按 dsh 0.3.0-rc.1 口径补齐「连续 N 轮未更新待办清单 → 提醒一次」，默认关闭；纯逻辑 + 代理轮末接线，两条判据全绿，反跑已验红。\n\n## 改动（仅限卡面 paths）\n\n1. `src/待办.light`（纯逻辑，可离线测）\n   - 新增常量 `提醒阈值 = 3`、`待办提醒开关 = 假`（默认关）。\n   - 新增按会话标识分槽的 `提醒状态表`：`{\"未更新\": 连续未更新轮数, \"已提醒\": 本会话是否提醒过}`（进程内单槽，与 `核心工具.待办管理器实例` 同口径）。\n   - `处理事件(事件类型, 会话标识=\"\")` 扩两分支：`todo/write` → 未更新轮数归零；`turn/start` → 计数清零（`已提醒` 保留，保证每会话只提醒一次）。管理器 `处理事件` 委托同一实现；`造待办工具` 把会话标识带进管理器（构造第二参可缺省）。\n   - 新增 `轮末检查(会话标识)`：轮末 +1；开关开、达阈值、且本会话未提醒过 → 返回一句文案并置已提醒，否则空串。\n   - 文案：「你已连续多轮没有更新待办清单。先用 todo_write 更新进度（完成项标 completed），再继续下一步。」——一句话、不重复、不提本仓没有的工具名。\n   - 不读文件、不写日志、不新增工具名。\n2. `src/代理.light`（接线，不重构）\n   - 新增 `收待办提醒()`：本轮出现过 `todo/write`（比较 `todo/write` 事件总数与上次基数）→ 视为已更新，计数归零并清空提醒；否则调 `待办.轮末检查(会话标识)`，文案挂到 `待办提醒文本`。\n   - `渲染系统提示()` 在尾部追加 `待办提醒文本`：**下一轮请求的系统提示**带一次；下一轮末未再触发即自动清空。不进 `user/message`。\n   - 两条驱动（`驱动`、`驱动异步`）轮末在 `检查开放待办` 之后各调一次 `己.收待办提醒()`。\n   - `选项[\"待办提醒\"] = 真` 打开；缺省沿用 `待办.light` 的默认关。\n3. `tests/test_T0845_todo_nudge.py`（新增，6 例，ASCII 文件名）\n   - 1 开关关 10 轮不提醒；2 开关开第 3 轮提醒且之后同会话不再提醒；3 `todo_write` 中途重置后重新累计；4 `turn/start` 清空计数；5 代理接线：第三轮返回文案、`待办提醒文本` 非空、`渲染系统提示()` 含文案、`user/message` 仍 0 条；6 静态锚点（导入/调用点 ×2/阈值/默认关/导出）。\n4. `CHANGELOG.md`：T-0845 条目。\n\n## 判据实测（Windows 本机，`LIGHT_MERGE=G:\\t\\light-merge-compat`，`TMP=TEMP=G:\\t`）\n\n- `python -m pytest -q tests -k T0845` → **6 passed**\n- `python -m pytest -q tests -k T0826` → **3 passed**\n- 回归 `python 运行.py examples/test_待办.light` → 通过（旧单参 `处理事件(\"turn/start\")` 与 `新建 待办管理器(允许多重)` 保持兼容）\n\n## 反跑\n\n把 `轮末检查` 的阈值判断改成 `>= 1` → `test_2_开关开第三轮提醒一次` 立红（第 1 轮即「提醒」），已实测。\n\n## 风险 / 说明\n\n- 提醒状态在进程内按会话标识分槽（单槽假设与既有 `核心工具` 一致）。\n- 提醒通过系统提示投影进入请求，会随表面变化产生 `system/message` 事件（内部上下文事件），但不产生 `user/message`。\n- 本卡基于 `main`（含 T-0843/T-0844 合并后的 `d60126d`），未再改 T-0844 的行为。",
+  "error": "",
+  "declared_paths": [
+    "src/待办.light",
+    "src/代理.light",
+    "tests/test_T0845_todo_nudge.py",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "src/代理.light",
+    "src/待办.light",
+    "tests/test_T0845_todo_nudge.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing"
+}

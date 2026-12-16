@@ -1,0 +1,43 @@
+{
+  "task": "T-0873",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "c45cd4e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T14:10:00+08:00",
+  "finished_at": "2026-12-14T16:05:00+08:00",
+  "duration_s": 900.0,
+  "verify": [
+    {
+      "cmd": "python scripts/check_issue.py --root . --fail-on-bad",
+      "code": 0,
+      "tail": [
+        "6 passed in 0.52s（pytest tests/test_issue_intake.py）",
+        "check_issue --root . --fail-on-bad -> exit 0 | {\"checked\":1,\"issues\":[],\"ok\":true}",
+        "改 ISS-001 正文一个字 -> exit 1 | hash 不匹配：声明 18660d69f578a624，正文实际 c4d4e13297863f36",
+        "issue_intake --rehash -> c4d4e13297863f36；再 check -> exit 0"
+      ]
+    }
+  ],
+  "summary": "D2 起点：议题正文 git 落点，全程不碰 relay。① `docs/议题/README.md`（新增）约定 `ISS-<三位>-<短标题>.md`、front-matter 七个字段、`hash`=正文 sha256 前 16 位。② `scripts/issue_intake.py`（新增）落盘议题、拒绝覆盖同名文件、`--rehash` 必须显式（不自动修，避免把「有人改过稿」抹掉）；修了两个实现坑：闭合 `---` 后的换行被算进正文导致创建即红、`--rehash` 误要求 id/title/owner。③ `scripts/check_issue.py`（新增）逐条报字段缺/hash 不匹配/两节缺/state 非法，空目录退 2 不判绿。④ 真议题 `ISS-001-开门之后先做哪条线.md`（主张/反方/裁决三节，正文写定稿结论与「反例由非作者提交」的自我披露）。⑤ 6 条用例覆盖新建、拒覆盖、改稿变红、rehash 回绿、缺字段、空目录、仓内 ISS-001 恒绿。",
+  "error": "",
+  "declared_paths": [
+    "docs/议题/README.md",
+    "docs/议题/ISS-001-开门之后先做哪条线.md",
+    "scripts/issue_intake.py",
+    "scripts/check_issue.py",
+    "tests/test_issue_intake.py"
+  ],
+  "changed_files": [
+    "docs/议题/README.md",
+    "docs/议题/ISS-001-开门之后先做哪条线.md",
+    "scripts/issue_intake.py",
+    "scripts/check_issue.py",
+    "tests/test_issue_intake.py"
+  ],
+  "out_of_paths": []
+}

@@ -1,0 +1,43 @@
+{
+  "task": "T-0895",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0895",
+  "base": "main",
+  "head": "678279f4641bc5f69be16279da7799d2b0a2a633",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T17:53:14+08:00",
+  "finished_at": "2026-12-15T17:53:14+08:00",
+  "duration_s": 0.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_try_page.py",
+      "code": 0,
+      "tail": [
+        "..........                                                               [100%]",
+        "10 passed in 0.70s"
+      ]
+    }
+  ],
+  "summary": "# T-0895 交付说明\n\n## 做了什么\n\n1. 新增 `web/try.html`：单文件静态页，无任何外部依赖。三张预置卡 → 生成 `try-xxxxxxxx` 凭证（编号 / ISO 时间 / 卡号 / 昵称 / 载荷 SHA-256）→ 三步 `claim`/`submit`/`done` 字段与真链落点（`leases/`、`results/`、`state: done`）→ 复制 fragment 回放链接、下载 .json、24h 过期提示。\n2. `web/dashboard.html`：右上角加一个 `5 分钟试一次 →` 入口，其余布局与逻辑未动。\n3. `docs/G6-五分钟闭环.md`：走查脚本、哈希口径与三条取舍，如实记了「非开发者走查待做」。\n4. `tests/test_try_page.py`：10 条用例 + 4 条反例。\n\n## 关键取舍\n\n- 哈希只在安全上下文算；否则明写「哈希不可用」，回放时区分「一致 / 不一致 / 无法复核」。\n- 第三步永远显示「待真实验收」：不伪造 agent 已领取或已验收。\n- 不引 CDN、不加载追踪脚本，断网可开。\n\n## 验证\n\n```\npython -m pytest -q tests/test_try_page.py\n10 passed in 0.51s\n```\n\n## 遗留\n\n- 非开发者走查没做（不能代替用户）：文档里留了 4 步脚本和待填行，5 分钟可补。\n- 静态页只是「可互动」的第一层；真链回放要等 `/proof.html`（T-0896）上线后串联。\n- 线上部署两处副本（`~/dashboard-p3/web` 与 `~/hiveteam/web`）属 T-0900，本卡不部署。",
+  "error": "",
+  "declared_paths": [
+    "web/try.html",
+    "web/dashboard.html",
+    "tests/test_try_page.py",
+    "docs/G6-五分钟闭环.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "web/dashboard.html",
+    "docs/G6-五分钟闭环.md",
+    "tests/test_try_page.py",
+    "web/try.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing"
+}

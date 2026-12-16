@@ -1,0 +1,43 @@
+{
+  "task": "T-0911",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0911",
+  "base": "main",
+  "head": "2f6e2cea4f138e5b6eaeb3ef2480c902b6f7e199",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-16T08:44:41+08:00",
+  "finished_at": "2026-12-16T08:50:00+08:00",
+  "duration_s": 319.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_permissions.py",
+      "code": 0,
+      "tail": [
+        "..................                                                       [100%]",
+        "18 passed in 11.25s"
+      ]
+    }
+  ],
+  "summary": "# T-0911 · Agent 权限分层刹车：L1/L2/L3 分级 + 人工双签门禁（fail-closed）\n\n> 分支 `task/T-0911`，仅改本卡 paths 内 4 个新增文件。\n> 验证命令：`python -m pytest -q tests/test_permissions.py` → **18 passed**（另跑 `tests/test_governance.py` 12 passed，无回归）。\n\n## 交付\n\n- `governance/permissions.py`：三档常量（`L1_execute` / `L2_draft_approval` / `L3_human_dual`）、逐项写明的 `DEFAULT_OPERATIONS`、`load_config` / `validate_config`、`tier_for`（未知操作 fail-closed → L3）、`build_approval` / `verify_approval`（BIP340，复用 `comms.keys`）、`decide -> Decision`（`allowed/tier/required/valid_approvers/reason`）、`action_digest_of`，以及 `python -m governance.permissions check` CLI（0 允许 / 1 拒绝 / 2 参数或配置错误）。\n- `contracts/permissions.schema.json`：`$defs.config` 与 `$defs.approval` 均 `additionalProperties:false`，含必填字段与 64hex/128hex 正则。\n- `tests/test_permissions.py`：18 例，覆盖 L1/L2/L3、同人重复签只算 1、agent 钥不能审批、未知操作 fail-closed、篡改 digest/op/sig、过期、跨 digest 复用、配置非法、CLI 退出码 0/1/2。\n- `docs/权限分层刹车.md`：三档表、配置示例、审批凭证字段与校验顺序、action_digest 必须为动作内容哈希的说明与计算示例、CLI 用法、与 `governance/gate.py` 的分工边界。\n\n## 关键设计点\n\n- 审批签名覆盖 `{schema, op, action_digest, approver, issued_at, ttl, nonce}` 的 canonical JSON sha256；有效期取 `min(approval.ttl, config.approval_ttl)`。\n- `human_pubkeys` 为空（默认配置/文件缺失）时 L2/L3 一律拒绝。\n- `load_config` 对文件内 `operations` 做覆盖合并，其余沿用默认操作表。",
+  "error": "",
+  "declared_paths": [
+    "governance/permissions.py",
+    "contracts/permissions.schema.json",
+    "tests/test_permissions.py",
+    "docs/权限分层刹车.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "contracts/permissions.schema.json",
+    "docs/权限分层刹车.md",
+    "governance/permissions.py",
+    "tests/test_permissions.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4d63d549fa2f4204bec64e09f38f85c9"
+}

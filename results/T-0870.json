@@ -1,0 +1,39 @@
+{
+  "task": "T-0870",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "d0e8ac7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T14:10:00+08:00",
+  "finished_at": "2026-12-14T15:00:00+08:00",
+  "duration_s": 1500.0,
+  "verify": [
+    {
+      "cmd": "python scripts/audit_public_leaks.py --root <协调仓根> --json --brief --fail-on-title",
+      "code": 0,
+      "tail": [
+        "退出码 0 | scanned=721 | title_total=0 | detail_total=36",
+        "改标题前：title_total=1（T-0652 含内部机器名）| 改后：title_total=0"
+      ]
+    }
+  ],
+  "summary": "D1 补刀②：公开投影归零。① 改 `tasks/hiveteam/T-0652.md` 的 title 一行（去掉内部机器名与账户名，正文与状态不动，state 仍 done）；② 新增 `scripts/audit_public_leaks.py`：扫 `tasks/**/*.md`（含归档）721 张卡的标题与 detail 字段，外加 `results/*.json` 的 verify tail，分 `title`（整卡隔离，必须归零）与 `detail`（详情被桩住，如实登记）两桶，`--fail-on-title` 时 title 桶非空退出 1；③ 报告落 `reports/leaks-2026-12-14.json`，默认脱敏、`--brief` 只留命中位置+类别，避免报告自己成为泄露源；④ 手册新增 §9。未改 `public_projection.py`、未动 `test_leaks_raise`（fail closed 是明确不变量）。口径说明：本地审计扫全部 721 张卡得 detail=36，与线上 `meta.detail_skipped_total=8` 不同口径（线上只数当前快照被拦的详情）。另修正卡面判据：`--root .` 在 hiveteam 仓里没有 tasks/，已改为 `--root <协调仓根>`。",
+  "error": "",
+  "declared_paths": [
+    "scripts/audit_public_leaks.py",
+    "reports/leaks-2026-12-14.json",
+    "docs/看板快照-刷新一条命令.md",
+    "tasks/hiveteam/T-0652.md"
+  ],
+  "changed_files": [
+    "scripts/audit_public_leaks.py",
+    "reports/leaks-2026-12-14.json",
+    "docs/看板快照-刷新一条命令.md",
+    "tasks/hiveteam/T-0652.md"
+  ],
+  "out_of_paths": []
+}

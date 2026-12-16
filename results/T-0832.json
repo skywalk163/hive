@@ -1,0 +1,91 @@
+{
+  "task": "T-0832",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0832",
+  "base": "main",
+  "head": "a5b7fddda349a5d8f77ad8a2d7b46a12e3d01251",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T19:02:38+08:00",
+  "finished_at": "2026-12-13T19:34:09+08:00",
+  "duration_s": 1891.7,
+  "verify": [
+    {
+      "cmd": "python3 scripts/conformance.py --selftest",
+      "code": 0,
+      "tail": [
+        "PASS cli 用例都能找到 runner",
+        "PASS 故意不幂等的假客户端被判失败（2 条重复事件）",
+        "",
+        "conformance selftest：7/7 通过",
+        "conformance selftest OK"
+      ]
+    },
+    {
+      "cmd": "python3 -m pytest -q tests/test_conformance.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 49.33s"
+      ]
+    }
+  ],
+  "summary": "# T-0832 · conformance 套件（G3 互操作）\n\n## 结论\n十位点 × 两目标（mcp / cli）全部可重复跑绿，反例被判失败，门禁接入一处。本机 `pytest -q tests/test_conformance.py`\n连跑三遍 8 passed（49.86s / 53.50s / 49.91s）。\n\n## 证据\n- `python3 scripts/conformance.py --target mcp` → 10/10，8.3s\n- `python3 scripts/conformance.py --target cli` → 10/10，22.7s\n- `python3 scripts/conformance.py --selftest` → 7/7（含「故意不幂等的假客户端被判失败」）\n- `sh scripts/release_verify.sh --conformance mcp --conformance-only` → 绿 rc=0；把 PYTHON 换成假命令 → 红 rc=1（FAIL=1）\n- 负载基线 `/tmp/load.json`：50 clients/30s，SSE 350,283 帧掉线 0，RSS 峰值 22.44 MiB ≤ 341.81，`verify_all.sh --offline` 5 PASS；\n  本机 4C/8G ≠ 2C4G → `verdict=pending`（不顶 PASS，留给发布前那台 2C4G 机）\n\n## 套件抓到并修掉的真问题\n- K1 并发 `card_claim` 双双成功 → `mcp/room_core.py` 加 `_cross_process_lock`（flock 于 `<room>/.claim.lock`，只包领卡一段；Windows 退化进程内锁）\n- K2 越权房间被拒后审计写不存在目录 → `FileNotFoundError` 带死 stdio → `audit_log` 对未授权房间直接 return\n- K3 backlog=5 下 50 SSE 同时连被 RST → `scripts/dashboard_api.py` `_ThreadingServer.request_queue_size=256`（类属性）\n\n## 越界说明\n改了 `mcp/room_core.py`（K1/K2 修复属接入层），已在卡面 `allow_outside_paths: [mcp]` 放行；\n`scripts/dashboard_api.py`、`scripts/release_verify.sh` 在卡面 `scripts` 内。\n\n## 已知边界（不夸大）\n- CLI 目标只验 worker loop（fake 适配器）；gemini 未登录挂起、trae 无无头，未替它们背书\n- 并发双领只在 mcp 目标验；CLI 双进程同时建 worktree 会撞 git 锁，改为顺序竞争，理由写进报告 §9 补充\n- 2C4G 基线、生产 `release_verify --base` 属人/发布动作，本卡不关闭",
+  "error": "",
+  "declared_paths": [
+    "tests/conformance",
+    "scripts",
+    "docs"
+  ],
+  "skills": [],
+  "changed_files": [
+    "adapters/broken.json",
+    "adapters/fake.json",
+    "adapters/gemini.json",
+    "adapters/generic.json",
+    "adapters/trae_chat.json",
+    "cli/fake_agent.py",
+    "cli/join.py",
+    "docs/AgentCLI接入.md",
+    "docs/G3一致性报告-v0.md",
+    "docs/MCP接入.md",
+    "examples/mcp/config/claude_desktop.json",
+    "examples/mcp/config/cursor.json",
+    "examples/mcp/config/generic_streamable_http.json",
+    "examples/mcp/http_client.py",
+    "examples/mcp/jsonrpc_min.py",
+    "examples/mcp/stdio_client.py",
+    "mcp/nostr_sign.py",
+    "mcp/room_core.py",
+    "mcp/room_server.py",
+    "scripts/conformance.py",
+    "scripts/conformance.sh",
+    "scripts/dashboard_api.py",
+    "scripts/join.sh",
+    "scripts/load_baseline.py",
+    "scripts/load_baseline.sh",
+    "scripts/mcp_config_check.py",
+    "scripts/mcp_demo.py",
+    "scripts/mcp_demo.sh",
+    "scripts/release_verify.sh",
+    "tests/conformance/cases.py",
+    "tests/conformance/fake_nonidempotent.py",
+    "tests/conformance/support.py",
+    "tests/test_cli_join.py",
+    "tests/test_conformance.py",
+    "tests/test_mcp_demo.py",
+    "tests/test_mcp_server.py",
+    "tests/test_mcp_spec.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "mcp",
+    "tests/test_conformance.py"
+  ],
+  "outside_allow_used": [
+    "tests/test_conformance.py"
+  ],
+  "lease_id": "8b825f24aead4bc0beb2a0eda27988a2"
+}

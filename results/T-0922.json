@@ -1,0 +1,57 @@
+{
+  "task": "T-0922",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0922",
+  "base": "main",
+  "head": "8e4fa54314f12aea20fdc9f4f69cebfd484b87b9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-16T17:20:01+08:00",
+  "finished_at": "2026-12-16T18:04:58+08:00",
+  "duration_s": 2697.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_saved_time.py tests/test_dashboard_api.py tests/test_dashboard_html.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 72%]",
+        "...........................                                              [100%]",
+        "99 passed in 7.85s"
+      ]
+    }
+  ],
+  "summary": "# T-0922 交付摘要\n\n## 做了什么\n\n- `scripts/dashboard_api.py`：新增省时账本字段校验 `valid_saved_estimate`（正整数 1..10080 + 非空 est_basis，超长截断 200）、`parse_card_saved_time`、只读索引 `SavedTimeIndex`（扫 tasks/*.md 与 tasks/<project>/*.md，TTL 60s）；`aggregate` 新增 `saved_time` 块（`saved_minutes_total` / `saved_hours_total` / `cards_with_estimate` / `cards_done` / `coverage` / `basis` / `note`），只统计 done 且两字段齐全的卡；无估算时零值 + `basis:\"no_estimates\"`，不猜不补零；`Dashboard`/`main` 接入索引（status-file 测试模式仍可在卡内内联字段）。\n- `scripts/backfill_saved_estimates.py`（新增）：默认 dry-run，`--apply` 才写；给 done 且未填写估算字段的历史卡补 `est_saved_minutes`（默认 30 分钟）与统一 `est_basis`（明示「历史卡补录示例…粗估，非实测」），不覆盖人工已填、幂等。已对本地 hive 仓 20 张历史完成卡（T-0526~T-0546 区间 20 张）执行 `--apply`，提交并推送 hive 仓（origin/github/gitcode）。\n- `web/dashboard.html`：KPI 下方新增省时账本条「已记录节省 N 小时（覆盖 X/Y 张完成卡）」，N=0 显示「还没有卡填写 est_saved_minutes…缺字段不参与汇总，不估算」。\n- `web/report.html`：战报卡展示同一行（含 `--` 占位与空态），导出 PNG 也画出该行。\n- `web/value.html`：明确区分计算器估算示例与真实账本口径（真实账本只统计 done 卡显式填写的 est_saved_minutes + est_basis，本页计算器不参与）。\n- `tests/test_saved_time.py`（新增 22 例）：字段校验、缺字段/非 done 不计入、零值空态、汇总与覆盖率、内联优先与索引合并、不泄露敏感字段/口径原文、索引读取、Dashboard 接入、backfill dry-run/apply/幂等/跳过已填/CLI、页面判据。\n- `tests/test_dashboard_api.py`、`tests/test_dashboard_html.py` 各追加 1 条汇总额与页面空态断言；`README.md`、`CHANGELOG.md` 已更新。\n\n## 验证\n\n- `python -m pytest -q tests/test_saved_time.py tests/test_dashboard_api.py tests/test_dashboard_html.py` → **99 passed**。\n- 关联页面回归：`tests/test_report_page.py tests/test_value_page.py` 一并跑过 → **115 passed**。\n- 真实 hive 卡 dry-run 目标 20 张，`--apply` 写入 20 张（40 行新增），补录口径统一为非实测示例。\n\n## 遗留/风险\n\n- 线上 ECS 需部署新版 `dashboard_api.py` 与页面后 `saved_time` 才会出现在 `/api/summary`；示例口径仅作页面非空演示，不是实测；线上 hive 需同步到含补录字段的卡面（已推 gitea/github/gitcode）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/dashboard_api.py",
+    "scripts/backfill_saved_estimates.py",
+    "web/dashboard.html",
+    "web/report.html",
+    "web/value.html",
+    "tests/test_saved_time.py",
+    "tests/test_dashboard_api.py",
+    "tests/test_dashboard_html.py",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "README.md",
+    "scripts/dashboard_api.py",
+    "tests/test_dashboard_api.py",
+    "tests/test_dashboard_html.py",
+    "web/dashboard.html",
+    "web/report.html",
+    "web/value.html",
+    "scripts/backfill_saved_estimates.py",
+    "tests/test_saved_time.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "87a6c15345ca41b0bdf0c7981a893884",
+  "fence": 1
+}

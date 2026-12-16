@@ -1,0 +1,52 @@
+{
+  "task": "T-0850",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0850",
+  "base": "main",
+  "head": "7cf318aaf901a757e6acffb4f0e7e48b03381cda",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T11:06:14+08:00",
+  "finished_at": "2026-12-14T11:07:01+08:00",
+  "duration_s": 47.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_T0850_print_primary_form.py",
+      "code": 0,
+      "tail": [
+        "0.02s call     tests/unit/test_T0850_print_primary_form.py::test_印主形式各形态[\\u5c0f\\u6570\\u5b57\\u9762\\u91cf]",
+        "0.02s call     tests/unit/test_T0850_print_primary_form.py::test_打印别名不回归[\\u6253\\u5370_\\u8d1f\\u53f7]",
+        "0.02s call     tests/unit/test_T0850_print_primary_form.py::test_印主形式各形态[\\u65b9\\u6cd5\\u8c03\\u7528]",
+        "0.02s call     tests/unit/test_T0850_print_primary_form.py::test_印主形式各形态[\\u4e0b\\u6807\\u8bbf\\u95ee]",
+        "19 passed, 1 warning in 11.57s"
+      ]
+    }
+  ],
+  "summary": "# T-0850 完成摘要\n\n## 做了什么\n`印` 此前只在 code_generator.builtin_map 调用点映射，词法层发 IDENTIFIER，没有元数信息，尾随表达式（长度调用/下标/负号/调用+运算/方法调用等）被切走跑不通；`打印` 全绿。按首选方案把 `印` 提升为关键字：\n- `src/keywords.py`：`VERB_ARITY['印'] = -1`（与别名 `打印` 同权，可变参），builtin_map 映射保留不动。\n- `src/lexer.py`：`印` 随 VERB_ARITY 成为 KEYWORD；补进词首并入单字类自校验集合（`印值`/`印刷` 仍整体成标识符，独立出现 `印 甲` 才发 KEYWORD），同步断言右侧 XOR 集合。\n- `spec/light.spec.json`：由 `spec/build_spec.py` 重新生成；`印` 的 `是否可作标识符` 由 true 改为 false，`来源` 指向 `src/keywords.py:VERB_ARITY`。\n- `docs/30分钟入门光明.md`：改写「变量名冲突」教学段为新事实（`印` 是保留关键字、不能再当标识符），未删段。\n- `tests/unit/test_T0850_print_primary_form.py`：新增 15 形态主形式用例 + 4 条 `打印` 别名回归对照。harness 与 test_LH08 同口径（LightParser + PythonCodeGenerator 进程内 exec，捕获 stdout），不走子进程，避免全量并行负载下的启动抖动。\n\n## 验证\n- 验收命令：`python -m pytest -q tests/unit/test_T0850_print_primary_form.py` → 19 passed（进程内 9.6s，默认 -n 4 复跑同样 19 passed）。\n- 反跑：回退 src/keywords.py、src/lexer.py、spec 改动后，新测试 8 条真红（基线本就跑不通的形态），恢复后全绿。\n- CLI 腿对照：15 形态 `light run` 输出依次 2/5/3/3/6/1/9/-1/1.5/True/字面量/张三/6/6/3，与进程内断言一致。\n- 回归：两组共 59 个 lexer/parser/codegen/打印输出相关单测文件，基线与改后失败 nodeid 逐条 diff 完全一致（60 + 29 条均为本机原生腿/环境存量红），零新增红；存量 `印(...)` 示例 9 条失败与基线逐条一致。\n- `light ai check --json` 对样例 ok=true、无诊断（诊断规则补齐属 T-0853 范围）。\n- 验收解释器口径：verify 用的本机 `python`（sandbox runtime 3.14）曾缺 pytest 导致首轮 verify 报 `No module named pytest`；补齐 pytest / pytest-xdist / pytest-timeout 后，同一验收命令在该解释器下复跑 19 passed（8.17s），与 py312 结果一致。\n\n## 遗留与边界\n- 未改 `输出`/`打印输出`/`打印错误` 语义；未动 code_generator/c_backend/parser（builtin_map 与 c_backend 的 `印` 映射本就存在）。\n- spec 条目范式仍登记为 C（`_落地范式` 登记表在 test_spec_docs_sync.py，不在本卡允许路径）；`备注` 里「词法层发 IDENTIFIER」的旧描述随范式对齐由 T-0852 文档门禁收口。\n- 本机为 Mac 环境，原生腿对拍用例在基线即红，未在 FreeBSD 15.1 (192.168.0.88) 复跑。",
+  "error": "",
+  "declared_paths": [
+    "src/keywords.py",
+    "src/parser_expr.py",
+    "src/parser_stmt.py",
+    "src/lexer.py",
+    "src/code_generator.py",
+    "src/c_backend.py",
+    "spec/light.spec.json",
+    "tests/unit/test_T0850_print_primary_form.py",
+    "docs/30分钟入门光明.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/30分钟入门光明.md",
+    "spec/light.spec.json",
+    "src/keywords.py",
+    "src/lexer.py",
+    "tests/unit/test_T0850_print_primary_form.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d91d193a256f421ea5a7e9b0309a2f7f"
+}

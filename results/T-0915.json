@@ -1,0 +1,53 @@
+{
+  "task": "T-0915",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0915",
+  "base": "main",
+  "head": "0b3c3f2d37df08656ebd729ce8ceb2d35a2b6aac",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-16T09:01:53+08:00",
+  "finished_at": "2026-12-16T09:18:21+08:00",
+  "duration_s": 988.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_opc_collab_e2e.py tests/test_permissions.py tests/test_collab_channel.py tests/test_splits.py tests/test_readonly_onboarding.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 82%]",
+        "...............                                                          [100%]",
+        "87 passed in 118.03s (0:01:58)"
+      ]
+    },
+    {
+      "cmd": "python scripts/opc_collab_demo.py --json",
+      "code": 0,
+      "tail": [
+        "{\"ok\": true, \"steps\": [{\"name\": \"permissions\", \"ok\": true, \"detail\": \"workspace.write 自动放行；deliverable.send 无审批拒绝、1 人钥审批通过\"}, {\"name\": \"collab_ledger\", \"ok\": true, \"detail\": \"thread=0a06411da1a0ef5a6b8b368625d975aa events=4 complete=True audit=ok\"}, {\"name\": \"readonly_onboarding\", \"ok\": true, \"detail\": \"record=e7fa9beae4bf995ad83d1efb539c8dc917b0f587206b8bf5fe2e034c3eb63639 basis=human_approval outbound=1\"}, {\"name\": \"splits\", \"ok\": true, \"detail\": \"v1=20/55/15/10 -> v2 delivery=6000 review=1000 total=100000\"}, {\"name\": \"split_trigger_gate\", \"ok\": true, \"detail\": \"split.trigger 0/1 签拒绝，双人异钥双签通过（仅门禁判定，不执行资金）\"}], \"ledger\": {\"thread\": \"0a06411da1a0ef5a6b8b368625d975aa\", \"complete\": true, \"event_ids\": [\"ed62f2224e23e83597f856867e3b2e980f840fcdfd68236760c06ea41a1fda43\", \"70363d71ed74779067a3034fb9dbc018955023385c1bb6bd8d851846dc607bac\", \"98334e6da0e954d5ce5236bee5822927c7a154f05e8a7ddb70cf95f82a09bf21\", \"c693e735fb45447499a010f8f80ec37e2a1d2e8a18262f825c0e3ccb50cfcbdc\"]}, \"split\": {\"base_amount_minor\": 100000, \"lines\": [{\"role\": \"acquisition\", \"agent_pubkey\": \"856220b9b99b12f699d58e4926c65f668edc247c0912fd846776c225231a6000\", \"opc_pubkey\": \"e3ec3379ec02a6c786c1d852dcb6e5ff1214a5a9e2e9fc754baa3b090d8dbce0\", \"share_bp\": 2000, \"amount_minor\": 20000}, {\"role\": \"delivery\", \"agent_pubkey\": \"617bedc20d08d09fbf3a165c89d06b58f8700cf80cea7b5160e739ff607b3926\", \"opc_pubkey\": \"48dae61b39e2aa79afd26740dcf3294c6b5b06e3b28a214ad3e3d7215b06ba76\", \"share_bp\": 6000, \"amount_minor\": 60000}, {\"role\": \"review\", \"agent_pubkey\": \"d83cfdf2b0ca82071a027da8047a0aa00c9da93ce35f9afc2ff82bd4afd9e4d5\", \"opc_pubkey\": \"e3ec3379ec02a6c786c1d852dcb6e5ff1214a5a9e2e9fc754baa3b090d8dbce0\", \"share_bp\": 1000, \"amount_minor\": 10000}, {\"role\": \"reserve\", \"agent_pubkey\": \"df27035304f8999b3cdad2a9b4f505f86c11e21539507bea8dfdadf5ad963153\", \"opc_pubkey\": \"48dae61b39e2aa79afd26740dcf3294c6b5b06e3b28a214ad3e3d7215b06ba76\", \"share_bp\": 1000, \"amount_minor\": 10000}], \"version\": 2}, \"gates\": {\"l1\": true, \"l2\": true, \"l3_one\": false, \"l3_two\": true}}"
+      ]
+    }
+  ],
+  "summary": "# T-0915 · OPC-Agent 协作收口：权限/签名/分润/只读四件套端到端联调 + 总览文档\n\n> 分支 `task/T-0915`（基于已合入前置四卡的 main `465bdca`），仅改本卡 paths 内 5 个文件。\n> 判据：`python -m pytest -q tests/test_opc_collab_e2e.py tests/test_permissions.py tests/test_collab_channel.py tests/test_splits.py tests/test_readonly_onboarding.py` → **87 passed**（117.07s）。\n> `python scripts/opc_collab_demo.py --json` 退出码 0，`ok=true`、`ledger.complete=true`、`split.lines` 金额之和 = `base_amount_minor=100000`、`gates={l1:true,l2:true,l3_one:false,l3_two:true}`；无 `--json` 输出人读步骤表。\n\n## 交付\n\n- `scripts/opc_collab_demo.py`：纯标准库、离线、运行时 `keys.generate_secret()` 临时钥，不联网/不写盘/不输出私钥；依次跑通：\n  1. `governance.permissions`：`workspace.write` L1 直接放行；`deliverable.send` 无审批拒、1 个人钥审批过；`split.trigger` 0/1 签拒、2 个不同人钥双签通过；\n  2. `comms.collab`：A 获客 agent `dispatch` → B 交付 agent `delivery`（带 `artifact_digest`）→ A `change_request` → B `change_accept`，`CollabLedger` 完成且 `audit_events` 复验 ok；\n  3. `comms.onboarding`：B 的 `ReadOnlyGateway` 以 `read_only` 接收 A 的 `delegate` → `pending_human`（未审批不能派）→ B 人钥 `approve_intake` → `dispatch_to_worker`（`basis=human_approval`，只派一次）→ `export_output` 单向回传 `result`；\n  4. `governance.splits`：建 20/55/15/10 四角色计划（A 获客 / B 交付 / review / A-B 风险池），`base_amount_minor=100000` 用 Hamilton 最大余数法分配精确相等；带理由与证据把 delivery 调至 6000bp、review 调至 1000bp 生成 v2，v1 旧版不变；`split.trigger` 再走 L3 双签门禁（只判定，不执行任何真实资金动作）。\n  - `--json` 输出稳定结构 `{ok, steps:[{name,ok,detail}], ledger:{thread,complete,event_ids}, split:{base_amount_minor,lines,version}, gates:{l1,l2,l3_one,l3_two}}`；失败退出码 1；模块缺失或接口/常量不一致退出码 2（stderr 说明，`--json` 同时输出 `error` 摘要）。\n- `tests/test_opc_collab_e2e.py`：12 例，覆盖完整签名链 `is_complete`/`export` 复验 `audit_events` ok、无 dispatch 的 delivery 判 not ok、无 change_request 的 change_accept 判 not ok、变更只能对方确认、read_only 未审批拒派/人批后派一次/agent 钥不能审批/单向输出验签、分润四元组与多基数精确分配、带证据调权 v2 且 v1 不变、`split.trigger` 1 签拒 2 异钥签过（同人重复签拒）、`subprocess` 跑 demo `--json` 与无 `--json` 均退出 0、依次 import 四模块无网络/写盘副作用、总览/README/CHANGELOG 索引齐全。\n- `docs/OPC-Agent协作总览.md`：一页话（权限可以下放、责任不能下放；让权限、责任、分润三者始终对齐）、四件套索引与单页流程（T-0911 权限分层刹车 → T-0912 签名协作频道 → T-0914 只读起步 → T-0913 分润角色绑定）、最简操作清单（含 5 条落地步骤与判据命令）、边界声明（AI 无独立法律人格、不执行真实付款/不引入链上结算或真实资金托管、不接 relay、不输出私钥、fail-closed）。\n- `README.md`：状态表新增一行「OPC-Agent 协作四件套（T-0911~T-0915，5 卡）」，指向 `docs/OPC-Agent协作总览.md` 并给出演示/回归命令。\n- `CHANGELOG.md`：顶部（2026-12-16 节最前）新增 `feat(T-0911~T-0915)` 交付摘要与判据命令，不改既有历史条目。\n\n## 联调记录\n\n- 前置四卡原各自分支已合入 `origin/main`（`465bdca`），T-0915 worktree 已快进；本卡未修改 T-0911~T-0914 的任何既有模块/测试/文档。\n- 联调未发现前置卡接口矛盾；demo 首次运行暴露本脚本闭包变量漏 `nonlocal`（`split_trigger_gate` 误判），已在本卡脚本内修复；测试里网络阻断探针改为拦截 `socket.socket.connect/create_connection/getaddrinfo`，避免替换 `socket` 类影响标准库 `ssl` 导入。\n\n## 边界\n\n未改 `governance/policy.py`、`gate.py`、`receipt.py` 及任何前置卡文件；不碰 comms 既有模块、bridge、web、relay、真实资金/支付接口、真实密钥；不新增常驻进程或定时任务。所有改动均在允许 paths 内（`git status --short` 仅 5 个文件）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/opc_collab_demo.py",
+    "tests/test_opc_collab_e2e.py",
+    "docs/OPC-Agent协作总览.md",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "README.md",
+    "docs/OPC-Agent协作总览.md",
+    "scripts/opc_collab_demo.py",
+    "tests/test_opc_collab_e2e.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6e174942e41e4afab7c90eb8bf39fd29"
+}

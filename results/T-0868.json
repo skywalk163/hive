@@ -1,0 +1,32 @@
+{
+  "task": "T-0868",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "e46d600",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T14:10:00+08:00",
+  "finished_at": "2026-12-14T14:40:00+08:00",
+  "duration_s": 600.0,
+  "verify": [
+    {
+      "cmd": "python scripts/check_discussion.py docs/G4-计划-定稿.md --min-refs 6 --require-token 首批",
+      "code": 0,
+      "tail": [
+        "[PASS] docs/G4-计划-定稿.md | 五节齐全 | 3139 字 | 有效引用 12 处 | 节字数 结论=167 论证=836 判据=464 风险=300 证据=510"
+      ]
+    }
+  ],
+  "summary": "汇总裁决：主线 D1（只做「会自己跑的写入者 + 能红的判据」，24h 门禁一到即转 D2），并行线 D2 从「议题正文 git 化」起步（因 relay 白名单不可重建）。压缩三席分歧为三条修正：① D1 范围收缩、看门狗/文案/多机房进搁置；② 采纳席 B 的防水条款（非作者提交反例，仅用于 D1）；③ 采纳席 C 的取样解耦与「ECS 上 P95 + 24h max」判据，明确 ecs_accept 的 24h 只作验收不作门禁。给出首批 5 卡清单：T-0869/0870 已投，T-0871/0872/0873 待投，各带判据草案。",
+  "error": "",
+  "declared_paths": [
+    "docs/G4-计划-定稿.md"
+  ],
+  "changed_files": [
+    "docs/G4-计划-定稿.md"
+  ],
+  "out_of_paths": []
+}

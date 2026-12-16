@@ -1,0 +1,51 @@
+{
+  "task": "T-0822",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0822",
+  "base": "main",
+  "head": "52ef71588393b0377da098016df4934f6212229d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T15:20:19+08:00",
+  "finished_at": "2026-12-13T15:20:19+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_skill_runner.py tests/test_quality_metrics.py",
+      "code": 0,
+      "tail": [
+        "19 passed in 5.83s"
+      ]
+    },
+    {
+      "cmd": "python3 runtime/skill_runner.py --skill skills/contract-event-check --selftest",
+      "code": 0,
+      "tail": [
+        "OK  contract-event-check@0.1.0：2 条命令、白名单 ['python3']"
+      ]
+    },
+    {
+      "cmd": "python3 scripts/validate_skills.py",
+      "code": 0,
+      "tail": [
+        "OK 技能注册表通过：2 个技能"
+      ]
+    }
+  ],
+  "summary": "T-0822 技能运行时 + 质量指标：runtime/skill_runner.py（入参校验→工具白名单→执行→输出 schema→证据包，六类失败各带下一步，引号感知命令切分，skill.used 事件体 relay=false 并写明契约阻塞）、runtime/quality_metrics.py（五门禁指标 + 人工抽样，无数据 unknown 不补零，假时钟）、13+6 测试、docs/技能运行时.md",
+  "error": "",
+  "declared_paths": "runtime/skill_runner.py,runtime/quality_metrics.py,tests/test_skill_runner.py,tests/test_quality_metrics.py,docs/技能运行时.md",
+  "changed_files": [
+    "docs/技能运行时.md",
+    "runtime/quality_metrics.py",
+    "runtime/skill_runner.py",
+    "tests/test_quality_metrics.py",
+    "tests/test_skill_runner.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": ""
+}

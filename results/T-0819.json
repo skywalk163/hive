@@ -1,0 +1,62 @@
+{
+  "task": "T-0819",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0819",
+  "base": "main",
+  "head": "b924aeeebd78081554caab1af6626102eea1f29b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T12:41:24+08:00",
+  "finished_at": "2026-12-13T12:42:32+08:00",
+  "duration_s": 68.9,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_debate_view.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]",
+        "15 passed in 5.11s"
+      ]
+    },
+    {
+      "cmd": "python3 scripts/visual_check.py --selftest",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]",
+        "15 passed in 1.63s"
+      ]
+    }
+  ],
+  "summary": "（人工 submit，未写 summary）",
+  "error": "",
+  "declared_paths": [
+    "web",
+    "tests",
+    "docs"
+  ],
+  "changed_files": [
+    "docs/p4-辩论页-shots/debate-closed-390.png",
+    "docs/p4-辩论页-shots/debate-empty-390.png",
+    "docs/p4-辩论页-shots/debate-opened-390.png",
+    "docs/p4-辩论页-shots/debate-rounds-390.png",
+    "docs/p4-辩论页-shots/debate-verdict-390.png",
+    "docs/p4-辩论页.md",
+    "scripts/debate_view_shots.py",
+    "scripts/visual_check.py",
+    "scripts/visual_check.sh",
+    "tests/test_debate_view.py",
+    "web/dashboard.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "scripts"
+  ],
+  "outside_allow_used": [
+    "scripts/debate_view_shots.py",
+    "scripts/visual_check.py",
+    "scripts/visual_check.sh"
+  ],
+  "lease_id": "660c08860d8b48fda0205ab1091d744e"
+}

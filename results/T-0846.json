@@ -1,0 +1,47 @@
+{
+  "task": "T-0846",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0846",
+  "base": "main",
+  "head": "6e6aacdf62c9b45942a693ee3fde1d2bbd1ee97a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T08:51:09+08:00",
+  "finished_at": "2026-12-14T08:56:36+08:00",
+  "duration_s": 327.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests -k T0846",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 24.48s"
+      ]
+    }
+  ],
+  "summary": "# T-0846 工作区变更 git 命令默认超时 3 秒\n\n## 做了什么\n\n1. `src/工作区变更.light`：新增导出常量 `变更命令超时秒数 = 3`；新增 `工区记录器.跑变更命令(命令)`，钩子按 `跑命令(命令, [\"超时秒数\": 3])` 调用，整体包在 `尝试/捕获` 里。\n2. 出错/返回 `空` → `{\"跳过\": 真, \"理由\": \"超时或有误：…\"}`；`取快照差异` 遇跳过返回 `空`（不抛、不产改动卡片），理由落 `记录器.最后跳过理由`（内部诊断，不进会话消息）。\n3. 旧宿主（1 参钩子）自动降级为同步无超时，`记录器.降级警告` 留一条警告，不静默。\n4. `docs/宿主面登记清单.md` 新增 §2.4.1「工作区变更 git 钩子超时契约」（签名、超时错误文案、空输出、旧宿主降级四条）。\n5. `tests/test_T0846_workspace_git_timeout.py` 6 例；`CHANGELOG.md` 条目。\n\n## 验证\n\n- `python -m pytest -q tests -k T0846` → 6 passed（`LIGHT_MERGE=G:\\t\\light-merge-compat`、`TMP=TEMP=G:\\t`）。\n- 回归 `python 运行.py examples/test_R85_D_工作区变更.light` → PASS（旧 1 参钩子仍可用，只是留降级警告）。\n- 反跑：删掉 `尝试` 包装直调钩子 → `test_2_超时跳过不冒泡` 立红（已验证后恢复）。\n\n## 风险\n\n- 超时实现归宿主（本卡只钉契约与降级）；宿主若不接受第二参会降级为无超时，仅有内部警告——真正止血需要宿主侧落地带超时的 `跑命令`。\n- 跳过只影响本轮改动卡片，不阻断工具调用与轮次结果。",
+  "error": "",
+  "declared_paths": [
+    "src/工作区变更.light",
+    "docs/宿主面登记清单.md",
+    "tests/test_T0846_workspace_git_timeout.py",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/宿主面登记清单.md",
+    "src/工作区变更.light",
+    "tests/test_T0846_workspace_git_timeout.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "145a7870cd17408a84bfec9f60850efc",
+  "fence": 1
+}

@@ -1,0 +1,38 @@
+{
+  "task": "T-0890",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0890",
+  "base": "main",
+  "head": "316bc67db82b8e02098b41d009f90e5beccdfa90",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T12:17:55+08:00",
+  "finished_at": "2026-12-15T12:24:27+08:00",
+  "duration_s": 392.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests -k rep_shadow",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed, 2198 deselected in 10.32s"
+      ]
+    }
+  ],
+  "summary": "## T-0890 声誉影子日志\n\n- 领取后核对基线：main 已含 `7616ae98`（T-0890 实现，`hive.py` 里 `RepShadow` + `Hive.cmd_dispatch` 挂点 + `dispatch --json` 的 `rep_shadow` 字段）。本次不重复实现，只做核对与补强。\n- 卡面 paths 写的是 `hive_cluster.py`，但该文件里没有任何派单代码（`grep dispatch` 0 命中）；派单候选排序在 `hive.py::Hive.cmd_dispatch`。实现落在 `hive.py` 属卡面 paths 与代码实际不符，需卡主确认，本次未改 `hive.py`。\n- 改动文件：只改 `tests/test_cluster.py`（+56 行），新增 `test_rep_shadow_dispatch_keeps_winner`：走真 `cmd_dispatch`，断言开关前后 plan 的 `(task, agent)` 完全一致；关闭时日志不生成、`load_rep_scores` 一次都没被调（短路可证）；开启时写 1 行，`real_pick` 等于实际 winner、`shadow_pick` 为快照高分者、`changed=true`。\n- 验证：`python -m pytest -q tests -k rep_shadow` → 7 passed；`tests/test_cluster.py` 全量 113 passed。\n- 风险一：`load_rep_scores` 的 docstring 把快照形状说成 `rep_replay --details-out` 的产物，但后者 `agents` 键是脱敏 ref（`agent-<sha8>`），键对不上会全算 0 分；真正可用的是 `reputation.py build` 的 `to_dict`（键为内部 agent 名）。属文档口径错误，在 `hive.py` 内、不在本卡可改路径，未动。\n- 风险二：日志已做 blake2b 脱敏，但 `candidates` 仍会暴露候选人数与相对分差；`reason` 里带分数字面值。\n- 边界：未动 land 语义、真实排序、自动切换、配额；未新增网络请求或常驻进程；rep 数据仍是运行时只读快照，未在 hive 仓落第二份真源。",
+  "error": "",
+  "declared_paths": [
+    "hive_cluster.py",
+    "tests/test_cluster.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_cluster.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "bedc8610766c446ab21a660522f18b1d"
+}

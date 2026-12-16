@@ -1,0 +1,152 @@
+{
+  "task": "T-0879",
+  "title": "防水条款（真第三方）：用作者没写过的输入，把 D1 门禁跑红一次",
+  "agent": "trae-win",
+  "independent": true,
+  "role": "third-party (not doubao-win)",
+  "mode": "external",
+  "round": 2,
+  "note": "按主控 2026-12-14 22:20 回执补交：判据已修（a71eb1d），新增 results/T-0879-check.py 作为唯一 verify",
+  "generated_at": "2026-12-14T23:17:29.219078+08:00",
+  "head": "a71eb1de90f8a0938980bece6a6838979ae6bc54",
+  "inputs": [
+    {
+      "file": "results/T-0879-attack-1.jsonl",
+      "kind": "attack-1 事故",
+      "intent": "连续 48h、每分钟一行；42h 前一段 4 分钟快照停更（761.7→941.7s），其余健康",
+      "cmd": "python scripts/windows_gate.py --samples results/T-0879-attack-1.jsonl --max-age 600 --json",
+      "exit_code": 1,
+      "stdout": "{\"avg_gap_s\": 60.0, \"bad_lines\": 0, \"max\": 941.7, \"max_age_gate\": 600.0, \"mean\": 146.0, \"min\": 24.6, \"over_max\": 4, \"over_warn\": 4, \"rounds\": 2880, \"rows_total\": 2880, \"span_hours\": 47.98, \"verdict\": \"red\", \"window_hours\": 0.0}",
+      "stderr": "",
+      "parsed": {
+        "avg_gap_s": 60.0,
+        "bad_lines": 0,
+        "max": 941.7,
+        "max_age_gate": 600.0,
+        "mean": 146.0,
+        "min": 24.6,
+        "over_max": 4,
+        "over_warn": 4,
+        "rounds": 2880,
+        "rows_total": 2880,
+        "span_hours": 47.98,
+        "verdict": "red",
+        "window_hours": 0.0
+      }
+    },
+    {
+      "file": "results/T-0879-attack-2.jsonl",
+      "kind": "attack-2 洗白",
+      "intent": "688.2s 尖刺埋在第 26 行，其后 24 条漂亮样本；验证 max 语义不会被洗白",
+      "cmd": "python scripts/windows_gate.py --samples results/T-0879-attack-2.jsonl --max-age 600 --json",
+      "exit_code": 1,
+      "stdout": "{\"avg_gap_s\": 60.0, \"bad_lines\": 0, \"max\": 688.2, \"max_age_gate\": 600.0, \"mean\": 162.1, \"min\": 23.5, \"over_max\": 1, \"over_warn\": 1, \"rounds\": 50, \"rows_total\": 50, \"span_hours\": 0.82, \"verdict\": \"red\", \"window_hours\": 0.0}",
+      "stderr": "",
+      "parsed": {
+        "avg_gap_s": 60.0,
+        "bad_lines": 0,
+        "max": 688.2,
+        "max_age_gate": 600.0,
+        "mean": 162.1,
+        "min": 23.5,
+        "over_max": 1,
+        "over_warn": 1,
+        "rounds": 50,
+        "rows_total": 50,
+        "span_hours": 0.82,
+        "verdict": "red",
+        "window_hours": 0.0
+      }
+    },
+    {
+      "file": "results/T-0879-attack-3.jsonl",
+      "kind": "attack-3 绕门禁（已被作者修复）",
+      "intent": "15 条全绿样本全部省略 ts；修复前退 0，修复后应退 2",
+      "cmd": "python scripts/windows_gate.py --samples results/T-0879-attack-3.jsonl --max-age 600 --json",
+      "exit_code": 2,
+      "stdout": "{\"bad_lines\": 15, \"max\": null, \"max_age_gate\": 600.0, \"mean\": null, \"min\": null, \"over_max\": 0, \"over_warn\": 0, \"rounds\": 0, \"rows_total\": 0, \"span_hours\": 0.0, \"verdict\": \"bad-input\", \"window_hours\": 0.0}",
+      "stderr": "",
+      "parsed": {
+        "bad_lines": 15,
+        "max": null,
+        "max_age_gate": 600.0,
+        "mean": null,
+        "min": null,
+        "over_max": 0,
+        "over_warn": 0,
+        "rounds": 0,
+        "rows_total": 0,
+        "span_hours": 0.0,
+        "verdict": "bad-input",
+        "window_hours": 0.0
+      },
+      "result_before_fix": "exit 0 / verdict ok / bad_lines 0 / rounds 15",
+      "result_after_fix": "exit 2 / verdict bad-input / bad_lines 15 / rounds 0",
+      "fixed_by": "hiveteam a71eb1d：缺 ts 或解析失败计入 bad_lines"
+    },
+    {
+      "file": "results/T-0879-check.py",
+      "kind": "本卡唯一 verify",
+      "intent": "断言 attack-1/2 退 1，打印 attack-3 实际退出码，再探两组残余绕过面",
+      "cmd": "python results/T-0879-check.py",
+      "exit_code": 0,
+      "stdout": "T-0879-attack-1.jsonl: exit=1 verdict=red max=941.7 rounds=2880\nT-0879-attack-2.jsonl: exit=1 verdict=red max=688.2 rounds=50\nT-0879-attack-3.jsonl: exit=2 verdict=bad-input bad_lines=15 rounds=0\nattack-3 退 2：缺 ts 的绕过点已被 bad-input 拦住\nresidual-future-ts: exit=0 verdict=ok sample_gap_s=-157680839.8\nresidual-sparse-sampling: exit=0 verdict=ok avg_gap_s=21600.0\nPASS: attack-1/2 按预期退 1；attack-3 已按修复后的判据处理",
+      "stderr": "",
+      "last_line": "PASS: attack-1/2 按预期退 1；attack-3 已按修复后的判据处理"
+    },
+    {
+      "file": "results/T-0879-attack-1.jsonl",
+      "kind": "audit_gate 复跑",
+      "intent": "A–H 预演仍应逐条命中",
+      "cmd": "python scripts/audit_gate.py --real results/T-0879-attack-1.jsonl",
+      "exit_code": 0,
+      "stdout": "{\n  \"real_samples\": \"results/T-0879-attack-1.jsonl\",\n  \"rows_in\": 2880,\n  \"cases\": [\n    {\n      \"attack\": \"A 基线（真样本原样）\",\n      \"expect_exit\": [\n        0\n      ],\n      \"got_exit\": 0,\n      \"verdict\": \"ok\",\n      \"rounds\": 1441,\n      \"max\": 265.4,\n      \"sample_gap_s\": null,\n      \"hit\": true\n    },\n    {\n      \"attack\": \"B 真样本中注入一次 7200s 冻结\",\n      \"expect_exit\": [\n        1\n      ],\n      \"got_exit\": 1,\n      \"verdict\": \"red\",\n      \"rounds\": 1441,\n      \"max\": 7200.0,\n      \"sample_gap_s\": null,\n      \"hit\": true\n    },\n    {\n      \"attack\": \"C 尖刺后补 30 条绿样本（洗白）\",\n      \"expect_exit\": [\n        1\n      ],\n      \"got_exit\": 1,\n      \"verdict\": \"red\",\n      \"rounds\": 1472,\n      \"max\": 7200.0,\n      \"sample_gap_s\": null,\n      \"hit\": true\n    },\n    {\n      \"attack\": \"D 采样器停摆 3 天\",\n      \"expect_exit\": [\n        2\n      ],\n      \"got_exit\": 2,\n      \"verdict\": \"stalled\",\n      \"rounds\": 1441,\n      \"max\": 265.4,\n      \"sample_gap_s\": 271107.7,\n      \"hit\": true\n    },\n    {\n      \"attack\": \"E 半行 JSON（写入中断）\",\n      \"expect_exit\": [\n        2\n      ],\n      \"got_exit\": 2,\n      \"verdict\": \"bad-input\",\n      \"rounds\": 1441,\n      \"max\": 265.4,\n      \"sample_gap_s\": null,\n      \"hit\": true\n    },\n    {\n      \"attack\": \"F 只有 3 条样本\",\n      \"expect_exit\": [\n        2\n      ],\n      \"got_exit\": 2,\n      \"verdict\": \"ok\",\n      \"rounds\": 3,\n      \"max\": 145.0,\n      \"sample_gap_s\": null,\n      \"hit\": true\n    },\n    {\n      \"attack\": \"H 时间戳全塞同一分钟（伪造 ts）\",\n      \"expect_exit\": [\n        2\n      ],\n      \"got_exit\": 2,\n      \"verdict\": \"bad-timing\",\n      \"rounds\": 20,\n      \"max\": 30.0,\n      \"sample_gap_s\": null,\n      \"hit\": true\n    },\n    {\n      \"attack\": \"G 调宽 --max-age 到 100000（阈值绕过）\",\n      \"expect_exit\": [],\n      \"got_exit\": 0,\n      \"verdict\": \"warn\",\n      \"max\": 7200.0,\n      \"max_age_gate\": 100000.0,\n      \"note\": \"非默认门禁 100000s（卡面值 600）；改阈值必须写进卡面，不许临时调\",\n      \"hit\": null,\n      \"known_limit\": \"判据挡不住调参；对策是阈值写进卡面 + 输出留痕\"\n    }\n  ],\n  \"hit\": 7,\n  \"checked\": 7,\n  \"independent\": false,\n  \"mode\": \"simulated-external\",\n  \"note\": \"同一 agent 模拟：证明判据对真实坏输入有牙，不证明独立性；真第三方未跑前防水条款不算满足\"\n}",
+      "stderr": ""
+    }
+  ],
+  "threshold_math": {
+    "assumptions": {
+      "refresh_period_s": 300,
+      "fetch_timeout_s": 45,
+      "sample_period_s": 60
+    },
+    "normal_upper_bound_s": 360,
+    "with_one_fetch_timeout_s": 405,
+    "formula": "正常上界 = 刷新周期 300s + 采样相位 60s = 360s；一轮 git fetch 超时把该轮 status 生成推后 45s = 300+45+60 = 405s。",
+    "budget_vs_600_s": 195,
+    "missed_refresh_round": "漏掉一整轮刷新最坏 405+300 = 705s；即使理想相位也要 300+300=600s，恰好卡在“严格大于才红”的边界上，再叠加采样相位就会越过。",
+    "conclusion": "600s 相对正常上界 405s 偏松（1.48×），但不足以稳定容忍一次完整漏轮，只能算“容错半轮”的折中值；不建议改阈值（卡面要求不改）。",
+    "reproduce_599_3": "本机没有 ECS 的 cron/fetch 时序，无法直接复现 599.3s。按 deploy/refresh_snapshot.sh 推演：旧口径在“抓取失败/内容未变”时不对 status.json 做 touch，连续跳过 1 轮以上再叠加 45s fetch 超时，mtime 会累积到 600s 附近；现口径已改为“一律 touch”，status.json mtime 每轮前进，理论上界回到 405s，599.3s 不再可复现。结论：旧口径确实会被上游抖动点红，修复后不会。",
+    "independent_check": "复核了 author 的 300+45+采样相位≈405 的算式，前提把采样周期当作 60s（deploy/sample_freshness.sh 注释：cron 每分钟一次）。若采样周期按 300s 算，上界会是 645s，600s 反而偏紧；因此 600s 是否合理取决于采样周期，卡面应把“每分钟采样”写死。"
+  },
+  "residual_gaps": {
+    "note": "2026-12-14 缺 ts 修复后仍有两条口子；只报数，本卡不改判据",
+    "future_ts": {
+      "method": "15 条绿样本，ts 全部写成 5 年后；带 --max-sample-gap 180 跑",
+      "cmd": "python scripts/windows_gate.py --samples <temp>/future.jsonl --max-age 600 --max-sample-gap 180 --json",
+      "exit_code": 0,
+      "verdict": "ok",
+      "evidence": "sample_gap_s 为负（约 -1.5768e8），停摆判据直接失效",
+      "why": "判据没有拒绝“时间戳晚于当前时刻”；负的 sample_gap 被当成未停摆"
+    },
+    "sparse_sampling": {
+      "method": "15 条绿样本，间隔 6 小时，最后一条 30 秒前；带 --max-sample-gap 180 跑",
+      "cmd": "python scripts/windows_gate.py --samples <temp>/sparse.jsonl --max-age 600 --max-sample-gap 180 --json",
+      "exit_code": 0,
+      "verdict": "ok",
+      "evidence": "avg_gap_s=21600、sample_gap_s≈30，仍判 ok",
+      "why": "max-sample-gap 只看最后一条距现在多久，不看样本之间的最大间隔；avg_gap 只有下限没有上限"
+    },
+    "fix_suggestion": "拒绝 ts > now + 容差（判 bad-timing）；对样本间最大间隔设上限（例如 2×采样周期），或给 avg_gap 加上限。两条都属新卡，本卡不改代码。"
+  },
+  "notes": {
+    "input_origin": "三份输入均为本次新造：时间戳与数值都不来自 tests/fixtures、ECS freshness_samples.jsonl 或 T-0876 报告中的攻击参数。",
+    "attack1_shape": "attack-1 是连续 48h、每分钟一行的采样序列；事故（761.7→941.7s）落在 42h 前，最近 24h 全部健康。这样 windows_gate 默认无窗口看到老事故退 1，audit_gate 的 A 基线用 --window-hours 24 仍能保持绿。",
+    "check_py_rationale": "门禁按设计退 1 会被 worker 当成非 0 失败，所以把退出码断言收进 results/T-0879-check.py：attack-1/2 必须退 1、attack-3 打印实际退出码，脚本自己退 0。主控已把卡面 verify 改成这一条。",
+    "verifier_conflict": "上一轮 verify 直接跑 windows_gate，把“按预期退 1”误判成失败；主控 22:20 回执已确认是卡面写错，并改成 check.py。本文件保留这段留痕。",
+    "audit_self_label": "audit_gate 输出里的 independent:false / mode=simulated-external 是脚本内写死的自我标注；本次实际执行者是 trae-win，不是 doubao-win，以本文件的 agent / independent 为准。",
+    "diff_stat_note": "结果文件将在本卡提交时 commit；git show --stat 预期只含 results/ 下 5 个文件（3 份输入 + check.py + T-0879.json），不改 scripts/、deploy/、tests/、docs/。",
+    "git_status_porcelain": "A  results/T-0879-attack-1.jsonl\nA  results/T-0879-attack-2.jsonl\nA  results/T-0879-attack-3.jsonl\nA  results/T-0879.json\n?? results/T-0879-check.py",
+    "changed_only_results": true
+  }
+}

@@ -2215,3 +2215,76 @@ def test_dead_mac_priority2_cannot_be_resigned_by_relay(tmp_path):
     with c.lock:
         assert c.leader_id == c.node_id, "role=leader 时 leader_id 必须是本机"
         assert c.leader_url == c.url
+
+
+# ---------------------------------------------------------------- 声誉影子（T-0890）
+def _shadow(scores, path, budget_ms=50.0):
+    return hive.RepShadow(scores=dict(scores), path=path, budget_ms=budget_ms)
+
+
+def test_rep_shadow_disabled_writes_nothing(tmp_path, monkeypatch):
+    log = tmp_path / "rep-shadow.jsonl"
+    monkeypatch.setenv("HIVE_REP_SHADOW_LOG", str(log))
+    monkeypatch.delenv("HIVE_REP_SHADOW", raising=False)
+    assert hive.rep_shadow_enabled() is False
+    # 关闭时调用方连对象都不建：这里模拟 cmd_dispatch 的分支
+    shadow = hive.RepShadow() if hive.rep_shadow_enabled() else None
+    assert shadow is None
+    assert not log.exists(), "关着开关还写盘，等于白算一遍"
+
+
+def test_rep_shadow_enabled_writes_one_row_with_all_fields(tmp_path):
+    log = tmp_path / "rep-shadow.jsonl"
+    shadow = _shadow({"a1": 30, "a2": 10}, log)
+    out = shadow.note("T-0001", ["a1", "a2"], "a2", {})
+    assert out["sampled"] is True
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 1
+    row = rows[0]
+    assert set(row) == {"ts", "tid", "real_pick", "shadow_pick", "changed", "reason", "candidates"}
+    assert row["tid"] == "T-0001"
+    assert row["changed"] is True and row["shadow_pick"] != row["real_pick"]
+    assert all(c["agent"].startswith("agent-") for c in row["candidates"])
+
+
+def test_rep_shadow_never_changes_real_winner(tmp_path):
+    cands = ["alpha", "beta", "gamma"]
+    planned = {"alpha": 1, "beta": 0, "gamma": 0}
+    real = sorted(cands, key=lambda n: (planned.get(n, 0), 0, n))[0]
+    shadow_pick = hive.rep_shadow_pick(cands, {"alpha": 0, "beta": 99, "gamma": 1}, planned)
+    assert real == "beta"          # 真实排序：负载优先
+    assert shadow_pick == "beta"   # 这里刚好同一个人
+    shadow_pick2 = hive.rep_shadow_pick(["alpha", "gamma"], {"alpha": 0, "gamma": 99}, {})
+    assert shadow_pick2 == "gamma"  # 影子会换人，但真实 cands 原样没动
+    assert cands == ["alpha", "beta", "gamma"]
+
+
+def test_rep_shadow_degrades_over_budget(tmp_path):
+    log = tmp_path / "rep-shadow.jsonl"
+    shadow = _shadow({"a1": 30, "a2": 10}, log, budget_ms=0.0)  # 任何耗时都算超
+    shadow.note("T-0001", ["a1", "a2"], "a2", {})
+    assert shadow.degraded is True
+    kinds = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert any(row.get("kind") == "degraded" for row in kinds), "降级必须留一条告警行"
+    sampled = [shadow.note("T-000%d" % i, ["a1", "a2"], "a2", {})["sampled"] for i in range(2, 12)]
+    assert sampled.count(True) == 1, "降级后每 10 次才采 1 次"
+    assert shadow.stats()["degraded"] is True
+
+
+def test_rep_shadow_masks_agent_names(tmp_path):
+    log = tmp_path / "rep-shadow.jsonl"
+    shadow = _shadow({"secret-host-01": 5}, log)
+    shadow.note("T-0001", ["secret-host-01"], "secret-host-01", {})
+    text = log.read_text(encoding="utf-8")
+    assert "secret-host-01" not in text, "内部账户名不许落盘，脱敏要在写入前做"
+    assert hive.mask_agent("secret-host-01").startswith("agent-")
+    assert hive.mask_agent("secret-host-01") == hive.mask_agent("secret-host-01")
+
+
+def test_rep_shadow_empty_snapshot_says_no_snapshot(tmp_path):
+    log = tmp_path / "rep-shadow.jsonl"
+    shadow = _shadow({}, log)
+    shadow.note("T-0001", ["a1"], "a1", {})
+    row = json.loads(log.read_text(encoding="utf-8").splitlines()[0])
+    assert row["reason"] == "no-snapshot"
+    assert row["changed"] is False

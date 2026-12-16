@@ -1,0 +1,43 @@
+{
+  "task": "T-0901",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0901",
+  "base": "main",
+  "head": "82706e9c0666fe83ed9025dbb5f9453a64afdee9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-15T18:26:24+08:00",
+  "finished_at": "2026-12-15T18:26:24+08:00",
+  "duration_s": 0.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_g6_share.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 0.22s"
+      ]
+    }
+  ],
+  "summary": "# T-0901 交付说明\n\n## 做了什么\n\n1. `web/report.html`（基于同系列 T-0897 的战报卡）新增「分享这张卡」：\n   - 有 `navigator.share` 走系统面板；没有就复制「文案 + 地址」；再不行弹手动复制框；\n   - 分享链接是 `location.origin + location.pathname`，**不带 utm / ref / 用户标识**；\n   - 数字取不到时文案退成「数字暂时取不到，先不写数」。\n   同页新增「看榜单 ↗」指向 `/dashboard#leaderboard`。\n2. `web/dashboard.html`：战绩榜 section 加 `id=\"leaderboard\"`，右上角加「榜单 ↓」入口（只加一处，不复制整节）。\n3. `docs/G6-传播文案.md`：三版文案（朋友圈 / 群 / 邮件）+ 分享机制 + 禁忌词表 + 发布前 30 秒自检。\n4. `tests/test_g6_share.py`：9 条用例 + 4 条反例。\n\n## 关键取舍\n\n- 不做投票、不做邀请码、不埋点：人气不靠「谁转的」算。\n- 文案里没有「第一 / 唯一 / 保证 / 累计服务 N 人次」这类没法核的话，判据会拦。\n- 文案长度只量代码块正文，说明性文字不算字数（避免为了凑限长删掉必要说明）。\n\n## 验证\n\n```\npython -m pytest -q tests/test_g6_share.py\n9 passed\n```\n\n## 依赖与遗留\n\n- `web/report.html` 在 main 上还不存在，本卡从同系列 `task/T-0897` 取来再改；落地顺序应先 T-0897 再 T-0901，否则 add/add 冲突需人工解。\n- 榜单数据仍由后端 `/api/leaderboard.json` 提供，本卡只加入口，不改统计口径。",
+  "error": "",
+  "declared_paths": [
+    "web/report.html",
+    "web/dashboard.html",
+    "docs/G6-传播文案.md",
+    "tests/test_g6_share.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "web/dashboard.html",
+    "docs/G6-传播文案.md",
+    "tests/test_g6_share.py",
+    "web/report.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing"
+}

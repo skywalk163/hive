@@ -1,0 +1,43 @@
+{
+  "task": "T-0847",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0847",
+  "base": "main",
+  "head": "582ee79c2797080dedcc52237dbf25006ad5f837",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T09:40:00+08:00",
+  "finished_at": "2026-12-14T09:52:00+08:00",
+  "duration_s": 600,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests -k T0847",
+      "code": 0,
+      "tail": [
+        "8 passed in 4.76s"
+      ]
+    }
+  ],
+  "summary": "# T-0847 写文件工具 字节 参数\n\n## 做了什么\n\n1. `src/工具_写文件.light`：新增 `字节` 参数（`base64:` / `十六进制:` 前缀），`解码字节` 纯逻辑自实现 base64 表驱动解码与十六进制逐字节解码；错误理由带位置。\n2. 落盘：字节列表经 `码转字符` 转 latin-1 文本，走内置 `写入文件(路径, 内容, \"latin-1\")`（一字节对一码位，保真）；不支持时降级 UTF-8 并回 `提示`。\n3. `内容`/`字节` 互斥；`required` 放宽为 `[\"路径\"]` 并在处理里校验二者之一。\n4. `docs/宿主面登记清单.md` 增 §2.4.2 字节写入契约；`CHANGELOG.md` 条目。\n\n## 验证\n\n- `tests/test_T0847_write_bytes.py` 8 passed（中文/emoji/ASCII 逐字节比对、hex、非法输入位置、互斥、schema、文本分支）。\n- 落盘实测 `0x00 0xFF 0x10 0x41 0x80 0x7F` 与解码结果逐字节一致。\n\n## 风险\n\n- 宿主若不支持三参写入则降级为 UTF-8 文本（二进制不保真），结果里会回显提示，不静默。",
+  "error": "",
+  "declared_paths": [
+    "src/工具_写文件.light",
+    "docs/宿主面登记清单.md",
+    "tests/test_T0847_write_bytes.py",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/宿主面登记清单.md",
+    "src/工具_写文件.light",
+    "tests/test_T0847_write_bytes.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "",
+  "fence": 1
+}

@@ -1,0 +1,55 @@
+{
+  "task": "T-0820",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0820",
+  "base": "main",
+  "head": "b930c8911e0682d36e60c7c7d217f01aa5188070",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T12:43:02+08:00",
+  "finished_at": "2026-12-13T12:50:22+08:00",
+  "duration_s": 440.3,
+  "verify": [
+    {
+      "cmd": "python3 scripts/validate_skills.py",
+      "code": 0,
+      "tail": [
+        "OK 技能注册表通过：2 个技能"
+      ]
+    },
+    {
+      "cmd": "python3 -m pytest -q tests/test_skills_manifest.py",
+      "code": 0,
+      "tail": [
+        ".................                                                        [100%]",
+        "17 passed in 0.52s"
+      ]
+    }
+  ],
+  "summary": "# T-0820 技能注册表（manifest + 哈希 + 首批两技能）\n\nrepo: hiveteam ｜ 分支 task/T-0820 ｜ head b930c89 ｜ 执行者 doubao-win（WIN10 实现 + FreeBSD 15.1 干净检出复核）\n\n## 做了什么\n\n- 目录约定：`skills/<name>/SKILL.md`（人读）+ `skills/<name>/skill.json`（机器权威）。\n  SKILL.md 不重复字段值 —— 两份都权威一定会漂移。\n- `scripts/validate_skills.py`：必填十字段与类型、`id` = 目录名、`version` 形如 `x.y.z`、\n  `files_sha256` 覆盖技能目录下除 `skill.json` 外每个文件且与实际一致（漏列/多列/改字节都指名文件）、\n  `inputs`/`outputs` 是 JSON Schema 子集（type 合法、嵌套 properties 每项有 type、required ⊆ properties）、\n  `required_tools` 只能落白名单（`python3`/`pytest`/`node`/`bash`/`git`，不收 curl/wget/ssh）、\n  `safety.network` 必须显式声明、`owner` 必须是人名。`--json` 给 runner（T-0822）直接吃。\n- 首批两技能：`contract-event-check`（跑 `scripts/validate_contract.py`）、\n  `dashboard-release-check`（跑 `scripts/release_verify.sh --selftest|--run`）。\n- `scripts/release_verify.py` + `.sh`（双入口）：七项发布自检 —— 契约、技能注册表、看板完好性、\n  注册表文档、脚本编译、技能用例、库内卫生；`--selftest` 只校验七项声明与目标存在，`--run` 才真跑。\n- `tests/test_skills_manifest.py`：17 例，正例跑真目录，所有负例先复制到临时目录再改，绝不碰仓里文件。\n\n## 验收（都实际跑过）\n\n```\npython3 scripts/validate_skills.py                     OK 技能注册表通过：2 个技能（WIN10 + 88）\npython3 -m pytest -q tests/test_skills_manifest.py     17 passed（WIN10 + 88）\nbash scripts/release_verify.sh --run                   7/7 项通过（88 干净检出 b930c89）\npython3 scripts/release_verify.py --run                7/7（WIN10）\n```\n\n完成标准逐条对上：两个技能退出 0；改 SKILL.md 不同步哈希 → 指名 `SKILL.md` 失败、改回通过；\n`required_tools` 写 `curl` → 失败；缺 `outputs` → 失败；用例全绿。\n\n## 边界与偏离\n\n- 卡面要求「跑 `scripts/release_verify.sh --selftest` 并汇总七项结果」，而仓里原本没有这个脚本 →\n  新建 `scripts/release_verify.py`（判据）与 `.sh`（POSIX 入口，`exec` 到 python），与 T-0819 同一套路：\n  同一套判据两个入口，Windows 不缺 bash 也能跑。\n- 七项具体选什么卡面没写死，这里按「离线、只读、不部署」取：契约 / 注册表 / 看板 / 文档 / 编译 /\n  技能用例 / 库内卫生。若后续要加「端到端冒烟」这类联网项，改 `CHECKS` 表即可。\n- **哈希按 LF 规范化后计算**：Windows 上 `core.autocrlf=true` 会把工作区改成 CRLF，直接对磁盘字节\n  求哈希会让同一份 blob 在 88 上误报「篡改」。这不是放水 —— 只归一换行，内容改一个字节照样红。\n- 库内卫生看的是 `git ls-files`（已提交文件），不看工作区：跑测试落 `__pycache__` 是正常产物，\n  `.gitignore` 已挡，不该因此判失败。\n- 本卡不执行技能（runner 归 T-0822）；不改 hive 派单（T-0821）；不收第三方来源。\n\n## 推送\n\norigin、gitcode、github 均 `task/T-0820` 已推；openi 仍 HTTP 500（`https://openi.pcl.ac.cn/skywalk163/hiveteam.git`），恢复后补推。",
+  "error": "",
+  "declared_paths": [
+    "skills",
+    "scripts",
+    "docs",
+    "tests"
+  ],
+  "changed_files": [
+    "docs/p4-技能注册表.md",
+    "scripts/release_verify.py",
+    "scripts/release_verify.sh",
+    "scripts/validate_skills.py",
+    "skills/README.md",
+    "skills/contract-event-check/SKILL.md",
+    "skills/contract-event-check/skill.json",
+    "skills/dashboard-release-check/SKILL.md",
+    "skills/dashboard-release-check/skill.json",
+    "tests/test_skills_manifest.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "df1c19d1eaa94667a65e9e5c55665b41"
+}

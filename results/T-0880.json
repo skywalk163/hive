@@ -1,0 +1,51 @@
+{
+  "task": "T-0880",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0880",
+  "base": "main",
+  "head": "f1d98b8ecb1b7ce604e5394f59fc2e9a49c87712",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T22:45:02+08:00",
+  "finished_at": "2026-12-14T23:37:24+08:00",
+  "duration_s": 3142.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests -k T0880 --ignore=tests/test_T0824_think_stream_perf.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-0880 自定义供应商模型进入会话模型选择器并按供应商路由\n\n## 做了什么\n\n1. **模型目录聚合**：`GET /api/models` 在内置 + jet-hub 后追加 providers.json 里每个自定义\n   provider 的 `模型`，行 `{id,名称,提供商=route,上下文窗口=0,来源=\"自定义\"}`；按 id 去重、内置优先。\n2. **选择器刷新**：`openModelPopover()` 每次打开都 `loadModels(sessionId || \"\")`，\n   设置里刚加的供应商无需刷新页面即可出现。\n3. **按供应商路由**：选中模型命中自定义 provider 时，用该 provider 的 `baseURL` + 凭据新建本轮\n   客户端（仅 `openai-completions`）；缺地址/密钥、非该协议 → 400 逐字说明；内置模型仍走全局客户端。\n4. **密钥持久化**：新增 `<根>/provider-keys.json`（`{凭据引用: 密钥}`），添加/编辑带密钥即写入，\n   删除 provider 同步清理；GET providers 的「已配置」同时认 `.env` 与这份表；providers.json 仍不含\n   密钥明文，GET 不回显。\n\n## 改动的文件\n\n`src/web服务器.light`、`webui/app.js`、`CHANGELOG.md`、\n`tests/test_T0880_自定义模型可选.py`（新增）。\n\n## 验证\n\n- `pytest -q tests -k T0880 --ignore=tests/test_T0824_think_stream_perf.py` → **4 passed**\n  （静态反跑；真服务：/api/models 含 custom-model、provider-keys.json 落盘、已配置=真、\n  mock 上游收到 model=custom-model 并回 CUSTOM-UPSTREAM-OK、缺密钥 400、非 openai 协议 400、\n  删除后密钥清理）。\n- `node --check webui/app.js` 通过。\n- 真浏览器 E2E：添加 my-pick（mock-alpha/mock-beta）→ 不刷新页面打开聊天框下模型选择器，\n  出现「自定义 · my-pick」两项 → 选中 mock-alpha → 发送，回复 `CUSTOM-OK`，chip 显示 mock-alpha。\n- 既有回归分文件复跑：T-0638 5 passed、T-0644 11 passed、T-0645 6 passed、T-0875 10 passed、\n  T-0878 5 passed（多个起服务用例同一进程串跑会互相拖到超时，故分文件跑）。\n\n## 风险 / 遗留\n\n- 仅 `openai-completions` 的自定义 provider 能真正发请求；anthropic-messages / openai-responses\n  可登记、可在选择器显示，但发送时显式 400。\n- `provider-keys.json` 是明文密钥文件，落在会话根（与 .env 同级安全边界）；GET 接口绝不回显。\n- 内置模型与自定义模型 id 同名时按内置优先，避免内置模型被误路由到自定义端点。\n- worktree 的 `docs/历史存档/R40探针/_antirun_webhookgh.py` 仍是 .gitattributes 造成的 CRLF→LF\n  既有差异，非本卡改动；提交按卡面 paths 过滤。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "webui/app.js",
+    "tests/",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "src/web服务器.light",
+    "webui/app.js",
+    "tests/test_T0880_自定义模型可选.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1807d4dd2f394cc6bddd42c9292cf491"
+}

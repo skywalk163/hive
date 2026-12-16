@@ -1,0 +1,32 @@
+{
+  "task": "T-0865",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "5478fcc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T14:10:00+08:00",
+  "finished_at": "2026-12-14T14:25:00+08:00",
+  "duration_s": 900.0,
+  "verify": [
+    {
+      "cmd": "python scripts/check_discussion.py docs/讨论/G4-A-方向取舍.md --min-refs 3",
+      "code": 0,
+      "tail": [
+        "[PASS] docs/讨论/G4-A-方向取舍.md | 五节齐全 | 2394 字 | 有效引用 7 处 | 节字数 结论=145 论证=870 判据=459 风险=371 证据=466"
+      ]
+    }
+  ],
+  "summary": "席位 A（方向与取舍）：结论是先做 D1 但砍成「一个会自己跑的写入者 + 一条能红的判据」，第一张实现卡是告警判据而非新功能；D2 次之，D3/D4 顺延。核心论证是灯是另外三条线的观测前提（D2 的事件、D3 的样本、D4 的榜都读快照），并指出 D1 真因是「谁写 status.json」+「红了谁知道」，healthcheck 只看 200 不读 data_age。判据给出离线三条命令与 24h 窗口取 max 的门禁。",
+  "error": "",
+  "declared_paths": [
+    "docs/讨论/G4-A-方向取舍.md"
+  ],
+  "changed_files": [
+    "docs/讨论/G4-A-方向取舍.md"
+  ],
+  "out_of_paths": []
+}

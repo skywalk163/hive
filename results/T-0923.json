@@ -1,0 +1,44 @@
+{
+  "task": "T-0923",
+  "agent": "raccoon-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0923",
+  "base": "main",
+  "head": "5ee10332bd2854549227bd93c8bba336fe69d4d1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-16T21:36:04+08:00",
+  "finished_at": "2026-12-16T22:03:12+08:00",
+  "duration_s": 1628.5,
+  "verify": [
+    {
+      "cmd": "/usr/bin/env LIGHT_MERGE=/home/skywalk/dswork/light LIGHTPLUGIN=/home/skywalk/dswork/lightplugin /home/skywalk/.box-agent/box-agent-runtime/runtime/python/bin/python3 scripts/ci_test.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-0923 完成总结\n\n- `test_r110_e2e.light`：GitHub runner 无 pnpm；`.github/workflows/ci.yml` 增加显式 pnpm 安装步骤（corepack，失败回退 npm install -g pnpm，并输出 `pnpm --version`），保留原断言。\n- `test_沙箱统一.light`：Linux 后端链路为 `bwrap → landlock → rlimits`；测试接受三者并按后端分流：bwrap 验二进制 argv、真执行和超时；landlock/rlimits 保留包装解释器 argv 与 RLIMIT_AS e2e。\n- 本地验证：`examples/test_沙箱统一.light` rc=0（本机 rlimits）；`examples/test_r110_e2e.light` rc=0（本机 pnpm）；`tests/test_T0893_ci_workflow.py` 8 passed。\n- 全量 pytest 已在 `scripts/ci_test.py` 内跑到 0 failed（上次 verify 的 ci_test 退出码 0）；bwrap 分支需 GitHub Ubuntu CI 复核。\n- 卡面 verify 收口为 `scripts/ci_test.py` 单一入口（内含全量 pytest + judge + smoke），并自带 `LIGHT_MERGE/LIGHTPLUGIN` 与绝对 python。",
+  "error": "",
+  "declared_paths": [
+    ".github/workflows/ci.yml",
+    "examples/test_沙箱统一.light",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".github/workflows/ci.yml",
+    "CHANGELOG.md",
+    "examples/test_沙箱统一.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7b8e1e0bb3a54e94ac5d965ffb27603b"
+}

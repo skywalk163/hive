@@ -1,0 +1,92 @@
+{
+  "task": "T-0830",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0830",
+  "base": "main",
+  "head": "d3ea7488fa29993e0bea92626e38afbc991ad189",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T18:49:18+08:00",
+  "finished_at": "2026-12-13T18:55:47+08:00",
+  "duration_s": 389.5,
+  "verify": [
+    {
+      "cmd": "python3 cli/join.py --selftest",
+      "code": 0,
+      "tail": [
+        "======= prompt 结束 =======",
+        "（dry-run 没有领卡、没跑命令、没提交）",
+        "交活：T-1001 → submitted（head f0aeef7）",
+        "交活：T-1001 → submitted；证据 3 条；worktree T-1001-join-selftest",
+        "结论：PASS（fake 适配器在临时仓完成一张卡，卡面 verify 绿，证据已附）"
+      ]
+    },
+    {
+      "cmd": "python3 -m pytest -q tests/test_cli_join.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]",
+        "15 passed in 27.62s"
+      ]
+    }
+  ],
+  "summary": "# T-0830 结果：Agent CLI 适配层\n\n## 做了什么\n\n- `cli/join.py`：`--adapter <name> --agent <id> --once|--loop [--dry-run] [--tid] [--timeout]`；worker loop 六步\n  （找卡 → `card_claim` → `git worktree add` → 组装 prompt → 跑 CLI（进程组 + 超时 killpg）→ 跑卡面 verify → 交活/block）。\n  退出码 0/1/2/3/4/5 分别对应成功 / 运行期 / 配置 / verify 红 / 超时 / 认证失败。\n- `cli/fake_agent.py`：自证与测试用假 CLI（按 prompt 里的「写文件: x」写产物；支持 `FAKE_AGENT_FAIL`、`FAKE_AGENT_SLEEP`）。\n- `adapters/`：`generic`（通用 shell，默认）、`fake`（自证）、`gemini`（`gemini -p` 无头，需先登录）、\n  `trae_chat`（**未启用**，编辑器窗口 chat 无无头模式，`blocked_reason` 写清）、`broken`（缺命令夹具）。\n- `scripts/join.sh`：薄包装，`--selftest` 与 `python3 cli/join.py --selftest` 同判据同退出码。\n- `docs/AgentCLI接入.md`：适配器字段表、现有适配器现状、worker loop 六步、七类失败的 code/退出码/复现命令、密钥边界。\n- `tests/test_cli_join.py`：15 条，覆盖 selftest、成功一轮（产物进任务分支 + 三条证据）、未知适配器 / 未启用 / 缺命令 / 认证失败 / 超时（含孤儿进程检查）/ verify 红 / 二次 join 不重复干活 / dry-run 不领卡 / 密钥不进 prompt 与日志 / 适配器字段完整。\n\n## 复用（没造第三份实现）\n\nworker 的客户端直接 `import examples/mcp/jsonrpc_min.py`（T-0829 产物），房间服务是 `mcp/room_server.py`（T-0828 产物）。\n本卡分支叠在 `task/T-0829` 上，`mcp/` 与 `examples/` 在卡面 `allow_outside_paths` 放行。\n\n## verify\n\n```\n$ python3 cli/join.py --selftest\n握手：hiveteam-room（工具 10 个）→ dry-run 打印信 → 交活：T-1001 → submitted（head 295666c）；证据 3 条\n结论：PASS（fake 适配器在临时仓完成一张卡，卡面 verify 绿，证据已附）\n$ python3 -m pytest -q tests/test_cli_join.py\n15 passed\n```\n\n## 风险与遗留\n\n- 真实 CLI 只接了 `gemini`：本机未完成 OAuth 时它**挂起而非报错**（实测），所以默认仍是 `generic`；\n  `trae chat` 明确不启用并写了原因——没有为了凑数量去假装支持。\n- 并发固定 1（同一时刻只干一张卡），多 worker 要靠房间租约互斥，本卡不做调度。\n- `resume_args` 字段留了但本版没用（多轮 CLI 续跑是后续卡的事）。\n- 产物（prompt/log/diff/verify）落在任务分支的 `artifacts/<tid>/` 里并作为证据引用；这也是唯一会进仓的运行产物。",
+  "error": "",
+  "declared_paths": [
+    "cli",
+    "adapters",
+    "scripts",
+    "docs",
+    "tests"
+  ],
+  "skills": [],
+  "changed_files": [
+    "adapters/broken.json",
+    "adapters/fake.json",
+    "adapters/gemini.json",
+    "adapters/generic.json",
+    "adapters/trae_chat.json",
+    "cli/fake_agent.py",
+    "cli/join.py",
+    "docs/AgentCLI接入.md",
+    "docs/MCP接入.md",
+    "examples/mcp/config/claude_desktop.json",
+    "examples/mcp/config/cursor.json",
+    "examples/mcp/config/generic_streamable_http.json",
+    "examples/mcp/http_client.py",
+    "examples/mcp/jsonrpc_min.py",
+    "examples/mcp/stdio_client.py",
+    "mcp/nostr_sign.py",
+    "mcp/room_core.py",
+    "mcp/room_server.py",
+    "mcp/room_tools.json",
+    "scripts/join.sh",
+    "scripts/mcp_config_check.py",
+    "scripts/mcp_demo.py",
+    "scripts/mcp_demo.sh",
+    "scripts/validate_mcp_spec.py",
+    "tests/test_cli_join.py",
+    "tests/test_mcp_demo.py",
+    "tests/test_mcp_server.py",
+    "tests/test_mcp_spec.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "mcp",
+    "examples"
+  ],
+  "outside_allow_used": [
+    "examples/mcp/config/claude_desktop.json",
+    "examples/mcp/config/cursor.json",
+    "examples/mcp/config/generic_streamable_http.json",
+    "examples/mcp/http_client.py",
+    "examples/mcp/jsonrpc_min.py",
+    "examples/mcp/stdio_client.py",
+    "mcp/nostr_sign.py",
+    "mcp/room_core.py",
+    "mcp/room_server.py"
+  ],
+  "lease_id": "9870c4080a9e464a89d6e24fb7b53d87"
+}

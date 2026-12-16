@@ -1,0 +1,27 @@
+{
+  "task": "T-0821",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0821",
+  "base": "main",
+  "head": "808acafc4ffb23797067556fcc0a18b04a239598",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T15:00:20+08:00",
+  "finished_at": "2026-12-13T15:00:20+08:00",
+  "duration_s": 0.0,
+  "verify": [],
+  "summary": "hive 侧技能命令与匹配（MainAgent 本机实现并验证）：hive skill list/show/search/verify/match、hive whoami --skills（只报本机 host）、派单失败原因加技能线索、结果 JSON 记 skills(id/version/hash)。测试 tests/test_skill_match.py 6 passed；连带 test_T0797_paths_gate/test_card_field_preserve 共 15 passed。",
+  "error": "",
+  "declared_paths": "hive.py,tests,docs",
+  "changed_files": [
+    "\"docs/\\346\\212\\200\\350\\203\\275\\345\\214\\271\\351\\205\\215.md\"",
+    "hive.py",
+    "tests/test_skill_match.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": ""
+}

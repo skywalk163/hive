@@ -1,5 +1,30 @@
 # Changelog
 
+## 未发布 — 2026-12-15（T-0890）
+
+### Added
+
+- **声誉影子日志**（T-0890）：`hive dispatch` 在候选排序后多走一条**只读**分支——
+  `HIVE_REP_SHADOW=1` 时按声誉快照（`HIVE_REP_SNAPSHOT`，默认 `~/.hive/rep-snapshot.json`）
+  再排一遍，把「若按 rep 排会换谁」追加到 `~/.hive/rep-shadow.jsonl`（`HIVE_REP_SHADOW_LOG` 可改路径）。
+  每行 `ts/tid/real_pick/shadow_pick/changed/reason/candidates`；agent 标识写入前就用
+  blake2b-8 前 6 位脱敏成 `agent-xxxxxx`，不落内部账户名。`dispatch --json` 新增
+  `rep_shadow` 字段（`total/sampled/changed/changed_rate/degraded`），既有字段一个不动。
+  单卡额外耗时超 50ms 自动降为每 10 次采 1 次，并落一条 `kind=degraded` 告警行。
+  默认关闭且**短路**：开关关着连对象都不建，不读盘、不算分、不写文件。
+
+> **影子不等于生效。** 这一版只是把差异测出来，真实排序、`land` 语义、配额、常驻进程一概没动。
+> 要把影子结果变成真实权重，得先攒够窗口数据、由人签字——在那之前，谁写「已按声誉派单」都是假的。
+
+实测（临时克隆 + 演示 agent，2026-12-15）：
+
+```
+关：PLAN [('T-0885','shadow-demo'), ('T-0886','shadow-demo')]   shadow={'enabled': False}   日志文件：不存在
+开：PLAN [('T-0885','shadow-demo'), ('T-0886','shadow-demo')]   （winner 逐张一致）
+    {"ts":"2026-12-15T11:59:59+08:00","tid":"T-0885","real_pick":"agent-03b47d",
+     "shadow_pick":"agent-03b47d","changed":false,"reason":"score real=12 shadow=12",
+     "candidates":[{"agent":"agent-03b47d","score":12}]}
+```
 ## 未发布 — 2026-12-11（T-0767 ~ T-0770）
 
 ### Added

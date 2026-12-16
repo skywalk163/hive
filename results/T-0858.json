@@ -1,0 +1,53 @@
+{
+  "task": "T-0858",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0858",
+  "base": "main",
+  "head": "f00fb2786b505da03820d268e2fdf23eaab3a981",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-14T12:30:13+08:00",
+  "finished_at": "2026-12-14T12:40:37+08:00",
+  "duration_s": 624.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_T0858_lsp_rename_scope.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/unit/test_T0858_lsp_rename_scope.py::test_导入符号_从导入方重命名两文件都改",
+        "0.01s call     tests/unit/test_T0858_lsp_rename_scope.py::test_导入符号_从导出方重命名两文件都改",
+        "",
+        "(11 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "16 passed, 3 warnings in 14.07s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/unit/test_lsp.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/unit/test_lsp.py::TestLanguageServer::test_diagnostics",
+        "0.01s call     tests/unit/test_lsp.py::TestLanguageServer::test_handle_highlight",
+        "",
+        "(10 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "28 passed in 18.33s"
+      ]
+    }
+  ],
+  "summary": "# T-0858 LSP rename 作用域\n\n## 做了什么\n1. `lsp/light_lsp.py` 新增缩进作用域模型（`_build_scope` / `_line_scope_map` / `_resolve_scope` / `_scope_occurrences`）：`段/类/如果/当/遍历/试/配` 块头开子作用域，`设/定` 在所属作用域声明，块头参数声明在块体作用域；子作用域重声明同名 → 整块跳过（影子变量）。\n2. `_handle_rename` 从「所有已打开文档裸词替换」改为按 `_symbol_target` 解析符号：局部变量只改本作用域；模块级符号只跨「`从 X 导入 名字`」的文件；导入方发起重命名也能回溯到导出方模块一起改；光标在字符串/注释内直接不产生编辑。\n3. `_handle_references` 用同一套作用域收敛，不再把无关文件里的同名变量算成引用。\n4. 新增 `prepareRename`（`textDocument/prepareRename` handler + capabilities 的 `prepareRenameProvider`），返回 `{range, placeholder}`，字符串/注释或非法标识符返回 error。\n5. 新增 `tests/unit/test_T0858_lsp_rename_scope.py` 16 条用例（6 场景 + references + prepareRename + capabilities）。\n\n## 验证\n- `python -m pytest -q tests/unit/test_T0858_lsp_rename_scope.py` → 16 passed；`tests/unit/test_lsp.py` → 28 passed。\n- 回归：test_R140_LSP_完整化 + test_R137_lsp_diagnostic + test_lsp_identifier_lang + test_lsp_protocol(_full) 全绿（合计 149 + 25 + 2 全过）。\n- 反跑有牙：把 rename 影响面临时改回 `_name_occurrences` 全文档裸匹配 → 4 failed（含「跨文件同名局部变量不被误改」「影子变量」两条），恢复后 16 passed。\n- 原复现用例：a.light 局部/顶层 `甲` 重命名后 changes 只有 a.light，b.light 零改动。\n\n## 遗留风险\n- 兼容取舍：R140 的 `test_rename_across_documents` 要求「未声明同名符号的引用方也一起改」，因此在模块级符号上保留了「对方从不声明该名字则视为同一全局名」的例外；只要对方在任意层级声明过同名符号就绝不跨文件——同名局部变量误改的核心缺陷已消除，但这条例外仍是宽松点（后续有真实符号表可收）。\n- `_rename_conflicts` 保持原样（跨全部文档查撞名），未按作用域细化；改名成别文件局部变量名会偏保守地报冲突。\n- 作用域靠缩进推断，不做完整 AST 绑定；`结束。` 行按缩进归块，极端混排可能归错。",
+  "error": "",
+  "declared_paths": [
+    "lsp/light_lsp.py",
+    "tests/unit/test_T0858_lsp_rename_scope.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "lsp/light_lsp.py",
+    "tests/unit/test_T0858_lsp_rename_scope.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4152ef3ec9484a9789660e8773ee8b76"
+}

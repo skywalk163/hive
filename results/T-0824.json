@@ -1,0 +1,67 @@
+{
+  "task": "T-0824",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0824",
+  "base": "main",
+  "head": "14b2a77a52e5d394b5b77868dfb3433015a3c8da",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T14:21:31+08:00",
+  "finished_at": "2026-12-13T14:47:10+08:00",
+  "duration_s": 1539.9,
+  "verify": [
+    {
+      "cmd": "node --check webui/messages.js",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0824_think_stream_perf.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0816_tool_group.py tests/test_T0582_*.py tests/test_T0744_*.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "T-0824 完成：长思考流提速（171k 字场景）。\n\n- 根因确认：`messages.js` 旧 `appendThinking` 每 delta 重写全文 + 立即读 scrollHeight；真实 Chromium 1000 块/171k 字主线程 49,266ms。另 `实时流.light` 队列 `pop(0)` O(n)，`会话细节` 速度分子漏掉单独上报的推理 token。\n- `webui/messages.js`：delta 只进 `thinkPending`，50ms 合并 flush；`Text.appendData` 增量追加，summary/贴底只在 flush 做；超 20,000 字自动折叠一次；`clear()` 重置未 flush 尾巴。\n- `src/实时流.light`：`实时队列` 与 `流帧缓冲` 淘汰改读游标 + 1024/过半摊销压缩，去掉两处 `pop(0)`。\n- `src/会话细节.light`：`推理 > 速度token` 时补入推理 token；已含推理（推理<=输出）不重复加。\n- `webui/style.css`、`CHANGELOG.md`、`docs/webui-对标dsh.md`：同步长思考自动折叠口径与实测数字。\n- 实测：同段 171k 字，主线程 49,266ms → 累积 1.3ms + 收口 flush 0.4ms；10s 真实流式压测最大事件循环间隔 181ms；手动展开 171k 有一次约 96ms 排版。\n- 速度口径：单独推理 1500+100000/165s → 615.15 tok/s（旧 9.09）；已含推理 100500/165s → 609.09（不重复加）；无推理桶保持 9.09。\n- 判据：T0824 10 passed；`tests/unit/test_实时流.py` 8 passed；T0816/T0582/T0744 26 passed；T0626/流式接线契约 13 passed。\n- 风险：手动展开 17 万字仍有约 96ms 一次性排版（不冻结，后续可做展开视图虚拟化）；R41/起服务退出在当前离线环境有既存红（基线 main 同样 500/失败），与本卡改动无关。",
+  "error": "",
+  "declared_paths": [
+    "webui/messages.js",
+    "webui/style.css",
+    "src/实时流.light",
+    "src/会话细节.light",
+    "tests/test_T0824_think_stream_perf.py",
+    "docs/webui-对标dsh.md",
+    "CHANGELOG.md"
+  ],
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/webui-对标dsh.md",
+    "src/会话细节.light",
+    "src/实时流.light",
+    "tests/test_T0824_think_stream_perf.py",
+    "webui/messages.js",
+    "webui/style.css"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5aa9e23976ad40c3a8ad7e7bfd3ae7c8"
+}

@@ -1,0 +1,89 @@
+{
+  "task": "T-0833",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0833",
+  "base": "main",
+  "head": "1256306ad51a4bfb7a5cd2a805b2d6a1147fccb6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T19:34:33+08:00",
+  "finished_at": "2026-12-13T19:53:39+08:00",
+  "duration_s": 1146.4,
+  "verify": [
+    {
+      "cmd": "python3 scripts/g3_gate.py --selftest",
+      "code": 0,
+      "tail": [
+        "[selftest] 破坏 lease → 期望 ① 变红：抓到（断言：建/领/交/读四件都要有签名事件与可还原审计行，假租约必须 E_NO_LEASE）",
+        "[selftest] 破坏 audit → 期望 ① 变红：抓到（断言：破坏后段内异常 RpcError: server 提前退出：Traceback (most recent call）",
+        "[selftest] 破坏 quota → 期望 ③ 变红：抓到（断言：越权/吊销/配额三类都要明确拒绝码，且被拒不落账、按 pubkey 隔离）",
+        "== selftest 全绿：三处破坏各自让门禁变红并指名段落"
+      ]
+    },
+    {
+      "cmd": "python3 scripts/g3_docs_check.py",
+      "code": 0,
+      "tail": [
+        "== 文档判据：全过（7 份文档 / 6 张卡索引 / 链接与泄漏）"
+      ]
+    },
+    {
+      "cmd": "python3 -m pytest -q tests/test_g3_gate.py tests/test_g3_docs.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 77.36s (0:01:17)"
+      ]
+    }
+  ],
+  "summary": "# T-0833 · G3 组门禁五段 + 文档整理\n\n## 结论\n五段组门禁 5/5 PASS（69.1s，rc=0）；三处故意破坏各自被抓到（selftest rc=0）；文档判据全过；\n`pytest -q tests/test_g3_gate.py tests/test_g3_docs.py` 9 passed。组状态记 `machine-pass / human-pending`\n（真人样本无人走，等 `skywalk`）。\n\n## 五段结果\n- ① MCP 全链：tools=10 无 `card_approve`；T-1001 submitted；审计 7 行覆盖 5 工具、参数/结果哈希齐全；签名事件 kind 45001 覆盖 create/claim/submit；假租约回 `E_NO_LEASE`\n- ② 两种 CLI 真跑：fake rc=0 submitted、generic rc=0 submitted；超时 rc=4、verify 红 rc=3、认证失败 rc=5\n- ③ token 反例：403 `room_denied`、403 `scope_denied`、401 `revoked`、`E_QUOTA_EXCEEDED`(max_leases used=3)；另一 pubkey 隔离 ok；台账 4 行（超限不落账）；审计 denied 3 行\n- ④ conformance：`--target all` 20/20，schema `hiveteam.conformance.v1`、字段齐全、两次 mcp 结构一致、selftest 7/7\n- ⑤ 文档：`g3_docs_check.py` 退 0；`git archive HEAD` 解包 442 文件，干净目录 `mcp_demo.py --selftest` 退 0；无绝对路径/明文密钥\n\n## 三处破坏（--selftest 自动验）\n- lease：`_require_lease` 直接 return claim → ① 红（假租约被接受）\n- audit：审计行去掉 `tool` → ① 红（审计读不动/缺 tool）\n- quota：`QuotaLedger.lease` 不按 pubkey 过滤（全局桶） → ③ 红（另一个 pubkey 被挡）\n\n## 顺手修的真缺陷（T-0831 CLI 接线）\n- `devtoken issue` 没传 `rooms`/`approved_by`/`ticket` → 房间白名单与生产二审在 CLI 上根本没生效\n- `devtoken verify` 没传 `room` → `--room` 不校验\n- `scripts/p4_docs_check.sh` 的 `$_kw」`/`$_prc，` 在 bash 3.2 上被解析成非法变量名（unbound variable）→ 补 `${...}` 花括号，README 路径断言恢复 9/0/0\n\n## 交付\n`scripts/g3_gate.py`、`scripts/g3_gate.sh`、`scripts/g3_docs_check.py`、`scripts/g3_docs_check.sh`、\n`tests/test_g3_gate.py`、`tests/test_g3_docs.py`、`docs/G3索引.md`、`docs/G3门禁记录-v0.md`、`docs/g3-文档整理.md`、\n`docs/开发计划-下一阶段.md`（纳入 git + §10 回写）、README G3 行、四份文档导航行。\n\n## 已知边界\n- 段⑤ 跑的是 `git archive HEAD`（提交后的树），不含未提交改动；提交后才准\n- 真人样本未做：组状态只能 `machine-pass / human-pending`，不接受 `human-waived`\n- 2C4G 负载基线仍 `pending`（属发布动作）",
+  "error": "",
+  "declared_paths": [
+    "scripts",
+    "docs",
+    "tests",
+    "README.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "README.md",
+    "docs/AgentCLI接入.md",
+    "docs/G3一致性报告-v0.md",
+    "docs/G3索引.md",
+    "docs/G3门禁记录-v0.md",
+    "docs/MCP接入.md",
+    "docs/g3-文档整理.md",
+    "docs/安全模型.md",
+    "docs/开发计划-下一阶段.md",
+    "mcp/room_core.py",
+    "scripts/conformance.py",
+    "scripts/conformance.sh",
+    "scripts/dashboard_api.py",
+    "scripts/devtoken.py",
+    "scripts/g3_docs_check.py",
+    "scripts/g3_docs_check.sh",
+    "scripts/g3_gate.py",
+    "scripts/g3_gate.sh",
+    "scripts/load_baseline.py",
+    "scripts/load_baseline.sh",
+    "scripts/p4_docs_check.sh",
+    "scripts/release_verify.sh",
+    "tests/conformance/cases.py",
+    "tests/conformance/fake_nonidempotent.py",
+    "tests/conformance/support.py",
+    "tests/test_conformance.py",
+    "tests/test_g3_docs.py",
+    "tests/test_g3_gate.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "mcp",
+    "cli",
+    "adapters",
+    "examples"
+  ],
+  "outside_allow_used": [],
+  "lease_id": "7581a2e1518f49b081cda25bfa1b02d3"
+}

@@ -1,0 +1,53 @@
+{
+  "task": "T-0817",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0817",
+  "base": "main",
+  "head": "9252507353d8c40fc06e37e3d9f7b28203ea3b1a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-13T11:53:11+08:00",
+  "finished_at": "2026-12-13T12:13:06+08:00",
+  "duration_s": 1195.1,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_debate_cardtype.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]",
+        "15 passed in 139.98s (0:02:19)"
+      ]
+    },
+    {
+      "cmd": "python3 hive.py --dir . debate --help",
+      "code": 0,
+      "tail": [
+        "  --reason REASON       close：结论与理由（必填）",
+        "  --proposer PROPOSER",
+        "  --challenger CHALLENGER",
+        "  --synthesizer SYNTHESIZER",
+        "  --judge JUDGE"
+      ]
+    }
+  ],
+  "summary": "# T-0817 完成说明：辩论卡型与轮次调度（hive 侧）\n\nhead: `92525073`（task/T-0817，已推 origin / gitcode / github）\n\n## 做了什么\n\n1. **卡面语法**：`parse_card_text` 支持两级 `debate:` 块（子键标量或标量列表），\n   `write_card` 对称写回。历史卡（`paths:` 这类两空格缩进列表）不受影响，有回归用例。\n2. **状态机**：无 `debate_state` 即 ready；`open` → debating；`close --reason` → judged，\n   judged 不可重开。缺发言角色 / 缺引用 / 引用非法 / 超预算 / 超 `max_rounds` 一律进\n   blocked 并写 `debate_blocked_reason`，补齐后 `open` 从原轮次继续（轮次与发言不清零）。\n3. **辩论态独立字段**：`debate_state` / `debate_round` / `debate_speakers` / `debate_log` /\n   `debate_blocked_reason` / `debate_verdict`，**不进 `state`** —— claim / lease / dispatch /\n   看板 / 监听器看到的卡面与没有这功能时逐字相同（用例显式断言 `card[\"state\"] == \"ready\"`）。\n4. **CLI**：`hive debate open|say|close`；`say` 拒绝轮次乱序、同轮同角色重复、judge 发言。\n5. **开关与版本门**：`HIVE_DEBATE` 默认关闭（只认 1/true/yes/on），关闭时 `hive debate`\n   报错并给出开启方式（`--help` 仍可用）；`release.json` 新增 `debate_min_version`，\n   `debate_version_gate()` 版本不够明确拒绝并给出所需版本，不做静默兼容。\n6. 文档 `docs/辩论卡型与轮次调度.md`；`release.json` 只加 `debate_min_version`，\n   version/commit/notes 未动（发布权在主控）。\n\n## 判据\n\n- `python -m pytest -q tests/test_debate_cardtype.py` → **15 passed**\n- `python hive.py --dir . debate --help` → exit 0（Windows PowerShell 实测）\n- 基线抽查 `tests/test_tui.py`：12 passed / 1 skipped 相关部分通过\n\n## 需要主控知道的两件事\n\n1. `tests/test_version_consistency.py::test_pyproject_version_matches_hive_py` 在\n   **origin/main 上就是红的**（pyproject 0.16.10 vs hive VERSION 0.16.11），与本卡无关；\n   修它要动 pyproject.toml，超出本卡允许路径，没碰。\n2. 本卡没有产出/读取 `results/<tid>/debate.jsonl`（T-0818 独占），也没有发事件、\n   没调模型、没在 hive 里做裁决；claim/lease/land 路径零改动。\n   `debate_min_version` 暂取 0.16.11（落地版本），发布时随 VERSION 一起改。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "tests",
+    "docs",
+    "release.json"
+  ],
+  "changed_files": [
+    "docs/辩论卡型与轮次调度.md",
+    "hive.py",
+    "release.json",
+    "tests/test_debate_cardtype.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "eaf297e2bb6d40988c64c2715175d4d8"
+}
