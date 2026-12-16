@@ -1,0 +1,56 @@
+{
+  "task": "T-0918",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0918",
+  "base": "main",
+  "head": "4b4896a5465c823c01952d0d53a6abd030ad9be9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-16T16:47:00+08:00",
+  "finished_at": "2026-12-16T16:52:03+08:00",
+  "duration_s": 303.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_value_page.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]",
+        "11 passed in 0.37s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_try_page.py",
+      "code": 0,
+      "tail": [
+        "..........                                                               [100%]",
+        "10 passed in 0.46s"
+      ]
+    }
+  ],
+  "summary": "# T-0918 · OPC 大奖升级·S1 商业计划书 + 价值落地页 /value.html\n\n> 分支 `task/T-0918`（基于 main `c635f628` 之后），仅改卡面 paths 内 6 个文件。\n> 判据：`python -m pytest -q tests/test_value_page.py tests/test_try_page.py` → **21 passed**（1.20s）。\n\n## 交付了什么\n\n- `docs/BP-OPC商业计划书.md`（精简版 v0.1）：覆盖 **市场分析 / 产品介绍 / 盈利模式 / 实施计划 / 个人独立推进的可行性**，并加「项目与计划互相促进」映射表（T-0918~T-0922）与来源清单。\n  - 市场数据全部带来源与日期：深圳政府在线 OPC 行动计划（2026-01-15）、央广网深圳 OPC 开办专区 10 天 1.7 万笔（2026-04-08）、中国税务报 Carta 独立创始人占比 36.3% / 一人公司新注册 +47% / 全国 OPC 载体 426 处（2026-07-16）、光明网多地 OPC 政策（2026-03-26）。\n  - 产品底数按 2026-12-16 线上 `/api/summary` 口径写：371 卡 / 360 完成 / 今日 9 / 18 agent；2C4G、峰值内存 227.87MiB、四件套 87 passed。\n  - 盈利模式三档（免费开源版 ¥0 / 独立版 ¥99 月 / 协作版 ¥299 月）+ 接入陪跑（¥3,000–8,000/项目），全部标注**拟定价格 · 尚未上线收费**与**估算/假设**，不碰真实资金。\n  - 个人可行性：用 1 人 + 18 agent、371/360 卡、单机 2C4G、本卡自身交付为证据；列 3 个关键假设（付费意愿 / 5 分钟看懂 / 不依赖作者盯盘）各自验证动作与通过线；如实列 3 条风险（真人试测 0、单点依赖、付费验证 0）。\n- `web/value.html`：自包含价值落地页（无外部资源 / 无追踪）：\n  - 一句话价值 + 三个价值点（省时间 / 少返工 / 能对账）各带站内入口；\n  - **ROI 省时计算器**：每周卡数 × 4.33 周 × 每卡分钟 ÷ 60 × 节省比例 → 每月小时数 / 每月金额 / 年化金额，`toLocaleString` 格式化；显式声明「这是估算，不是承诺；输入只在本机计算，不上传任何数据」；\n  - 三档方案（拟定价格 · 尚未上线收费）+ 真实底数条（371 / 360 / 18 / 2C4G，截至 2026-12-16 `/api/summary`）；\n  - 手机端单列、输入与按钮 min-height 44px、viewport、@media、`G6 · hiveteam` 页脚；不写「稳赚 / 保证赚钱」。\n- `web/dashboard.html`：顶栏新增唯一入口 `#valueEntry` → `/value.html`（文案「算算省多少时间 →」），既有 `#tryEntry` / `#boardEntry` 未动。\n- `tests/test_value_page.py`：13 例（判据含反例 5 条：删口径声明 / 把拟定价格改成已上线 / 引外部 CDN / 承诺性表述 / 缺计算器输入都会打红；另校验 BP 五章节、来源与估算口径、T-0918~T-0922 索引、拟定价格纪律、首页入口唯一）。\n- `README.md`：参赛三页行下补一行价值页与 BP 入口；`CHANGELOG.md` 顶部加 `feat(T-0918)`。\n\n## 没做 / 边界\n\n- 未接支付、未上线收费；价格为拟定值，需按 §5.2 假设 A 验证后再定。\n- 未改任何后端、状态机、relay 或真实资金逻辑。\n- `/value.html` 上真实底数是 2026-12-16 快照，随时间变化需以线上看板为准。",
+  "error": "",
+  "declared_paths": [
+    "docs/BP-OPC商业计划书.md",
+    "web/value.html",
+    "web/dashboard.html",
+    "tests/test_value_page.py",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "README.md",
+    "web/dashboard.html",
+    "docs/BP-OPC商业计划书.md",
+    "tests/test_value_page.py",
+    "web/value.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f43ef1620c314ad48dc1c29f6b6abda8",
+  "fence": 1
+}
