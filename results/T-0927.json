@@ -1,0 +1,56 @@
+{
+  "task": "T-0927",
+  "agent": "deepseek-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0927",
+  "base": "main",
+  "head": "7d98aae6c5f3ba21d21e0f40776e1a4825b172ed",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-16T21:56:12+08:00",
+  "finished_at": "2026-12-17T00:27:29+08:00",
+  "duration_s": 9077.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_native_import.py",
+      "code": 0,
+      "tail": [
+        "0.04s call     tests/test_native_import.py::Test原生导入反跑::test_导入纯Python模块必须报错",
+        "0.04s call     tests/test_native_import.py::Test生态模块与候选收敛::test_缺失模块候选列表去重且无盘符根",
+        "0.02s call     tests/test_native_import.py::Test生态模块与候选收敛::test_候选目录格式化去重且最多8条",
+        "0.02s call     tests/test_native_import.py::Test搜索路径优先级::test_light_path优先级与显式search_paths完全覆盖",
+        "19 passed in 26.80s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_llvm_tls.py",
+      "code": 0,
+      "tail": [
+        "0.17s call     tests/test_llvm_tls.py::TestTLSCLayer::test_tls_positive_handshake_echo",
+        "0.09s call     tests/test_llvm_tls.py::TestTLSCLayer::test_tls_negative_untrusted_cert",
+        "",
+        "(3 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "2 passed in 11.50s"
+      ]
+    }
+  ],
+  "summary": "# T-0927 完成总结\n\n## 方案要点\n- **Python 生态名识别（P0）**：`_is_python_module()` 先查 `sys.stdlib_module_names` 顶层名 + `sys.builtin_module_names`，再以 `importlib.util.find_spec` 兜底；解析顺序始终「先精确同名 `.light` 门面，找不到才判生态名」。找不到且属生态名时抛 `NativeImportError`，文案含「原生腿不加载 Python 生态模块」并给三条可操作路径（`--backend src` / 同名纯光明门面 / 降级桩）；保留旧子串 `导入了 Python 生态/标准库模块` 与 `标准库模块 'X'`，lightharness `classify_rejection` 仍归类 `python_import`。\n- **项目 `stdlib/` 自动纳入（P0）**：`_native_search_paths()` 默认顺序为 入口目录 → `LIGHT_PATH` → 项目 `stdlib/`（向上到 `pyproject.toml`/`setup.py`/`setup.cfg`/`.git` 为界、最近优先）→ canonical `stdlib` → canonical `contrib`；不并入 `os.getcwd()`、不越项目边界、不纳文件系统根。显式 `search_paths` 完全覆盖默认且不再并入 `LIGHT_PATH`。`--stdlib-dir` 仅属 run 子命令 src 腿（原生腿无此参数）。\n- **同名门面优先 + 空壳回退**：新增 `_native_candidate_dirs()`（两轮口径：平层 + 仅 `stdlib`/`contrib` 库目录递归深度 3）与 `_resolve_native_module()`（**精确大小写**匹配；`.light` 优先 `.py`；库目录命中「decl 0 空壳 + 同名 .py」或纯 `.py` 时继续向后找真实 `.light`，入口目录不回退）。Windows 上 `导入 json` 不再误命中 `JSON.light`，改报生态模块明确错误。\n- **候选收敛（P2）**：`_format_native_search_candidates()` 去重、只列真实存在目录、剔除盘符根/文件系统根、最多 8 条（超出注明「另有 N 条未列出」）。缺失模块报 `模块 'X' 未找到…` + 收敛候选。\n- **文档**：`docs/原生腿能力边界.md` §10 重写（10.1 识别与报错口径、10.2 优先级与合并语义、10.3 验证与已知边界），§11.3 引用改为「§10.1 的明确报错口径」并更新说明；§15 终局边界原样保留（`test_terminal_boundary_docs.py` 依赖）。\n\n## 改动文件\n- `src/llvm/compiler.py`（+新增 helper 与 `compile_light_project` 解析替换，约 352 行 diff）\n- `docs/原生腿能力边界.md`（§10 重写、§11.3 引用更新）\n- `tests/test_native_import.py`（+12 条用例，原 4 类保留）\n- `src/llvm/codegen_typed.py`、`tests/test_llvm_tls.py` 未改（无需改动，TLS 保持绿）\n\n## 新增用例（`tests/test_native_import.py`）\n- `Test生态模块与候选收敛`：`test_导入python生态模块明确报错`、`test_缺失模块候选列表去重且无盘符根`、`test_候选目录格式化去重且最多8条`、`test_python生态名判定覆盖标准库与大小写`、`test_精确大小写匹配_json不误命中大写JSON门面`\n- `Test搜索路径优先级`：`test_默认搜索路径含项目stdlib且无重复`、`test_默认搜索路径不并入cwd`、`test_light_path优先级与显式search_paths完全覆盖`、`test_同名光明门面优先于python生态名`、`test_库目录纯py回退到后续真实light`、`test_入口目录空壳不回退`\n- `Test项目stdlib真跑`（`@skip_without_clang`）：`test_项目stdlib免LIGHT_PATH真跑`、`test_项目同名模块优先于canonical真跑`、`test_库目录空壳回退canonical真实实现`\n\n## verify 输出\n- `python -m pytest -q tests/test_native_import.py` → `19 passed in 26.88s`\n- `python -m pytest -q tests/test_llvm_tls.py` → `2 passed, 1 warning in 10.80s`（GBK 线程解码 warning 为既有，非失败）\n- 追加回归：\n  - `tests/unit/test_terminal_boundary_docs.py tests/unit/test_native_leg_capability.py` → `14 passed in 3.09s`\n  - `tests/unit/test_llvm_stdlib_readiness.py` → `7 passed, 9 subtests passed in 314.45s`\n  - `tests/test_native_isinstance_typing_modules.py tests/unit/test_llvm_match_with_destructure.py` → `58 passed in 90.36s`\n  - T5a/T6a/T6C 反跑 `-k 反跑` → `11 passed`\n  - 真编译探针：项目 `stdlib/辅助.light` 免 LIGHT_PATH 输出 42；项目 `SSE.light` 覆盖 canonical 输出 5；项目 `Base64.light` 空壳回退 canonical 输出 `aGk=`；`LIGHT_PATH` 放 `asyncio.light` 覆写输出 9；显式 `search_paths` 空壳仍报 `decl 0 空壳`；项目 `codecs.light` 门面输出 11；库目录子目录递归可编。\n\n## 风险 / 加卡建议\n1. **canonical `stdlib/JSONL.light` 回归**：其第 11 行 `导入 json`，精确大小写后 Windows 不再误命中 `JSON.light`，现在按生态模块明确报错（旧「可编」是大小写不敏感误命中副作用）。需在合并点改 `JSONL.light`（改引 `解析JSON`/`序列化JSON` 或提供同名 `json` 门面）并重建 `tools/ci/llvm_stdlib_readiness_baseline.json`。已在文档 §10.3 写明。\n2. **段落体内嵌套 `导入` 被 AST 适配器忽略**：全仓 8 处（含 stdlib `内置核心转换.light`、`数据验证.light` 惰性导入与 examples/benchmarks），原生腿静默忽略，建议单独立卡。\n3. **lightharness 业务侧迁移**：其 `stdlib/` 中 50 个「空壳 + .py」模块现在回退 canonical 真实 `.light`；业务侧按门面规范迁移并处理剩余生态导入（`asyncio`/`codecs`/`json`/`ssl`/`subprocess` 等）需另卡。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/compiler.py",
+    "docs/原生腿能力边界.md",
+    "tests/test_native_import.py",
+    "tests/test_llvm_tls.py"
+  ],
+  "changed_files": [
+    "docs/原生腿能力边界.md",
+    "src/llvm/compiler.py",
+    "tests/test_native_import.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3682c6227def432f9d4572944d54b04a"
+}
