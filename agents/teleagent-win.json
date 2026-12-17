@@ -17,10 +17,16 @@
     "powershell",
     "python"
   ],
+  "projects": [
+    "default",
+    "hiveteam",
+    "beacon"
+  ],
   "repos": {
     "hive": "G:/dswork/duan-light-merge/hive",
-    "lightharness": "G:/dswork/duan-light-merge/lightharness",
+    "beacon": "G:/dswork/duan-light-merge/beacon",
     "light": "G:/dswork/duan-light-merge/light-merge",
+    "lightharness": "G:/dswork/duan-light-merge/lightharness",
     "lightmem": "G:/dswork/duan-light-merge/lightmem",
     "lightplugin": "G:/dswork/duan-light-merge/lightplugin",
     "lightprism": "G:/dswork/duan-light-merge/lightprism"
@@ -28,5 +34,5 @@
   "launch": "",
   "worktrees": "G:/dswork/duan-light-merge/.worktrees/teleagent-win",
   "max_concurrency": 1,
-  "created": "2026-11-14T23:02:12+08:00"
+  "created": "2026-12-17T08:57:44+08:00"
 }
