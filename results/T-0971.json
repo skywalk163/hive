@@ -1,0 +1,59 @@
+{
+  "task": "T-0971",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0971",
+  "base": "main",
+  "head": "dbe738718e0ff574c5a1cad9ac6a6df5325902cd",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T15:05:52+08:00",
+  "finished_at": "2026-12-17T15:34:49+08:00",
+  "duration_s": 1737.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_llvm_typed_yield_method.py",
+      "code": 0,
+      "tail": [
+        "3.42s call     tests/test_llvm_typed_yield_method.py::test_类方法生成器_最小复现_BYTES2",
+        "3.31s call     tests/test_llvm_typed_yield_method.py::test_己方法调用生成器方法_嵌套消费",
+        "",
+        "(5 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "10 passed in 46.84s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_llvm_async.py",
+      "code": 0,
+      "tail": [
+        "0.62s call     tests/test_llvm_async.py::test_async_await_with_condition",
+        "0.04s call     tests/test_llvm_async.py::test_async_scope_results",
+        "",
+        "(4 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "11 passed, 11 warnings in 55.85s"
+      ]
+    }
+  ],
+  "summary": "# T-0971 完成说明\n\n- 修复 `_iter_ast_children` 只展开一层列表导致 `否则 如果`（elseif_bodies 嵌套列表）内恢复点漏扫：改为递归展开任意深度 list/tuple；`_count_await_in_node` 同步补嵌套列表递归，并把协程内 `遍历` 与 `生成` 计入恢复点，异步生成器发射后校验预扫数==发射数。\n- 打通类内 `异步 段落 … 生成`（异步生成器方法）与 `异步 遍历`：同一 Duff's device 协程状态机共用恢复点，`_gen_typed_yield` 在协程内存值挂起；新增 `LightValue type=105` 异步生成器句柄及 `dv_agen_make/yield/await_next/take/sync_next`、`dv_is_async_gen` 运行时；`_gen_typed_foreach` 按运行时类型分派异步生成器/同步生成器/列表。\n- 附带 Windows 编译兼容：`runtime_typed.c` 为 MSVC 补 `ssize_t` typedef（socket 段落需要，否则本机基线测试全部编译失败）。\n- 修改文件（均在允许路径内）：`src/llvm/codegen_typed.py`、`src/llvm/runtime_typed.c`、`tests/test_llvm_typed_yield_method.py`、`docs/原生腿能力边界.md`、`docs/原生腿能力清单.json`（runtime_symbols 372→378）。\n- 验证：\n  - `python -m pytest -q tests/test_llvm_typed_yield_method.py` → 10 passed（原 6 例不回归 + 新增 4 例：异步 elif 等待点、类内异步生成器方法+异步遍历、异步生成器等待/循环内生成状态保持、协程内异步遍历普通列表）。\n  - `python -m pytest -q tests/test_llvm_async.py` → 11 passed。\n  - `python -m pytest -q tests/unit/test_native_leg_capability.py` → 11 passed。\n  - Gate 0 编译矩阵抽查：`流式.light` 现已可编译（OK，779264 字节）；`最小驱动.light` 仍报无关缺口「未定义的段落：并发等待」。\n- 遗留风险：`生成 全部` 仍按既有口径抛 NotImplementedError；异步生成器异常传播到消费者目前表现为迭代结束（未专门消费异常对象），未在卡面范围。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/test_llvm_typed_yield_method.py",
+    "docs/原生腿能力边界.md",
+    "docs/原生腿能力清单.json"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/原生腿能力清单.json",
+    "docs/原生腿能力边界.md",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/test_llvm_typed_yield_method.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fb225a3426fa4b5ba59b3250f2fc386a"
+}
