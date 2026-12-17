@@ -1,0 +1,41 @@
+{
+  "task": "T-0948",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0948",
+  "base": "main",
+  "head": "9ce86031b40a2702bdc281aab98060c41296fd76",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T10:13:59+08:00",
+  "finished_at": "2026-12-17T10:16:06+08:00",
+  "duration_s": 127.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_meter.py",
+      "code": 0,
+      "tail": [
+        "................                                                         [100%]",
+        "16 passed in 0.19s"
+      ]
+    }
+  ],
+  "summary": "# T-0948 完成小结 · P1-1 账本：跨会话 token/成本/吞吐记账与卡片成本归属\n\n## 做了什么\n- `beacon/meter.py`：lightharness 统计帧解析（嵌套 turn/session 与平铺两种布局）\n  与按 agent 会话聚合。口径不改 lightharness 计量器，只做聚合与归属：\n  - 本轮（turn）增量求和 vs 累计（session）桶取尾值（同源，含缓存命中）；\n  - 输出速度 null 不当 0（缺测保留 None，取最后非空值）。\n- `beacon/ledger.py`：JSONL 账本落盘（一行一记）；卡片成本归属三段映射：\n  卡片 id ↔ 分解/执行会话 id（card_bind）↔ token 用量（card_usage）；\n  `card_cost` 读回单卡三段映射与 token/用时汇总；`summarize_by_agent`\n  按 agent 汇总（供 T-0949 ROI 周报消费）。\n\n## 改了哪些文件\n- 新增：beacon/meter.py、beacon/ledger.py、tests/test_meter.py\n\n## 跑了什么验证\n- `python -m pytest -q tests/test_meter.py` → **16 passed**\n  覆盖：统计帧解析（嵌套/平铺/缺 session_id/坏 JSON/null 保留）、\n  聚合口径（本轮求和 vs 累计尾值、output_speed null 语义、多会话汇总）、\n  JSONL 帧读取、账本往返与卡片成本归属、缺卡抛错、坏行抛错、按 agent 汇总。\n\n## 账本样例\n```json\n{\"kind\": \"card_bind\", \"card_id\": \"T-0944\", \"decompose_session_id\": \"s-dec-001\", \"exec_session_id\": \"s-exec-001\"}\n{\"kind\": \"card_usage\", \"card_id\": \"T-0944\", \"session_id\": \"s-exec-001\", \"input_tokens\": 1000, \"output_tokens\": 500, \"cache_read_tokens\": 300, \"cache_write_tokens\": 40, \"model_seconds\": 12.5, \"tool_seconds\": 3.2}\n```\n`card_cost(T-0944)` → `{decompose: s-dec-001, exec: s-exec-001, input 1000 / output 500 / cache_read 300 / cache_write 40 / model 12.5s / tool 3.2s}`\n\n## 遗留风险\n- 成本数据只做记账与归属，不当考核唯一指标（任务卡红线，已在 summary 备注口径）；\n  价格换算（token → 费用）依赖各模型单价表，留 T-0949 晨报成本列统一处理。\n\n> AI生成",
+  "error": "",
+  "declared_paths": [
+    "beacon/meter.py",
+    "beacon/ledger.py",
+    "tests/test_meter.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/ledger.py",
+    "beacon/meter.py",
+    "tests/test_meter.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2fc2c78736aa43edbff2ba32c65c794a"
+}
