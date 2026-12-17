@@ -1,0 +1,46 @@
+{
+  "task": "T-0972",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0972",
+  "base": "main",
+  "head": "decd8df600ffcf5e3200189447f28aa1041487fb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T15:36:22+08:00",
+  "finished_at": "2026-12-17T15:52:39+08:00",
+  "duration_s": 977.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_gate0_vertical.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........                                                                [100%]",
+        "9 passed in 73.37s (0:01:13)"
+      ]
+    }
+  ],
+  "summary": "# T-0972 Gate 0 复跑验收②（No-Go）\n\n- 编译器基线：light `task/T-0971` 提交 `dbe738718e0ff574c5a1cad9ac6a6df5325902cd`（经 `LIGHT_MERGE=G:\\t\\light_T0971` 使用；light main 仍为 `b237f6cb`，尚未合入 T-0971）。\n- 7 对象矩阵：6 OK + 1 FAIL。`gate0/ssl` 466432、`gate0/codecs` 467456、`选择器` 574976、`HTTP服务端` 792064、`流式` 779264、`最小复现_类内生成` 462336 均编译 OK；`最小驱动` 编译期失败：`NotImplementedError: 未定义的段落：并发等待`。T-0958 的 `流式` 生成器预扫阻塞已由 T-0971 解除。\n- 真跑证据：`最小复现_类内生成` `rc=0 BYTES=2`；elif 最小复现 `rc=0 零/一`；端口探针 `PORT=49777 IS_INT=真`；codecs/ssl 冒烟 `CHAIN=你好/SPLIT=hi/CERT=0/MODE=2/CTX=真`。最小驱动因编译阻塞未执行，未伪造/跳过。\n- 补充探针（仓库外临时副本）：旁路并发等待后同步主入口不驱动协程；改 `异步 运行 主异步()。` 后运行 `rc=3221226356`（0xC0000374 堆损坏）。\n- 结论：No-Go。剩余阻塞为原生 typed 后端缺少 `并发等待` 内建映射；建议下一张 light 卡补齐并排查 0xC0000374 与主入口等待语义。未修改 `docs/独立EXE发布现状.md`（No-Go 按要求仅更新报告与测试）。\n- 测试：`LIGHT_MERGE=G:\\t\\light_T0971 python -m pytest -q tests/unit/test_native_gate0_vertical.py` → `9 passed in 77.90s`。",
+  "error": "",
+  "declared_paths": [
+    "docs/native_gate0_report.md",
+    "docs/独立EXE发布现状.md",
+    "tests/unit/test_native_gate0_vertical.py",
+    "native_stubs/gate0/最小驱动.light",
+    "native_stubs/gate0/codecs.light",
+    "native_stubs/gate0/最小复现_类内生成.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_gate0_report.md",
+    "tests/unit/test_native_gate0_vertical.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cda9f57478c2456496350b26bb328181"
+}
