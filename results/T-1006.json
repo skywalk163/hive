@@ -1,0 +1,40 @@
+{
+  "task": "T-1006",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1006",
+  "base": "main",
+  "head": "6ba527af189ba720c1de782b8a88cc839cf92159",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T23:24:21+08:00",
+  "finished_at": "2026-12-17T23:27:48+08:00",
+  "duration_s": 207.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 23.02s"
+      ]
+    }
+  ],
+  "summary": "## T-1006 门面段落化适配：stdlib/套接字.light（全部阻塞，仅补边界注释）\n\n- 改动：仅在本文件导入语句前新增 3 行边界注释（记录整文件适配阻塞，不改任何逻辑代码）。本文件是围绕 Python `socket` 对象方法的纯光明封装（`己.原始` 持有对象并调用 `.fileno()/.bind()/.getsockname()/.getpeername()/.listen()/.accept()/.connect()/.gettimeout()/.settimeout()/.setblocking()/.setsockopt()/.getsockopt()/.recv()/.recvfrom()/.send()/.sendto()/.close()`）；与原生门面 `light-merge/stdlib/socket.light` 的 fd 级函数模型根本不同，按规范 §4 停止猜写，未改动任何逻辑行。\n- 属性式残留 grep（11 处代码行，全部已登记阻塞，非静默）：\n  - 36-37：`设 AF_INET 为 socket.AF_INET` / `AF_INET6`\n  - 39-44：`SOCK_STREAM` / `SOCK_DGRAM` / `SOL_SOCKET` / `SO_REUSEADDR` / `SO_RCVBUF` / `SO_SNDBUF`\n  - 51：`设 原始 为 socket.socket(地址族, 类型)`\n  - 83：`设 对 为 socket.socketpair(用族, socket.SOCK_STREAM)`（2 处属性：`socket.socketpair`、`socket.SOCK_STREAM`）\n  - 另 38/45/46 为 `getattr(socket, ...)` 形式（非点号属性式，grep 不计）；63 行 `getattr(sys, \"platform\", \"\") == \"win32\"` 亦非点号形态但存在原生腿偏差。\n- 未能对齐项/阻塞（逐条论证）：\n  1. 常量 36-37/39-44：原生门面 `socket.light` 导出 `AF_INET/AF_INET6/SOCK_STREAM/SOCK_DGRAM/SOL_SOCKET/SO_REUSEADDR/TCP_NODELAY/IPPROTO_TCP` 等为零参段落，但**没有 `AF_UNIX`、`SO_RCVBUF`、`SO_SNDBUF`**（light-merge/stdlib/socket.light 导出清单）。且零参段落无法写跨腿源码：Python 腿 `导入 socket` 命中真 Python socket（规范 §2.5 / code_generator `_PYTHON_LEG_PURE_LIGHT_ALIAS` 仅含 `re`），`从 socket 导入 AF_INET` 得到 int，`AF_INET()` 在 src 腿必报 TypeError；保留 `设 AF_INET 为 socket.AF_INET` 则原生腿得空值。无跨腿等价写法，未猜写。\n  2. 51 行 `socket.socket(地址族, 类型)`：原生门面 `创建(域,类型)/socket(域,类型)` 返回 **fd 整数**，不是对象；本文件 `新建 套接字(原始)` 及后续所有方法都按 Python socket 对象调用（`己.原始.fileno()/bind()/...`）。规范 §2.5「仍不可用（硬缺口）」明示 `setsockopt/getsockname/getpeername` 及 Python 对象方法 `.settimeout/.connect(tuple)/.sendall/.setblocking/.accept` 均未接线，`HTTP服务端` 同类调用实测返回空。把工厂改成 fd 会使整个 `套接字` 类在 Linux/Windows 两腿全部失效，需整体改写成 fd 级类（超出本卡单文件门面适配与「不改业务语义」边界）。\n  3. 83 行 `socket.socketpair(...)`：原生门面**无 socketpair 导出**（socket.light 导出清单无此项），无法对齐；该函数是事件循环跨线程唤醒通道依赖的核心入口。\n  4. 63 行 平台判定：`getattr(sys, \"platform\", \"\")` → 原生冒烟实测 `平台是否Windows()=假`（与 src 腿 True 相反）；规范 §2.2 说明原生 `sys.platform()`/门面 `platform()` 在 Windows 原生上返回 `posix`，推荐 `从 errno 导入 是视窗`，但 src 腿无 `是视窗`（T-0994 已登记跨仓缺口）。无跨腿安全改法，未猜写。\n- 自查：规范 grep 命中 11 处代码行（如上，全部为阻塞登记项；新增 3 行为注释不计）；`python -m pytest -q tests/unit/test_native_facade_convention.py` → 5 passed。\n- 原生腿编译：`compile_native_light(\"stdlib/套接字.light\")` → **COMPILE_OK**（559616 bytes，4.3s）；因 `导入 socket` 解析到 light-merge/stdlib/socket.light 门面，编译不炸，但运行期语义不对齐。\n- 两腿对拍冒烟（驱动 `G:\\t\\sock_smoke_t1006.light`：读 AF_INET/SOCK_STREAM/平台是否Windows、新建TCP套接字、关闭）：\n  - src 腿：`AF_INET=2`、`SOCK_STREAM=1`、`是否Windows=True`、`已创建=True`、`已关闭=True`。\n  - 原生腿（驱动 COMPILE_OK 565248 bytes，exit=0）：`AF_INET=`（空）、`SOCK_STREAM=`（空）、`是否Windows=假`、`已创建=真`、`已关闭=空`。\n  - 最小复现即上述驱动；差异根因见阻塞项 1/4（常量属性取空、平台判定反转、关闭为通用方法调用返回空）。\n- 推送远端：origin（land 由 Hive 推送）；本卡无 openi。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/套接字.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/套接字.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d9765530db684d5eb285aba9cdcbe152"
+}
