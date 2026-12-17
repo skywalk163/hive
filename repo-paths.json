@@ -1,0 +1,11 @@
+{
+  "hosts": {
+    "win10": {
+      "beacon": {
+        "path": "G:/dswork/duan-light-merge/beacon",
+        "updated": "2026-12-17T08:57:02+08:00",
+        "by": "controller"
+      }
+    }
+  }
+}
