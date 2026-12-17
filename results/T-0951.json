@@ -1,0 +1,41 @@
+{
+  "task": "T-0951",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0951",
+  "base": "main",
+  "head": "8e1bba8a41a3854d12570862ee60f5043b25afa2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T10:45:31+08:00",
+  "finished_at": "2026-12-17T10:48:42+08:00",
+  "duration_s": 191.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_restore.py",
+      "code": 0,
+      "tail": [
+        "............................                                             [100%]",
+        "28 passed in 0.51s"
+      ]
+    }
+  ],
+  "summary": "# T-0951 完成小结 · P2-2 恢复演练：只读派生恢复 + 备份 runbook\n\n## 做了什么\n- `scripts/restore.py`：\n  - 快照名校验 `ds@snap`；派生目标 == 源数据集直接拒绝（不覆盖现网）；\n    `zfs list` 确认目标不存在（存在即拒绝），再执行\n    `zfs clone -o readonly=on <snapshot> <target>`；\n  - `zfs get -H -o value readonly <target>` 必须为 `on`，否则报错并给出回滚命令；\n  - 记忆条数一致性校验：默认只读查派生 SQLite `memories` 表 COUNT(*)，\n    可注入 counter；返回 `matched/expected_count/actual_count/ok`，\n    不一致时仍给 `rollback_cmd` 供清理；\n  - `rollback()` 只销毁派生数据集（`zfs destroy -r <target>`）；\n  - 演练记录 `record_drill` 落 JSONL（ts/snapshot/target/read_only/expected/actual/matched/ok/rollback_cmd）；\n  - CLI 退出码：0 一致 / 1 条数不一致 / 2 参数或执行错误；默认 dry-run 只打印计划。\n- `docs/backup.md`：备份/恢复 runbook，含前置条件、cron 定时建议、台账字段与样例、\n  恢复演练步骤、只读性与一致性验证、派生节点回滚、现网真回滚（人工）与故障排查表。\n- `tests/test_restore.py`：28 例，覆盖成功路径、拒绝覆盖现网/目标存在、clone 失败/超时、\n  只读未生效、条数不一致、dry-run、SQLite 计数器、回滚与 CLI 退出码。\n\n## 改了哪些文件\n- 新增：scripts/restore.py、docs/backup.md、tests/test_restore.py\n\n## 跑了什么验证\n- `python -m pytest -q tests/test_restore.py` → **28 passed**\n\n## 恢复演练记录样例\n```json\n{\n  \"kind\": \"restore_drill\",\n  \"ts\": \"2026-12-17T11:00:00+08:00\",\n  \"snapshot\": \"tank/lims@hourly-20261217100000\",\n  \"target\": \"tank/lims-restore-20261217\",\n  \"read_only\": true,\n  \"expected_count\": 1287,\n  \"actual_count\": 1287,\n  \"matched\": true,\n  \"ok\": true,\n  \"rollback_cmd\": \"zfs destroy -r tank/lims-restore-20261217\"\n}\n```\n\n## 遗留风险\n- 真机恢复演练需在有 ZFS 的 FreeBSD 上执行（Windows 仅 mock）；派生库路径与\n  演练后销毁需人工按 runbook 确认。现网真回滚保留为人工动作，不进自动链路。\n\n> AI生成",
+  "error": "",
+  "declared_paths": [
+    "scripts/restore.py",
+    "docs/backup.md",
+    "tests/test_restore.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/backup.md",
+    "scripts/restore.py",
+    "tests/test_restore.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "101908a388074526bd65a4216f0961ed"
+}
