@@ -1,0 +1,41 @@
+{
+  "task": "T-0991",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0991",
+  "base": "main",
+  "head": "2ff437abb8ac22b6fda5890ac55a012af0a8d4bb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T22:19:33+08:00",
+  "finished_at": "2026-12-17T22:26:11+08:00",
+  "duration_s": 398.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 27.71s"
+      ]
+    }
+  ],
+  "summary": "## T-0991 门面段落化适配：src/压缩E5.light\n\n- 完成 `src/压缩E5.light` 的 os 门面段落化：`导入 os` → `从 os 导入 getenv`；7 处 `os.environ.get(键, 默认)` → `getenv(键, 默认)`（压缩配置解析 5 处 + 压缩配置.构造 2 处）。\n- 自查：目标文件规范 grep（§3.2）非注释行命中数 0。\n- verify：`python -m pytest -q tests/unit/test_native_facade_convention.py` → 5 passed。\n- src 腿冒烟/回归：`python -m pytest -q tests/unit/test_压缩E5.py` → 12 passed（覆盖 压缩配置解析 环境变量读取与默认值/压缩配置 构造，行为不变）。\n- 原生腿编译：`compile_native_light(\"src/压缩E5.light\")` 通过 os.getenv 门面解析，推进至链接期报 `NotImplementedError 未定义的段落：随机整数`（基线既有缺口，见 docs/native_batchA_acceptance.md 批 A 验收表；与本卡改写无关）。\n- 未能对齐项：无新增（`随机整数` 为基线既有缺口，已登记证据）。",
+  "error": "",
+  "declared_paths": [
+    "src/压缩E5.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/压缩E5.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "69c1f6b744304c20a195a753efc7a8a3",
+  "store_write_error": "T-0991 store 写入失败，已落本地队列 C:\\Users\\skywalk\\.hive\\clones\\mcp-deepseek-win\\.hive\\store-queue\\T-0991.json（`hive store sync --task T-0991` 可补写）：T-0991 结果写入 leader store 失败（已尝试 4 次）：store result 失败（集群不可用/无主，HTTP None）"
+}

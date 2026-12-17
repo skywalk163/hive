@@ -1,0 +1,40 @@
+{
+  "task": "T-0995",
+  "agent": "mac-trae",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0995",
+  "base": "main",
+  "head": "a74feb3b0f1b3184ddbc481e3920b7a10e119338",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:45:03+08:00",
+  "finished_at": "2026-12-17T21:47:54+08:00",
+  "duration_s": 171.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 30.59s"
+      ]
+    }
+  ],
+  "summary": "# T-0995 批 A-A13：src/工具_搜索文件.light 门面段落化适配\n\n- 修改文件：`src/工具_搜索文件.light`\n- 映射：`导入 os` 移除；`os.path.splitext(...)[1]` → 新增 `取扩展名(路径)`（`最后索引`+`截取`）；`os.path.join(a,b)` → `连接路径(a,b)`；`os.walk` → 新增 `遍历文件(根)`（`列出目录`+`是文件`+`目录存在`+`连接路径`，BFS，不可读目录 try/捕获跳过）；`os.path.getsize` → `文件大小`\n- grep 属性式残留：0 命中\n- 原生编译：本模块自身代码通过 helper 探针真编译并运行（EXT=.exe|.txt / N=4）；整文件编译仍被传递依赖 `stdlib/字符串处理.light` decl 0 空壳阻塞（经 `工具` 导入，非本卡 paths，基线既有）\n- 规范自检：pytest 5 passed\n- 未能对齐项/阻塞：`stdlib/字符串处理.light` 空壳（基线既有，建议由相关卡提供真实实现）",
+  "error": "",
+  "declared_paths": [
+    "src/工具_搜索文件.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/工具_搜索文件.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e7453ad595924f30948ecceeb0ad0e5d"
+}
