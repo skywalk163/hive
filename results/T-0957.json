@@ -1,0 +1,47 @@
+{
+  "task": "T-0957",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0957",
+  "base": "main",
+  "head": "b237f6cbedb1692bebc136e17cf4237ff9995c75",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T12:13:46+08:00",
+  "finished_at": "2026-12-17T12:26:42+08:00",
+  "duration_s": 776.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_llvm_typed_builtins.py",
+      "code": 0,
+      "tail": [
+        "3.46s call     tests/test_llvm_typed_builtins.py::test_随机整数_闭区间与多次调用",
+        "3.18s call     tests/test_llvm_typed_builtins.py::test_异常类_跨模块导入抛出与捕获",
+        "",
+        "(10 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "5 passed in 23.14s"
+      ]
+    }
+  ],
+  "summary": "T-0957：补齐原生腿内建段落映射与模块内自定义异常类构造。\n- 内建映射：查找子串→dv_str_find（并修正旧字节偏移为 UTF-8 字符偏移 + REF 解引用，对齐 Python str.find）、最后索引→dv_str_rfind（str.rfind 口径）；新增随机整数/randint/random_int→runtime dv_random_int（MT19937 dv_random_bits 拒绝采样，闭区间 [min,max]，min>max 抛 ValueError）。\n- 异常类：dv_register_class 为内置异常根 异常/Exception 自动挂实例方法 构造（dv_builtin_exception_ctor：首参写入「消息」字段），使 `类 X 继承 Exception: 段落 构造(消息): 父.构造(消息)` 生效；配合 T-0956 的类值构造，抛/捕获自定义异常保留消息且支持跨模块按类名或 捕获 异常 捕获。\n- 测试：新增 tests/test_llvm_typed_builtins.py 5 例真编译真跑（查找子串中文/空串/emoji；最后索引边界；随机整数闭区/300次/单点/大范围；模块内自定义异常抛捕与直接构造；跨模块异常捕获），5 passed。\n- 回归：tests/unit/test_native_leg_capability.py 11 passed；tests/test_llvm_exception.py + tests/unit/test_原生腿_R13C_对拍扩展.py 43 passed/1 skipped/2 xfailed。\n- 文档/清单：docs/原生腿能力边界.md 新增 §19；docs/原生腿能力清单.json 登记 dv_random_int（runtime 371→372）与 5 个新内置名（builtin 621→626），双向校验通过。\n- 遗留：随机整数跨度超 2^63 按 63 位采样；父.方法仅补异常根系 构造；其它转译腿专属裸名仍按需登记。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/test_llvm_typed_builtins.py",
+    "docs/原生腿能力边界.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/原生腿能力清单.json",
+    "docs/原生腿能力边界.md",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/test_llvm_typed_builtins.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "adde17b7f6e6427aa977040b0f7fcd4a"
+}
