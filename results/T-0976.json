@@ -1,0 +1,39 @@
+{
+  "task": "T-0976",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0976",
+  "base": "main",
+  "head": "1322dfd8f7812d4a6a9f4a20ed88f9dd9eb78b96",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T19:40:27+08:00",
+  "finished_at": "2026-12-17T19:52:24+08:00",
+  "duration_s": 717.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_beacon_night_handover_log.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 0.06s"
+      ]
+    }
+  ],
+  "summary": "（人工 submit，未写 summary）",
+  "error": "",
+  "declared_paths": [
+    "docs/beacon-night-handover-log.md",
+    "tests/test_beacon_night_handover_log.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/beacon-night-handover-log.md",
+    "tests/test_beacon_night_handover_log.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f8309b116f4d461b872bee201d064834"
+}
