@@ -1,0 +1,39 @@
+{
+  "task": "T-0950",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0950",
+  "base": "main",
+  "head": "a6eb6f41fcfd057864937fa9b8d1c6b2ebf51510",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T10:39:18+08:00",
+  "finished_at": "2026-12-17T10:42:26+08:00",
+  "duration_s": 188.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_backup.py",
+      "code": 0,
+      "tail": [
+        "............................                                             [100%]",
+        "28 passed in 1.33s"
+      ]
+    }
+  ],
+  "summary": "# T-0950 完成小结 · P2-1 lightmem 异地备份：定时快照 + zfs send 容灾链路\n\n## 做了什么\n- `scripts/backup.py`：\n  - 封装 `lightmem/scripts/zfs_backup.sh` 的 snapshot/prune/send/all，\n    `build_command` 拼参（-p/-r/-t/-k/-d/-n），参数或脚本缺失抛 `BackupError`。\n  - 远程目标（`host:pool/ds`）先做 SSH 免密预检（`BatchMode=yes` +\n    `ConnectTimeout=10`），预检失败不执行备份。\n  - `run_backup` 归一成功/失败/超时（rc=124）/OSError（rc=127），任何失败不改写\n    退出码语义，CLI 失败/超时返回非零（1/2）便于告警。\n  - 记忆条数：`fetch_memory_count` 走 lightmem `POST /api/v1/gdpr/export`\n    （读 `exported` 或 `memories` 长度），也可 `--memory-count` 指定或注入 counter。\n  - 备份台账：`build_manifest_entry`（ts + snapshot(s) + memory_count + dest）+\n    `record_manifest` JSONL 追加，同动作+同快照+同结果去重；`backup_and_record`\n    成功/失败都记台账（失败不查记忆条数）。\n- `tests/test_backup.py`：28 例，覆盖命令拼装、SSH 预检、成功/失败/超时、\n  记忆计数、台账去重与 CLI 退出码。\n\n## 改了哪些文件\n- 新增：scripts/backup.py、tests/test_backup.py\n\n## 跑了什么验证\n- `python -m pytest -q tests/test_backup.py` → **28 passed**\n\n## 备份台账样例\n```json\n{\n  \"kind\": \"backup_manifest\",\n  \"ts\": \"2026-12-17T10:40:46+08:00\",\n  \"action\": \"all\",\n  \"ok\": true,\n  \"snapshot\": \"tank/lims/pg@hourly-20261217100000\",\n  \"snapshots\": [\n    \"tank/lims@hourly-20261217100000\",\n    \"tank/lims/pg@hourly-20261217100000\"\n  ],\n  \"memory_count\": 1287,\n  \"dest\": \"fb98:tank/lims-dr\",\n  \"src\": \"tank/lims\",\n  \"returncode\": 0,\n  \"timed_out\": false,\n  \"duration_s\": 0.0\n}\n```\n\n## 遗留风险\n- 真机演练需在 FreeBSD（有 zfs + SSH 免密到 fb98）执行；本卡仅 mock 验证，\n  真机首次运行需确认 `BEACON_LIGHTMEM_TENANT/USER` 与 export 权限。\n\n> AI生成",
+  "error": "",
+  "declared_paths": [
+    "scripts/backup.py",
+    "tests/test_backup.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/backup.py",
+    "tests/test_backup.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5a3454a6be934afd9162df1c58b2c828"
+}
