@@ -1,0 +1,45 @@
+{
+  "task": "T-0958",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0958",
+  "base": "main",
+  "head": "e88344c8a898fa9ad9a000f973a4a076dfdfbe27",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T12:27:44+08:00",
+  "finished_at": "2026-12-17T12:37:10+08:00",
+  "duration_s": 566.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_gate0_vertical.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........                                                                [100%]",
+        "9 passed in 46.02s"
+      ]
+    }
+  ],
+  "summary": "T-0958：原生编译 Gate 0 复跑验收（lightharness 仓）。\n- 基线确认：light-merge（light origin/main worktree）HEAD b237f6cb 已含 T-0954 4a7cf7a0 / T-0955 b3ae4aa4 / T-0956 293c4dbf / T-0957 b237f6cb 四项编译器修复。\n- 7 对象矩阵：gate0/ssl、gate0/codecs、选择器、HTTP服务端、最小复现_类内生成 编译 OK；流式、最小驱动 FAIL，同为 RuntimeError「生成器「HTTP客户端.按行读取」第 2 个 生成 超出预扫到的 1 个恢复点」。\n- 真跑证据：最小复现_类内生成 输出 BYTES=2（T-0954 解除）；HTTP服务端 端口探针 PORT=56264 / IS_INT=真（T-0955 解除）；Gate0 codecs 链式 `codecs.getincrementaldecoder(\"utf-8\")()`、拆步调用、ssl.CERT_NONE=0、CERT_REQUIRED=2、CTX=真 冒烟通过（T-0955/56/57 解除）。最小驱动回环运行因编译阻塞尚无法执行，未伪造/跳过。\n- 剩余根因精确到编译器单点：light-merge `codegen_typed.py::_iter_ast_children`（:7238）不遍历 IfStatement.elseif_bodies（List[List[ASTNode]]，ast_nodes.py:471），`_段内生成点`（:7269）预扫漏算 `否则 如果` 分支里的 `生成`，发射到第 2 个生成点时 `_gen_typed_yield`（:9299-9303）抛 RuntimeError。最小 elif 生成器复现已入测试。归属 light-merge 编译器，不在本卡允许路径。\n- 文件：docs/native_gate0_report.md（顶部复跑更新 + 新增 §9 复跑章节，含矩阵/真跑输出/根因/下一步）；tests/unit/test_native_gate0_vertical.py（升级矩阵断言、编译+真跑最小复现 BYTES=2、端口探针整数、链式/ssl 冒烟、elif 最小复现、报告证据断言，保留隔离断言）；未改任何 native_stubs/gate0/*.light（越界试改已回退，边界见 §9.4）。\n- 验证：`LIGHT_MERGE=/Users/skywalk/dswork/light-merge … python -m pytest -q -n0 tests/unit/test_native_gate0_vertical.py` → 9 passed（本机 macOS；light local main 旧且 diverged，故用 light origin/main worktree /Users/skywalk/dswork/light-merge）。\n- 建议下一张卡：light-merge 仓（建议 T-0959）paths src/llvm/codegen_typed.py、tests/test_llvm_typed_yield_method.py、docs/原生腿能力边界.md；修 _iter_ast_children/_段内生成点递归遍历嵌套 list 并加 elif 生成回归，再复跑 T-0958 矩阵与最小驱动回环。\n- 结论：No-Go（阻塞已从三根因收敛为编译器 elif 生成点预扫单点；编译全通过后需继续最小驱动真跑再裁定 Go）。",
+  "error": "",
+  "declared_paths": [
+    "docs/native_gate0_report.md",
+    "tests/unit/test_native_gate0_vertical.py",
+    "native_stubs/gate0/最小驱动.light",
+    "native_stubs/gate0/codecs.light",
+    "native_stubs/gate0/最小复现_类内生成.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_gate0_report.md",
+    "tests/unit/test_native_gate0_vertical.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4dd9de7d2f5d4668b0886910f1f4f638"
+}
