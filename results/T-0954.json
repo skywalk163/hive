@@ -1,0 +1,58 @@
+{
+  "task": "T-0954",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0954",
+  "base": "main",
+  "head": "4a7cf7a07414fcb1236ef8ef8acc67e5af638de2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T11:11:28+08:00",
+  "finished_at": "2026-12-17T11:30:05+08:00",
+  "duration_s": 1117.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_llvm_typed_yield_method.py",
+      "code": 0,
+      "tail": [
+        "3.49s call     tests/test_llvm_typed_yield_method.py::test_己属性跨恢复可读写并写回调用方",
+        "3.17s call     tests/test_llvm_typed_yield_method.py::test_多次独立实例化与重复迭代不串状态",
+        "",
+        "(9 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "6 passed in 28.61s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_llvm_async.py",
+      "code": 0,
+      "tail": [
+        "1.31s call     tests/test_llvm_async.py::test_async_multiple_await",
+        "0.02s call     tests/test_llvm_async.py::test_async_scope_results",
+        "",
+        "(4 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "11 passed, 11 warnings in 33.10s"
+      ]
+    }
+  ],
+  "summary": "# T-0954 完成说明\n\n- 做了什么：在 `codegen_typed.py` 新增 `_gen_generator_method`，把含 `生成`（YieldStmt）的类内同步方法编成 `@_genf_<类>_<方法>(ptr %gen)` 状态机 + `@_method_<类>_<方法>` 包装方法（签名/注册点不变），槽位布局为 [己, 用户形参..., 局部/临时]；实例方法 `己` 深拷贝进槽位并登记调用方槽位，生成器真正结束时 `dv_gen_self_writeback` 写回（yield 挂起不写回）。`_gen_alloca` 在生成器上下文改走 `dv_gen_scratch` 持久堆槽，修复 `遍历` 循环内 `生成` 的循环计数器跨 resume 丢失。\n- 改了哪些文件：`src/llvm/codegen_typed.py`、`src/llvm/runtime_typed.c`、`tests/test_llvm_typed_yield_method.py`（新增 6 例）、`docs/原生腿能力边界.md`（新增 §16，更新 YieldStatement 行）。\n- 越界说明：另改了 `docs/原生腿能力清单.json`（不在卡面 paths 内）——新增 `dv_gen_bind_self` / `dv_gen_self_writeback` / `dv_gen_scratch` 3 个 runtime 符号 declare 后，仓库哨兵 `tests/unit/test_native_leg_capability.py` 要求能力清单 JSON 同步登记，否则红。\n- 跑了什么验证：`tests/test_llvm_typed_yield_method.py` 6 passed（`BYTES=2` 最小复现、局部变量跨生成、`遍历` 循环内生成、己属性跨恢复读写并写回、多实例/重复迭代不串状态、`己.生成器方法()` 嵌套消费）；`tests/test_llvm_async.py` 11 passed；`tests/unit/test_native_leg_capability.py` 11 passed。\n- 遗留风险/缺口：类内 `异步 段落 … 生成`（异步生成器方法）仍未支持——`_gen_coroutine_function` 协程状态机不认 YieldStmt，`_gen_typed_yield` 抛 NotImplementedError，且「异步 遍历」未落地；最小复现为类内 `异步 段落 协程读体(): 生成 b\"a\"` + `异步 遍历`。`生成 全部`（is_from）与既有段落生成器同口径仍报错，不静默降级。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/test_llvm_typed_yield_method.py",
+    "docs/原生腿能力边界.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/原生腿能力清单.json",
+    "docs/原生腿能力边界.md",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/test_llvm_typed_yield_method.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "14327ebc13f5434b9ad1b46fa1af4f7c"
+}
