@@ -1,0 +1,41 @@
+{
+  "task": "T-0968",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0968",
+  "base": "main",
+  "head": "75aa918263b00d112d611bcf7b5518e8fa1ee8b2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T15:01:04+08:00",
+  "finished_at": "2026-12-17T15:02:07+08:00",
+  "duration_s": 63.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_dispatcher.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]",
+        "15 passed in 0.17s"
+      ]
+    }
+  ],
+  "summary": "# T-0968 完成小结 · W-3 派活器参数修复 + agents.csv 落位\n\n## 做了什么\n1. `beacon/dispatcher.py::publish_card`：把 `paths` / `needs` / `depends_on` 从循环多次传参合并为一次 `cmd += [flag, *values]`（hive `task new --paths/--needs/--depends` 是 `nargs=\"*\"`，多次传只保留最后一个）。并加参数断言：同名 flag 在 cmd 中只出现一次且值完整。\n2. `config/agents.csv` 落位：列 `name,host,mode,abilities,capabilities,repos`，快照对齐 hive `agents/*.json`（teleagent-win / deepseek-win / fb98-dsh），注明是快照、需随 agent 变更同步更新、无 token。\n3. `beacon/dispatcher.py::load_agents`：支持 `#` 注释行、解析 abilities / capabilities / repos（分号/逗号分隔）。\n4. `tests/test_dispatcher.py`：新增多 paths 一次传全回归、反证用例（旧循环写法必然出现 2 次 `--paths`）、config/agents.csv 加载与 repos 匹配用例。\n\n## 改了哪些文件\n- `beacon/dispatcher.py`\n- `config/agents.csv`（新增）\n- `tests/test_dispatcher.py`\n\n## 验证\n- `python -m pytest -q tests/test_dispatcher.py` → **15 passed**\n\n## 修复前后 cmd 对比（--paths 出现次数 N→1）\n修复前（每个 path 重复一次 `--paths`，hive 只保留最后一个）：\n```\nhive.py ... task new ... --paths beacon/a.py --paths beacon/b.py --paths tests/test_a.py\n                                          ^^^ 出现 3 次，最终只剩 tests/test_a.py\n```\n修复后（一次传全，断言计数 == 1）：\n```\nhive.py ... task new ... --depends T-0900 T-0901 --paths beacon/a.py beacon/b.py tests/test_a.py --needs code python pytest ...\n                                          ^^^ 出现 1 次，值完整保留\n```\n（`--needs` / `--depends` 同理合并一次传多值。）",
+  "error": "",
+  "declared_paths": [
+    "beacon/dispatcher.py",
+    "config/agents.csv",
+    "tests/test_dispatcher.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/dispatcher.py",
+    "tests/test_dispatcher.py",
+    "config/agents.csv"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "9ebcfacd6152444985b9430bca41832e"
+}
