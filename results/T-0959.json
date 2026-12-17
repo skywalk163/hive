@@ -1,0 +1,45 @@
+{
+  "task": "T-0959",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0959",
+  "base": "main",
+  "head": "0cf3890bfc1ff8e2d7bc41f48e46afdaad31a073",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T12:28:49+08:00",
+  "finished_at": "2026-12-17T12:43:39+08:00",
+  "duration_s": 890.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_orchestrator.py tests/test_preflight.py",
+      "code": 0,
+      "tail": [
+        "........................................                                 [100%]",
+        "40 passed in 4.72s"
+      ]
+    }
+  ],
+  "summary": "## T-0959 V-1 真环境夜跑器交付总结\n\n- 新增 `beacon/orchestrator.py`：`run_once()` / `run_night()` 串起 goals→decomposer→auto_decompose→dispatcher→watchdog→closer→report；provider（harness、hive_runner、poster、context_provider、preflight_check）全部可注入，默认接真实现；派活前把草稿列表字段归一为真 list；状态落 `state/orchestrator.json` 防重复发卡/收口；dry-run 只读真实服务状态，零写副作用。\n- 新增 `beacon/preflight.py`：五类只读探针（hive status --json / lightmem /health / lightharness /health / hiveteam /api/status / gitea /api/v1/version）+ 结构化报告 + token 仅从环境变量读取、缺失/不可达明确报错；`ensure_ready()` 供夜跑门禁。\n- 更新 `beacon/cli.py`：新增 `preflight`、`run-once`（`--dry-run`）、`run-night` 子命令；真跑前预检失败拒绝启动，dry-run 预检失败仍显式告警并输出只读计划。\n- 新增 `tests/test_orchestrator.py`、`tests/test_preflight.py`（40 个用例，覆盖编排顺序、provider 注入、幂等、dry-run 零写、预检五探针/token 缺失/不可达/脱敏/循环退出）。\n\n验证：\n- `python -m pytest -q tests/test_orchestrator.py tests/test_preflight.py` → `40 passed in 3.20s`\n- 全量回归 `python -m pytest -q` → `271 passed in 8.61s`\n\n真服务 `beacon preflight`（脱敏，无 token 值；lightmem token 仅从 DSH 配置临时注入环境变量）：\n```\n灯台 preflight：未通过（4/5）\n  [OK  ] hive         G:\\dswork\\duan-light-merge\\hive\\hive.py status --json  414 张卡\n  [OK  ] lightmem     http://192.168.0.88:18443/health  HTTP 200 status=ok  token=已配置\n  [FAIL] lightharness http://127.0.0.1:60270/health  HTTP 200 status=ok  token=缺失(BEACON_HARNESS_TOKEN)  错误：token_missing: 环境变量 BEACON_HARNESS_TOKEN 未设置\n  [OK  ] hiveteam     http://192.168.0.88:8787/api/status  HTTP 200\n  [OK  ] gitea        http://192.168.1.5:3000/api/v1/version  HTTP 200 version=1.24.2\n  缺失令牌环境变量：BEACON_HARNESS_TOKEN\n```\n说明：lightharness 60270 真服务 /health 可达（HTTP 200 status=ok），但该进程令牌为启动时随机生成且仅存内存，当前环境无 BEACON_HARNESS_TOKEN；预检按规则显式报错。V-2 真夜跑前需以固定 `HARNESS_TOKEN` 重启/注入 `BEACON_HARNESS_TOKEN`。\n\n真服务 `beacon run-once --dry-run`（预检不全绿时只读演练仍可产出计划）：\n```\nbeacon run-once [dry-run（只读演练，零写副作用）]\n  目标：active 1\n  分解计划：1 个目标待分解（skipped 0）\n  审批：自动批准 0 张、人审 0 张、误拆自愈 0 张\n  派活计划：0 张待发布（不调用 hive task new / assign）\n  看门狗：在途 1 张、动作 0 条\n  收口计划：0 张待收口（不 close、不写 lightmem、不改目标）\n  晨报：未写（dry-run）  领 0 卡、完 0 张、失败 0 张\n  错误：0 条\n```\ndry-run 前后 `git status --porcelain` 完全一致（无新增/修改文件）；未产生卡片、记忆、会话。\n\n遗留风险：\n- V-2 真夜跑还需将 lightharness 令牌固定进环境变量 `BEACON_HARNESS_TOKEN`；\n- 真实 `run-night` 尚未真跑（本卡只交付 V-1 夜跑器与预检；≥5 张卡零人工干预由后续真跑验收）。",
+  "error": "",
+  "declared_paths": [
+    "beacon/orchestrator.py",
+    "beacon/preflight.py",
+    "beacon/cli.py",
+    "tests/test_orchestrator.py",
+    "tests/test_preflight.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/cli.py",
+    "beacon/orchestrator.py",
+    "beacon/preflight.py",
+    "tests/test_orchestrator.py",
+    "tests/test_preflight.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d08547012c7243c89dfc287fbe505c1d"
+}
