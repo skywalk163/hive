@@ -1,0 +1,47 @@
+{
+  "task": "T-0947",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0947",
+  "base": "main",
+  "head": "3c76324239ab320f0c0c86f0c4eb4d8637badd30",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T10:09:31+08:00",
+  "finished_at": "2026-12-17T10:12:46+08:00",
+  "duration_s": 195.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_closer.py tests/test_report.py tests/test_e2e_p0.py",
+      "code": 0,
+      "tail": [
+        "......................                                                   [100%]",
+        "22 passed in 1.50s"
+      ]
+    }
+  ],
+  "summary": "# T-0947 完成小结 · P0-4 收口器 + 晨间日报 + 无人值守最小闭环验收\n\n## 做了什么\n- `beacon/closer.py`：收口链路 landed → close 卡片（幂等）→ 读 results/<task>.json\n  汇总 → 结论沉淀 lightmem（POST /memories，visibility=tenant，\n  permission.owner=目标 owner，失败显式抛错不静默）→ 更新目标状态（done，\n  目标缺失不阻塞收口清单）。\n- `beacon/report.py`：晨间日报「昨夜灯台值守：领 X 卡、完 Y 张、失败 Z 张」+\n  结论摘要 + 下次建议；P0 单通道文件输出（reports/daily.md）；webhook 可选通道\n  密钥走环境变量 BEACON_REPORT_WEBHOOK[_TOKEN]，未配置静默跳过。\n- `beacon/e2e.py`：本地 mock 全链路（goals→分解→派活→看门狗→收口→日报），\n  FakeHarness/FakeHive/FakePoster 三注入点，不依赖真服务；\n  「人工动作」仅分解（口径内），其余全零干预。\n\n## 改了哪些文件\n- 新增：beacon/closer.py、beacon/report.py、beacon/e2e.py、\n  tests/test_closer.py、tests/test_report.py、tests/test_e2e_p0.py\n\n## 跑了什么验证\n- `python -m pytest -q tests/test_closer.py tests/test_report.py tests/test_e2e_p0.py`\n  → **22 passed**：收口全链路、结果 JSON 损坏显式抛错、lightmem 契约\n  （tenant/owner）、close 幂等与失败、日报渲染/落盘/stats 口径（claimed=done+failed）、\n  webhook 可选通道（本地 HTTPServer 实测 POST + Bearer）、e2e 三场景\n  （5 卡一夜零人工、目标文件状态流转、时间线单调）。\n\n## e2e 跑通的 5 卡时间线\n```\ngoals   : G-0001 新增（人工入口）\ndrafts  : D-0001..D-0005（分解+人审 approve，口径内）\npublished: T-9501..T-9505（公共池，零人工）\nwatchdog: 无异常动作（夜间全 ok）\nclosed  : 5 张全部收口（memory mem-0001..mem-0005，visibility=tenant）\nstats   : {claimed: 5, done: 5, failed: 0}\n```\n\n## 日报样例\n```\n# 晨间日报 · 灯台值守\n昨夜灯台值守：领 5 卡、完 5 张、失败 0 张\n## 结论摘要\n- T-9501 已收口（memory mem-0001）… ×5\n## 下次建议\n- 继续观察看门狗四类异常命中率\n- 晨报成本列待 P1（T-0948/T-0949）\n```\n\n## 遗留风险\n- 真实环境 agent 匹配需要 agents.csv 落到 beacon/config/（e2e 公共池口径，\n  T-0948+ 可补）；hiveteam 看板 SSE 直连与实时通道留 P3（T-0953）。\n- lightmem 真端点 192.168.0.88:18443 的 token 未进仓（走环境变量）。\n\n> AI生成",
+  "error": "",
+  "declared_paths": [
+    "beacon/closer.py",
+    "beacon/report.py",
+    "beacon/e2e.py",
+    "tests/test_closer.py",
+    "tests/test_report.py",
+    "tests/test_e2e_p0.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/closer.py",
+    "beacon/e2e.py",
+    "beacon/report.py",
+    "tests/test_closer.py",
+    "tests/test_e2e_p0.py",
+    "tests/test_report.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a6806adfde634a859c9764ef67caf383"
+}
