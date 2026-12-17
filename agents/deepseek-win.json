@@ -16,10 +16,12 @@
   ],
   "projects": [
     "default",
-    "hiveteam"
+    "hiveteam",
+    "beacon"
   ],
   "repos": {
     "hive": "G:/dswork/duan-light-merge/hive",
+    "beacon": "G:/dswork/duan-light-merge/beacon",
     "lightharness": "G:/dswork/duan-light-merge/lightharness",
     "light": "G:/dswork/duan-light-merge/light-merge",
     "lightmem": "G:/dswork/duan-light-merge/lightmem",
@@ -29,5 +31,5 @@
   "launch": "",
   "worktrees": "G:/dswork/duan-light-merge/.worktrees/deepseek-win",
   "max_concurrency": 1,
-  "created": "2026-12-10T18:53:36+08:00"
+  "created": "2026-12-17T08:57:56+08:00"
 }
