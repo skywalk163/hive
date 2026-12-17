@@ -1,0 +1,41 @@
+{
+  "task": "T-0952",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0952",
+  "base": "main",
+  "head": "a53000564a6880be97e9d05b17956f50014d7cc2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T10:51:29+08:00",
+  "finished_at": "2026-12-17T10:57:09+08:00",
+  "duration_s": 340.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_auto_decompose.py",
+      "code": 0,
+      "tail": [
+        "........................                                                 [100%]",
+        "24 passed in 1.63s"
+      ]
+    }
+  ],
+  "summary": "# T-0952 完成小结 · P3-1 自动分解放开：低风险直发 + 置信度门槛 + 误拆自愈\n\n## 做了什么\n- `beacon/auto_decompose.py`：\n  - 低风险草稿（risk=low、approval=auto_publish）且 `confidence >= confidence_threshold`\n    → 自动置 approved（跳过人审，派活器直接可领）；置信度不足 → 回退 need_approval 人审；\n  - 高风险 / need_approval 一律留人审；高风险被误标 auto_publish 强制拦回人审队列；\n  - 置信度来源：草稿 frontmatter 自带 `confidence` 优先（归一化到 0~1），缺省按\n    `low_risk_confidence` / `high_risk_confidence`；写回草稿保留 confidence 字段；\n  - 误拆自愈 `self_heal` / `watchdog_self_heal`：自动通道（auto_publish/approved）里的\n    草稿若命中依赖环（含自依赖）、verify 为空、粒度过大（paths>12 / 正文>6000 字 /\n    verify 命令>3 条）、依赖不存在 → 回退 need_approval 并写 `auto_decompose.self_heal` 告警日志；\n  - 误拆率统计口径：`misdecompose_rate = healed / (auto_published + escalated + healed)`，\n    随结果输出 `misdecompose_stats`（含目标 5%）；\n  - 支持 `--dry-run` 只预览不改文件。\n- `config/risk_rules.yaml`：升级为可演进配置——保留 high/low 关键词与 auto_publish_when，\n  新增 `confidence_threshold: 0.8`、`low_risk_confidence: 0.9`、`high_risk_confidence: 0.95`、\n  `max_paths_per_draft: 12`、`max_body_chars: 6000`、`max_verify_commands: 3`。\n- `tests/test_auto_decompose.py`：24 例，覆盖低风险自动发布、高危及低置信人审拦截、\n  误拆回退/告警、误拆率口径、阈值可配置、dry-run、CLI；另回归 decomposer 既有测试全绿。\n\n## 改了哪些文件\n- 新增：beacon/auto_decompose.py、tests/test_auto_decompose.py\n- 修改：config/risk_rules.yaml\n\n## 跑了什么验证\n- `python -m pytest -q tests/test_auto_decompose.py` → **24 passed**\n- 回归：`tests/test_auto_decompose.py tests/test_decomposer.py` → **45 passed**\n\n## 自动分解结果样例（1 条直发 + 1 条误拆回退 + 1 条高风险人审）\n```json\n{\n  \"drafts\": 3,\n  \"attempted\": 2,\n  \"auto_published\": [\n    {\"draft_id\": \"D-0001\", \"confidence\": 0.92, \"threshold\": 0.8}\n  ],\n  \"escalated\": [],\n  \"healed\": [\n    {\"draft_id\": \"D-0002\", \"reasons\": [\"empty_verify\", \"dependency_cycle\"],\n     \"previous_approval\": \"auto_publish\"}\n  ],\n  \"human_review\": [\n    {\"draft_id\": \"D-0003\", \"risk\": \"high\", \"approval\": \"need_approval\",\n     \"reason\": \"high_risk\"}\n  ],\n  \"misdecompose_rate\": 0.5,\n  \"misdecompose_stats\": {\n    \"healed\": 1, \"attempted\": 2, \"rate\": 0.5, \"target\": 0.05,\n    \"formula\": \"healed / (auto_published + escalated + healed)\"\n  },\n  \"applied\": true\n}\n```\n\n## 遗留风险\n- 样例中误拆率 0.5 是演示样本（2 条里 1 条故意拆坏）；真实验收目标 <5%，\n  需在首批自动发布样本后按 `misdecompose_stats` 观测并调阈值。\n- 未改 `beacon/decomposer.py`（不在本卡声明路径内）：新草稿不写 confidence 时\n  由 auto_decompose 按风险档默认置信度兜底；如需草稿自带置信度需另开卡。\n\n> AI生成",
+  "error": "",
+  "declared_paths": [
+    "beacon/auto_decompose.py",
+    "config/risk_rules.yaml",
+    "tests/test_auto_decompose.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "config/risk_rules.yaml",
+    "beacon/auto_decompose.py",
+    "tests/test_auto_decompose.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4422ee7a1e9b4e7185dac77334a54524"
+}
