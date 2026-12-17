@@ -1,0 +1,46 @@
+{
+  "task": "T-1020",
+  "agent": "deepseek-harness",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1020",
+  "base": "main",
+  "head": "6aa838aea415046bb4d08e684c5db37965e5885a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T23:55:57+08:00",
+  "finished_at": "2026-12-18T00:00:43+08:00",
+  "duration_s": 286.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_alert.py",
+      "code": 0,
+      "tail": [
+        ".............                                                            [100%]",
+        "13 passed in 0.70s"
+      ]
+    }
+  ],
+  "summary": "# T-1020 · S-3 告警升级闭环\n\n## 结论\n\n完成。告警内容升级（现场快照 + 建议动作）、升级规则（2 夜失败/熔断 → critical）、\n幂等去重、熔断恢复命令、mock webhook 真送达全部落地并有测试与真跑证据。\n\n## 改了什么\n\n- `beacon/alert.py`\n  - `snapshot_links()`：自动发现熔断快照 / verify.json / verify_nogateway.json /\n    preflight.json / alerts.jsonl（只报路径与 exists，不读内容）\n  - `escalate_level()`：熔断 → 立即 critical；连续失败 ≥2 夜 → critical\n  - `default_actions()`：按 kind（credential/preflight/night/verify/circuit）给建议动作\n  - `idempotency_key_for()` + 窗口内去重：同事件只发一次，`deduped=true` 留审计\n  - `alert_circuit_trip()`：critical + 现场快照 + `beacon circuit recover --operator <人>`\n  - 消息/标题兜底擦除环境中的 `*TOKEN*`/`*SECRET*` 值\n- `beacon/circuit_breaker.py`：新增 CLI `status / recover / snapshot`\n  （`python -m beacon.circuit_breaker recover --operator <人>`）\n- `beacon/cli.py`：新增 `beacon circuit status|recover|snapshot`；`run-night`\n  结束时熔断即发 critical、未通过发 error（按天幂等）\n- `tests/test_alert.py`：13 例（新增 9 例：升级、熔断恢复命令、快照发现、\n  幂等、token 擦除、**本地 http.server 真 POST**、熔断 CLI/子命令）\n\n## 验证\n\n```\n$ python -m pytest -q tests/test_alert.py\n13 passed in 0.64s\n\n$ python -m pytest -q          # 全量\n396 passed, 6 skipped in 4.48s\n```\n\nmock webhook 真收到（本地 `http.server`，非外部凭据）：\n\n```json\n{\"type\":\"beacon-alert\",\"level\":\"critical\",\"title\":\"灯台熔断：自动模式已停止\",\n \"message\":\"触发原因：连续失败 2 次：verify 未过：T-9002；时间：2026-12-17T23:59:36+08:00\",\n \"snapshot_links\":{\"circuit_snapshot\":{\"path\":\".../circuit_snapshot_20261217T235936_0800.json\",\"exists\":true},\n                   \"circuit_state\":{\"path\":\".../circuit_breaker.json\",\"exists\":true}},\n \"actions\":[\"查看熔断快照（触发原因/在途卡/日志尾部）：...\",\n            \"确认根因已修复后执行：beacon circuit recover --operator skywalk\"],\n \"idempotency_key\":\"circuit:2026-12-17T23:59:36+08:00\"}\ntoken leaked: false\n```\n\n熔断现场快照样例（真触发 `record_failure` ×2）：\n\n```\ncircuit: True  连续失败 2 次：verify 未过：T-9002\nsnapshot keys: alerts / consecutive_failures / failures_total / in_flight /\n               log_file / log_tail / reason / thresholds\n```\n\n## 说明\n\n- 未配置真实外部 webhook（凭据不在仓内）；mock webhook 验证的是协议与脱敏，\n  运行期用 `BEACON_ALERT_WEBHOOK` 接入飞书/企微即可。\n- 告警正文不含 token：单测覆盖环境变量令牌擦除，webhook 原始 body 也做了断言。",
+  "error": "",
+  "declared_paths": [
+    "beacon/alert.py",
+    "beacon/circuit_breaker.py",
+    "tests/test_alert.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/alert.py",
+    "beacon/circuit_breaker.py",
+    "beacon/cli.py",
+    "tests/test_alert.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "beacon/cli.py"
+  ],
+  "outside_allow_used": [
+    "beacon/cli.py"
+  ],
+  "lease_id": "a69dec4ad8544e3f9136604bcc5b1f57"
+}
