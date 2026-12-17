@@ -1,0 +1,39 @@
+{
+  "task": "T-0973",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0973",
+  "base": "main",
+  "head": "fd257c8acfd2b85005abb449e56da9d21f288b5c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T19:39:21+08:00",
+  "finished_at": "2026-12-17T19:46:22+08:00",
+  "duration_s": 421.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_beacon_night_watch_overview.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 0.12s"
+      ]
+    }
+  ],
+  "summary": "（人工 submit，未写 summary）",
+  "error": "",
+  "declared_paths": [
+    "docs/beacon-night-watch-overview.md",
+    "tests/test_beacon_night_watch_overview.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/beacon-night-watch-overview.md",
+    "tests/test_beacon_night_watch_overview.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ba63b185d71644c0bf3c1770e1c50dee"
+}
