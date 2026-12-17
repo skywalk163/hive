@@ -1,0 +1,39 @@
+{
+  "task": "T-0969",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0969",
+  "base": "main",
+  "head": "3d1bd634a395fe6750c05035531d7fe403592365",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T15:03:08+08:00",
+  "finished_at": "2026-12-17T15:05:19+08:00",
+  "duration_s": 131.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_orchestrator.py",
+      "code": 0,
+      "tail": [
+        "....................                                                     [100%]",
+        "20 passed in 0.52s"
+      ]
+    }
+  ],
+  "summary": "# T-0969 完成小结 · W-4 主循环接熔断 + 夜跑门禁加固\n\n## 做了什么\n1. **orchestrator 注入熔断器**：`run_once` / `run_night` 新增可选 `circuit_breaker` 参数（默认 `CircuitBreaker.from_config`，状态落 `state/circuit_breaker.json`，跨轮/重启持久化）；不改原有 provider 注入契约。\n2. **自动动作前查 `allow_auto()`**：\n   - 派活 publish：熔断打开时跳过发布并记 `dispatch.circuit_blocked`；\n   - watchdog gc/requeue/release：`_watchdog_stage` 增加 `auto_allowed`，熔断时只观测不落自动动作审计，记 `watchdog.circuit_blocked`、`summary.acted` 不含被拦截项；\n   - close 收口：熔断时跳过 `closer.collect_close`，记 `closer.circuit_blocked`；\n   - 自动审批同样在熔断时跳过（`approve.reason=\"circuit_open\"`）。\n3. **失败/告警记账**：`_record_error` 调 `circuit_breaker.record_failure`；看门狗动作逐条 `record_alert`；计数累加达到阈值触发熔断（`circuit_fail_threshold` / `circuit_alert_threshold`）。\n4. **熔断即停摆**：`run_night` 每轮后检查 `result[\"circuit\"][\"allow_auto\"]`，为 False 立即 `stop_reason=\"circuit_open\"` 退出；熔断器复用 `_write_snapshot` 落现场快照（`circuit_snapshot_<ts>.json`），晨报/日报建议注明「自动模式已停：熔断已触发…需人工 recover(operator) 后恢复；现场快照 …」；`recover(operator)` 仍为人工步骤，无自动恢复。\n5. **preflight 门禁**：确认 `run_night` 启动前 `preflight_mod.ensure_ready()` 失败即抛 `PreflightError` 拒绝启动（既有测试 `test_run_night_preflight_failure_refuses_to_start` 保持通过），预检全绿才进入自动发布。\n6. **tests/test_orchestrator.py**：新增 4 例覆盖熔断拦截自动动作、失败计数累加至触发、熔断后夜跑立即停摆+快照+日报口径、人工恢复后继续跑通；并补 `BEACON_LIGHTMEM_TENANT/USER/TOKEN` autouse fixture（适配 T-0967 新契约）。\n\n## 改了哪些文件\n- `beacon/orchestrator.py`\n- `tests/test_orchestrator.py`\n\n## 验证\n- `python -m pytest -q tests/test_orchestrator.py` → **20 passed**\n- 全量回归：312 passed；仅 `tests/test_e2e_p0.py` 3 例因未设置 lightmem 三环境变量（T-0967 新契约，本卡 paths 不含该文件）失败。\n\n## 状态序列：熔断触发 → 夜跑停摆 → 人工恢复 → 继续\n```\n[1] 熔断触发\n    harness 失败 → orchestrator.error → circuit.record_failure\n    consecutive_failures=1/2/3（阈值 3）→ CircuitBreaker._trip()\n    → auto_mode=False, open=True, 写 circuit_snapshot_<ts>.json\n[2] 夜跑停摆\n    run_night 本轮结束检测 circuit.allow_auto=False → stop_reason=\"circuit_open\"\n    iterations=1；后续轮次不再启动\n    日报追加：自动模式已停：熔断已触发（连续失败 3 次…），需人工 recover(operator) 后恢复\n[3] 人工恢复\n    cb = CircuitBreaker(state_path=state/circuit_breaker.json)\n    cb.allow_auto() == False\n    cb.recover(\"ops-human\") → open=False, auto_mode=True, 计数清零, recovered_by=ops-human\n[4] 继续\n    再次 run_night：正常 decompose → publish 2 张 → close 收口 2 张\n    stop_reason=\"goals_done\"，result.runs[0].circuit.allow_auto == True\n```",
+  "error": "",
+  "declared_paths": [
+    "beacon/orchestrator.py",
+    "tests/test_orchestrator.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/orchestrator.py",
+    "tests/test_orchestrator.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a5dc026148794f7298a66bcf283824c3"
+}
