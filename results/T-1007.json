@@ -1,0 +1,40 @@
+{
+  "task": "T-1007",
+  "agent": "mac-trae",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1007",
+  "base": "main",
+  "head": "0cd49a950dbcef115404a3548a7f6d80c4bf4736",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:55:41+08:00",
+  "finished_at": "2026-12-17T21:58:19+08:00",
+  "duration_s": 158.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 27.57s"
+      ]
+    }
+  ],
+  "summary": "# T-1007 批 A-A25：stdlib/字符串工具轻量.light 门面段落化适配\n\n- 修改文件：`stdlib/字符串工具轻量.light`\n- 映射：`导入 re` → `从 re 导入 re_替换, re_查找所有`；`re.sub(pat, 替换为, 文本)` → `re_替换(pat, 文本, 替换为)`（3 处，注意参数序）；`re.findall(pat, 文本)` → `re_查找所有(pat, 文本)`（2 处）\n- 语义差异登记（T-0930 §4）：`英文分词` 原 `r\"\\b\\w+\\b\"`，light re 不支持 `\\b`（原生探针在 re_内部_解析转义抛异常），改为 `r\"\\w+\"`；ASCII 英文输入结果与 Python 逐项一致（探针 hello,world_1,don,t,a,b），但 light `\\w` 为 ASCII，Python `\\w` 含 Unicode 中文，非 ASCII 输入存在差异；函数名为「英文分词」，建议业务确认\n- 原生编译 `stdlib/字符串工具轻量.light`：COMPILE_OK（1087840 bytes）\n- 探针真跑：替换多个空白/换行/HTML 标签/数字提取输出与 Python re 一致（a b c / a|b|c / hi x / 2:-1.5,23）\n- grep 属性式残留：0 命中\n- 规范自检：pytest 5 passed",
+  "error": "",
+  "declared_paths": [
+    "stdlib/字符串工具轻量.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/字符串工具轻量.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "19d41be1a3f9452d9b2d894a8207191f"
+}
