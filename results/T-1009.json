@@ -1,0 +1,40 @@
+{
+  "task": "T-1009",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1009",
+  "base": "main",
+  "head": "29e50ad3a12f9f4d5389d711b58b94e1cad58782",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T23:31:09+08:00",
+  "finished_at": "2026-12-17T23:37:29+08:00",
+  "duration_s": 380.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 28.84s"
+      ]
+    }
+  ],
+  "summary": "## T-1009 门面段落化适配：stdlib/插件.light\n\n- 改动：移除未使用的 `导入 sys。`（全文件无 `sys` 引用，也无任何点号属性式调用）；保留 `导入 事件总线。`（本模块事件总线集成声明），业务逻辑零改动。\n- 属性式→段落式映射：无属性式调用（grep 0 命中）。\n- 自查：目标文件规范 grep 0 命中；`python -m pytest -q tests/unit/test_native_facade_convention.py` → 5 passed。\n- 原生腿编译：`compile_native_light(\"stdlib/插件.light\")` → **COMPILE_OK**（623616 bytes，11.0s）。\n- 两腿对拍冒烟（驱动 `G:\\t\\plugin_smoke_t1009.light`：新建 插件管理器、注册插件（基类 插件）、设置能力许可、查询已登记/已加载）：\n  - src 腿：`已登记=True`、`已加载=False`；\n  - 原生腿（驱动 COMPILE_OK 628224 bytes，exit=0）：`已登记=真`、`已加载=假`；关键结果一致（布尔文本表示按腿各自风格）。\n- 未能对齐项/阻塞：无（本卡无需门面改写）。备注：更深入的拓扑序/依赖展开冒烟在 src 腿因基类 `属性 依赖` 在 Python 腿对象上缺失（`type object '插件' has no attribute '依赖'`）而失败、原生腿可跑通（`拓扑长=1`、`需长=1`）；该现象与本卡移除未用 sys 导入无关，属既有类属性跨腿差异，供后续泳道参考。\n- 推送远端：origin（land 由 Hive 推送）；本卡无 openi。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/插件.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/插件.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a618552043e64460a387e40a92fe5222"
+}
