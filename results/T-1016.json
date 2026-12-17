@@ -1,0 +1,37 @@
+{
+  "task": "T-1016",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1016",
+  "base": "main",
+  "head": "b0f4f892968b5df052a81e62e9cf9048eb636223",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:30:07+08:00",
+  "finished_at": "2026-12-17T21:38:21+08:00",
+  "duration_s": 494.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_approval.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 0.51s"
+      ]
+    }
+  ],
+  "summary": "## T-1016 人审回路\n\n- 新增 tests/test_approval.py：高风险草稿待审不入派发；approve 后放行并保留正文与审计；reject 后不发布且保留正文。\n- verify：python -m pytest -q tests/test_approval.py（3 passed）\n- 真夜跑 worker（teleagent-win）领取并完成。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_approval.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_approval.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b13ce940040d4ec4b9fbfacb6c786c5d"
+}
