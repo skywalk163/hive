@@ -1,0 +1,40 @@
+{
+  "task": "T-0986",
+  "agent": "mac-trae",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0986",
+  "base": "main",
+  "head": "0e8f89fc52fbe04189f3c3833903cc750942584f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:36:18+08:00",
+  "finished_at": "2026-12-17T21:38:31+08:00",
+  "duration_s": 133.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 26.15s"
+      ]
+    }
+  ],
+  "summary": "# T-0986 批 A-A04：src/任务控制.light 门面段落化适配（部分完成/阻塞）\n\n- 修改文件：`src/任务控制.light`\n- 已做：两处调用点上方补充 T-0930 §4 缺口登记注释，未改变任何业务语义。\n- 规范自检：`5 passed in 28.27s`\n- 未能对齐项/阻塞（按 T-0930 §4 登记，未造门面、未静默降级）：\n  1. `src/任务控制.light:440` `os.killpg(进程.pid, signal.SIGSTOP)`\n  2. `src/任务控制.light:460` `os.killpg(进程.pid, signal.SIGCONT)`\n  - 已查门面：`os.light` 仅导出 `getenv`/`setenv`，无 `killpg`；`signal` 无同名门面（缺门面）。\n  - 可替代项：`stdlib/信号.light`、`stdlib/进程.light` 均为仅导出声明的 decl 0 空壳（实现在同名 .py），不可原生导入，不能当等价替代。\n  - 最小复现：原生编译 `src/任务控制.light` 报\n    `NativeImportError: '任务控制' 导入了 Python 生态/标准库模块 'signal'，原生腿无法编译……`\n  - 影响与建议：POSIX 进程组暂停/继续能力在原生腿缺失；建议后续由专门门面卡补 `os.killpg`/`signal` 门面或提供经验证的光明实现。\n- 属性式残留：仅上述 2 处已登记缺口（非注释代码），其余 0 命中。",
+  "error": "",
+  "declared_paths": [
+    "src/任务控制.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/任务控制.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e9bc6a080aff4d29be1d836f9f3cb8eb"
+}
