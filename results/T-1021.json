@@ -1,0 +1,41 @@
+{
+  "task": "T-1021",
+  "agent": "deepseek-harness",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1021",
+  "base": "main",
+  "head": "30e014bb7b66a1c0097367104b470d4fb5954d1f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T00:03:47+08:00",
+  "finished_at": "2026-12-18T00:08:08+08:00",
+  "duration_s": 261.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_streak.py",
+      "code": 0,
+      "tail": [
+        "..........                                                               [100%]",
+        "10 passed in 0.25s"
+      ]
+    }
+  ],
+  "summary": "# T-1021 · S-4 连续值守稳定性\n\n## 结论\n\n工具、口径、测试、文档完成；**真 3 夜未在本会话执行**——本机是 Linux 开发机，\n没有 lightharness/Windows 值守环境，也没有可复用的 3 个不同日期真产物。\n`scripts/verify_streak.py` 已就绪，Windows 值守机按 runbook 第 6 章连续跑 3 夜\n后执行即可回填；在此之前不宣称「真 3 夜 rc=0」。\n\n## 改了什么\n\n- `scripts/verify_streak.py`（新增）：连续值守验收器\n  - 达标夜数：每夜 `verify_nogateway.json.ok` + `zero_human.ok` + `gateway_used=[]`\n  - `streak` 从最新一夜往前数，要求 ≥ `--nights`（默认 3）\n  - 误拆率：`healed / (auto_published + escalated + healed)`，按夜求和、\n    同夜去重（避免跨夜同号草稿把分母缩小），阈值 **严格 <5%**\n  - 幂等：`memory_id` 同夜唯一 + 同日重跑目录不相交；`published` 里\n    `card_id` 不能一对多；命中即红\n  - `--json` 输出、rc=0/1/2\n- `tests/test_streak.py`（新增，10 例）：3 夜达标、5% 严格边界、重复\n  memory_id 反证、同日重跑重复、card_id 一对多、零网关失败、夜数不足、CLI 退出码\n- `docs/runbook.md`：新增第 7 章「连续值守稳定性与误拆率」——口径固定、\n  阈值不可事后调整、幂等判据、验证记录表\n\n## 验证\n\n```\n$ python -m pytest -q tests/test_streak.py\n10 passed in 0.15s\n\n$ python -m pytest -q        # 全量\n406 passed, 6 skipped in 3.73s\n```\n\n合成 3 夜 fixture（**仅验证口径，不计入真连续达标**）：\n\n```\n连续值守验收：通过\n  夜数：3/3 连续达标（共检查 3 夜）\n  误拆率：2.5%（healed 1 / attempted 40，阈值 <5.0%）\n  幂等：OK（memory_id 重复 0，card_id 重复 0）\n```\n\n幂等反证（把最新一夜 memory_id 全改成同一个）：\n\n```\n连续值守验收：未通过\n  幂等：FAIL（memory_id 重复 1）\n  未通过原因：- duplicate_memory_id:night-2026-12-17:mem-dup\n```\n\n## 待 Windows 值守机执行（真 3 夜）\n\n按 runbook 6.1 连续触发 3 夜（或复用 3 个不同日期的真 `reports/night-*`），\n然后 `python scripts/verify_streak.py reports --nights 3 --json`，rc=0 后把\n汇总表回填 runbook 7.4。mock/合成夜跑不得计入连续达标。",
+  "error": "",
+  "declared_paths": [
+    "scripts/verify_streak.py",
+    "tests/test_streak.py",
+    "docs/runbook.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/runbook.md",
+    "scripts/verify_streak.py",
+    "tests/test_streak.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3d5827de745f44c2906044ca3ba4d690"
+}
