@@ -1,0 +1,40 @@
+{
+  "task": "T-0994",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0994",
+  "base": "main",
+  "head": "2457bfa1a13a8a409d12c3210e0fd9842ed9b85f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T22:37:06+08:00",
+  "finished_at": "2026-12-17T22:44:33+08:00",
+  "duration_s": 447.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 31.77s"
+      ]
+    }
+  ],
+  "summary": "## T-0994 门面段落化适配：src/工具_bash.light（部分完成 / 阻塞）\n\n- 已改写：\n  - `导入 re` → `从 re 导入 re_匹配`；`re.match(\"[A-Za-z0-9_]\", 字符)` 与 `re.match(\"[A-Za-z_][A-Za-z0-9_]*$\", 名)` → `re_匹配(...) != 空`（2 处）。\n  - `os.name == \"nt\"` → `从 errno 导入 是视窗` 的 `是视窗()`（1 处，按规范 §2.2 平台分支优先口径；原生探针实测 `poller后端()`=WSAPoll、`连接路径(\"甲\",\"乙\")`=甲/乙，确认 Windows 原生下 连接路径 分隔符不可用、须走 是视窗）。\n  - `os.path.join(主目录(), 截取(...))` → `连接路径(主目录(), 截取(...))`（1 处）。\n  - `os.path.isabs(值)` → `从 路径运算 导入 是绝对` 的 `是绝对(值, 平台)`，平台由 `是视窗()` 判定 \"win32\"/\"posix\"（1 处）。\n- 未能对齐 / 阻塞项：\n  1. `src/工具_bash.light:459` `设 绝对 为 os.path.normpath(值)` 与 `:461` `设 绝对 为 os.path.normpath(os.path.join(当前, 值))`：\n     - 已查门面：light-merge `内置核心路径` 导出 `连接路径 目录名 文件名 扩展名 分割路径 分割扩展名`、`路径运算` 导出 `分隔符 归一分隔符 归一大小写 是绝对 分量表 在目录树内`，均无 normpath 等价段落；规范 §2.1 映射表未列 normpath。\n     - 近似候选 `文件系统.规范化路径`（lightharness stdlib）仅用 目录名+文件名+连接 去冗余分隔符，不消解 `..`/`.`，文档注明“近似 os.path.normpath”，语义不等价；`工作区.规范化路径` 为 POSIX/斜杠口径，不保留 Windows 盘符与反斜杠，同样不等价。按 §4 不猜写、不静默降级，保留原调用点在「未能对齐项」登记。\n     - 影响：`解析cd目标` 的绝对路径归一仍依赖 os.path；目标文件非注释 grep 命中 2（均为上述 normpath 行）。\n  2. 原生腿编译在模式导入阶段先被基线既有空壳阻断：`NativeImportError 模块 '外部命令' ... decl 0 空壳（实现在同名 外部命令.py）`，属 docs/native_batchA_acceptance.md 批 A 验收表登记的基线失败，非本卡改写引入。\n  3. src 腿：`从 re 导入 re_匹配` 需 lightharness/stdlib 同步 `re.light`（否则 `No module named '_light_re'`）；`从 errno 导入 是视窗` 在 Python 腿落到真 Python errno 无 `是视窗`（`cannot import name '是视窗'`）——跨仓 stdlib 门面同步缺口，需 T-0932/主控统一补 lightharness/stdlib（本卡 paths 仅目标文件，不越界）。\n- 自查：目标文件规范 grep 非注释命中 2（即上述 2 处 normpath 阻塞项）。\n- verify：`python -m pytest -q tests/unit/test_native_facade_convention.py` → 5 passed。",
+  "error": "",
+  "declared_paths": [
+    "src/工具_bash.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/工具_bash.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "157fb90824de44cca1d82f4b6fce071c"
+}
