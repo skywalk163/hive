@@ -1,0 +1,39 @@
+{
+  "task": "T-0974",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0974",
+  "base": "main",
+  "head": "d118319ab39ad433d9caefd531d243fc2ee95cd5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T19:39:43+08:00",
+  "finished_at": "2026-12-17T19:51:38+08:00",
+  "duration_s": 715.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_beacon_night_live_run_checklist.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 0.09s"
+      ]
+    }
+  ],
+  "summary": "（人工 submit，未写 summary）",
+  "error": "",
+  "declared_paths": [
+    "docs/beacon-night-live-run-checklist.md",
+    "tests/test_beacon_night_live_run_checklist.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/beacon-night-live-run-checklist.md",
+    "tests/test_beacon_night_live_run_checklist.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cb07738fb53d441f80dfa2edd79c214d"
+}
