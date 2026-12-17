@@ -1,0 +1,54 @@
+{
+  "task": "T-1018",
+  "agent": "deepseek-harness",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1018",
+  "base": "main",
+  "head": "c355159abf391351aee96bade647370c4a8e52e2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T23:35:49+08:00",
+  "finished_at": "2026-12-17T23:46:11+08:00",
+  "duration_s": 622.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_credential.py",
+      "code": 0,
+      "tail": [
+        "................s                                                        [100%]",
+        "16 passed, 1 skipped in 0.11s"
+      ]
+    }
+  ],
+  "summary": "# T-1018 · S-1 值守凭据持久化\n\n## 结论\n\n代码、测试、文档完成；本机（Linux fb98）`pytest` 全绿。\n**Windows 真机安装与 `install_credentials.ps1 -Status` 真输出未在本会话执行**——\n本机没有 PowerShell / Windows 凭据管理器（`credential_manager`、`user_env`\n两个来源如实报告为不可用），需在 Windows 值守机跑一次安装收尾（命令见下）。\n\n## 改了什么\n\n- `beacon/credential.py`（新增）：值守凭据统一读取层\n  - 优先级：进程 env → Windows 凭据管理器（`beacon/lightmem_token`、\n    `beacon/harness_token`，DPAPI）→ 用户级 env（`HKCU\\Environment`，只读 User scope）\n  - `resolve` / `require` / `mask_report`（只报来源+长度）/ `load_into_environ`\n  - CLI：`python -m beacon.credential --status [--json] | --require | --load`\n  - 非 Windows 平台后端 `available()=False`，不误报也不崩\n- `scripts/install_credentials.ps1`（新增）：Install / Status / Rotate / Remove\n  - `Read-Host -AsSecureString` 交互输入，`CredWriteW` 写凭据管理器\n  - 写后调用 `beacon.credential --status` 校验可读；全程不落盘、不回显\n- `beacon/cli.py`：启动即 `credential.load_into_environ()`，preflight / harness\n  不再依赖手工 export\n- `scripts/run_night.sh`：预检前归档 `credentials.json`（脱敏来源/长度）\n- `scripts/scheduler_setup.ps1`：RunNow 启动前 `credential.require` 自检，\n  缺失即发 critical 告警并退出（不再带着空 token 跑一夜）\n- `docs/runbook.md`：新增 1.4「值守凭据（Credential Manager）」，更新 3.2\n- `tests/test_credential.py`（新增）：17 例\n\n## 验证\n\n```\n$ python -m pytest -q tests/test_credential.py\n16 passed, 1 skipped in 0.09s\n\n$ python -m pytest -q          # 全量回归\n380 passed, 6 skipped in 4.98s\n```\n\n本机 `python -m beacon.credential --status`（Linux，真实输出，已脱敏）：\n\n```\n灯台值守凭据（脱敏：只报来源与长度）\n  [MISS] BEACON_LIGHTMEM_TOKEN      未安装（目标名 beacon/lightmem_token）\n  [MISS] BEACON_HARNESS_TOKEN       未安装（目标名 beacon/harness_token）\n  本机不可用的来源：credential_manager, user_env\n```\n\n## 待 Windows 值守机执行（本会话无法产出该证据）\n\n```powershell\npowershell -ExecutionPolicy Bypass -File scripts\\install_credentials.ps1 -Action Install\npowershell -ExecutionPolicy Bypass -File scripts\\install_credentials.ps1 -Action Status\n```\n\n`-Status` 应显示两条 `[OK] ... 来源 credential_manager`，把该输出贴回本卡即补齐\n完成标准。在此之前，本卡的「值守凭据已装且值守可读」一项**未验证**，不宣称完成。",
+  "error": "",
+  "declared_paths": [
+    "scripts/install_credentials.ps1",
+    "beacon/credential.py",
+    "docs/runbook.md",
+    "tests/test_credential.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/cli.py",
+    "docs/runbook.md",
+    "scripts/run_night.sh",
+    "scripts/scheduler_setup.ps1",
+    "beacon/credential.py",
+    "scripts/install_credentials.ps1",
+    "tests/test_credential.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "beacon/cli.py",
+    "scripts/run_night.sh",
+    "scripts/scheduler_setup.ps1"
+  ],
+  "outside_allow_used": [
+    "beacon/cli.py",
+    "scripts/run_night.sh",
+    "scripts/scheduler_setup.ps1"
+  ],
+  "lease_id": "72d9d771c3da4cb588cafc01e3719793"
+}
