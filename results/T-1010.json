@@ -1,0 +1,40 @@
+{
+  "task": "T-1010",
+  "agent": "mac-trae",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1010",
+  "base": "main",
+  "head": "f8be8e772b5aa8250fd905c98f298541d2800397",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:58:44+08:00",
+  "finished_at": "2026-12-17T22:00:43+08:00",
+  "duration_s": 119.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 30.87s"
+      ]
+    }
+  ],
+  "summary": "# T-1010 批 A-A28：stdlib/日期时间轻量.light 门面段落化适配\n\n- 修改文件：`stdlib/日期时间轻量.light`\n- 映射：`导入 time` → `从 time 导入 time, localtime`；`time.time()` → `time()`；`time.localtime(时刻)` → `localtime(时刻)`（结构字段 tm_* 与 Python struct_time 同名，语义等价）\n- 原生编译 `stdlib/日期时间轻量.light`：COMPILE_OK（297984 bytes）\n- 原生冒烟（时间戳 1700000000）：`2023-11-15 06:13:20` / `2023-11-15` / `06:13:20` / `2023/11/15`，与 Python time.localtime 输出逐项一致\n- grep 属性式残留：0 命中\n- 规范自检：pytest 5 passed\n- 未能对齐项/阻塞：无",
+  "error": "",
+  "declared_paths": [
+    "stdlib/日期时间轻量.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/日期时间轻量.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fa6c4833b7e04b2688e89b7818367737"
+}
