@@ -1,0 +1,40 @@
+{
+  "task": "T-0985",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0985",
+  "base": "main",
+  "head": "c34e370fc13471cd1bc0c9b83d3d0352172087d2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:53:38+08:00",
+  "finished_at": "2026-12-17T22:00:20+08:00",
+  "duration_s": 402.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 30.24s"
+      ]
+    }
+  ],
+  "summary": "## T-0985 门面段落化适配：src/web服务器.light\n\n- 完成 `src/web服务器.light` 的 Python 属性式门面调用段落化：`导入 time` → `从 time 导入 time, time_ns, sleep`；补 `从 os 导入 getenv`；`os.environ.get(...)` → `getenv(...)`；`time.time()` → `time()`；`time.time_ns()` → `time_ns()`；`time.sleep(...)` → `sleep(...)`。共 5 处调用点。\n- 自查：目标文件上 `(os|sys|time|re|socket|selectors|errno|inspect|json|base64|subprocess)\\.[A-Za-z_]` 非注释行命中数为 0（剩余命中均为规则允许的 `转字符串(...)` 等非黑名单标识符边界外的子串，非属性式调用）。\n- verify：`python -m pytest -q tests/unit/test_native_facade_convention.py` → 5 passed。\n- src 腿冒烟：抽取 `tests/test_T0631_运行中发送与插入.py` 的 `_DECIDE` 驱动（导入 web服务器 的 取插话前缀/包装插话文本/插话取用决策），经 `python 运行.py` 执行成功，关键输出：前缀非空=True、取前缀非空=True、包装含原文/前缀=True、早期替换=False/回插=True、后期替换=True/原文=再补一句、空替换=False。\n- 原生腿：`compile_native_light(\"src/web服务器.light\")` 报 `NativeImportError: '选择器' 导入了 Python 生态/标准库模块 'ssl'`，属基线既有传递依赖缺口（`选择器.light` → `ssl`，批 B/C 门面缺口，本卡范围外），非本卡改写引入；无新增无法对齐项。\n- 备注：原生 `time_ns()` 精度为毫秒级近似，生成的用户消息 id 仍保持 `u-<毫秒>-<4位尾数>` 形态，尾部随机数熵略有降低（规范 §2.3 已接受）。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/web服务器.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b08148c85680476f9d8cb32cdc77a961"
+}
