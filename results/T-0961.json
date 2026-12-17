@@ -1,0 +1,37 @@
+{
+  "task": "T-0961",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0961",
+  "base": "main",
+  "head": "fa8b05d5f5c6be9a7152ccdb3be76582d48179ae",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T13:43:34+08:00",
+  "finished_at": "2026-12-17T13:48:16+08:00",
+  "duration_s": 282.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_night_run_1.py",
+      "code": 0,
+      "tail": [
+        ".                                                                        [100%]",
+        "1 passed in 0.10s"
+      ]
+    }
+  ],
+  "summary": "## T-0961 灯台夜跑文档 1\n\n- 真夜跑 worker（teleagent-win）自动领取并完成。\n- 产出文件：tests/test_night_run_1.py\n- verify：python -m pytest -q tests/test_night_run_1.py（本地 pytest 通过）\n- 完成时间：2026-12-17T13:47:19+08:00",
+  "error": "",
+  "declared_paths": [
+    "tests/test_night_run_1.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_night_run_1.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3c782d0b91644a5991a314376f794950"
+}
