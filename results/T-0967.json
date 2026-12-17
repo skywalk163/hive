@@ -1,0 +1,39 @@
+{
+  "task": "T-0967",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0967",
+  "base": "main",
+  "head": "b3bd9f38266296c45a03f05affb45662f1c89737",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T14:58:16+08:00",
+  "finished_at": "2026-12-17T14:59:53+08:00",
+  "duration_s": 97.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_closer.py",
+      "code": 0,
+      "tail": [
+        ".................                                                        [100%]",
+        "17 passed in 0.21s"
+      ]
+    }
+  ],
+  "summary": "# T-0967 完成小结 · W-2 直连 lightmem：Memory schema 对齐\n\n## 做了什么\n- `beacon/closer.py`：\n  1. `persist_memory` payload 改为 lightmem 真机 Memory schema：\n     `{\"tenant_id\", \"user_id\", \"memory_kind\": \"fact\", \"fact\", \"visibility\": \"tenant\", \"permission\": {\"owner\"}, \"tags\"}`；不再发 `content`。\n  2. tenant_id / user_id / token 走环境变量 `BEACON_LIGHTMEM_TENANT` / `BEACON_LIGHTMEM_USER` / `BEACON_LIGHTMEM_TOKEN`（也支持参数显式覆盖）；任一缺失抛 `CloserError(code=\"missing_env\")`，不静默用空值。\n  3. 响应解析主读 `memory_id`、兼容旧 `id`，归一化写入 `memory_id` 字段；`collect_close` 记录收口清单与审计日志均用 `memory_id`。\n  4. 422 显式抛 `CloserError(code=\"http_422\", http_status=422)`（兼容 `urllib.error.HTTPError` 与带 `.code/.status` 的异常）。\n  5. `collect_close` 增加 `env` 参数透传，便于测试注入/真实环境取 os.environ。\n- `tests/test_closer.py`：更新并新增用例（17 例），覆盖真实 schema 字段名、env 注入、memory_id 读回、旧 id 兼容、三类 env 缺失报错、422 显式抛错、全链路收口。\n\n## 改了哪些文件\n- `beacon/closer.py`\n- `tests/test_closer.py`\n\n## 验证\n- `python -m pytest -q tests/test_closer.py` → **17 passed**\n- 说明：全量回归中 `tests/test_orchestrator.py` / `tests/test_e2e_p0.py` 的旧用例未设置 `BEACON_LIGHTMEM_TENANT/USER/TOKEN` 而按新契约显式失败（本卡 paths 不含这些文件，T-0969 触及 orchestrator 时补 env 设置）。\n\n## 真 lightmem /health 探活（脱敏）\n```\n$ curl -s -m 5 http://192.168.0.88:18443/health\n{\"backend\":\"pgvector\",\"profile\":\"family\",\"status\":\"ok\"}   # HTTP 200\n```\n（无 token 值；未改 lightmem 本体/schema。）\n\n## schema 对照表（发什么 / 收什么）\n| 方向 | 字段 | 取值/说明 |\n|---|---|---|\n| 发 → | `tenant_id` | env `BEACON_LIGHTMEM_TENANT`（缺失报错） |\n| 发 → | `user_id` | env `BEACON_LIGHTMEM_USER`（缺失报错） |\n| 发 → | `memory_kind` | 固定 `\"fact\"` |\n| 发 → | `fact` | 结论正文（替代旧 `content`） |\n| 发 → | `visibility` | 固定 `\"tenant\"` |\n| 发 → | `permission.owner` | 目标 owner（缺则回退 user_id，必填非空） |\n| 发 → | `tags` | `[\"beacon\", goal_id]` |\n| 收 ← | `memory_id`（主） / `id`（旧兼容） | 归一化写入 `memory_id` 字段 |\n| 鉴权 | token | env `BEACON_LIGHTMEM_TOKEN` → `Authorization: Bearer <token>` |",
+  "error": "",
+  "declared_paths": [
+    "beacon/closer.py",
+    "tests/test_closer.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/closer.py",
+    "tests/test_closer.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "9fc7e2e492a5489880d553bbf12e1c9a"
+}
