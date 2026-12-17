@@ -1,0 +1,40 @@
+{
+  "task": "T-0984",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0984",
+  "base": "main",
+  "head": "d858d5ad5b70093f59844533dc288d5d1a7d0069",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T23:56:17+08:00",
+  "finished_at": "2026-12-18T00:01:33+08:00",
+  "duration_s": 316.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..s..                                                                    [100%]",
+        "4 passed, 1 skipped in 11.24s"
+      ]
+    }
+  ],
+  "summary": "# T-0984 工作说明（批 A-A02：src/mcp客户端.light 门面段落化适配）\n\n- 状态：部分完成（time 已对齐；subprocess / threading 缺门面，按 T-0930 §4 回报阻塞，未硬凑）。\n- 修改文件：`src/mcp客户端.light`（仅此 1 个文件）。\n- 改法（属性式→段落式）：\n  - `导入 time` → `从 time 导入 sleep`（只导入实际使用的 sleep；未照抄整串导出，因为 src 腿 Python 标准库 `time` 无 `sleep_ms`，整串导入会让 `运行.py` 在导入期 `ImportError: cannot import name 'sleep_ms'`；精简后两腿均可导入）。\n  - L152 `time.sleep(退避)` → `sleep(退避)`（语义等价）。\n  - L187 `time.sleep(0.02)` → `sleep(0.02)`（语义等价）。\n- 未能对齐项/阻塞（§4 登记，未新建门面/空壳）：\n  - `src/mcp客户端.light:22/65/71`：`subprocess.Popen` / `subprocess.PIPE` / `subprocess.STDOUT`，无同名门面，无已验证明亮模块等价替代。\n  - `src/mcp客户端.light:23/53/71`：`threading.Lock()` / `threading.Thread(...)`，无同名门面，无已验证明亮模块等价替代。\n  - 以上导致目标文件原生编译阻塞：`NativeImportError: 'mcp客户端' 导入了 Python 生态/标准库模块 'subprocess'`；另导入既有空壳 `HTTP`（本卡范围外，仅登记）。\n- 验证（FreeBSD 15.1，192.168.0.88，worktree 副本 sha256 9a558cf3...）：\n  - `python3 -m pytest -q tests/unit/test_native_facade_convention.py` → `5 passed in 15.36s`（Windows 本机编译链缺 stdio.h，属环境限制，按契约改用 192.168.0.88）。\n  - src 腿冒烟：`python3 运行.py examples/test_mcp.light` → `test_mcp PASS`，rc=0。\n  - 原生腿 time 门面最小冒烟（`从 time 导入 sleep` + `sleep(0.01)`）：编译产物 243904 bytes，运行输出 `TIME_SLEEP_OK`，rc=0。\n  - 属性式残留自查（test 内置 lint 扫目标文件）：非注释代码 0 命中；CRLF 检查为 False（保持 LF）。\n- commit：`2ac8b0d`（基于 `db9bb6a`）；远端推送由 hive_submit 统一完成（origin / github / myrepo）。\n- 遗留风险：文件在 subprocess/threading 门面补齐前无法通过逐文件原生编译与两腿全量对拍，需批 B/C 或专门门面卡决定补门面/替代模块。",
+  "error": "",
+  "declared_paths": [
+    "src/mcp客户端.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/mcp客户端.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e66f1fe9e9e341fa9febb81f078b3aaf"
+}
