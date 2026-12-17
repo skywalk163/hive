@@ -1,0 +1,43 @@
+{
+  "task": "T-0953",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0953",
+  "base": "main",
+  "head": "251212e1308ead11a9112017f87eb120ef21fdda",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T10:59:10+08:00",
+  "finished_at": "2026-12-17T11:03:12+08:00",
+  "duration_s": 242.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_circuit_breaker.py tests/test_dashboard.py",
+      "code": 0,
+      "tail": [
+        "..............................                                           [100%]",
+        "30 passed in 1.30s"
+      ]
+    }
+  ],
+  "summary": "# T-0953 完成小结 · P3-2 熔断 + 看板桥接\n\n## 做了什么\n- `beacon/circuit_breaker.py`：\n  - 规则：连续 3 次任务失败（`record_failure`，`record_success` 清零）或 10 条告警\n    （`record_alert`）触发熔断，阈值可配置并支持 `from_config`\n    （读取 `circuit_fail_threshold` / `circuit_alert_threshold`）；\n  - 触发后 `open=true`、`auto_mode=false`（`allow_auto()=False`），状态落盘\n    `state/circuit_breaker.json`，进程重启后仍保持熔断；\n  - 保存现场快照 `circuit_snapshot_<ts>.json`：触发原因/时间/阈值/连续失败/告警数/\n    `beacon.log` 尾部（可配行数）+ 在途卡片清单（`hive_in_flight(hive_dir)` 或 provider），\n    并写 `circuit.open` 审计日志；\n  - `recover(operator)` 人工恢复：重置计数、恢复自动模式，写 `circuit.recover` 审计。\n- `beacon/dashboard_bridge.py`：\n  - 完全复用 hiveteam 看板 SSE 协议：`retry: 3000` + `data: {\"summary\": {...}}` +\n    心跳 `data: {\"heartbeat\": 1}`，不改看板代码只喂数据；\n  - `HiveTeamSSEClient` 直连 `/api/stream`、`/api/summary`（解析/解包/关闭句柄）；\n  - `DashboardBridge`：`publish/update` 推灯台状态（卡片计数/agent/熔断）到 summary 的\n    `beacon` 字段；`iter_frames` 变化推 summary、无变化推心跳；`relay_frames` 透传并合并\n    hiveteam 原始帧；`pull_hiveteam` 拉取看板摘要；`summary_from_hive` 读 hive 任务卡生成摘要；\n    带可选 `serve_http` SSE 服务（与看板同款协议）。\n- `tests/test_circuit_breaker.py` + `tests/test_dashboard.py`：30 例，覆盖\n  连续失败/告警阈值、成功清零、落盘重载、现场快照、人工恢复、hive 在途卡、\n  SSE 解析/直连、合并推流、relay 与 CLI。\n\n## 改了哪些文件\n- 新增：beacon/circuit_breaker.py、beacon/dashboard_bridge.py、\n  tests/test_circuit_breaker.py、tests/test_dashboard.py\n\n## 跑了什么验证\n- `python -m pytest -q tests/test_circuit_breaker.py tests/test_dashboard.py` → **30 passed**\n\n## 熔断样例\n```json\n{\"open\": true, \"auto_mode\": false, \"consecutive_failures\": 3,\n \"tripped_at\": \"2026-12-17T11:02:03+08:00\",\n \"trip_reason\": \"连续失败 3 次：任务 T-092 超时\"}\n```\n现场快照：`in_flight: [\"T-0949\"]`，`log_tail` 含 `circuit.open` 审计行，\n`thresholds: {\"fail_threshold\": 3, \"alert_threshold\": 10}`。\n\n## 看板 SSE 样例\n```\nretry: 3000\n\ndata: {\"summary\": {\"beacon\": {\"source\": \"beacon\", \"counts\": {\"total\": 1, \"by_state\": {\"claimed\": 1}}, \"cards\": [{\"id\": \"T-0953\", \"state\": \"claimed\"}], \"circuit\": {\"open\": true}}, ...}}\n\ndata: {\"heartbeat\": 1}\n```\n\n## 遗留风险\n- 熔断器为库级能力，尚未接入实时派活/看门狗主循环；后续收口卡需在任务失败/告警处\n  调用 `record_failure/record_alert`，并在自动动作前检查 `allow_auto()`。\n- 看板桥接真实 HTTP 联调需在 hiveteam 看板可达环境验证；本卡以协议级单测覆盖。\n\n> AI生成",
+  "error": "",
+  "declared_paths": [
+    "beacon/circuit_breaker.py",
+    "beacon/dashboard_bridge.py",
+    "tests/test_circuit_breaker.py",
+    "tests/test_dashboard.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/circuit_breaker.py",
+    "beacon/dashboard_bridge.py",
+    "tests/test_circuit_breaker.py",
+    "tests/test_dashboard.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e7eda4f3e4324be19a3ef0c33c15510f"
+}
