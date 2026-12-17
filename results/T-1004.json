@@ -1,0 +1,40 @@
+{
+  "task": "T-1004",
+  "agent": "mac-trae",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1004",
+  "base": "main",
+  "head": "e05e66114ac54d76f4e1282b935b24bbb8a63bc2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:53:23+08:00",
+  "finished_at": "2026-12-17T21:55:15+08:00",
+  "duration_s": 112.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 27.53s"
+      ]
+    }
+  ],
+  "summary": "# T-1004 批 A-A22：stdlib/代理工具集.light 门面段落化适配（部分完成/阻塞）\n\n- 修改文件：`stdlib/代理工具集.light`\n- 已完成映射：`导入 re` → `从 re 导入 re_编译, re_对象查找`；`re.compile(正则模式)` → `re_编译(正则模式)`；`编译模式.search(行)` → `re_对象查找(编译模式, 行)`\n- 未能对齐项/阻塞（按 T-0930 §4 登记）：\n  - `stdlib/代理工具集.light:68` `locale.getpreferredencoding(假)`：`locale` 无同名门面，无已验证等价光明模块。\n  - 最小复现：原生编译报 `NativeImportError: '代理工具集' 导入了 Python 生态/标准库模块 'locale'……`\n  - 建议：由专门门面/批 B-C 卡提供 locale 或平台编码探测纯光明实现。\n- grep 属性式残留：除 locale 缺口外 0 命中\n- 规范自检：pytest 5 passed",
+  "error": "",
+  "declared_paths": [
+    "stdlib/代理工具集.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/代理工具集.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "66daaffaf79f480fa3a2c87844325abb"
+}
