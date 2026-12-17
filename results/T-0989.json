@@ -1,0 +1,40 @@
+{
+  "task": "T-0989",
+  "agent": "mac-trae",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0989",
+  "base": "main",
+  "head": "dd742cbba85607ee76e81396c189cd8a167b6cf0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:39:02+08:00",
+  "finished_at": "2026-12-17T21:42:10+08:00",
+  "duration_s": 188.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 30.12s"
+      ]
+    }
+  ],
+  "summary": "# T-0989 批 A-A07：src/前置元数据.light 门面段落化适配\n\n- 修改文件：`src/前置元数据.light`\n- 映射：`导入 re` → `从 re 导入 re_匹配, re_编译, re_对象分组`；`re.match(...)` + `m.group(1)` + `m.end()` → `re_匹配(...)` + `re_编译`/`re_对象分组` 取组 + `字符串长度(m)`（因 anchor 开头，匹配串长度即 end）\n- grep 属性式残留：0 命中\n- 原生编译 `src/前置元数据.light`：COMPILE_OK（1020296 bytes）\n- 两腿冒烟：native 驱动输出 A|a: 1|body / B||body / C:NONE / D|x: 2|rest\\nmore / E|k: v|body / F:NONE，与 Python re 参考输出逐项一致\n- 规范自检：pytest 5 passed\n- 未能对齐项/阻塞：无",
+  "error": "",
+  "declared_paths": [
+    "src/前置元数据.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/前置元数据.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a21872b0ac3a402eb7c7ef8fb77cfcd6"
+}
