@@ -1,0 +1,47 @@
+{
+  "task": "T-0956",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0956",
+  "base": "main",
+  "head": "293c4dbf3c66bfbce3f35ef2d765928da33cb657",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T11:56:05+08:00",
+  "finished_at": "2026-12-17T12:12:37+08:00",
+  "duration_s": 992.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_llvm_typed_callable_chain.py",
+      "code": 0,
+      "tail": [
+        "3.38s call     tests/test_llvm_typed_callable_chain.py::test_D_类值存变量_动态构造与新建_属性方法类型比较",
+        "3.20s call     tests/test_llvm_typed_callable_chain.py::test_B_拆两步_工厂存变量再调用链式构造",
+        "",
+        "(10 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "5 passed in 22.41s"
+      ]
+    }
+  ],
+  "summary": "T-0956：补齐可调用值（函数值/类值）与链式调用原生支持（light）。\n- 运行时：新增 LV_TYPE_CLASS=28 类值（str 指向驻留类名，标量语义/不释放），dv_new_class_value 创建；dv_call_value 见 type 28 走 dv_instantiate_class_dynamic（dv_class_new_named + 探测 构造/初始化/构 并 dv_call_method 回写实例）；to_str/to_bool/to_string/type_name/eq/isinstance 兼容类值（类型(实例)==类 仍真）。\n- codegen：类名/导入类名值位生成类值；模块属性支持类值、零参段求值(T-0955)、有参段封函数值；链式调用（FunctionCall 目标/索引目标）先求值再按 25/28 分派；直接类名调用、模块名.类名()、新建 变量() 动态构造走同一可调用分派；_note_instance_class 扩展静态推断（类值变量/工厂返回类/链式构造）避免 .decode 被内置截胡。\n- 测试：新增 tests/test_llvm_typed_callable_chain.py（A 纯光明 codecs 工厂链式构造+UTF-8 解码；B 拆两步含工厂返回类存变量 f2()；C 函数值变量/函数返回函数链式；D 类值变量构造/新建 k()/属性方法/类型比较；E 纯光明模块 CERT_NONE 等属性非空），5 passed。\n- 验证：test_llvm_typed_callable_chain.py 5 passed；test_llvm_async.py + test_native_isinstance_typing_modules.py 21 passed；tests/unit/test_native_leg_capability.py 11 passed。\n- 文档/清单：docs/原生腿能力边界.md 新增 §18；docs/原生腿能力清单.json 登记 dv_new_class_value（runtime_symbols 370→371，无新增 builtin）。JSON 不在卡面 paths，因能力清单双向校验必须同步（同前卡惯例）。\n- 遗留风险：类字段默认值仍不自动初始化（需在 初始化 写）；动态实例同名内置方法分派依赖静态类推断；类值驻留表上限 512；类型(类值) 返回 \"type\"。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/test_llvm_typed_callable_chain.py",
+    "docs/原生腿能力边界.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/原生腿能力清单.json",
+    "docs/原生腿能力边界.md",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/test_llvm_typed_callable_chain.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e1023b6accd245039f1510f378f79a94"
+}
