@@ -1,0 +1,37 @@
+{
+  "task": "T-1015",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1015",
+  "base": "main",
+  "head": "9e2082e593c2972d0e0ade2f657c0cc74790a017",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:29:51+08:00",
+  "finished_at": "2026-12-17T21:37:23+08:00",
+  "duration_s": 452.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_scheduler.py",
+      "code": 0,
+      "tail": [
+        "..                                                                       [100%]",
+        "2 passed in 0.30s"
+      ]
+    }
+  ],
+  "summary": "## T-1015 定时告警\n\n- 新增 tests/test_scheduler.py：CLI run-night 正常触发一次返回 0 无告警；失败返回 1 且告警携带错误原因。\n- verify：python -m pytest -q tests/test_scheduler.py（2 passed）\n- 真夜跑 worker（teleagent-win）领取并完成。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_scheduler.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_scheduler.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ec0562442d5b4c268e732ae17cd8dd72"
+}
