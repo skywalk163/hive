@@ -1,0 +1,43 @@
+{
+  "task": "T-0946",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0946",
+  "base": "main",
+  "head": "48edf70cacb004febf66f4248f1be17fb53c6f05",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T09:56:31+08:00",
+  "finished_at": "2026-12-17T10:00:54+08:00",
+  "duration_s": 263.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_dispatcher.py tests/test_watchdog.py",
+      "code": 0,
+      "tail": [
+        "........................                                                 [100%]",
+        "24 passed in 0.26s"
+      ]
+    }
+  ],
+  "summary": "# T-0946 完成小结 · P0-3 派活器 + 看门狗\n\n## 做了什么\n- `beacon/dispatcher.py`：读 drafts/ 已批准草稿（approval=approved），按 priority +\n  depends_on 拓扑排序（Kahn 算法，成环显式失败），按 agents.csv repos 字段匹配\n  agent（匹配不到进公共池 agent=None），调 hive task new 发布 + assign。\n  认领竞争交给 git-as-queue 天然去重：push 被拒 → status=lost 如实上报交看门狗，\n  不算失败。\n- `beacon/watchdog.py`：轮询 hive status --json（唯一外部命令，runner 可注入），\n  规则表驱动四类异常值守：\n  - 超时：claimed 且 lease 到期未交付 → requeue 重排（max_retries 内，超限升级告警）\n  - 阻塞：state=shelved 且 shelve_reason 非空 → alert 等人裁决，不自动重排\n  - 失败：results 里 verify 不过（正则捕获）→ 带失败原因重排，超限升级告警\n  - 沉默：claim 后 N 分钟无 res 分支 → release + gc 回收重派（心跳 + lease 双判据）\n  gc 前告警缓冲（动作先落 beacon.log，grace 阈值内不真 gc）。\n- 兼容草稿 frontmatter 读回的列表字符串格式（depends_on: [D-0001] → list）。\n\n## 改了哪些文件\n- 新增：beacon/dispatcher.py、beacon/watchdog.py、tests/test_dispatcher.py、\n  tests/test_watchdog.py\n\n## 跑了什么验证\n- `python -m pytest -q tests/test_dispatcher.py tests/test_watchdog.py` → **24 passed**\n  覆盖：agents.csv 解析与 repos 匹配、公共池、回环 topo 排序与成环拒绝、\n  已批准草稿过滤、publish 成功/被抢 lost/失败异常、公共池不 assign、\n  dispatch 全链路；看门狗四类规则各自判定、超限升级、心跳+lease 双判据、\n  run_once 汇总与全 ok 场景、status JSON 解析失败显式抛错。\n\n## 遗留风险\n- watchdog 的 gc/requeue 目前只产出动作清单与审计行，真 gc 命令（hive gc）\n  与重排新卡的具体执行在 T-0947 收口器/闭环里接（P0 骨架先保证判定正确）。\n- retry_counts 计数由调用方维护（runbook 口径），轮询常驻循环在后续卡落地。\n\n> AI生成",
+  "error": "",
+  "declared_paths": [
+    "beacon/dispatcher.py",
+    "beacon/watchdog.py",
+    "tests/test_dispatcher.py",
+    "tests/test_watchdog.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/dispatcher.py",
+    "beacon/watchdog.py",
+    "tests/test_dispatcher.py",
+    "tests/test_watchdog.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "de824480523641a1a22cd5ea2b93dc4d"
+}
