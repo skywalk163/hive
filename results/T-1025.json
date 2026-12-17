@@ -1,0 +1,40 @@
+{
+  "task": "T-1025",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1025",
+  "base": "main",
+  "head": "6cf1b68eabdd0165c09b9b82db4dc4ce63e7857f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T07:56:54+08:00",
+  "finished_at": "2026-12-18T07:57:48+08:00",
+  "duration_s": 54.4,
+  "verify": [
+    {
+      "cmd": "python3 scripts/post_release_verify.py --selftest",
+      "code": 0,
+      "tail": [
+        "  PASS  selftest 3/6：页面/API 是 unknown（rc=1）",
+        "  PASS  selftest 4/6：数据过期（2 小时前）（rc=1）",
+        "  PASS  selftest 5/6：时间新鲜但 data_level=critical（rc=1）",
+        "  PASS  selftest 6/6：generated_at 缺失（rc=1）",
+        "[post_release_verify] selftest 全过：该绿的绿、该红的红（6 例）"
+      ]
+    }
+  ],
+  "summary": "# T-1025 交付说明：补记正式发布执行记录\n\n## 改了什么\n\n- `docs/发布后核验记录.md` §3：由「deploy-pending」改为实际执行记录：经 fb98(0.88) skywalk 免密 key → ECS workbuddy 执行 `incremental.sh --apply`，commit 69cec8c9613a，备份 20261217-235510，附 ECS 关键日志与 deploy 后本机公网 `post_release_verify.py == PASS ==`（rc=0）实测输出；补记 T-1024 修复与回滚命令。§2 基线未动。\n\n## 验证\n\n- `python3 scripts/post_release_verify.py --selftest` 通过",
+  "error": "",
+  "declared_paths": [
+    "docs/发布后核验记录.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/发布后核验记录.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c607812e967648618b7dca47094dd77f"
+}
