@@ -1,0 +1,40 @@
+{
+  "task": "T-1000",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1000",
+  "base": "main",
+  "head": "a7d8dc1c78f9c1e92d891e38bf7dcda9d1c4fdc5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T22:59:06+08:00",
+  "finished_at": "2026-12-17T23:04:16+08:00",
+  "duration_s": 310.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 19.67s"
+      ]
+    }
+  ],
+  "summary": "## T-1000 门面段落化适配：src/权限.light\n\n- 改动：移除未使用的 `导入 os`（全文件无 `os.` 属性式调用，也无其它 Python 生态模块导入），文件其余逻辑零改动。\n- 自查：目标文件规范 grep 非注释命中数 0。\n- verify：`python -m pytest -q tests/unit/test_native_facade_convention.py` → 5 passed。\n- 回归：`python -m pytest -q tests/unit/test_权限.py` → 16 passed（src 腿）。\n- 原生腿编译：`compile_native_light(\"src/权限.light\")` → **COMPILE_OK**（706560 bytes，5.9s；移除无用 os 导入后基线“未定义段落 元数据”阻断消失）。\n- 两腿对拍冒烟（驱动 `G:\\t\\perm_smoke_t1000.light`：是降级模式/是只读工具名/降级分类/降级原因文本）：\n  - 原生腿：exit=0，输出 降级=假、只读ls=真、只读write=假、分类=拒绝、原因非空=真；\n  - src 腿：输出 降级=False、只读ls=True、只读write=False、分类=拒绝、原因非空=True；关键结果一致（布尔文本表示按腿各自风格）。\n- 未能对齐项：无。",
+  "error": "",
+  "declared_paths": [
+    "src/权限.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/权限.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "914cf7d6b93c4519bd5070108cabdb02"
+}
