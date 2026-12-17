@@ -1,0 +1,40 @@
+{
+  "task": "T-0988",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0988",
+  "base": "main",
+  "head": "1e91713016bb459d749b98cb747312a2ad65bc4f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T22:05:45+08:00",
+  "finished_at": "2026-12-17T22:15:03+08:00",
+  "duration_s": 558.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 23.81s"
+      ]
+    }
+  ],
+  "summary": "## T-0988 门面段落化适配：src/公共地址.light\n\n- 完成 `src/公共地址.light` 正则门面段落化：`导入 re` → `从 re 导入 re_匹配, re_忽略大小写`；`re.match(\"(?i)^https?://\", 值)` → `re_匹配(\"^https?://\", 值, re_忽略大小写())`。\n- 自查：目标文件规范 grep（§3.2）非注释行命中数 0。\n- verify：`python -m pytest -q tests/unit/test_native_facade_convention.py` → 5 passed。\n- 原生腿编译：`compile_native_light(\"src/公共地址.light\")` 通过 re 门面解析，推进至链接期报 `NotImplementedError 未定义的段落：查找子串`（基线既有缺口，见 docs/native_batchA_acceptance.md 批 A 验收表；T-0932 T-0971 后仍红，与本卡改写无关）。\n- src 腿冒烟：以 `python 运行.py` 驱动导入 公共地址 时报 `No module named '_light_re'` —— lightharness/stdlib 未同步 light-merge 的 `re.light` 门面，Python 腿的 `_light_re` 别名解析不到（跨仓 stdlib 同步缺口，属于门面段落化在 src 腿的系统性前置条件，需 T-0932/主控另行补 stdlib 同步；本卡 paths 仅目标文件，不越界新增）。\n- 未能对齐项：无新增（`查找子串`、lightharness/stdlib 缺 `re.light` 均为基线既有跨仓缺口，已登记证据）。",
+  "error": "",
+  "declared_paths": [
+    "src/公共地址.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/公共地址.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "9ac8dc96baf04a2bb595bb5a2cc8f6a9"
+}
