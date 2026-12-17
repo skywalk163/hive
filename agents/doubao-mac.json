@@ -1,0 +1,30 @@
+{
+  "name": "doubao-mac",
+  "host": "laiweilidemacbook-air.local",
+  "command": "",
+  "mode": "manual",
+  "manual": true,
+  "abilities": [
+    "code",
+    "docs",
+    "verify",
+    "python",
+    "pytest",
+    "bash"
+  ],
+  "capabilities": [
+    "macos"
+  ],
+  "projects": [
+    "default",
+    "hiveteam"
+  ],
+  "repos": {
+    "hive": "/Users/skywalk/dswork/hive",
+    "hiveteam": "/Users/skywalk/dswork/hiveteam"
+  },
+  "launch": "",
+  "worktrees": "/Users/skywalk/.hive/wt/doubao-mac",
+  "max_concurrency": 1,
+  "created": "2026-12-17T23:46:56+08:00"
+}
