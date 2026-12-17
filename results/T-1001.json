@@ -1,0 +1,40 @@
+{
+  "task": "T-1001",
+  "agent": "mac-trae",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1001",
+  "base": "main",
+  "head": "8bd370f5b2658b3175470f7b5b18e1ad7a8895f7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:50:26+08:00",
+  "finished_at": "2026-12-17T21:52:53+08:00",
+  "duration_s": 147.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 29.90s"
+      ]
+    }
+  ],
+  "summary": "# T-1001 批 A-A19：src/查询工具.light 门面段落化适配（部分完成/阻塞）\n\n- 修改文件：`src/查询工具.light`\n- 已完成映射：`导入 re` → `从 re 导入 re_替换`；`re.sub(\"\\\\s+\", \" \", 值).strip()` → `去除空格(re_替换(\"\\\\s+\", 值, \" \"))`；`re.sub(\"0+$\", \"\", 余数)` → `re_替换(\"0+$\", 余数, \"\")`（探针原生运行输出 a b / 12 / 12，与 Python 一致）\n- 未能对齐项/阻塞（按 T-0930 §4 登记，未造门面）：\n  1. `src/查询工具.light:274,281` `math.nextafter(...)`：math 无同名门面，无已验证等价光明模块。\n  2. `src/查询工具.light:380` `datetime.datetime.fromtimestamp(...)` / `datetime.timezone.utc`：datetime 无同名门面。\n  - 最小复现：原生编译报 `NativeImportError: '查询工具' 导入了 Python 生态/标准库模块 'math'，原生腿无法编译……`\n  - 建议：由专门门面/批 B-C 卡提供 math/datetime 纯光明实现。\n- 规范自检：pytest 5 passed",
+  "error": "",
+  "declared_paths": [
+    "src/查询工具.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/查询工具.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "88d4117d6d484deb9b2b84700f59b374"
+}
