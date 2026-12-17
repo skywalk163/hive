@@ -1,0 +1,40 @@
+{
+  "task": "T-1012",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1012",
+  "base": "main",
+  "head": "60e3d298f46a9bf6f821422ff88f1537b3c9b2ed",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T23:41:09+08:00",
+  "finished_at": "2026-12-17T23:50:41+08:00",
+  "duration_s": 572.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 34.74s"
+      ]
+    }
+  ],
+  "summary": "## T-1012 门面段落化适配：stdlib/路径护栏.light（部分完成；原生编译仍被系统内建缺口阻断）\n\n- 改动（`stdlib/路径护栏.light` 单文件）：\n  1. 移除未使用的 `导入 os。`（全文件代码无任何 os 引用，仅注释提及；grep 非注释命中 0）。\n  2. 13 处 `抛 路径护栏错误(...)` → `抛出 新建 路径护栏错误(...)`：原生后端把裸类调用当成段落查找报「未定义的段落：路径护栏错误」；改为标准 `抛出 新建 类名(...)`（与 stdlib/事件总线.light 既有写法一致），语义不变。\n  3. 第 340 行 `如果 名 在 拒绝表:` → `如果 列表包含(拒绝表, 名):`：原生后端不支持二元 `in` 运算符；`列表包含` 为内置（Python/src 腿 stdlib/builtins.py 与原生 codegen 均支持），语义不变。\n- 属性式→段落式映射/差异：无门面属性式调用（仅清理无用 os 导入）。额外 2 类是原生腿语法适配，不改业务语义。\n- 自查：目标文件规范 grep 非注释代码 0 命中（仅注释行出现 os.path/os.open 等说明文字）；CRLF=0；`python -m pytest -q tests/unit/test_native_facade_convention.py` → 5 passed。\n- 原生腿编译（`compile_native_light(\"stdlib/路径护栏.light\", optimize_level=0)`）：\n  - 基线失败：`NotImplementedError 未定义的段落：路径护栏错误`；\n  - 本卡改动后推进到下一处硬缺口：`NotImplementedError 未定义的段落：句柄状态`（编译仍 FAIL，未产生 exe）。\n- 未能对齐项/阻塞：\n  1. `stdlib/路径护栏.light:395` `结果 为 句柄状态(fd)。`：`句柄状态`（fstat）是 Python 腿 stdlib/builtins.py 内建，`light-merge/src/llvm/codegen_typed.py` 无对应原生内建（grep NO），无法对齐，未造空壳。\n  2. 同文件系统边界段还静态使用以下在 codegen_typed.py 中查无实现的内建/段落（继续编译必阻断，一并登记）：`只写`（415/418/425）、`不跟随符号链接`（433）、`低级打开`（438）、`低级读`（441）、`低级写`（444）、`低级关闭`（447）、`原子替换`/`移动文件系统`（465 及其注释，内置移动语义不等价且原生无该名）。这些属路径护栏系统边界原语（D9-S1/BI2-S2 内建），需原生 codegen 补齐后才能整文件原生编译通过，超出本卡门面改写范围。\n  3. src 腿经 lightharness `运行.py` 跑冒烟驱动时在传递依赖 `字符串工具轻量.light:13 从 re 导入 re_替换, re_查找所有` 处报 `No module named '_light_re'`（既有跨仓缺口：lightharness/stdlib 无 light-merge 版 re 门面，前卡已登记）。\n- 两腿对拍冒烟：原生腿因上述编译阻断无产物；src 腿用 light-merge 的 `_light_import_hook` 以本 worktree stdlib 优先加载（脚本 `G:\\t\\run_guard_src_t1012.py`，驱动逻辑同 `G:\\t\\guard_smoke_t1012.light`）：\n  - 输出：`护栏内=True`、`护栏外=False`、`空根抛错=True`、`环境许可拒=False`、`环境许可允=True`（覆盖类型构造、越界检查、空根抛 路径护栏错误、第 340 行 拒绝表 分支），验证本卡 3 处改动语义不变。\n- 推送远端：origin（land 由 Hive 推送）；本卡无 openi。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/路径护栏.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/路径护栏.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "14cbde10430c437c8ce050a51523f827"
+}
