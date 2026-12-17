@@ -1,0 +1,40 @@
+{
+  "task": "T-0983",
+  "agent": "mac-trae",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0983",
+  "base": "main",
+  "head": "d7729eccb532f8b64e88fd079355472a67516909",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:29:22+08:00",
+  "finished_at": "2026-12-17T21:35:53+08:00",
+  "duration_s": 391.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 29.31s"
+      ]
+    }
+  ],
+  "summary": "# T-0983 批 A-A01：src/agent.light 门面段落化适配\n\n- 修改文件：`src/agent.light`（仅本卡 paths）\n- 映射：`导入 time` → `从 time 导入 time`；`time.time()` ×2 → `time()`（语义等价）\n  - src/agent.light:271 `设 起始 为 time.time()` → `设 起始 为 time()`\n  - src/agent.light:273 `设 耗时 为 time.time() - 起始` → `设 耗时 为 time() - 起始`\n- 属性式残留 grep：0 命中（非注释代码）\n- 规范自检（LIGHT_CLANG 指向本机 conda clang-23 shim 以支持 opaque-pointer IR）：\n  `5 passed in 40.82s`\n- 原生编译阻塞（本卡改动前基线同样复现，与本次改动无关）：\n  `NotImplementedError: 未定义的段落：深拷贝`（依赖闭包内模块调用裸内建 `深拷贝`，编译器尚未映射；属上游依赖/编译器缺口，不在本卡 paths，未修改）\n- 未能对齐项：无（本卡要求的 time 门面段落已全部对齐）",
+  "error": "",
+  "declared_paths": [
+    "src/agent.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/agent.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0ba2908225e540cd9a120a35a1fc9b40"
+}
