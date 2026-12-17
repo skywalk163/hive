@@ -1,0 +1,40 @@
+{
+  "task": "T-0997",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0997",
+  "base": "main",
+  "head": "91a43b14fa51c0b47b634797381ee8478c31b6a9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T22:49:50+08:00",
+  "finished_at": "2026-12-17T22:55:20+08:00",
+  "duration_s": 330.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 21.23s"
+      ]
+    }
+  ],
+  "summary": "## T-0997 门面段落化适配：src/总入口.light（部分完成 / 阻塞）\n\n- 已改写：\n  - `导入 re` → `从 re 导入 re_匹配, re_花括号`；`合法线名模式` 由字面量 `\"^[A-Za-z0-9_]{1,64}$\"` 改为运行期拼装 `\"^[A-Za-z0-9_]\" 加上 re_花括号(1, 64) 加上 \"$\"`（规范 §1.1-6：光明字符串禁止字面量 `{...}` 量词）；`re.match(合法线名模式, 名)` → `re_匹配(合法线名模式, 名)`。\n  - `os.path.join(当前, \".git\")` → 复用已导入的 `路径连接(当前, \".git\")`（文件系统.路径连接）。\n  - `os.path.dirname(当前)` → 内置 `目录名(当前)`（原生探针实测：原生 `绝对路径` 输出 `C:/a/b`、`目录名(\"C:/a/b\")`=C:/a，口径一致；src 腿内置 `目录名` 走 ntpath，与 os.path.dirname 等价）。\n  - `sys.platform` → `从 errno 导入 是视窗` 的 `是视窗()` 判定 \"win32\"/\"posix\"（规范 §2.2 已知偏差：原生 `sys.platform()` 在 Windows 返回 posix，故改用 是视窗；环境信息[系统] 在非 Windows 归一为 \"posix\"，丢失 linux/darwin 细分，属可接受偏差）；移除 `导入 sys`、`导入 os`。\n- 未能对齐 / 阻塞项：\n  1. `src/总入口.light:792-793` 与 `:796-797`：`subprocess.run(...)`（`subprocess.PIPE`/`subprocess.run` 共 4 处属性形态）。已查规范 §1.2/§2 与全部 stdlib：subprocess 无门面；lightharness `外部命令.light` 为 decl 0 空壳（实现在 外部命令.py，原生腿不加载）、`系统接口.light` 同为 decl 0。按 §4 不猜写不改语义，原调用点保留并登记；业务影响：`工作区指纹`（git status/rev-parse HEAD，200ms 超时）仍依赖 Python subprocess，原生腿不可用，失败时按既有设计返回 空（未知），建议批 B/C 或专门门面卡 `subprocess.run`。\n  2. 原生腿编译在依赖导入阶段先被基线既有空壳阻断：`NativeImportError 模块 'HTTP' 的 stdlib/HTTP.light 是 decl 0 空壳`（docs/native_batchA_acceptance.md 批 A 验收表登记的基线失败，非本卡改写引入）。\n  3. src 腿：`从 re 导入 re_匹配` 需 lightharness/stdlib 同步 `re.light`；`从 errno 导入 是视窗` 在 Python 腿落到真 Python errno 无该导出——跨仓 stdlib 门面同步缺口，需 T-0932/主控统一补。\n- 自查：目标文件规范 grep 非注释命中 4（均为上述 subprocess 阻塞行）。\n- verify：`python -m pytest -q tests/unit/test_native_facade_convention.py` → 5 passed。",
+  "error": "",
+  "declared_paths": [
+    "src/总入口.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/总入口.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "32c6be0a838e4fdfb1fb42db4326e5e1"
+}
