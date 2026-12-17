@@ -1,0 +1,55 @@
+{
+  "task": "T-0944",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0944",
+  "base": "main",
+  "head": "afbd402932138b666a0b61900509eb1b2e7f0b2b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T09:26:58+08:00",
+  "finished_at": "2026-12-17T09:37:16+08:00",
+  "duration_s": 618.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_goals.py tests/test_config.py",
+      "code": 0,
+      "tail": [
+        "....................                                                     [100%]",
+        "20 passed in 0.27s"
+      ]
+    }
+  ],
+  "summary": "# T-0944 完成小结 · P0-1 灯台地基\n\n## 做了什么\n- 建立 beacon Python 包骨架：`__init__.py`、`cli.py`（add/drafts/status 子命令）、\n  `config.py`（env `BEACON_*` > `config/beacon.yaml` > 内置默认，密钥只走 env）、\n  `goals.py`（目标队列 add/list/show/update_status，frontmatter 往返不丢正文）、\n  `log.py`（beacon.log 审计行，token/secret 类字段脱敏落盘）。\n- 目标队列 `goals/G-0001-示例目标：跑通灯台最小闭环.md` 示例文件一份。\n- `config/beacon.example.yaml` 配置示例（密钥留注释指引环境变量）。\n- `README.md`：定位（灯台与灯）、目录结构、beacon add 用法、目标文件格式表。\n\n## 改了哪些文件\n- 新增：beacon/{__init__,cli,config,goals,log}.py、goals/G-0001-*.md、\n  config/beacon.example.yaml、tests/test_goals.py、tests/test_config.py、README.md\n- 增补（白名单内）：`cli.py` 尾部 `__main__` 守卫，使 `python -m beacon.cli`\n  可直接运行（原方案 `beacon/__main__.py` 越出 paths 白名单，已弃用；paths 未列此文件）。\n\n## 跑了什么验证\n- `python -m pytest -q tests/test_goals.py tests/test_config.py` → **20 passed**\n  覆盖：目标增删查改、id 自增、frontmatter 往返（正文逐字节保留）、\n  priority 排序、状态过滤与非法状态拒绝、配置三级优先级、\n  密钥只从 env 读、日志脱敏（token 不落盘、键名保留）。\n- CLI 冒烟：beacon add / status / drafts 三条子命令实测通过（产物已清理）。\n\n## 遗留风险\n- frontmatter 解析为手写极简实现（标量键值），不支持嵌套/列表——灯台配置够用，\n  如后续卡需要复杂结构再评估引 pyyaml。\n- CLI 入口走 `python -m beacon.cli`（`__main__` 守卫在白名单内 cli.py），\n  未新增白名单外文件。\n- drafts 子命令在 T-0945 分解器落地前仅提示目录未建，属预期。\n\n> AI生成",
+  "error": "",
+  "declared_paths": [
+    "beacon/__init__.py",
+    "beacon/cli.py",
+    "beacon/config.py",
+    "beacon/goals.py",
+    "beacon/log.py",
+    "goals/",
+    "config/beacon.example.yaml",
+    "tests/test_goals.py",
+    "tests/test_config.py",
+    "README.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "README.md",
+    "beacon/__init__.py",
+    "beacon/cli.py",
+    "beacon/config.py",
+    "beacon/goals.py",
+    "beacon/log.py",
+    "config/beacon.example.yaml",
+    "goals/G-0001-示例目标：跑通灯台最小闭环.md",
+    "tests/test_config.py",
+    "tests/test_goals.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cfb7a9f63b7a4fa6a3235e3198b32978"
+}
