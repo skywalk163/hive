@@ -1,0 +1,39 @@
+{
+  "task": "T-0975",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0975",
+  "base": "main",
+  "head": "ff81eedee1af06c4b7aaf9df4149e647fe956c5d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T19:40:07+08:00",
+  "finished_at": "2026-12-17T19:47:09+08:00",
+  "duration_s": 422.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_beacon_night_alert_escalation.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 0.07s"
+      ]
+    }
+  ],
+  "summary": "（人工 submit，未写 summary）",
+  "error": "",
+  "declared_paths": [
+    "docs/beacon-night-alert-escalation.md",
+    "tests/test_beacon_night_alert_escalation.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/beacon-night-alert-escalation.md",
+    "tests/test_beacon_night_alert_escalation.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "acb2d70e731b4491bbb8681c9a6441d7"
+}
