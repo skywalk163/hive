@@ -1,0 +1,40 @@
+{
+  "task": "T-1003",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1003",
+  "base": "main",
+  "head": "bbe854a911dac8030f572f93747c819da359eabc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T23:06:58+08:00",
+  "finished_at": "2026-12-17T23:13:31+08:00",
+  "duration_s": 393.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 20.71s"
+      ]
+    }
+  ],
+  "summary": "## T-1003 门面段落化适配：stdlib/事件总线.light\n\n- 改动：\n  - `导入 inspect。` → `从 inspect 导入 signature。`\n  - 第 129 行 `返回 inspect.signature(处理器)。` → `返回 signature(处理器)。`\n  - 其余逻辑零改动。全文件仅此 1 处 inspect 属性式调用；`导入 sys。` 与第 217-218 行 `sys.stderr.write(...)` / `sys.stderr.flush()` 未改动，理由见下方登记。\n- 自查：目标文件规范 grep 命中 2 行（仅 `sys.stderr.write` / `sys.stderr.flush` 两行，非注释代码；属规范 §2.2 明示的编译器既有特例，见下）。\n- verify：`python -m pytest -q tests/unit/test_native_facade_convention.py` → 5 passed。\n- 原生腿编译：`compile_native_light(\"stdlib/事件总线.light\")` → **COMPILE_OK**（536064 bytes，4.2s）。\n- 两腿对拍冒烟（驱动 `G:\\t\\evbus_smoke_t1003.light`：订阅常规+一次性监听+通配监听，发布两次）：\n  - src 腿（`python 运行.py G:\\t\\evbus_smoke_t1003.light`）：stderr 输出 `[事件总线] 监听者处理「测试:甲」时抛出异常，已隔离并计入 发布结果.错误表: boom`；stdout 输出 `收到:测试:甲=7`×2、`命中=2`、`错误数=1`、`收到:测试:甲=8`、`二次命中=1`。\n  - 原生腿（驱动编译 COMPILE_OK 547840 bytes；运行 exit=0）：`命中=0`、`错误数=0`、`二次命中=0`。\n  - 诊断驱动 `G:\\t\\evbus_diag_t1003.light`：src 腿 `句柄=1 / 有键=True / 监听数=1 / 签名为空=False / 收到:测试:甲=7 / 命中=1 / 错误数=0`；原生腿 `句柄=1 / 有键=真 / 监听数=0 / 签名为空=真 / 命中=0 / 错误数=0`。\n- 未能对齐项/阻塞：\n  1. `sys.stderr`（第 217-218 行 `sys.stderr.write(...)` / `sys.stderr.flush()`）：无门面等价段落——`light-merge/stdlib/sys.light` 导出 `stderr()` 但恒返回 `空`，规范 §2.2 明示 `sys.stderr()` 不能写 `.write(...)`/`.flush(...)`；同时规范 §2.2 与 `sys.light` 头注明示「事件总线对 sys.stderr.write 的链级改写是编译器既有特例」，`light-merge/src/llvm/codegen_typed.py` L5252 确有 T6B 链级拦截（write 回落 `dv_println` 到 stdout，flush no-op）。故保留原调用以维持 Python 腿真实 stderr 语义与原生腿既有编译能力，未猜写替代；grep 2 命中即此特例。\n  2. `inspect.signature` 原生能力退化（第 127-131 行 试取签名）：原生 `signature(处理器)` 恒返回 `空`（`light-merge/stdlib/inspect.light` 明示），导致原生腿 `校验处理器签名` 直接放行、失去订阅期签名预检（src 腿 `签名为空=False`，原生腿 `签名为空=真`）。发布期错误仍由错误隔离捕获；规范 §2.5 已声明该退化，本卡仅登记不扩面。\n  3. 原生腿运行期既有缺口（非本卡改动引入）：事件总线订阅后监听者未入表（原生诊断 `有键=真` 但 `监听数=0`，发布 `命中=0`）。最小探针 `G:\\t\\class_append_probe.light` 复现：类方法内 `己.表[名].追加(项)` 追加后 `内长=0`，而同文件局部字典 `表[\"甲\"].追加(1)` 原生正常（`直接长度=1`，见 `G:\\t\\append_probe.light`）。属原生编译器/运行时对「类成员字典下标再链式追加」的写回缺口，超出本卡单文件门面适配范围，未修，登记供后续泳道处理。\n- 推送远端：origin（land 由 Hive 推送）；本卡无 openi。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/事件总线.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/事件总线.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6ae45aaf911a416494c55449f50f7ed5"
+}
