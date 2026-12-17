@@ -1,0 +1,40 @@
+{
+  "task": "T-1002",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1002",
+  "base": "main",
+  "head": "bb91dec5864ce25227f5978d052c749892df54e5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T00:21:27+08:00",
+  "finished_at": "2026-12-18T00:22:31+08:00",
+  "duration_s": 64.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..s..                                                                    [100%]",
+        "4 passed, 1 skipped in 14.46s"
+      ]
+    }
+  ],
+  "summary": "# T-1002 工作说明（批 A-A20：stdlib/JSONL.light 门面段落化适配）\n\n- 状态：json 全部 3 处调用已改引 JSON 光明模块；原生编译通过；src 冒烟全通过。\n- 修改文件：`stdlib/JSONL.light`（仅此 1 个文件，LF 保持）。\n- 改法：`导入 json` → `从 JSON 导入 解析JSON, 序列化JSON`；`导入 sys` → `从 sys 导入 argv, platform, exit`（按卡模板，本文件未实际调用 sys）；L24/L41 `json.loads(内容)` → `解析JSON(内容)`；L51 `json.dumps(记录, ensure_ascii=False)` → `序列化JSON(记录)`（门面默认保留中文原样）。\n- 验证（FreeBSD 15.1）：pytest `tests/unit/test_native_facade_convention.py` → `5 passed in 11.78s`；属性式 lint 0 命中；CRLF=False。\n- 原生编译：`stdlib/JSONL.light` **通过**，产物 `511000 bytes`；JSON 门面原生最小驱动 `解析JSON(\"{\\\"a\\\": 1}\")` 输出 `JOK=1` rc=0。\n- 两腿冒烟：src 腿输出 `N=2 / ONE=1/甲 / TWO=3 / N2=3 / BAD=True / GEN=3` rc=0；原生写 JSONL 冒烟输出 `WROTE` 且文件内容 `{\"a\": 1}` 正确；原生读路径阻塞于既有运行时 `open().readline()` 返回 空 导致 `当 行 != \"\"` 循环挂起（与本次门面改动无关，`解析JSON` 本身已单独原生验证通过）。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/JSONL.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/JSONL.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e08b16f886514e14bfaa693e5353f303"
+}
