@@ -1,0 +1,40 @@
+{
+  "task": "T-0998",
+  "agent": "mac-trae",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0998",
+  "base": "main",
+  "head": "fc9fe2464dd7048a09d4d07b16b7bc5f5fc7bc36",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:48:20+08:00",
+  "finished_at": "2026-12-17T21:50:02+08:00",
+  "duration_s": 102.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 30.00s"
+      ]
+    }
+  ],
+  "summary": "# T-0998 批 A-A16：src/技能目录.light 门面段落化适配\n\n- 修改文件：`src/技能目录.light`\n- 映射：`导入 os` 移除；6 处 `os.path.join(a,b)` → 内置 `连接路径(a,b)`（语义等价）\n- grep 属性式残留：0 命中\n- 原生编译：被传递依赖 `stdlib/字符串处理.light` decl 0 空壳阻塞（经 `从 字符串处理 导入 字符转ASCII`，非本卡 paths，基线既有）\n- 规范自检：pytest 5 passed\n- 未能对齐项/阻塞：`stdlib/字符串处理.light` 空壳（基线既有）",
+  "error": "",
+  "declared_paths": [
+    "src/技能目录.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/技能目录.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b4de384224bf44f8b70777edb134b4af"
+}
