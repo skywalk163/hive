@@ -1,0 +1,40 @@
+{
+  "task": "T-0992",
+  "agent": "mac-trae",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0992",
+  "base": "main",
+  "head": "b45cc8d0e6ded2afaf3651733557763ab7153701",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:42:35+08:00",
+  "finished_at": "2026-12-17T21:44:34+08:00",
+  "duration_s": 119.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 30.72s"
+      ]
+    }
+  ],
+  "summary": "# T-0992 批 A-A10：src/审批.light 门面段落化适配\n\n- 修改文件：`src/审批.light`\n- 映射：`导入 time` → `从 time 导入 time, sleep`；`time.time()` ×4 → `time()`；`time.sleep(0.1)` → `sleep(0.1)`（语义等价）\n- 注：原文件 `导入 os` 无任何使用点，按门面口径一并移除，未改业务语义\n- grep 属性式残留：0 命中\n- 原生编译 `src/审批.light`：COMPILE_OK（727752 bytes）\n- 规范自检：pytest 5 passed\n- 未能对齐项/阻塞：无",
+  "error": "",
+  "declared_paths": [
+    "src/审批.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/审批.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "10433b4380e44ddfb1a869e091c33246"
+}
