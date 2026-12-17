@@ -1,0 +1,44 @@
+{
+  "task": "T-1019",
+  "agent": "deepseek-harness",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1019",
+  "base": "main",
+  "head": "1f7b84ea22134384dcef07be4885356521d20040",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T23:48:31+08:00",
+  "finished_at": "2026-12-17T23:54:14+08:00",
+  "duration_s": 343.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_scheduled_run.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 1.07s"
+      ]
+    }
+  ],
+  "summary": "# T-1019 · S-2 定时器真触发验证（模拟无人值守一轮）\n\n## 结论\n\n自动化部分完成：空会话 env → 持久化凭据 → preflight 5/5 → 夜跑达标 →\n产物布局 → 预检失败真发告警，全部有测试与本地真跑证据。\n**Windows 计划任务真触发（`Start-ScheduledTask BeaconNightly`）未在本会话执行**：\n本机是 Linux 开发机，没有任务计划程序与 Credential Manager。runbook 6.3 已留\n验证记录表，待值守机回填；在此之前不宣称「真触发通过」。\n\n## 改了什么\n\n- `tests/test_scheduled_run.py`（新增，7 例）：\n  - 空会话 env + 假凭据管理器 → `credential.require` 成功（不靠手工 export）\n  - `load_into_environ` 把持久化凭据补进进程环境\n  - `preflight.run_preflight` 5/5 全绿（token=present）\n  - `e2e.run_p0_e2e` 一夜达标：领 5 / 完 5 / 失败 0，晨报含标准句\n  - `reports/night-<date>-scheduled/` 产物布局与 runbook 一致\n  - 合成一夜完整证据 → `verify_nogateway` rc=0（claimed/done=5，零网关）\n  - **真跑 `run_night.sh`**（预检必失败）：断言 rc≠0、preflight token=missing、\n    `alerts.jsonl` 收到 error 告警且不含 token\n- `scripts/run_night.sh`：预检失败分支补真实告警调用（原先只写 stderr，\n  无人值守时没人看得到）\n- `docs/runbook.md`：新增第 6 章「无人值守验证」——清空 env 证明、真触发命令、\n  产物与判定口径、失败处置表、验证记录表\n\n## 验证\n\n```\n$ python -m pytest -q tests/test_scheduled_run.py\n7 passed in 1.17s\n\n$ python -m pytest -q        # 全量\n387 passed, 6 skipped in 5.69s\n```\n\n本地真跑 run_night.sh（清空 token、服务指向必然拒绝的端口）：\n\n```\n[run_night] preflight 未通过（rc=1），拒绝启动夜跑。\nrc=1\nalerts.jsonl:\n{\"ts\":\"2026-12-17T15:52:45Z\",\"kind\":\"alert\",\"level\":\"error\",\n \"title\":\"beacon preflight 未通过，夜跑未启动\",\n \"message\":\"preflight rc=1；详见 .../preflight.json\",\"details\":{}}\npreflight probes: hive False / lightmem False(token=missing) /\nlightharness False(token=missing) / hiveteam False / gitea False\n```\n\n## 待 Windows 值守机执行（真触发证据）\n\n按 runbook 6.1：`Remove-Item Env:BEACON_*` → `Start-ScheduledTask -TaskName\nBeaconNightly` → 等结束后核对 `reports\\night-<date>*`、`verify_nogateway.py`\nrc=0、`credentials.json` 来源为 `credential_manager`，把结果回填 6.3 表。\n\n在此之前，本卡「真触发 verify_nogateway rc=0」一项**未验证**，不宣称完成。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_scheduled_run.py",
+    "docs/runbook.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/runbook.md",
+    "scripts/run_night.sh",
+    "tests/test_scheduled_run.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "scripts/run_night.sh"
+  ],
+  "outside_allow_used": [
+    "scripts/run_night.sh"
+  ],
+  "lease_id": "b2b8b2fa7eb34828a264e2ed97c0121e"
+}
