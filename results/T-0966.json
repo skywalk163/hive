@@ -1,0 +1,41 @@
+{
+  "task": "T-0966",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0966",
+  "base": "main",
+  "head": "b3716135af5baa76d3c5bda711cd8d33d420cd91",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T14:54:52+08:00",
+  "finished_at": "2026-12-17T14:57:16+08:00",
+  "duration_s": 144.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_harness_client.py",
+      "code": 0,
+      "tail": [
+        ".................                                                        [100%]",
+        "17 passed in 0.09s"
+      ]
+    }
+  ],
+  "summary": "# T-0966 完成小结 · W-1 直连 lightharness 六修\n\n## 做了什么\n按卡面六项修 `beacon/harness_client.py` 直连真 lightharness 契约：\n1. **鉴权头**：默认改为 `X-Auth-Token`；保留 `Bearer` 兼容开关（参数 `auth_scheme=\"bearer\"` 或环境变量 `BEACON_HARNESS_AUTH=bearer`）；非法方案明确报错。\n2. **URL**：删除 `DEFAULT_BASE_URL = \"http://127.0.0.1:8787\"`；按 `base_url` 参数 > `BEACON_HARNESS_URL` > 配置 `harness_url` 解析，缺失抛 `HarnessError(code=\"url_missing\")` 并在错误信息里提示 preflight，不再回退错误默认值。\n3. **session_id**：`chat(session_id, messages)` 把 `session_id` 强制写入 `/v1/chat/completions` payload；空 session_id 明确报错。\n4. **model**：走 `chat(model=...)` > `BEACON_HARNESS_MODEL` > 配置 `harness_model`，不再硬编码 `\"light\"`；未配置抛 `code=\"model_missing\"`；example yaml 注明可用模型从 lightharness 模型清单获取（如 `buddy/hy4flash-free`）。\n5. **decompose**：system/user 改为纯文本直白指令（用户消息 `目标：... 仓库上下文：...`，不要求 Markdown 围栏）；新增 `strip_code_fence()` 兜底剥离 ```json ... ```；解析失败/非数组/空内容抛结构化 `DecomposeParseError`（`code/detail/raw` + `to_dict()`）；超时走 `BEACON_HARNESS_TIMEOUT` / 配置 `harness_timeout`，默认 30s；支持 `transport` / `opener` 注入便于 mock。\n6. **测试**：新增 `tests/test_harness_client.py`（17 例，全 mock transport，不连真服务），覆盖鉴权头、Bearer 开关、URL 缺失报错、session_id 透传、model env/覆盖/缺失、超时 env、围栏剥离、decompose 成功/非法 JSON/非数组/空内容/建会话失败。\n\n## 改了哪些文件\n- `beacon/harness_client.py`\n- `tests/test_harness_client.py`（新增）\n- `config/beacon.example.yaml`（补 `harness_url` / `harness_model` / `harness_timeout` 注释）\n\n## 验证\n- `python -m pytest -q tests/test_harness_client.py` → **17 passed**\n- 全量回归 `python -m pytest -q` → **302 passed**\n\n## 真 lightharness /health 探活（脱敏）\n```\n$ curl -s -m 3 -o /dev/null -w \"%{http_code}\\n\" http://127.0.0.1:60270/health\n000   （本机 macOS 当前无 lightharness 进程；已同步探测 fb98 workbuddy 侧亦无响应）\n```\n参考已有真探活记录（T-0965 preflight，win10 真服务）：`http://127.0.0.1:60270/health` → **HTTP 200 status=ok**（token 未落日志）。本卡为纯客户端代码卡，不改 lightharness 本体。\n\n## 「关闭兼容网关后」直连 chat 最小 smoke 计划\n1. 关闭 60282 兼容网关，确认 60270 真 lightharness `/health` 200。\n2. 注入 `BEACON_HARNESS_URL=http://127.0.0.1:60270`、`BEACON_HARNESS_TOKEN=<真实会话 token>`、`BEACON_HARNESS_MODEL=buddy/hy4flash-free`（token 仅走环境变量）。\n3. 调 `HarnessClient().create_session(\"beacon-smoke\")` 拿 session id → `chat(session_id, [{\"role\":\"user\",\"content\":\"ping\"}])`，验证请求头为 `X-Auth-Token`、payload 含 `session_id` 与真实模型名、响应用 `choices[0].message` 正常解析。\n4. 跑 `decompose()` 最小目标，验证围栏剥离与结构化错误路径。",
+  "error": "",
+  "declared_paths": [
+    "beacon/harness_client.py",
+    "tests/test_harness_client.py",
+    "config/beacon.example.yaml"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/harness_client.py",
+    "config/beacon.example.yaml",
+    "tests/test_harness_client.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "617ad15c3d674e4fb3bbfdbd0c3b2edf"
+}
