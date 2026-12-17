@@ -1,0 +1,37 @@
+{
+  "task": "T-1017",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1017",
+  "base": "main",
+  "head": "f7afb63baf03fb3269d5e047aa3c09640ff3b6b5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T21:30:24+08:00",
+  "finished_at": "2026-12-17T21:39:51+08:00",
+  "duration_s": 567.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_daily_report.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]",
+        "4 passed in 0.26s"
+      ]
+    }
+  ],
+  "summary": "## T-1017 日报投递\n\n- 新增 tests/test_daily_report.py：webhook 载荷/鉴权头投递成功；失败记录并重试；到达统计口径（领 6/完 5/失败 1）与日报正文一致。\n- verify：python -m pytest -q tests/test_daily_report.py（4 passed）\n- 真夜跑 worker（teleagent-win）领取并完成。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_daily_report.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_daily_report.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0f5bbb6559f14ffabf3423b943760065"
+}
