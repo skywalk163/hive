@@ -1,0 +1,39 @@
+{
+  "task": "T-0949",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0949",
+  "base": "main",
+  "head": "8404dd8ff276d24e62ae8f3a7d4b196cd0fe164b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-17T10:34:18+08:00",
+  "finished_at": "2026-12-17T10:37:00+08:00",
+  "duration_s": 163.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_cost_report.py",
+      "code": 0,
+      "tail": [
+        "..................                                                       [100%]",
+        "18 passed in 1.77s"
+      ]
+    }
+  ],
+  "summary": "# T-0949 完成小结 · P1-2 晨报成本列 + agent ROI 周报\n\n## 做了什么\n- `beacon/cost_report.py`：\n  - 单价表（元/百万 token，可注入，默认 `DEFAULT_PRICE_TABLE`）与 `calculate_cost`，\n    兼容卡片账本键名与 meter 聚合键名；输出速度缺测保留 `None`，不当 0。\n  - `cache_hit_rate`：只用 session 累计桶（缓存读 / (输入+缓存读)）同源计算，缺测返回 `None`。\n  - 晨报成本列：`card_cost_rows`（卡片 ↔ agent ↔ token/费用/命中率）、\n    `render_cost_section`、`render_daily_with_cost`、`write_daily_with_cost`。\n  - agent ROI 周报：`weekly_roi` 按 agent 汇总吞吐（卡片数/会话/token/用时/输出速度/\n    缓存命中率/费用）与 ROI（每元完成卡数 + 每卡成本），按记账 ts 过滤窗口；\n    `render_weekly` 渲染 Markdown 表格（缺测显示「—」）。\n- `tests/test_cost_report.py`：18 例，覆盖成本计算、null 语义、累计同源命中率、\n  晨报成本列/落盘、周报按 agent 聚合与窗口过滤。\n\n## 改了哪些文件\n- 新增：beacon/cost_report.py、tests/test_cost_report.py\n\n## 跑了什么验证\n- `python -m pytest -q tests/test_cost_report.py` → **18 passed**\n\n## 带成本列的晨报样例\n```markdown\n# 晨间日报 · 灯台值守\n\n昨夜灯台值守：领 1 卡、完 1 张、失败 0 张\n\n## 结论摘要\n- T-0948 已收口\n\n## 成本列\n\n| 卡片 | agent | 输入 tok | 输出 tok | 缓存读 tok | 缓存写 tok | 合计 tok | 费用（元） | 缓存命中率 |\n|---|---|---:|---:|---:|---:|---:|---:|---:|\n| T-0948 | teleagent-win | 1000 | 500 | 300 | 40 | 1840 | 0.0061 | 23.1% |\n| **合计** | — | 1000 | 500 | 300 | 40 | 1840 | 0.0061 | — |\n```\n\n## 遗留风险\n- 单价表为默认占位单价，真实费用需按模型单价覆盖传入；成本数据只做记账参考，\n  不作为考核唯一指标。\n\n> AI生成",
+  "error": "",
+  "declared_paths": [
+    "beacon/cost_report.py",
+    "tests/test_cost_report.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/cost_report.py",
+    "tests/test_cost_report.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "eca9da8e552c4a9f9937b718c15a53e6"
+}
