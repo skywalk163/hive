@@ -1,0 +1,40 @@
+{
+  "task": "T-0987",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0987",
+  "base": "main",
+  "head": "047c698a5c77d593eb0bb91be002d718a73277d5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T00:05:39+08:00",
+  "finished_at": "2026-12-18T00:06:48+08:00",
+  "duration_s": 69.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..s..                                                                    [100%]",
+        "4 passed, 1 skipped in 12.34s"
+      ]
+    }
+  ],
+  "summary": "# T-0987 工作说明（批 A-A05：src/会话存储.light 门面段落化适配）\n\n- 状态：部分完成（time 已对齐；traceback 未使用已移除；os.replace / os.getpid 缺门面按 §4 登记阻塞）。\n- 修改文件：`src/会话存储.light`（仅此 1 个文件，LF 保持）。\n- 改法：`导入 time` → `从 time 导入 sleep`；L70 `time.sleep(等待秒)` → `sleep(等待秒)`；L93/L96 的 `time.strftime(..., time.localtime())` → `时间格式化(时间戳(), 格式)`（两腿等价内建；直接 `从 time 导入 strftime` 会在 src 腿按 Python 签名 `(格式, 时刻)` 调用而报 TypeError，实测已规避）。\n- 未能对齐项/阻塞（未新建门面/空壳）：\n  - `src/会话存储.light:90` `os.replace(临时路径, 索引路径)`：os 门面仅 getenv/setenv，无 replace，无已验证等价光明模块；保留原调用以免破坏 src 语义。\n  - `src/会话存储.light:195` `os.getpid()`：os 门面无 getpid，`系统接口.light` 为 decl 0 空壳不可原生导入，保留原调用。\n  - `导入 traceback` 全文未使用，已移除，无业务语义变化（无需门面）。\n  - 逐文件原生编译阻塞：`NativeImportError: 模块 '随机' 的 .../stdlib/随机.light 是 decl 0 空壳`（传递依赖，既有缺口，不在本卡范围）。\n- 验证（FreeBSD 15.1）：`python3 -m pytest -q -o addopts='' tests/unit/test_native_facade_convention.py` → `5 passed in 11.19s`；src 腿冒烟（新建/追加/读取会话 + 时间格式）输出 `NOW_OK=True / ID_OK=True / MSG_COUNT=1 / TITLE=你好`，rc=0；属性式 lint 剩余 2 命中（均已登记）；CRLF=False。\n- commit：`6deb373`；未对齐点需后续补 os.replace/getpid 门面或批准替代，文件原生编译待 `随机.light` 空壳收口。",
+  "error": "",
+  "declared_paths": [
+    "src/会话存储.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/会话存储.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "dc953d1c69f34e68bb6d9430853ff59f"
+}
