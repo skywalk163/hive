@@ -1,0 +1,67 @@
+{
+  "task": "T-1023",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1023",
+  "base": "main",
+  "head": "2e4a0edd0bcc248ea60279495f31a242ac7dbc13",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T00:04:40+08:00",
+  "finished_at": "2026-12-18T00:09:12+08:00",
+  "duration_s": 272.6,
+  "verify": [
+    {
+      "cmd": "bash scripts/hardened_rollback_drill.sh --selftest",
+      "code": 0,
+      "tail": [
+        "PASS  selftest 1/4：正例：demo→hardened→回滚→demo（ok=True failed_step=None）",
+        "  PASS  selftest 2/4：反例：半档模板（只换部分开关）（ok=False failed_step=cut_hardened）",
+        "  PASS  selftest 3/4：反例：跳过回滚（.env 仍 hardened）（ok=False failed_step=rollback）",
+        "  PASS  selftest 4/4：反例：回滚后门禁没恢复（ok=False failed_step=rollback）",
+        "[hardened_rollback_drill] selftest 全过：正例绿、反例红且指名失败步骤（4 例）"
+      ]
+    },
+    {
+      "cmd": "bash scripts/hardened_rollback_drill.sh",
+      "code": 0,
+      "tail": [
+        "  PASS  回滚后门禁：匿名读恢复（demo 预期行为）  got=1 reason=无",
+        "",
+        "== 汇总: PASS=17 FAIL=0 ==",
+        "== 全部通过：切得过去、收得紧、退得回来（本机模拟）==",
+        "   线上切档 / 真实吊销仍由人执行：docs/m0-收紧档上线手册.md §3 / §4"
+      ]
+    },
+    {
+      "cmd": "python3 -m pytest -q tests/test_hardened_rollback_drill.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 10.20s"
+      ]
+    }
+  ],
+  "summary": "# T-1023 交付说明：安全收紧可回滚演练（demo→hardened→断言生效→回滚→demo）\n\n## 改了什么\n\n1. **`scripts/hardened_rollback_drill.sh`（新）**：一条命令、POSIX sh + python3 标准库、全程临时目录、不联网不碰线上/真实密钥。\n   - 步骤 1 demo 基线：模板四键 == demo、`p4_auth_check.sh` rc=0、模拟门禁匿名可读；\n   - 步骤 2 切 hardened：把演练 `.env` 副本四行整组换成 hardened 值并留 `.bak` → 四键断言 → `p4_auth_check.sh` rc=0 → 模拟门禁断言：匿名读被拒（0 事件 `auth-required:`）/ 成员未认证读不到 / 成员+认证可读可写 / 吊销成员后立刻读不到、写不进（`restricted:`）/ 其他成员不受影响；\n   - 步骤 3 回滚：`cp .bak → 演练 .env` → 四键回 demo → `p4_auth_check.sh` rc=0 → 门禁匿名可读恢复；\n   - ~17 项 PASS/FAIL、退出码 0/1/2、`--json` 报告；`--selftest` 反例自检（正例绿；半档模板→`cut_hardened` 红；跳过回滚→`rollback` 红；门禁没恢复→`rollback` 红）。macOS bash 3.2 下对 `p4_auth_check.sh` 子进程设 `LC_ALL=C` 规避 `$key（` 变量名解析问题。\n2. **`tests/test_hardened_rollback_drill.py`（新）**：7 条离线测试（正向全绿、JSON 字段、`--selftest` 4 例、不改仓库模板/不造 `deploy/.env`、外部半档模板必红并报 `cut_hardened`、用法错退 2、脚本不含线上命令）。\n3. **文档**：新增 `docs/收紧档回滚演练记录.md`（实跑输出、结论、边界）；`docs/m0-收紧档上线手册.md` §1 加 1.5 演练命令/判据、§5 加回滚前预演行、头部配套加脚本；`docs/p4-认证档位.md` §0/§6/§8 补演练证据（明确是「本机模拟」，线上切档仍为未做）。\n\n## 验证（本机实测）\n\n- `bash scripts/hardened_rollback_drill.sh --selftest` → 4/4 PASS，rc=0\n- `bash scripts/hardened_rollback_drill.sh` → 汇总 PASS=17 FAIL=0，rc=0\n- `python3 -m pytest -q tests/test_hardened_rollback_drill.py` → 7 passed\n- `LC_ALL=C bash scripts/p4_auth_check.sh` → rc=0（改文档后人工清单标记仍在）\n\n## 边界（红线）\n\n未改线上 `.env`、未重启生产容器、未碰真实密钥、未把演练写成「线上已收紧」；线上切档与真实吊销仍按手册 §3/§4 由人执行。",
+  "error": "",
+  "declared_paths": [
+    "scripts/hardened_rollback_drill.sh",
+    "tests/test_hardened_rollback_drill.py",
+    "docs/收紧档回滚演练记录.md",
+    "docs/m0-收紧档上线手册.md",
+    "docs/p4-认证档位.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/m0-收紧档上线手册.md",
+    "docs/p4-认证档位.md",
+    "docs/收紧档回滚演练记录.md",
+    "scripts/hardened_rollback_drill.sh",
+    "tests/test_hardened_rollback_drill.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "362d3dbf19874bf9b30847a0d9d3ceeb"
+}
