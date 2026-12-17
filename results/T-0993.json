@@ -1,0 +1,40 @@
+{
+  "task": "T-0993",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0993",
+  "base": "main",
+  "head": "5bc1d05ef33a50782dfb71a5f70f7720d439f43a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T00:17:25+08:00",
+  "finished_at": "2026-12-18T00:18:28+08:00",
+  "duration_s": 63.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..s..                                                                    [100%]",
+        "4 passed, 1 skipped in 10.35s"
+      ]
+    }
+  ],
+  "summary": "# T-0993 工作说明（批 A-A11：src/工具.light 门面段落化适配）\n\n- 状态：代码改动完成；src 冒烟通过（需 re.light 在钩子路径）；原生编译被既有空壳依赖阻塞。\n- 修改文件：`src/工具.light`（仅此 1 个文件，LF 保持）。\n- 改法：`导入 re` → `从 re 导入 re_搜索`；L224 `如果 re.search(模式[\"pattern\"], 值) == 空:` → `如果 re_搜索(模式[\"pattern\"], 值) == 空:`（语义等价）。\n- 验证（FreeBSD 15.1）：`python3 -m pytest -q -o addopts='' tests/unit/test_native_facade_convention.py` → `5 passed in 10.88s`；属性式 lint 0 命中；CRLF=False。\n- src 腿冒烟：临时将 light-merge/stdlib/re.light 置于 cwd（补齐既有 `_light_re` 钩子搜索路径缺口）后，`python3 运行.py` 输出 `GOOD=0 / BAD=1 / REASON=pattern`，rc=0；无此补齐时导入期报 `No module named '_light_re'`（基础设施缺口，非本文件语义）。\n- 原生编译阻塞（既有传递依赖）：`NativeImportError: 模块 '字符串处理' ... 是 decl 0 空壳`（见 docs/native_batchA_acceptance.md 第 11 项）。\n- 未能对齐项：无（re 已按 T-0930 §2 段落化）。\n- 复核（_light_re 兜底补丁后）：去掉临时 re.light 绕过，FreeBSD 使用修复版钩子重跑 src 冒烟 → GOOD=0 BAD=1 REASON=pattern rc=0（2026-12-17）。",
+  "error": "",
+  "declared_paths": [
+    "src/工具.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/工具.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "bbc975a245d44224a46d4fd586c4437a"
+}
