@@ -16,11 +16,11 @@ import threading
 import time
 from pathlib import Path
 
-from hive import (Hive, HiveError, IN_FLIGHT_STATES, PRIORITY_ORDER,
-                  claim_backend, existing_ref_tids, git, git_net,
-                  lease_until_iso, local_store, now, overlay_store_state,
-                  parse_iso, read_ref_files_batch, rev_parse,
-                  status_prime_specs)
+from hive import (FETCH_ALWAYS_ENV, Hive, HiveError, IN_FLIGHT_STATES,
+                  PRIORITY_ORDER, claim_backend, existing_ref_tids, git,
+                  git_net, lease_until_iso, local_store, now,
+                  overlay_store_state, parse_iso, read_ref_files_batch,
+                  remote_head, rev_parse, status_prime_specs)
 
 # 只缓存「在飞」卡的 claim/result；已 close 的卡从 main 的 results/ 文件读。
 _CACHE_STATES = set(IN_FLIGHT_STATES) | {"assigned", "running", "submitted"}
@@ -32,6 +32,12 @@ _CACHE_STATES = set(IN_FLIGHT_STATES) | {"assigned", "running", "submitted"}
 # 可见性延迟对人工派单无感。显式构造参数仍优先于环境变量。
 INTERVAL_ENV = "HIVE_MCP_CACHE_INTERVAL"
 GIT_INTERVAL_ENV = "HIVE_MCP_CACHE_GIT_INTERVAL"
+# T-1062：remote_head 探测的进程内 TTL（秒）。与 refresh interval 协调：
+# 至少覆盖 2 个刷新周期，空闲 tick 里绝大多数直接复用上次结论，不打网络。
+REMOTE_TTL_ENV = "HIVE_MCP_CACHE_REMOTE_TTL"
+REMOTE_TTL_DEFAULT_S = 10.0
+# main 上真正影响只读快照的目录（白名单）：只有这些路径变了才需要全量解析。
+_RELEVANT_PATHS = ("tasks", "results", "agents")
 
 
 def _env_float(name: str, default: float) -> float:
@@ -109,13 +115,20 @@ class StoreSnapshot:
 
 class ReadCache:
     def __init__(self, hive_dir: str | Path, interval: float | None = None,
-                 git_interval: float | None = None):
+                 git_interval: float | None = None,
+                 remote_ttl: float | None = None):
         self.dir = Path(hive_dir).expanduser().resolve()
         interval = _env_float(INTERVAL_ENV, 2.0) if interval is None else interval
         git_interval = (_env_float(GIT_INTERVAL_ENV, 10.0)
                         if git_interval is None else git_interval)
         self.interval = max(0.5, float(interval))
         self.git_interval = max(self.interval, float(git_interval))
+        remote_ttl = (_env_float(REMOTE_TTL_ENV, REMOTE_TTL_DEFAULT_S)
+                      if remote_ttl is None else float(remote_ttl))
+        # TTL 与刷新周期协调：至少 2 个 tick（空闲时不是每轮都打网络）；
+        # 显式传 0 表示每次都探测（测试/排障用）。
+        self.remote_ttl = (0.0 if remote_ttl <= 0
+                           else max(remote_ttl, self.interval * 2.0))
         self._lock = threading.RLock()
         self._refresh_lock = threading.Lock()
         self._stop = threading.Event()
@@ -142,6 +155,11 @@ class ReadCache:
         self._snapshot_valid = False
         self._snapshot_head = ""
         self._snapshot_store_key: tuple[str, int] | None = None
+        # T-1062：已应用快照对应的 origin/main SHA（= fetch/reset 后工作区 HEAD）
+        # 与 remote_head 探测的进程内 TTL 缓存。
+        self._head_sha = ""
+        self._remote_probe_at = 0.0
+        self._remote_probe_sha = ""
 
     # -- 生命周期 ---------------------------------------------------------- #
     def start(self) -> None:
@@ -219,6 +237,43 @@ class ReadCache:
             self._store_key = key
         return snap
 
+    def _probe_remote(self, now: float) -> str:
+        """远端 main SHA 探测（T-1062）：remote_head + 进程内 TTL 兜底。
+
+        - TTL 内直接复用上次结论（含失败的空串），空闲 tick 不打网络；
+        - ``HIVE_FETCH_ALWAYS=1`` 强制走老路径（返回空串，按 git_interval
+          fetch/reset），保留 T-0216 的回退阀语义；
+        - ls-remote 失败返回空串，调用方退回旧行为，不影响已有快照。
+        """
+        if (os.environ.get(FETCH_ALWAYS_ENV) or "").strip().lower() in (
+                "1", "true", "always"):
+            return ""
+        if (self.remote_ttl > 0 and self._remote_probe_at
+                and now - self._remote_probe_at < self.remote_ttl):
+            return self._remote_probe_sha
+        self._remote_probe_at = now
+        try:
+            sha = remote_head(self.dir) or ""
+        except Exception:  # noqa: BLE001 —— 探测失败按「未确认」处理
+            sha = ""
+        self._remote_probe_sha = sha
+        return sha
+
+    def _relevant_changes(self, old: str, new: str) -> list[str] | None:
+        """old..new 之间 tasks/、results/、agents/ 下的变更文件；失败返回 None。
+
+        T-1062 轻量变更检测：返回空列表说明远端只动了无关文件（代码/文档等），
+        快照内容不变，可跳过全量解析只推进 head 指针。
+        """
+        try:
+            p = git(["diff", "--name-only", f"{old}..{new}", "--",
+                     *_RELEVANT_PATHS], self.dir, check=False)
+        except Exception:  # noqa: BLE001
+            return None
+        if p.returncode != 0:
+            return None
+        return [ln.strip() for ln in (p.stdout or "").splitlines() if ln.strip()]
+
     def refresh(self) -> None:
         # fetch/reset 可能几秒：不要在持锁时做，读请求继续用上一版快照。
         if not self._refresh_lock.acquire(blocking=False):
@@ -229,40 +284,110 @@ class ReadCache:
                     self._last_error = f"{self.dir} 不是 git 仓"
                 return
             now = time.time()
-            if now - self._last_git >= self.git_interval:
-                try:
-                    git_net(["fetch", "--prune", "origin"], self.dir)
-                    git(["reset", "--hard", "-q", "origin/main"], self.dir)
-                    self._last_git = now
-                except HiveError as exc:
-                    # 网络失败就继续用上一版快照；10s 后再试，不要每 2s 打一次。
-                    self._last_git = now
-                    with self._lock:
-                        self._last_error = str(exc).splitlines()[0]
-            # 0) T-1061 空闲快路径：store 模式下先拿位点（命中缓存只查一次 meta）
-            #    与工作区 HEAD；Git 与 store 都没变 → 直接复用上一版快照，只更新
-            #    updated_at。500+ 卡的全量解析和 store 表读取都跳过。
+            backend_store = claim_backend() == "store"
+            fetch_err = ""
+            prev_head = self._head_sha
+            head = prev_head
+
+            # -- T-1062：refresh 开头先比对远端 head（remote_head + TTL）-------
+            # 远端没变就整轮提前返回：不 fetch、不 reset、不解析 500+ 卡，只更新
+            # updated_at。绝大多数 tick 都走这条路，git 子进程数为 0。
+            remote_sha = self._probe_remote(now)
+            remote_unchanged = bool(remote_sha and self._head_sha
+                                    and remote_sha == self._head_sha)
+            if remote_unchanged and not backend_store:
+                with self._lock:
+                    self._updated_at = now
+                    self._last_error = ""
+                return
+
+            if not remote_unchanged:
+                # 远端变了 → 立即抓；探测失败（网络抖动）或首次刷新 → 退回旧的
+                # git_interval 节流行为，不影响已有快照。
+                due = (now - self._last_git >= self.git_interval)
+                changed = bool(remote_sha and (not prev_head
+                                               or remote_sha != prev_head))
+                if changed or due:
+                    expected = remote_sha
+                    for attempt in range(2):
+                        try:
+                            git_net(["fetch", "--prune", "origin"], self.dir)
+                            git(["reset", "--hard", "-q", "origin/main"], self.dir)
+                        except HiveError as exc:
+                            fetch_err = (str(exc).splitlines()[0]
+                                         if str(exc) else "fetch failed")
+                            break
+                        self._last_git = now
+                        actual = rev_parse(self.dir, "HEAD") or ""
+                        if (attempt == 0 and actual and expected
+                                and actual != expected):
+                            # 并发推送：reset 后 HEAD 与探测时的远端 SHA 不符，
+                            # 重试一次；仍不符就接受实际 HEAD，下一轮再比对，
+                            # 不在单次 refresh 里死循环。
+                            continue
+                        head = actual or expected or head
+                        break
+                    if fetch_err:
+                        # 网络失败就继续用上一版快照；下轮（TTL/节流后）再试。
+                        self._last_git = now
+                        with self._lock:
+                            self._last_error = fetch_err
+                        try:
+                            head = rev_parse(self.dir, "HEAD") or head
+                        except Exception:  # noqa: BLE001
+                            pass
+
+            # 0) T-1061：store 快照位点（命中缓存只查一次 meta）
             store = None
             snap = None
             snap_key = None
-            if claim_backend() == "store":
+            if backend_store:
                 store = local_store()
                 if store is not None:
                     snap = self._store_read(store)
                     if isinstance(snap, StoreSnapshot):
                         with self._lock:
                             snap_key = (self._store_key, self._store_seq_cache)
-            try:
-                head = rev_parse(self.dir, "HEAD") or ""
-            except Exception:  # noqa: BLE001 —— HEAD 读不到就退回完整刷新
-                head = ""
-            if snap_key is not None and head:
-                with self._lock:
-                    if (self._snapshot_valid and self._snapshot_head == head
-                            and self._snapshot_store_key == snap_key):
-                        self._updated_at = now
-                        self._last_error = ""
+
+            if not head:
+                try:
+                    head = rev_parse(self.dir, "HEAD") or ""
+                except Exception:  # noqa: BLE001 —— HEAD 读不到就退回完整刷新
+                    head = ""
+
+            # T-1062：head 变了但 main 上只有无关文件（tasks/results/agents 之外）
+            # 变动 → 快照内容不变，跳过全量解析，只推进 head 指针。
+            if (self._snapshot_valid and prev_head and head
+                    and head != prev_head):
+                relevant = self._relevant_changes(prev_head, head)
+                if relevant == []:
+                    with self._lock:
+                        store_same = ((not backend_store)
+                                      or self._snapshot_store_key == snap_key)
+                    if store_same:
+                        with self._lock:
+                            self._head_sha = head
+                            self._snapshot_head = head
+                            self._updated_at = now
+                            if not fetch_err:
+                                self._last_error = ""
                         return
+
+            # 0b) 空闲快路径（T-1061/T-1062 汇合）：工作区 HEAD 与 store 位点
+            #     都没变 → 直接复用上一版快照，不重解析、不读表。
+            if self._snapshot_valid and head and head == self._snapshot_head:
+                if not backend_store:
+                    with self._lock:
+                        self._updated_at = now
+                        if not fetch_err:
+                            self._last_error = ""
+                    return
+                if snap_key is not None and snap_key == self._snapshot_store_key:
+                    with self._lock:
+                        self._updated_at = now
+                        if not fetch_err:
+                            self._last_error = ""
+                    return
 
             h = Hive(self.dir)
             try:
@@ -381,6 +506,7 @@ class ReadCache:
                 self._rows = rows
                 self._row_index = row_index
                 self._snapshot_head = head
+                self._head_sha = head
                 self._snapshot_store_key = snap_key
                 self._snapshot_valid = True
                 self._updated_at = now
