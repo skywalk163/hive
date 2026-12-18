@@ -1,0 +1,42 @@
+{
+  "task": "T-1055",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1055",
+  "base": "main",
+  "head": "e27e981cf7c24bed0668d84b8f848dba64580872",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T14:07:05+08:00",
+  "finished_at": "2026-12-18T14:24:35+08:00",
+  "duration_s": 1050.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_kwargs_binding.py tests/unit/test_light_re_alias_fallback.py",
+      "code": 0,
+      "tail": [
+        "0.02s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_loaded_compiler_module[light]",
+        "0.02s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_loaded_compiler_module[custom-compiler-name]",
+        "0.01s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_is_narrow_and_keeps_host_priority",
+        "0.01s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_env_both_dir_names[light-merge]",
+        "13 passed, 1 skipped in 28.85s"
+      ]
+    }
+  ],
+  "summary": "# T-1055 完成回报\n\n- commit sha：由 hive_submit 生成（见提交结果）\n- 修改文件清单：\n  - `src/llvm/codegen_typed.py`\n  - `tests/unit/test_native_kwargs_binding.py`（新增）\n\n## 根因/修复摘要\n\n- 根因：原生 `_merge_kwargs` 的目标签名只认 `_BUILTIN_KWARGS` 与 `_segments`；类构造名不在两者中，走「无签名 → 关键字按出现顺序 append」兜底。另有两处 KeywordArg 被直接 `_gen_expression(arg.value)`，名字被丢：`subprocess.Popen(stdin=..., stdout=...)` 这类模块类调用，以及 `新建 X(...)` 动态路径。\n- 修复：\n  - 新增 `_class_ctor_signature(class_name)`：从 cls_def.constructor（__init__）或「构造/初始化/构」方法提取形参名→下标；支持父类构造回退。\n  - `_merge_kwargs(..., class_name=None)`：类构造优先按构造签名绑定；未知关键字按源码腿 TypeError 口径明确报错；方向性 strict 只对类签名开启，避免破坏既有内建/段的保守兜底。\n  - `_put_kwarg()`：重复关键字直接编译期报错（源码腿在 AST 翻译期报 SyntaxError，原生不许静默覆盖）。\n  - 三条类构造路径统一接入：直接类名调用 `X(k=v)`、模块类调用 `模块.X(k=v)`、动态类值/`新建`（后者 parser 当前不接受 kwargs，仍补齐逻辑）。\n  - 顺手修 `_segments` 参数形态：登记表存的是 `(形参名, 默认值)` 元组，旧代码按 AST `.name` 取全 None → 普通段函数关键字参数也退化为顺序绑定；现在两种形态都吃下。`配对(m=\"M\", n=\"N\")` 两腿均为 `N-M`。\n- 默认值边界：`src/compiler.py` 的 AST 适配器在转换方法形参时未透传 `default_value`（v3 AST 有、ast.Parameter 为 None），该文件不在本卡 paths 内，没有改。测试探针保留源码腿签名默认值 `c = 9`，并在构造体里用 `如果 是空(c)` 兜底，使两腿都能覆盖「缺参→默认 9」；若后续要原生腿从签名直接取默认值，需单独开卡改编译器适配层。\n\n## 自检命令输出\n\n- 本机 Windows：`python -m pytest -q -o addopts='' tests/unit/test_native_kwargs_binding.py tests/unit/test_light_re_alias_fallback.py`\n  → `13 passed, 1 skipped`（原生真跑因本机无 MSVC/SDK 头文件 skip；源码腿、IR 生成与错误语义用例全在本机跑通）。\n- 远端 FreeBSD 15.1：`tools/remote_ci.py --repo <worktree> --tag T1055-native2 --jobs 0 --no-addopts -- tests/unit/test_native_kwargs_binding.py tests/unit/test_light_re_alias_fallback.py`\n  → `14 passed`，负载 11.51/12 vCPU（可复现区间）。\n- 覆盖：换序关键字（`b=2,a=1`）、位置+关键字混用（`1,c=3,b=2`）、全关键字换序（`c=7,b=5,a=4`）、缺参默认值、普通段函数关键字不回归、未知关键字/重复关键字明确报错、模块类调用合并路径源码级守。\n\n## 未能对齐项/阻塞\n\n- 方法形参 `default_value` 在 AST 适配层丢失（见上），原生腿暂不能从签名直接读取默认值；本卡用构造体兜底保证两腿行为一致，并在测试注释与回报中如实记录。\n- 本机缺 MSVC/SDK 头文件，Windows 原生真跑未在本机验证；远端 FreeBSD 已真跑通过。\n\n## 推送远端\n\n- origin：由 hive_submit 推送 task/T-1055 分支（当前 worktree 仅配置 origin）。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "tests/unit/test_native_kwargs_binding.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "tests/unit/test_native_kwargs_binding.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7c8019a6d00045e88e3c6937af0dc28b"
+}
