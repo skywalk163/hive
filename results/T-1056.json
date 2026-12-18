@@ -1,0 +1,44 @@
+{
+  "task": "T-1056",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1056",
+  "base": "main",
+  "head": "b64342b14b0b637456c797d62a93c4edb35ab550",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T14:25:17+08:00",
+  "finished_at": "2026-12-18T15:58:49+08:00",
+  "duration_s": 5612.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_subprocess_facade.py tests/unit/test_native_subprocess_streaming.py tests/unit/test_light_re_alias_fallback.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/unit/test_native_subprocess_facade.py::test_facade_is_pure_non_shell",
+        "0.01s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_loaded_compiler_module[light-merge]",
+        "0.01s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_enforces_pure_light_magic",
+        "0.01s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_loaded_compiler_module[custom-compiler-name]",
+        "9 passed, 8 skipped in 22.21s"
+      ]
+    }
+  ],
+  "summary": "# T-1056 完成回报\n\n- commit sha：由 hive_submit 生成（见提交结果）\n- 修改文件清单：\n  - `stdlib/subprocess.light`\n  - `tests/unit/test_native_subprocess_facade.py`（重写为 T-1056 口径）\n  - `tests/unit/test_native_subprocess_streaming.py`（新增）\n\n## 实现/差异摘要\n\n- 基于 T-1054 原生内建把 Popen 从 `system()` 批量采集升级为真流式：\n  - 构造只 `启动进程`（异步），真实 pid；stdin/stdout/stderr 为活管道；\n  - `wait(超时)` 秒→毫秒传给 `进程等候`，超时抛 运行时错误；`poll` 运行中返回空、退出后写回 returncode；`terminate/kill` 真终止并回收；\n  - `communicate(输入)` 写 stdin、关闭写端、读尽 stdout/stderr、等待回收；逐子进程 env/cwd 直接透传原生内建。\n- 关键字实参按形参名绑定（T-1055）：构造形参名对齐 Python `stdin/stdout/stderr/text/bufsize/cwd/env`，调用方可换序；保留第 9 位 `输入文本` 兼容 T-1033。\n- 原生句柄不能进类字段：`dv_class_set_member` 会 `dv_serialize_typed`，DV_LV_PROCESS/STREAM 读回是字符串。故用模块级 `_句柄表` + 字符串键保存句柄，类字段只存键；`副本(...)` 解 REF 后交回内建。\n- 原生类构造未透传形参默认值（T-1055 已记录）：缺省 `输入文本` 是 null，`转字符串(null)` 会变成非空并误关 stdin；已显式归一为空串。\n- 语言层避开被词法/内建截胡的名字：`stream_read/readline/write/flush/close` 与「进程等候」；流包装额外提供 `read_line/read_all/write_text/flush_stream/close_stream/read_lines` 等非截胡方法。Python 风格的 `readline/write/flush/close` 别名保留，但原生腿若接收者未被静态跟踪为类实例会被文件句柄内建截走——原生调用请用非截胡方法。\n- stderr=STDOUT 由本门面申请独立 stderr 管道后按 Python 口径在 `communicate()` 合流，输出 `果[1]` 为空串。\n- 编码边界：管道按 UTF-8 字节读写，CRLF/CR 归一 LF；非 UTF-8 与任意 encoding 参数未支持，已在头部声明。\n\n## 自检命令输出\n\n- 本机 Windows：`python -m pytest -q -o addopts='' tests/unit/test_native_subprocess_facade.py tests/unit/test_native_subprocess_streaming.py tests/unit/test_light_re_alias_fallback.py`\n  → `9 passed, 8 skipped`（本机无 MSVC/SDK 头文件，原生真跑 skip）。\n- 远端 FreeBSD 15.1：`tools/remote_ci.py --repo <worktree> --tag T1056-native6 --jobs 0 --no-addopts -- tests/unit/test_native_subprocess_facade.py tests/unit/test_native_subprocess_streaming.py tests/unit/test_light_re_alias_fallback.py`\n  → `16 passed, 1 skipped`（skip 为远端快照不含 lightharness 兄弟仓；负载 12.69/12，略超阈值但全绿且无边界失败）。\n- 覆盖：两腿 `communicate` 对拍（PIPE/STDOUT 常量、合流/分流、退出码/poll/returncode）、真实 pid、逐行活管道交互写读、两次 stdin 写入字节数、`communicate(输入)`、wait(0.05) 超时抛错后 kill 回收、env/cwd、命令不存在非零退出码、POSIX 信号退出码 -15、文件句柄读不回归。\n- `mcp客户端.light` 复测：本仓内用 `compile_light_typed(..., search_paths=[lightharness/src, stdlib])` 探到下一阻塞为**与本卡无关的** `stdlib/字符串处理.light` decl 0 空壳（实现在同名 .py，原生腿不加载）——subprocess 导入本身已不再报 NativeImportError。未修改 lightharness 文件。\n\n## 未能对齐项/阻塞\n\n- 原生腿消费方若直接对 `p.stdout/p.stdin` 调用 `readline()/write()/flush()/close()`，方法名会被 codegen 当文件句柄内建截胡；本门面提供 `read_line/write_text/flush_stream/close_stream/read_lines` 非截胡方法，迁移消费方或另开 codegen 卡做类型化方法分派才能完全恢复 Python 风格方法名。lightharness `mcp客户端.light` 正使用这些被截胡的名字，故其 **stdio 运行期语义仍不可用**（编译阻塞另见上条）。\n- Windows 路径有 T-1054 的 CreatePipe/CreateProcessW 实现，但本机无 MSVC/SDK 头文件，未在本机真跑验证；远端 FreeBSD 已真跑通过。\n- 非 UTF-8 输出和任意 encoding 参数未支持（已声明）。\n\n## 推送远端\n\n- origin：由 hive_submit 推送 task/T-1056 分支（当前 worktree 仅配置 origin）。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/subprocess.light",
+    "tests/unit/test_native_subprocess_facade.py",
+    "tests/unit/test_native_subprocess_streaming.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/subprocess.light",
+    "tests/unit/test_native_subprocess_facade.py",
+    "tests/unit/test_native_subprocess_streaming.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "bfab3f3735344802a919f680a988ba86"
+}
