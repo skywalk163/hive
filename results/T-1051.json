@@ -1,0 +1,39 @@
+{
+  "task": "T-1051",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1051",
+  "base": "main",
+  "head": "61d47f98163a7e62bcb95548a247ce2615ffb24a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T13:56:04+08:00",
+  "finished_at": "2026-12-18T14:02:52+08:00",
+  "duration_s": 408.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_dashboard_live.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 5.59s"
+      ]
+    }
+  ],
+  "summary": "T-1051 完成：hiveteam SSE 真订阅 + 灯台状态实时推送端到端打通。\n\n- 修改 beacon/dashboard_bridge.py：\n  1) HiveTeamSSEClient 增加 collect_frames(timeout/max_frames/require_summary/require_heartbeat/max_retries/retry_backoff) 有界帧收集：超时截止、断线重连（指数退避、次数可控），返回 ok/summary/heartbeat/summary_fields(frame counts/cards/agents/series/meta)/reconnects/attempts/elapsed_s/errors；iter_frames 支持 deadline。\n  2) beacon_state_from_files：读 orchestrator_state.json(兼容 state/orchestrator.json 与夜跑归档副本) + circuit_breaker.json + 今日 reports/night-<date>* 产物，组装 summary.beacon（phase 夜跑进度 claimed/done/failed/iterations、in_flight 在飞卡、circuit 熔断状态、orchestrator 计数），带递归脱敏（token/secret/绝对路径/敏感键）。\n  3) publish_beacon_state：hiveteam 看板无 summary 写端点（/api/agent/report 是 agent 事件收件箱，且看板前端不渲染 beacon 字段），采用任务允许的落盘通道：reports/beacon_live.json + reports/beacon_live.sse（retry:3000 + data:{\"summary\":...}，前端 GET 即可消费）；如配置 push_url/BEACON_DASHBOARD_PUSH_URL 则额外真 POST JSON（Bearer token 仅走 header、不进 body/日志），POST 失败自动回落 file_fallback。日志写 dashboard.publish（URL 去 query/路径密钥）。\n  4) LiveDashboardBridge：collect_hiveteam 真订阅并合并 hiveteam 基底；refresh/watch 轮询灯台文件状态并落盘/可选 POST，记录 phases/transitions + reports/beacon_live_history.jsonl，实现夜跑期间 running→done 的 SSE 帧变化。CLI 增加 --live/--watch/--root/--reports-dir/--push-url/--timeout/--max-retries 等。\n- 新增 tests/test_dashboard_live.py（8 用例）：本地 http.server 真实 text/event-stream 服务端（socket 连接），覆盖 summary+heartbeat 收帧与字段解析、断流重连、超时/重试有界、状态读取与脱敏、文件落盘+POST 推送+失败回落、夜跑 running→done 端到端帧变化、CLI --live。验证：python -m pytest -q tests/test_dashboard_live.py -> 8 passed；现有 tests/test_dashboard.py 17 passed（共 25 passed）。\n- 真联通证据（脱敏，无 token）：\n  * 真看板订阅：HiveTeamSSEClient 连 https://hiveteam.quye.com/api/stream -> collect ok=true, frame_count=2, summary_count=1, heartbeat_count=1, reconnects=0, elapsed=3.371s, errors=[]；summary 字段 counts/cards/agents/series/meta 全部解析成功（cards=131, agents=18, series=21）；真实 counts 样例 {\"ready\":0,\"assigned\":1,\"running\":0,\"done\":365,\"shelved\":7,\"blocked\":1,\"closed\":2,\"total\":376}。\n  * 端到端帧：LiveDashboardBridge 发布到临时数据根 reports/beacon_live.sse -> 首帧 summary.beacon.phase=running（in_flight=[T-1001], circuit.open=false），写入今日 run_night.json/verify_nogateway.json 后下一帧 summary.beacon.phase=done（progress claimed5/done5/failed0, night.verify_ok=true）；transitions=[null→running, running→done]；历史帧 beacon_live_history.jsonl 记录 running→done；beacon_live.sse 样例开头 `retry: 3000\\ndata: {\"summary\": {... \"beacon\": {\"phase\": \"done\"...}}}`。\n  * 临时复验目录：/var/folders/tw/f916n7l569dbx1xqr67fx8x80000gp/T/beacon_live_probe_c3zu5qwj/data/reports（beacon_live.json/beacon_live.sse/beacon_live_history.jsonl）。\n- 重要说明/风险：任务卡所写 http://192.168.0.88:8787/api/stream 实测是 hive 看板（/api/status 正常，/api/stream 返回 404），不是 hiveteam 看板；真 hiveteam 看板在 https://hiveteam.quye.com/api/stream（已验证）。bridge 的 URL 可配置，换回本地地址即可直连。未修改 hiveteam 任何代码；未使用真实 token；公开面文件/帧已断言不含 token 与绝对路径。真夜跑产物当前仓内暂无，真联通验证使用临时数据根模拟 running→done 的文件生命周期。",
+  "error": "",
+  "declared_paths": [
+    "beacon/dashboard_bridge.py",
+    "tests/test_dashboard_live.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/dashboard_bridge.py",
+    "tests/test_dashboard_live.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "25d3c3934d59473c88192645c5e9c4e5"
+}
