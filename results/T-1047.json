@@ -1,0 +1,48 @@
+{
+  "task": "T-1047",
+  "agent": "deepseek-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1047",
+  "base": "main",
+  "head": "acbfbc655839f15b482bf2fd26c03a8303b43502",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T11:58:26+08:00",
+  "finished_at": "2026-12-18T12:01:09+08:00",
+  "duration_s": 163.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_scheduler_full_chain.py",
+      "code": 0,
+      "tail": [
+        ".............                                                            [100%]",
+        "13 passed in 26.19s"
+      ]
+    }
+  ],
+  "summary": "# T-1047 完成汇报 · Z-1 定时器 RunNow 调 run_night.sh 完整链路（归档+verify），Windows 真触发收口\n\n## 真触发收口（核心）\n\n- 触发方式：`Start-ScheduledTask -TaskName BeaconNightly`\n- 触发时间：`2026-12-18 11:48:48`（LastRunTime）\n- 任务结果：**`LastTaskResult=0`**（与 scheduler.log `beacon run-night 退出 code=0` 一致）\n\n### 产物目录 `G:\\dswork\\duan-light-merge\\.beacon-data\\reports\\night-2026-12-18\\`\n\n清单：`preflight.json`、`credentials.json`、`run_night.json`、`run_night.log`、`service_requests.jsonl`、`hive_cards.json`、`hive_results/T-1013..T-1017.json`、`lightmem_records.json`、`daily.md`、`beacon.log`、`orchestrator_state.json`、`verify.json`、`verify_nogateway.json`。\n\n### verify_nogateway.json 关键字段\n\n- `ok = true`，`reasons = []`\n- `checks`: `preflight_targets_ok=true`、`request_trace_ok=true`、`gateway_used_ok=true`、`native_schema_ok=true`\n- `gateway_used = []`\n- `nogateway.fallback.llm_gateway = {model: \"buddy/hy4flash-free\", reachable: true, requests: 1, legal_requests: 1, harness_degraded: true, active: true}`\n- `nogateway.request_trace = {entries: 6, harness_requests: 0, lightmem_requests: 5, llm_gateway_requests: 1, llm_gateway_legal: 1}`\n- 无兼容网关（60282/18444）痕迹；lightmem 全部原生 `192.168.0.88:18443`\n\n`verify.json`：`ok=true`，`claimed=5`、`done=5`、`failed=0`，5 卡均 `strong-pass`，checks 全 true。\n\n### 8326 trace（service_requests.jsonl 第 1 条）\n\n`{\"service\":\"llm_gateway\",\"url\":\"http://127.0.0.1:8326/v1/chat/completions\", ...}`；其余 5 条为 `lightmem http://192.168.0.88:18443/memories`。\n\n### 晨报原文（daily.md）\n\n```\n# 晨间日报 · 灯台值守\n\n昨夜灯台值守：领 5 卡、完 5 张、失败 0 张\n\n## 结论摘要\n- T-1013 已收口（memory 001a287455697825fa656cf30f6da）\n- T-1014 已收口（memory 001a287456702f2f11be8de87e491）\n- T-1015 已收口（memory 001a2874576b2faa9b63e4bb72b8f）\n- T-1016 已收口（memory 001a28745838d9666f386fb3cb0bf）\n- T-1017 已收口（memory 001a287459145d955144e8bb49f31）\n\n## 下次建议\n- 看门狗动作 0 条\n```\n\n## 代码改动（分支 `task/T-1047`，提交 `12a77ae` / `5ade6e6`）\n\n- `scripts/scheduler_setup.ps1`：RunNow 改为经 Git `sh` 执行 `scripts/run_night.sh`；按配置目录/goals_dir 推导数据根，注入 `BEACON_CODE_ROOT/DATA_ROOT/CONFIG/PYTHON/RUN_DATE/VERIFY`；裸 CLI 仅作无 sh 回退；退出码 20/21/失败分别告警；修复 PS5.1 stderr 终止问题与计划任务新进程 GBK 编码问题；lightmem tenant/user 缺省回落。\n- `scripts/run_night.sh`：退出码语义 `0=夜跑+验收通过`、`20=夜跑成功但验收未通过`、`21=夜跑成功但验收不可得`、其余=夜跑失败原码；注入 UTF-8 与 lightmem tenant/user 非交互兜底。\n- `tests/test_scheduler_full_chain.py`：13 个用例全绿（mock 子进程覆盖 RunNow 调 run_night.sh、产物齐全、verify rc 传递、失败告警、preflight /models target 回归）；执行 `python -m pytest -q tests/test_scheduler_full_chain.py` → `13 passed`。\n- `docs/runbook.md`：6.3.4 回填最终真触发记录与晨报原文。\n- `scripts/verify_nogateway.py`（**契约外 1 处必要修复，已在 runbook 记录**）：preflight 探针 target 带 `/models`，原代码直接当 base 比较导致真实 8326 trace 永远 `llm_gateway_url_illegal`；在 `_read_llm_gateway_fallback` 去除探针追加的 `/models` 后比较。\n\n## 真触发发现并修复的链路缺口\n\n1. RunNow 原调裸 CLI，无归档/verify → 改调 run_night.sh 完整链路。\n2. 计划任务新进程 GBK 下 `hive status` JSON Unicode 符号触发 `UnicodeEncodeError` → 统一 `PYTHONUTF8=1`/UTF-8。\n3. 非交互进程缺 `BEACON_LIGHTMEM_TENANT/USER` 导致 closer 熔断 → 缺省回落 beacon / 当前账号。\n4. verify_nogateway 的 `/models` target 比较 bug（见上）。\n5. 退出码语义区分夜跑失败 / 验收未通过 / 验收不可得。",
+  "error": "",
+  "declared_paths": [
+    "scripts/scheduler_setup.ps1",
+    "scripts/run_night.sh",
+    "tests/test_scheduler_full_chain.py",
+    "docs/runbook.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/runbook.md",
+    "scripts/run_night.sh",
+    "scripts/scheduler_setup.ps1",
+    "scripts/verify_nogateway.py",
+    "tests/test_scheduler_full_chain.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "scripts/verify_nogateway.py"
+  ],
+  "outside_allow_used": [
+    "scripts/verify_nogateway.py"
+  ],
+  "lease_id": "0522ec4dca874174af0dfee8431351b2"
+}
