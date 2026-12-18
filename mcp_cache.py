@@ -17,8 +17,10 @@ import time
 from pathlib import Path
 
 from hive import (Hive, HiveError, IN_FLIGHT_STATES, PRIORITY_ORDER,
-                  claim_backend, git, git_net, lease_until_iso, local_store,
-                  now, overlay_store_state, parse_iso)
+                  claim_backend, existing_ref_tids, git, git_net,
+                  lease_until_iso, local_store, now, overlay_store_state,
+                  parse_iso, read_ref_files_batch, rev_parse,
+                  status_prime_specs)
 
 # 只缓存「在飞」卡的 claim/result；已 close 的卡从 main 的 results/ 文件读。
 _CACHE_STATES = set(IN_FLIGHT_STATES) | {"assigned", "running", "submitted"}
@@ -76,6 +78,35 @@ def build_task_rows(cards: dict, claims: dict, results: dict,
     return rows
 
 
+class StoreSnapshot:
+    """内存里的 store 只读快照（T-1061 卡号 T-1066）。
+
+    接口与 ``hive_store.Store`` 的读方法同名（task / claim_info / result_info），
+    所以 ``hive.overlay_store_state(card, snap)`` 可以原样复用 —— **不另写一套**
+    overlay 规则（T-0438：无有效租约不得覆盖 Git 卡面，这条规则只有一份实现）。
+    refresh 的 store 分支一次只读事务取回全表后，后续全是 O(1) 字典查找，
+    不再逐卡往返 SQLite。
+    """
+
+    def __init__(self, tasks: dict | None = None, claims: dict | None = None,
+                 results: dict | None = None):
+        self.tasks = tasks or {}
+        self.claims = claims or {}
+        self.results = results or {}
+
+    def task(self, tid: str) -> dict | None:
+        return self.tasks.get(str(tid))
+
+    def claim_info(self, tid: str) -> dict | None:
+        return self.claims.get(str(tid))
+
+    def result_info(self, tid: str) -> dict | None:
+        return self.results.get(str(tid))
+
+    def __len__(self) -> int:
+        return len(self.tasks)
+
+
 class ReadCache:
     def __init__(self, hive_dir: str | Path, interval: float | None = None,
                  git_interval: float | None = None):
@@ -101,6 +132,16 @@ class ReadCache:
         # 与 _cards/_claims/_results 同一把锁、同一次快照替换。
         self._rows: list[dict] = []
         self._row_index: dict[str, dict] = {}
+        # store 快照 + 位点缓存（T-1061）：commit_seq 未前进时复用上一份内存
+        # 快照，空闲 tick 不做任何表读取，只有一次 meta 位点查询。
+        self._store_snapshot_cache: StoreSnapshot | None = None
+        self._store_seq_cache: int | None = None
+        self._store_key: str = ""
+        # 上一次成功发布快照的 (Git HEAD, store 快照位点)：都未变时空闲 tick
+        # 直接复用快照（T-1061）。只记「成功发布」的版本，失败/半截不记。
+        self._snapshot_valid = False
+        self._snapshot_head = ""
+        self._snapshot_store_key: tuple[str, int] | None = None
 
     # -- 生命周期 ---------------------------------------------------------- #
     def start(self) -> None:
@@ -137,6 +178,47 @@ class ReadCache:
                     self._last_error = f"{type(exc).__name__}: {exc}"
 
     # -- 刷新 -------------------------------------------------------------- #
+    def _store_read(self, store):
+        """返回可用于 overlay/claim/result 读取的 store 视图（T-1061）。
+
+        新版 ``hive_store.Store``：先看位点缓存（commit_seq，与 cluster
+        ``_store_seq()`` 同口径），位点未前进直接复用上一份 StoreSnapshot
+        （**零表读取**）；位点前进才用 ``read_snapshot()`` 在一个只读事务里
+        取 tasks/claims/results 三张表。
+
+        先读位点、后取快照：期间若有新提交，快照可能已含新数据但位点记的是
+        旧值，下一轮会再读一次（多读无害）；反过来把旧快照缓存到新位点下才会
+        永久陈旧，这个顺序不会出现。
+
+        旧版 store / 测试桩没有批量接口时原样返回 store，调用方退回逐卡读
+        （行为与改造前完全一致）。
+        """
+        if not (hasattr(store, "read_snapshot") and hasattr(store, "commit_seq")):
+            return store
+        try:
+            seq = int(store.commit_seq() or 0)
+        except Exception:  # noqa: BLE001 —— 位点读失败就这轮退回逐卡
+            return store
+        key = str(getattr(store, "path", "") or id(store))
+        with self._lock:
+            if (self._store_snapshot_cache is not None
+                    and self._store_key == key
+                    and self._store_seq_cache == seq):
+                return self._store_snapshot_cache
+        try:
+            data = store.read_snapshot()
+        except Exception as exc:  # noqa: BLE001 —— 快照失败也不拖垮整轮刷新
+            with self._lock:
+                self._last_error = f"store snapshot: {type(exc).__name__}: {exc}"
+            return store
+        snap = StoreSnapshot(data.get("tasks") or {}, data.get("claims") or {},
+                             data.get("results") or {})
+        with self._lock:
+            self._store_snapshot_cache = snap
+            self._store_seq_cache = seq
+            self._store_key = key
+        return snap
+
     def refresh(self) -> None:
         # fetch/reset 可能几秒：不要在持锁时做，读请求继续用上一版快照。
         if not self._refresh_lock.acquire(blocking=False):
@@ -157,6 +239,31 @@ class ReadCache:
                     self._last_git = now
                     with self._lock:
                         self._last_error = str(exc).splitlines()[0]
+            # 0) T-1061 空闲快路径：store 模式下先拿位点（命中缓存只查一次 meta）
+            #    与工作区 HEAD；Git 与 store 都没变 → 直接复用上一版快照，只更新
+            #    updated_at。500+ 卡的全量解析和 store 表读取都跳过。
+            store = None
+            snap = None
+            snap_key = None
+            if claim_backend() == "store":
+                store = local_store()
+                if store is not None:
+                    snap = self._store_read(store)
+                    if isinstance(snap, StoreSnapshot):
+                        with self._lock:
+                            snap_key = (self._store_key, self._store_seq_cache)
+            try:
+                head = rev_parse(self.dir, "HEAD") or ""
+            except Exception:  # noqa: BLE001 —— HEAD 读不到就退回完整刷新
+                head = ""
+            if snap_key is not None and head:
+                with self._lock:
+                    if (self._snapshot_valid and self._snapshot_head == head
+                            and self._snapshot_store_key == snap_key):
+                        self._updated_at = now
+                        self._last_error = ""
+                        return
+
             h = Hive(self.dir)
             try:
                 cards = h.cards()
@@ -172,14 +279,15 @@ class ReadCache:
             # 1a) store 模式：运行时状态以 store 为准（**仅在 store 有有效租约时**）
             #     规则与 hive.overlay_store_state 共用一份实现：没有租约就退回
             #     Git 卡面，否则 Git 侧 close/land 的终态会被陈旧 store 翻回去。
-            if claim_backend() == "store":
-                store = local_store()
-                if store is not None:
+            if store is not None:
+                if snap is not None:
+                    # T-1061：一次只读事务取全量快照再按 tid O(1) 查；
+                    # 位点没前进直接复用内存快照（空闲 tick 零表读取）。
                     for tid in list(cards):
                         if isinstance(cards.get(tid), dict):
-                            cards[tid] = overlay_store_state(cards[tid], store)
+                            cards[tid] = overlay_store_state(cards[tid], snap)
                     for tid in cards:
-                        claim = store.claim_info(tid)
+                        claim = snap.claim_info(tid)
                         if claim:
                             claim = dict(claim)
                             claim["agent"] = claim.get("owner") or ""
@@ -191,7 +299,7 @@ class ReadCache:
                             claim["lease_until"] = lease_until_iso(
                                 claim.get("lease_until"))
                             claims[tid] = claim
-                        res = store.result_info(tid)
+                        res = snap.result_info(tid)
                         if res:
                             body = res.get("payload") if isinstance(res.get("payload"), dict) else {}
                             out = dict(body) if body else {}
@@ -212,6 +320,33 @@ class ReadCache:
                     results[p.stem] = data
 
             # 2) 在飞卡才查 claim/res/status 分支（通常几十张，不是几百张）
+            #    先用一次 git cat-file --batch 预热在飞卡的 status ref（T-1061）：
+            #    不预热的话每张在飞卡各起一个 git show，523 卡里 111 张在飞卡
+            #    实测 5s+，是批量 store 读之后 refresh 的主要剩余开销。
+            flight = {tid: c for tid, c in cards.items()
+                      if c.get("state") in _CACHE_STATES or c.get("owner")}
+            if flight:
+                try:
+                    have = existing_ref_tids(h.dir, "status")
+                    merged = dict(getattr(h, "_ref_cache", None) or {})
+                    to_batch: list[str] = []
+                    for tid, card in flight.items():
+                        spec = status_prime_specs({tid: card}, kinds=("status",))
+                        spec = spec[0] if spec else ""
+                        if not spec:
+                            continue
+                        if have is not None and tid not in have:
+                            merged[spec] = None   # 不存在的 ref 直接记缺失，零子进程
+                        else:
+                            to_batch.append(spec)
+                    if to_batch:
+                        batch = read_ref_files_batch(h.dir, to_batch)
+                        if batch:
+                            merged.update(batch)
+                    if merged or to_batch:
+                        h._ref_cache = merged
+                except Exception:  # noqa: BLE001 批量只是加速器，失败逐卡回退
+                    pass
             for tid, card in cards.items():
                 state = card.get("state")
                 if state not in _CACHE_STATES and not card.get("owner"):
@@ -245,6 +380,9 @@ class ReadCache:
                 self._statuses = statuses
                 self._rows = rows
                 self._row_index = row_index
+                self._snapshot_head = head
+                self._snapshot_store_key = snap_key
+                self._snapshot_valid = True
                 self._updated_at = now
                 self._last_error = ""
         finally:

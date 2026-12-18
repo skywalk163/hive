@@ -449,6 +449,79 @@ class Store:
                                    (str(tid),)).fetchone()
             return self._result_row(row) if row else None
 
+    # -- 批量读快照（T-1061 / 卡号 T-1066 的验收对象） --------------------- #
+    # 背景：mcp_cache.refresh() 的 store 分支原先对每张卡逐次调
+    # claim_info()/result_info()/task()，500+ 卡就是 1500+ 次 execute；
+    # 连接 isolation_level=None（autocommit），每次都是独立的语句往返，
+    # 实测一次 refresh 120s 都没跑完。这里把逐行读改成「一次只读事务取全表」，
+    # 与 ingest_cards 的批量提交（18s → 66ms）是同一套思路的另一半。
+    #
+    # BEGIN（DEFERRED）而不是 BEGIN IMMEDIATE：只读快照不抢写锁；同一事务里
+    # 的多条 SELECT 在 WAL 下共享同一个读视图，保证 tasks/claims/results 三表
+    # 互相一致（不会出现 claim 来自 seq=N、result 来自 seq=N+1 的撕裂）。
+
+    def _read_rows_tx(self, sql: str) -> list:
+        """在显式只读事务里执行一条 SELECT 并返回全部行。"""
+        self._db.execute("BEGIN")
+        try:
+            rows = self._db.execute(sql).fetchall()
+        except Exception:
+            try:
+                self._db.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            raise
+        self._db.execute("COMMIT")
+        return rows
+
+    def tasks_snapshot(self) -> dict[str, dict]:
+        """一次只读事务取全表 tasks，返回 {id: task}。"""
+        with self._lock:
+            rows = self._read_rows_tx("SELECT * FROM tasks ORDER BY id")
+        return {str(r["id"]): self._task_row(r) for r in rows}
+
+    def claims_snapshot(self) -> dict[str, dict]:
+        """一次只读事务取全表 claims，返回 {task_id: claim}。"""
+        with self._lock:
+            rows = self._read_rows_tx("SELECT * FROM claims")
+        return {str(r["task_id"]): self._claim_row(r) for r in rows}
+
+    def results_snapshot(self) -> dict[str, dict]:
+        """一次只读事务取全表 results，返回 {task_id: result}。"""
+        with self._lock:
+            rows = self._read_rows_tx("SELECT * FROM results")
+        return {str(r["task_id"]): self._result_row(r) for r in rows}
+
+    def read_snapshot(self) -> dict[str, dict]:
+        """**单一只读事务**内取 tasks/claims/results 三张表的全量一致快照。
+
+        返回 ``{"tasks": {...}, "claims": {...}, "results": {...}}``。
+        mcp_cache.ReadCache 用它替代逐卡 claim_info/result_info 往返；
+        结果行转换复用 _task_row/_claim_row/_result_row，字段口径与逐卡读
+        逐字段一致。
+        """
+        with self._lock:
+            self._db.execute("BEGIN")
+            try:
+                task_rows = self._db.execute(
+                    "SELECT * FROM tasks ORDER BY id").fetchall()
+                claim_rows = self._db.execute("SELECT * FROM claims").fetchall()
+                result_rows = self._db.execute("SELECT * FROM results").fetchall()
+            except Exception:
+                try:
+                    self._db.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
+                raise
+            self._db.execute("COMMIT")
+        return {
+            "tasks": {str(r["id"]): self._task_row(r) for r in task_rows},
+            "claims": {str(r["task_id"]): self._claim_row(r)
+                       for r in claim_rows},
+            "results": {str(r["task_id"]): self._result_row(r)
+                        for r in result_rows},
+        }
+
     def pending_results(self, limit: int = 100) -> list[dict]:
         with self._lock:
             rows = self._db.execute(
