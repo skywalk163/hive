@@ -1,0 +1,42 @@
+{
+  "task": "T-1033",
+  "agent": "raccoon-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1033",
+  "base": "main",
+  "head": "fde55b5045b5359da8766f1cab66d79ac8d57a95",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T10:42:55+08:00",
+  "finished_at": "2026-12-18T04:41:14+00:00",
+  "duration_s": 7099.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_subprocess_facade.py tests/unit/test_light_re_alias_fallback.py",
+      "code": 0,
+      "tail": [
+        "0.18s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_is_narrow_and_keeps_host_priority",
+        "0.17s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_enforces_pure_light_magic",
+        "",
+        "(5 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "9 passed, 3 skipped in 106.46s (0:01:46)"
+      ]
+    }
+  ],
+  "summary": "# T-1033 回报\n\n- 完成：新增 `stdlib/subprocess.light`（纯光明、零导入、LF），导出 `PIPE`/`STDOUT`/`Popen`，解除原生腿 `导入 subprocess` 的 `NativeImportError`；`src/mcp客户端.light` 的 subprocess 阻塞已消。\n- 实现/差异摘要：原生腿唯一的进程内建是 `执行命令`→C `system()`（无 fork/exec+pipe、无句柄），故门面是**批量采集**而非活管道：Popen **构造即执行**，stdout/stderr 经 shell 重定向落临时文件后整段读回内存，流只做内存游标。Popen 提供 stdin/stdout/stderr/returncode/pid、`wait(超时)`/`poll()`/`communicate()`/`terminate()`/`kill()`；流提供 `readline`/`readlines`/`取文本(n)`/`全部文本()`/`剩余文本()`。退出码：POSIX 按 wait status 解码（正常退出取高 8 位，被信号杀死返回负信号号），Windows 直取。\n- 与 `外部命令`（门面-新06）边界：`subprocess` = 进程对象+流+退出码；`外部命令` = 一次性便捷函数（结果字典/管道串联/后台句柄）。两者共用同一组缺失内建（fork+execvp/posix_spawn、pipe(2)/CreatePipe、句柄 read/write、waitpid 带超时、kill/TerminateProcess），建议后续统一在这组内建上实现。\n- 修改文件：`stdlib/subprocess.light`、`tests/unit/test_native_subprocess_facade.py`（均 LF；无 paths 外改动）。\n- 自检（本机 Linux 无 clang，原生三用例 skip）：`9 passed, 3 skipped`；`192.168.0.88`（FreeBSD 15.1 / clang 19.1.7，带真实原生腿）：`12 passed in 168.69s`。\n- 探针实测（原生 vs Python 腿逐项一致）：PIPE=-1/STDOUT=-2；子进程 `print(1)`+`print(2,file=sys.stderr)` 合流 `1|2|`、分列 `1|`/`2|`；exit 3 → wait/poll/returncode=3；readlines 2 行；SIGTERM → `-15`。原生专有：`输入文本` 喂整段 stdin 得 `ABC`；`取文本(2)`=`12`；命令不存在 rc=127 且 shell 诊断如实保留在合流输出。\n- 复测 `lightharness/src/mcp客户端.light`（不改它，拷到 light 仓编译）：`subprocess`/`threading` 阻塞均已解除，编译推进到 `NativeImportError: 模块 '工具' 未找到`（lightharness 模块不在 light 仓搜索路径，属其它卡范围）。\n- 未能对齐/阻塞（如实）：① 活管道会话（MCP stdio / LSP）仍做不到，需 runtime 补上面那组内建；② `.stdin` 恒为 空（批量模式写不了已启动子进程），整段输入用第 9 形参 `输入文本`，`communicate(输入)` 非空即抛；③ 原生 codegen 把 `read`/`write`/`close` 当文件句柄内建截走（`src/llvm/codegen_typed.py:3154-3192`），流读取 API 只能叫 `取文本`/`全部文本`，Python 的 `.read()/.write()/.close()` 在原生腿不可用；④ 类构造的关键字实参按**出现顺序**绑定（不按形参名），消费方须按 构造 形参顺序传；⑤ 环境/逐子进程 env、`wait(超时)` 抛 运行时错误；⑥ `pid` 恒 -1；输出按 UTF-8 读回，非 UTF-8 子进程输出会失真。\n- 推送远端：由 hive submit 推 origin / gitcode / gitea / github（branch `task/T-1033`）。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/subprocess.light",
+    "tests/unit/test_native_subprocess_facade.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/subprocess.light",
+    "tests/unit/test_native_subprocess_facade.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fcb2de0c25b14e8da89ac431edb3d943"
+}
