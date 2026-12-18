@@ -1,0 +1,43 @@
+{
+  "task": "T-1062",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1062",
+  "base": "main",
+  "head": "603eadd466ee862fa284a7a4ee220467d07823e9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T17:03:37+08:00",
+  "finished_at": "2026-12-18T17:19:27+08:00",
+  "duration_s": 951.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_streak_cadence.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 0.53s"
+      ]
+    }
+  ],
+  "summary": "# T-1062 完成汇报 · W-3 连续N夜正确模式（每日自动证据 + 到期汇总短卡，不发跨天卡）\n\n## 做了什么\n- 仅改任务卡允许的 4 个路径：`scripts/check_streak.py`（新增）、`beacon/report.py`、`tests/test_streak_cadence.py`（新增）、`docs/runbook.md`。\n- `scripts/check_streak.py`：\n  - 每日轻检查：读 `reports/night-*` 日历连续性/误拆率/幂等（全部复用 `verify_streak.py` 口径，不另造），输出数据根 `streak_status.json`（`streak`、`target_nights`、`achieved`、`ok`、`streak_dates`、`broken_at`、`gaps`、`missing_dates`、`misdecompose_rate`、`idempotency`、`excluded_synthetic`、`reasons`、`aggregate_command`/`aggregate_card_hint`）。\n  - 合成夜剔除：目录名或 `verify_nogateway.json`/`run_night.json`/`preflight.json` 带 `synthetic/fake/mock/fixture/example` 标记一律不计入连续达标并留痕 `excluded_synthetic`。\n  - 不阻塞：`run_check` 永不抛出；内部异常/缺口只写 `alerts.jsonl`（「连续值守每日检查失败」/「连续值守出现缺口日期」）与审计，保留旧 `streak_status.json` 不回滚夜跑。\n  - CLI：`python scripts/check_streak.py reports [--nights N] [--data-root D] [--json]`；rc=0 检查完成并落盘，rc=1 检查自身异常。\n- `beacon/report.py`：\n  - 晨报顶部新增「连续值守：X/N 夜」一行（数据来自 `streak_status.json`，Markdown 与纯文本摘要均支持；无 status 时不凭空加行）。\n  - `write_daily` 落晨报时自动追加一次 `check_streak` 轻检查刷新数据根 `streak_status.json`（best-effort：异常只写审计 `report.streak_check_failed`、回退旧状态文件，不阻断晨报/夜跑）。\n- `docs/runbook.md`：新增第 8 章「连续 N 夜正确模式」：每日自动证据、streak_status 字段表、合成夜剔除、晨报行、到期汇总短卡模式（`python scripts/verify_streak.py reports --nights N --json` rc=0 收口）、明确不发 lease>1 天跨天卡/不人工守 3 天，以及截至 2026-12-18 仅 1 夜真产物、12-19/12-20 待自动产出的如实进度。\n- `tests/test_streak_cadence.py`：7 用例覆盖逐日追加 1→2→3 与达标提示、缺口检测（12-15/12-17 断链+missing_dates+告警）、晨报行 2/3→3/3、到期汇总命令 + `verify_streak` 子进程 rc=0 + check_streak CLI、反证（目录名/synthetic 产物合成夜被剔除；同目录 verify_streak 会数成 4 夜）、检查失败告警不抛且保留旧状态、晨报不被检查异常阻断。\n\n## 验证\n- `python -m pytest -q tests/test_streak_cadence.py` → **7 passed**。\n- 关联回归：`test_streak_cadence + test_streak + test_streak_live + test_report + test_orchestrator` → **67 passed, 4 failed**（4 个失败在基线 main 上同样存在，属既有自动批准问题，与本卡无关）。\n\n## 没做 / 风险\n- 未改 `scripts/run_night.sh`（不在允许路径）：每日自动追加的接线点放在 `beacon/report.py::write_daily`（夜跑编排落晨报时自动触发）；由于 run_night.sh 在 python 退出后才归档 `night-<date>/`，落晨报瞬间看到的夜链不含「正在归档的当夜」，所以 runbook 同时给出归档后追加命令 `python scripts/check_streak.py <DATA_ROOT>/reports`（后续 W-4 观察脚本/调度器调用即可刷新到当夜）；这一天滞后已写进 runbook 与 summary，不伪造。\n- 当前仓库只有 12-18 一夜真产物（未入库合成），未伪造 12-19/12-20；到期汇总卡未自动发（按要求由人/total lead 决定）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/check_streak.py",
+    "beacon/report.py",
+    "tests/test_streak_cadence.py",
+    "docs/runbook.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/report.py",
+    "docs/runbook.md",
+    "scripts/check_streak.py",
+    "tests/test_streak_cadence.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "29fbaf6346e242eab6c181db0ccb4b48"
+}
