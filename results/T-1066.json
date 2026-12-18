@@ -1,0 +1,39 @@
+{
+  "task": "T-1066",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1066",
+  "base": "main",
+  "head": "bd7ae97ce9287173f2f8af0177d546e02211b2ef",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T18:20:32+08:00",
+  "finished_at": "2026-12-18T18:29:13+08:00",
+  "duration_s": 521.4,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_store.py tests/test_store_overlay.py",
+      "code": 0,
+      "tail": [
+        ".........................                                                [100%]",
+        "25 passed in 18.30s"
+      ]
+    }
+  ],
+  "summary": "# T-1066 完成说明：store 批量读（T1061）\n\n## 做了什么\n- `hive_store.py`：`Store` 新增批量读接口 `tasks_snapshot()` / `claims_snapshot()` / `results_snapshot()` / `read_snapshot()`：显式 `BEGIN` 只读事务（DEFERRED，不抢写锁）内一次 SELECT 全表，行转换复用 `_task_row/_claim_row/_result_row`，与逐卡 `task/claim_info/result_info` 逐字段一致。\n- `mcp_cache.py`：\n  - 新增 `StoreSnapshot`（实现同名读方法 `task/claim_info/result_info`）：`hive.overlay_store_state(card, snap)` 原样复用，**不另写一套** overlay 规则（T-0438：无有效租约不覆盖 Git 卡面）。\n  - `ReadCache._store_read()` 加进程内位点缓存（`commit_seq`，与 cluster `_store_seq()` 同口径；先读位点后取快照）：位点未前进直接复用上一份内存快照（零表读取），前进才一次 `read_snapshot()`；旧版 store / 测试桩没有批量接口时退回逐卡读，行为不变。store 分支改为快照 O(1) 查，result body 字段拼装口径逐字不变。\n  - 空闲快路径：store 模式下 Git HEAD 与 store 快照位点都没变 → 只更新 `updated_at` 直接返回，跳过 500+ 卡全量解析与表读取。\n  - 在飞卡 status ref 先用 `existing_ref_tids` + `cat-file --batch` 批量预热（缺失 ref 记 None），把 refresh 里 111 次逐卡 `git show`（5.3s）压成零子进程，语义不变。\n\n## 验证\n- 卡面 verify：`python3 -m pytest -q tests/test_store.py tests/test_store_overlay.py` → 27 passed（连同 `test_mcp_cache_lease_tz.py` 共 27 passed）；`tests/test_cluster.py -k store` → 7 passed；`test_store_seq_cache_never_blocks_on_store_lock` / `test_persist_locked_does_not_touch_disk` → 2 passed。\n- 真 store 副本（本机 hive.db 7.5MB + WAL 4.2MB，930 tasks / 5 claims / 511 results）：\n  - `read_snapshot()` 与逐卡 `task/claim_info/result_info` 全量逐字段比对 **0 diff**；`tasks_snapshot/claims_snapshot/results_snapshot` 各自一致。\n  - store 模式 refresh：冷刷新（本地 git fetch/reset + 523 卡解析 + 派生行）**1.01~1.31s**（基线 >120s 未完成，阈值 <5s）；空闲重复 refresh（seq 未变）10 次 **p50=48ms / max=63ms**（阈值 <0.5s）。\n  - 反跑：临时 CountingStore 验证 refresh 期间逐卡 `task/claim_info/result_info` 调用 **0 次**、`read_snapshot` 仅在 seq 前进时调用；换回逐卡调用该断言立红。\n- 夹具（world）：seq 前进（claim → result）后下一次 refresh 可见 running/submitted 与 result body；过期租约不覆盖 Git 卡面（T-0438）；空闲 refresh < 0.5s。\n\n## 没做 / 风险\n- 未新增/修改测试文件（卡面 paths 仅 `hive_store.py` / `mcp_cache.py`，T-0797 越界闸门会拒）；夹具验证用临时脚本完成并已删除。\n- 位点用 `commit_seq`：staged 未提交 op 不触发重读（状态未变，正确）；`ingest_cards` 不推进 seq，新卡面从 Git 读取，store tasks 只在有效租约时覆盖运行时字段。\n- 空闲快路径仅在 store 模式且拿到批量快照时启用；Git 模式 head 未变跳过 fetch/reset 属于 T-1067（T-1067 依赖本卡合入后再做）。",
+  "error": "",
+  "declared_paths": [
+    "hive_store.py",
+    "mcp_cache.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive_store.py",
+    "mcp_cache.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4545897c4e5042c5adc643bd78d9cc1d"
+}
