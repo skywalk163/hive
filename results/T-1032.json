@@ -1,0 +1,42 @@
+{
+  "task": "T-1032",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1032",
+  "base": "main",
+  "head": "083c8708f8fc57a76450563f1c150632c588e3bd",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T10:14:03+08:00",
+  "finished_at": "2026-12-18T10:23:21+08:00",
+  "duration_s": 558.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_threading_facade.py tests/unit/test_light_re_alias_fallback.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_is_narrow_and_keeps_host_priority",
+        "0.01s call     tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_env_both_dir_names[light-merge]",
+        "",
+        "(9 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "10 passed in 17.11s"
+      ]
+    }
+  ],
+  "summary": "# T-1032 回报\n\n- 完成：新增 `stdlib/threading.light`（纯光明、零 Python 导入、LF），导出 `Lock` / `Thread` / `local`，替换原生腿 `threading` 缺门面阻塞。\n- Lock：实现 acquire(阻塞/超时，超时用 `_clock()` 单调时钟)/release/locked/已锁定/获取/释放 及原生 `使用 ... 为` 上下文协议 `__进入__`/`__退出__`；Thread：基于原生 `文件监控线程`/`等待线程` 实现 start/join/is_alive（中文别名 开始/等待）并保留 daemon 字段；local：最小属性存取（写入/更新/读取任意属性）。\n- 修改文件：`stdlib/threading.light`、`tests/unit/test_native_threading_facade.py`（均 LF）；未改卡外文件。\n- 验证：`unset LIGHT_MERGE; PATH=/Users/skywalk/py312/bin:$PATH LIGHT_CLANG=/tmp/hive954/clang-shim python3.12 -m pytest -q tests/unit/test_native_threading_facade.py tests/unit/test_light_re_alias_fallback.py` → `10 passed in 15.24s`。\n- 测试覆盖：非空壳/导出完整/零导入/LF；原生腿与转译腿（Python 真 threading）双腿对拍 Lock 的 acquire/非阻塞/超时/release/locked/上下文语义、local 属性更新读取、Thread start/join/is_alive 与参数化子线程执行写文件。\n- 受影响 lightharness 文件原生编译复测（不修改）：三者均不再报 `threading` 缺门面。`src/工具_路径安全.light` 推进到「未定义的段落：主目录」；`src/mcp客户端.light` 推进到 NativeImportError `'subprocess'`；`stdlib/代理运行时.light` 推进到 `大模型客户端` 导入 `'json'` 的 NativeImportError（均为其它卡范围）。\n- 未能对齐项/阻塞（如实）：原生 runtime 无原子 CAS/pthread_mutex/TLS/线程标识内建；Lock 字段检查-置位非原子，真正多线程同时抢占不能保证严格原子互斥（阻塞等待为 1ms 轮询，仅单线程语义/短临界区可用）；local 为进程内共享属性袋，无法按线程隔离；Thread 目标须为段函数值，原生 codegen 不支持 `己.方法` 绑定方法值，启动失败时抛 运行时错误，不静默降级为同步执行。\n- 推送远端：由 hive submit 推 origin / gitcode / gitea / github；commit sha 以 submit 输出为准（branch `task/T-1032`）。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/threading.light",
+    "tests/unit/test_native_threading_facade.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/threading.light",
+    "tests/unit/test_native_threading_facade.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8dd2dd8908624f78a91cb2b06d2fd971"
+}
