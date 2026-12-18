@@ -1,0 +1,43 @@
+{
+  "task": "T-1057",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1057",
+  "base": "main",
+  "head": "0175a6982066126f017d5d010e19d5fec31f2145",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T13:55:29+08:00",
+  "finished_at": "2026-12-18T14:03:00+08:00",
+  "duration_s": 451.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_builtin_slice_to_end.py tests/unit/test_light_re_alias_fallback.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_env_both_dir_names[light]",
+        "0.01s call     tests/unit/test_light_re_alias_fallback.py::test_this_dir_fallback_resolves_real_re_light",
+        "0.01s setup    tests/unit/test_native_builtin_slice_to_end.py::test_截取到末尾_无显式导入_原生与源码腿逐行一致",
+        "0.01s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_loaded_compiler_module[light]",
+        "10 passed in 34.20s"
+      ]
+    }
+  ],
+  "summary": "# T-1057 工作说明\n\n- 根因：`src/llvm/codegen_typed.py` 的 `_gen_typed_builtin` 缺少内置名 `截取到末尾` 分支，原生编译 `lightharness/src/包清单.light:95/99` 报 `NotImplementedError: 未定义的段落：截取到末尾`。\n- 修复：新增 `截取到末尾` 内建映射，取第 2 实参 i64 起始偏移后调用既有 `dv_substr(str, start, -1)`；`len < 0` 即取到末尾，负起始按 Python 切片归一，无需改 `runtime_typed.c`。\n- 修改文件：`src/llvm/codegen_typed.py`（+10 行，保持 LF）；新增 `tests/unit/test_native_builtin_slice_to_end.py`（LF）。未修改 paths 之外文件。\n- 新增测试：无显式导入的原生探针覆盖 ASCII/中文、偏移 0/中段/末尾/越界/负数、空串，原生腿与源码腿逐行一致；同探针回归 3 参 `截取` 与 `最后索引`；含源码守卫。\n- 验证命令：`$env:TMP='G:\\t'; $env:TEMP='G:\\t'; python -m pytest -q tests/unit/test_native_builtin_slice_to_end.py tests/unit/test_light_re_alias_fallback.py` → `10 passed in 24.09s`。\n- `lightharness/src/包清单.light` 复测（原生编译+运行，不改该文件）：`_t6b_native_helper.py` 返回 rc=0，产出可执行文件，运行 rc=0 无 stdout；`截取到末尾` 已消账，当前未推进到新的阻塞。\n- 未能对齐项/阻塞：无。风险：`dv_substr` 对非字符串/非 bytes 返回空串，与既有 `截取` 口径一致。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_builtin_slice_to_end.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "tests/unit/test_native_builtin_slice_to_end.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3eccd422ce3740cba3e45303688bdad7"
+}
