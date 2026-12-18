@@ -1,0 +1,42 @@
+{
+  "task": "T-1029",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1029",
+  "base": "main",
+  "head": "f68d6d003ebfb22d0191b78db22557189d1b37e8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T09:11:03+08:00",
+  "finished_at": "2026-12-18T09:17:50+08:00",
+  "duration_s": 407.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_random_facade.py tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 18.74s"
+      ]
+    }
+  ],
+  "summary": "# T-1029 交付说明：stdlib/随机.light 纯光明实现\n\n## 修改文件清单\n- `stdlib/随机.light`：从 decl 0 导出空壳补齐为纯光明实现（对齐 `light-merge/stdlib/随机.light`，24 个段落；导出 22 个接口，覆盖原 16 个导出并含 `随机0到1` 等，与 `stdlib/随机.py` 语义对齐）。\n- `tests/unit/test_native_random_facade.py`：新增门禁测试（非空壳、导出面、原生探针两腿对拍、复测 `src/会话存储.light`）。\n\n## 实现/差异摘要\n- 核心随机数：`随机种子`/`随机整数`/`随机浮点`/`随机选择`/`随机洗牌`/`随机抽样`/`随机范围`/`正态分布`/`随机UUID` 等全部以纯光明段落实现，底层使用原生内建 `随机数`/`随机位`/`播种随机种子`。\n- 消费方接口：`安全随机令牌`（`src/会话存储.light`、`src/认证.light`）与 `随机整数`（`src/遥测.light`）均已实现。\n- 原生能力边界（沿用 light-merge 头注，如实声明）：`随机字节`/`随机密码`/`安全随机*` 的随机位来自 MT19937（`dv_random`），无 OS 级安全熵，与 Python `secrets` 不逐位对拍；安全前缀仅作 API 对齐，不承诺密码学安全；`随机位` 上限 63 位。\n- `stdlib/随机.py` 未修改；源码腿语义不变。\n\n## 自检命令输出\n- `LIGHT_MERGE=/Users/skywalk/dswork/light-merge LIGHT_CLANG=/tmp/hive954/clang-shim python3.12 -m pytest -q -o addopts=\"\" tests/unit/test_native_random_facade.py tests/unit/test_native_facade_convention.py`\n  → `8 passed in 17.92s`\n- 原生探针（`随机种子(12345)` → `随机整数(1,100)`×3 + `安全随机令牌()`）：`rc=0`，输出 `54,94,2,64`；与 Python `random.seed(12345)` 的 `54 94 2` 一致。\n- `src/会话存储.light` 原生编译复测：`随机` 已不再触发 `decl 0 空壳`；编译推进到下一个阻塞 `线程`（`stdlib/线程.light` 仍是 decl 0 空壳，属门面-新01/T-1032）。\n\n## 未能对齐项/阻塞\n- 安全随机类接口无 OS 级熵源（原生运行时只有 MT19937），如业务需要密码学强度需另开卡补 runtime 编码/熵源内建。\n- `src/会话存储.light` 整体原生编译仍受 `线程` 空壳阻塞（非本卡范围）。\n\n## 推送远端\nmyrepo / origin / github（由 hive submit 推送）",
+  "error": "",
+  "declared_paths": [
+    "stdlib/随机.light",
+    "tests/unit/test_native_random_facade.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/随机.light",
+    "tests/unit/test_native_random_facade.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c75c057d093f48e2b1ee8bda8b86e39c"
+}
