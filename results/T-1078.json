@@ -1,0 +1,53 @@
+{
+  "task": "T-1078",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1078",
+  "base": "main",
+  "head": "754c7f1c75470c8c8d7d415d25995627259aa141",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T23:52:13+08:00",
+  "finished_at": "2026-12-18T23:55:24+08:00",
+  "duration_s": 191.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_data_policy.py",
+      "code": 0,
+      "tail": [
+        "44 passed in 0.72s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1078 数据分级与出网白名单（基础版）\n\n## 交付\n- `config/data_residency.yaml`（新增）：三级数据分类 `classes.public/internal/confidential`（0/1/2，confidential.egress=false 硬禁止）；`whitelist`：`gateway-8326`（内部网关 hosts：127.0.0.1:8326 / localhost:8326 / 192.168.1.5:8326 / host.docker.internal:8326，allows public/internal）+ 已审批 webhook 目标（`webhook-feishu-approved`、`webhook-wecom-approved`，精确 URL 匹配，approved: true，仅 public/internal）；`integration_points: webhook/daily_report/dashboard`。\n- `beacon/data_policy.py`（新增）：\n  - `check_egress(target, data_class, actor, *, config/config_path/root/log_file/audit/model)` → 返回 allow/deny、reason、data_class、脱敏 target、actor、whitelist_id、permission 摘要、audit_event。\n  - 规则优先级：数据分级硬约束 > 主体导出权限 > 出网白名单。confidential（含中文“机密/绝密/secret”）与未知分级一律拒绝（`confidential_egress_forbidden` / `unknown_data_class`），即使 config 被改成允许也硬拒；主体权限复用 T-1076 `permissions.can(actor, \"export\", resource)`（资源可带 org/team 做 ABAC；无 export 权限角色 member/viewer/lead 拒并产生 permission.denied + egress.denied）；白名单条目须 approved=true、allows 含该分级、命中 hosts/精确 URL/prefix，非白名单必拒 `target_not_whitelisted`。\n  - 审计：白名单内允许 100% 写 `egress.allowed`，全部违规 100% 写 `egress.denied` 到 beacon.log（经 log.audit）；target URL 去 query、末段疑似密钥掩码，meta 敏感键（token/secret/password/key 等）与长随机串 `***`，返回值同样脱敏，不泄漏 token/secret。\n  - 配置校验 `validate_data_residency_config/load_data_residency_config`：classes 必须三级齐全、confidential.egress 必须 false、白名单条目必须 approved=true 且不得允许 confidential、须有 hosts/urls/prefixes；缺失/空/非法回退内置安全默认（8326 网关仅 public/internal，confidential 仍拒）不抛异常。\n  - 预留接入点 `guard_webhook / guard_report_export / guard_dashboard_push` 与 `INTEGRATION_POINTS` 均委托同一 `check_egress`（本卡未改 webhook/日报/看板模块）；`is_egress_allowed` 布尔快捷方式。\n- `tests/test_data_policy.py`（新增，44 用例）：repo 配置三级分类与白名单校验、4 种坏配置/缺失文件安全回退、中英文分级别名；confidential × 4 目标 × 3 有权限角色（reviewer/finance/owner）全部拒且 0 allow、中文别名拒、config 声称允许仍硬拒；白名单内 gateway/localhost/192.168.1.5/飞书/企微 7 场景允许且 100% 写 egress.allowed、dict host/port 目标；错端口/未审批 host/换 hook token 的 webhook/外网目标全部拒且审计；未知分级 fail-closed；member/viewer/lead 无 export 权限拒（permission.denied+egress.denied）、跨组织 ABAC 拒、str id（alice）解析；违规审计脱敏（token/query key/password/长串/URL 末段均不落明文且返回值脱敏）；6 类违规 100% 落 egress.denied；三个预留接入点委托 check_egress；反证：monkeypatch `_must_deny_class` 返回 False 且白名单放开 confidential 后机密外发不变量必红。\n\n## 验证\n- `python -m pytest -q tests/test_data_policy.py` → 44 passed。\n- 全量回归（macOS 本机 py311）：`739 passed / 7 failed / 9 skipped`（= T-1077 后 695+44，无新增失败；7 failed 为 macOS 既有基线失败）。\n- 注：Windows 真机回归本机无法执行，待真机复核。",
+  "error": "",
+  "declared_paths": [
+    "config/data_residency.yaml",
+    "beacon/data_policy.py",
+    "tests/test_data_policy.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/data_policy.py",
+    "config/data_residency.yaml",
+    "tests/test_data_policy.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "config/data_residency.yaml",
+      "beacon/data_policy.py"
+    ],
+    "removed": [],
+    "at": "2026-12-18T23:55:27+08:00",
+    "by": "doubao-mac"
+  },
+  "lease_id": "5582c2dce62041b99836444527202074"
+}
