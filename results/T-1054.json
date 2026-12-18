@@ -1,0 +1,44 @@
+{
+  "task": "T-1054",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1054",
+  "base": "main",
+  "head": "1540bed0a7deeea2e5de2d4b9177e74bb7894b8f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T13:25:25+08:00",
+  "finished_at": "2026-12-18T14:06:15+08:00",
+  "duration_s": 2450.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_process_pipe.py tests/unit/test_light_re_alias_fallback.py",
+      "code": 0,
+      "tail": [
+        "0.02s call     tests/unit/test_native_process_pipe.py::Test源码级守::test_codegen_声明并分派原生进程内建",
+        "0.01s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_loaded_compiler_module[light-merge]",
+        "0.01s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_loaded_compiler_module[custom-compiler-name]",
+        "0.01s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_enforces_pure_light_magic",
+        "10 passed, 5 skipped in 16.09s"
+      ]
+    }
+  ],
+  "summary": "# T-1054 完成回报\n\n- commit sha：由 hive_submit 生成（见提交结果）\n- 修改文件清单：\n  - `src/llvm/codegen_typed.py`\n  - `src/llvm/runtime_typed.c`\n  - `tests/unit/test_native_process_pipe.py`（新增）\n\n## 内建/ABI 摘要\n\n- 新增原生进程/管道/流句柄内建（全部 `LightValue*` 出参，统一 `_call_dv_func` ABI）：\n  - `启动进程/process_spawn/spawn_process`：argv 列表 + stdin/stdout/stderr 模式（1=PIPE、2=STDOUT 合流）+ cwd + env dict + text 标志；\n  - `进程流/process_stream`、`进程标识/process_pid`、`进程等候/process_wait`、`进程轮询/process_poll`、`进程终止/process_terminate/process_kill`；\n  - `创建管道/pipe_create` 返回 [读端, 写端]；`流写入/流读取/流读一行/流关闭/流刷新/流已结束` 暴露管道读写；\n  - 注意：中文名避开「进程等待」——词法器会把「等待」当异步关键字切开，故用「进程等候」。\n- 句柄生命周期：新类型 `DV_LV_PROCESS=29` / `DV_LV_STREAM=30`，底层对象登记在全局表，进程生命周期内不回收本体；`close` 关闭底层 OS 句柄并置 eof，避免值拷贝/临时槽释放造成悬空。\n- `read/write/close/readline` 方法名不变：`dv_file_write/read/close/readline` 按 `LightValue.type` 分派 FILE* 与流句柄，既有文件句柄语义不回归。\n- POSIX：fork + pipe + dup2 + execvp/execve，真实 pid，waitpid(WNOHANG + 轮询) 支持超时；信号退出按 Python 口径返回负信号号。Windows：CreatePipe + CreateProcessW（UTF-8→UTF-16 命令/环境/工作目录），WaitForSingleObject 超时，GetExitCodeProcess，TerminateProcess；双平台实现均在码。\n- 流式读取：`poll/PeekNamedPipe` 最多等 5s 收第一批数据，`readline` 逐字节读至换行/EOF，CRLF/CR 归一为 LF，支持边跑边读；超时返回空串，不永久挂起。\n- 失败路径不伪造 pid/退出码：spawn 失败返回 127，wait 超时返回 null。\n\n## 自检命令输出\n\n- 本机 Windows：`python -m pytest -q -o addopts='' tests/unit/test_native_process_pipe.py tests/unit/test_light_re_alias_fallback.py`\n  → `10 passed, 5 skipped`。5 条真跑用例如实 skip：本机无 MSVC/SDK 头文件（`stdio.h` 缺失），有 clang 也不能编译 runtime。\n- 远端 FreeBSD 15.1（`tools/remote_ci.py --repo <worktree> --tag T1054-native4 --jobs 0 --no-addopts -- tests/unit/test_native_process_pipe.py tests/unit/test_light_re_alias_fallback.py tests/unit/test_native_file_readline.py tests/unit/test_native_compare_logic.py`）\n  → `25 passed, 2 skipped`，远端负载 11.64/12 vCPU（可复现区间）。\n- 覆盖：真实 pid/stdout+stderr 分流/exit code、stdin 管道交互写入、wait(50ms) 超时返回空并可 kill 回收、POSIX 信号退出码 -15、文件 readline/read 不回归、源码级双路径守。\n- 回归：`test_native_file_readline.py` / `test_native_compare_logic.py` / `test_light_re_alias_fallback.py` 在远端全绿（2 skipped 为平台相关 skip）。\n- 环境说明：任务卡要求 `TMP=G:\\t; TEMP=G:\\t`，本机无 G: 盘，改用工作区目录 `C:/dswork/.pytest_tmp_t1054`；远端 FreeBSD 用其原生 /tmp。\n\n## 未能对齐项/阻塞\n\n- 本机 Windows 缺 MSVC/SDK 头文件，Windows 路径有完整 CreatePipe/CreateProcessW 实现但**未在本机实跑验证**，已按平台能力 skip 并在测试回报中说明；Windows 路径需在有 MSVC 的机器复验。\n- 当前 worktree 只配置了 `origin`（http://192.168.1.5:3000/skywalk/light）；gitcode/gitea/github 三个远端未配置，无法从本卡 pushing，未伪造成功记录。\n\n## 推送远端\n\n- origin：由 hive_submit 推送 task/T-1054 分支（其余三个远端未配置）。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_process_pipe.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_process_pipe.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7c16fcb631a74e7ab7ff9447bba27f86"
+}
