@@ -1,0 +1,50 @@
+{
+  "task": "T-1076",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1076",
+  "base": "main",
+  "head": "09c06aece60796be028fad05edd64bc074d58d88",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T23:44:51+08:00",
+  "finished_at": "2026-12-18T23:46:57+08:00",
+  "duration_s": 126.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_permissions.py",
+      "code": 0,
+      "tail": [
+        "61 passed in 0.37s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1076 权限矩阵与决策点 can(actor, action, resource)\n\n## 交付\n- `beacon/permissions.py`（新增）：\n  - `ACTIONS` = 8 类动作（与 `beacon/org.py::VALID_ACTIONS` 同源）：add_goal / publish_draft / approve / dispatch / land / spend / export / read。\n  - `can(actor, action, resource=None, *, model=None, log_file=\"beacon.log\", audit=True, config_path=None)` 返回结构化决策 dict：`allow / decision(allow|deny) / reason / actor / role / position / org / team / action / resource / audit_event`。\n  - RBAC：岗位→角色→动作白名单读 `config/org.yaml`（经 `org.load_org_config()` 热加载）；actor 支持 str(id) 或 dict，缺省 org/team/position/role 按 members/默认值补齐；未知动作/未知角色恒拒。\n  - ABAC：资源带 org 时必须与 actor.org 一致（跨组织恒拒，含 owner）；资源带 team 时仅 admin 角色（owner）可在同组织内跨团队，其余岗位跨团队拒；资源无租户字段时仅做 RBAC。\n  - 越权拒绝 100% 写审计 `permission.denied`：先经 `_scrub` 对 URL 去 query/末段密钥、敏感键值掩码，再走 `beacon/log.py::audit` 兜底脱敏；actor 归一化不保留额外 token 字段。\n  - `matrix()` 导出角色→动作表；`is_allowed()/explain()` 快捷入口；`cli_decision = console_decision = can`（CLI/控制台共用同一函数对象，后续卡接入时决策 diff 为空）。\n- `tests/test_permissions.py`（新增，61 用例）：\n  - 6 岗位 × 8 动作 = 48 格逐格正反例（允许格不写审计、拒绝格每次各落 1 条 `permission.denied`）；\n  - 角色矩阵与 config 核对、未知角色 8 动作全拒且全审计、未知动作拒+审计、成员 id（alice）解析、ABAC 跨组织恒拒（6 岗位）、跨团队仅 admin、无租户资源仅 RBAC；\n  - 审计脱敏：token/飞书 webhook 路径 token/企微 query key/password/长随机串均不落明文；\n  - CLI/控制台同源同决策、`is_allowed` 与 `can.allow` 一致；\n  - 反证：给 viewer 放开 `land` 一格后独立检查器必红；去掉 finance 的 `spend` 也必红。\n\n## 验证\n- `python -m pytest -q tests/test_permissions.py` → 61 passed。\n- 全量回归（macOS 本机 py311）：`671 passed / 7 failed / 9 skipped`（= T-1075 后 610+61，无新增失败；7 failed 为 macOS 既有基线失败）。\n- 注：Windows 真机回归本机无法执行，待真机复核。",
+  "error": "",
+  "declared_paths": [
+    "beacon/permissions.py",
+    "tests/test_permissions.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/permissions.py",
+    "tests/test_permissions.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "beacon/permissions.py"
+    ],
+    "removed": [],
+    "at": "2026-12-18T23:46:58+08:00",
+    "by": "doubao-mac"
+  },
+  "lease_id": "7f05cd5142f0438cb5c4975fb59640dd"
+}
