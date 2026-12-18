@@ -1,0 +1,49 @@
+{
+  "task": "T-1079",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1079",
+  "base": "main",
+  "head": "bc3726c3d26b62956d26db53dd35bcf302d7022d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T07:50:54+08:00",
+  "finished_at": "2026-12-19T07:56:24+08:00",
+  "duration_s": 330.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_registry.py",
+      "code": 0,
+      "tail": [
+        "16 passed in 0.28s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1079 V11/P1-3 Agent 身份绑定与动态能力注册表\n\n## 交付\n- `beacon/registry.py`（新增）：\n  - `load_live_agents()` 实时读取 hive `agents/*.json`（name/host/mode/abilities/capabilities/repos），支持显式 hive_dir、`BEACON_HIVE_DIR`/`HIVE_DIR`、主仓兄弟目录及 git worktree 主线定位；\n  - `load_snapshot()` 读取 `config/agents.csv` 快照；`reconcile()` 输出对账报告：一致时 `ok=True, drift=[]`；缺/多 agent 或字段（host/mode/abilities/capabilities/repos）不一致时 `ok=False` 且 `drift` 逐项列出 live/snapshot 差异（abilities 多一项必红）；`format_reconcile_report()` 人读报告；\n  - `sync_snapshot()` 把实时源写回快照（保留既有行顺序、新增按名排序）；已将 `config/agents.csv` 同步为当前 hive 26 个 agent（对账 `drift=[]`）；\n  - 身份绑定：`load_bindings()` 读 `config/agent_bindings.yaml`（defaults + bindings），`resolve_agent(name)` 返回 `{name, host, org, team, position, role, capabilities, repos, ...}`，role 从 `config/org.yaml` 岗位映射推导（lead→operator）；无绑定返回 `None`；`is_bound()`/`bound_agents()`；\n  - CLI：`python -m beacon.registry check|sync|resolve <name>|bindings`。\n- `config/agent_bindings.yaml`（新增）：26 个 agent 绑定 org=default/team=default/position=lead（operator，具备 dispatch 权限）；无绑定 agent 不得接单。\n- `beacon/dispatcher.py`：\n  - 新增 `check_dispatch_agent(agent, draft)`：agent 必须已绑定身份，再调用 `permissions.can(actor, \"dispatch\", resource)`（单一决策点）；未绑定返 `decision=deny, reason=agent_unbound` 并写 `dispatch.denied` 脱敏审计；越权由 can() 拒并写 `permission.denied` + 派活侧 `dispatch.denied` 审计；公共池 agent=None 维持原行为；\n  - `publish_card()` / `dispatch()` 接入校验：拒绝时返回 `status=denied` 且不调用 hive 发布命令；决策 dict 与 `permissions.can`/`cli_decision`/`console_decision` 逐字段一致（diff 为空）。\n- `tests/test_registry.py`（新增）：实时源/快照对账（一致 drift=[]、篡改 abilities 必红、缺/多 agent）、同步往返、仓库快照与实时源一致、绑定解析（live/快照回落/未绑定 None）、派活正反例（未绑定拒、viewer 无 dispatch 拒、lead 放行）、拒绝 100% 落审计且脱敏、与 CLI/控制台同一 can 决策 diff 为空、反证（故意放行未绑定必红）。\n\n## 验收\n- `python -m pytest -q tests/test_registry.py tests/test_dispatcher.py tests/test_permissions.py` → 92 passed。\n- 全量：754 passed, 9 skipped, 8 failed（均为既有 scheduler/run_night 脚本环境类基线红，与本卡无关）。",
+  "error": "",
+  "declared_paths": [
+    "beacon/registry.py",
+    "config/agents.csv",
+    "config/agent_bindings.yaml",
+    "beacon/dispatcher.py",
+    "beacon/permissions.py",
+    "tests/test_registry.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/dispatcher.py",
+    "config/agents.csv",
+    "beacon/registry.py",
+    "config/agent_bindings.yaml",
+    "tests/test_registry.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "aebc82ecd00a44aab8746587f88bc56f"
+}
