@@ -1,0 +1,38 @@
+{
+  "task": "T-1069",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1069",
+  "base": "main",
+  "head": "e9202dc0c5cbdd9ab1687a961a8f3cfaf3c58963",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T19:27:20+08:00",
+  "finished_at": "2026-12-18T19:44:55+08:00",
+  "duration_s": 1055.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_orchestrator.py",
+      "code": 0,
+      "tail": [
+        "....................                                                     [100%]",
+        "20 passed in 4.57s"
+      ]
+    }
+  ],
+  "summary": "# T-1069 交卡摘要 —— F-3 修 orchestrator 4 个基线红\n\n## 结论\n\n4 条红**全部是旧测试期望没跟上 T-1052 质量门禁的新语义**，不是生产缺陷：\n`beacon/orchestrator.py` 一行未改（无生产 bug 证据），只改 `tests/test_orchestrator.py`\n（+56 / −21）。没有放宽断言（无 `>=0` 之类），没有关质量门禁（未设\n`BEACON_DECOMPOSE_QUALITY=0`），`auto_decompose.py` / `decomposer.py` 未动。\n\n## 根因（复现证据）\n\n假计划第 2 张（`_plan_two_low_risk()`）`paths: [\"tests/test_config.py\"]`，而本仓\n`tests/test_config.py` 已存在。`auto_decompose.validate_paths()` 的\n`require_new_test_files`（默认开）把它判成 `existing_test_path_collision`，\n`process()` 走误拆自愈 → `approval: auto_publish → need_approval`、计入 `healed`。\n\n现场（临时目录真跑 `run_once`，非猜测）：\n\n```\nauto_published = [D-0001]        # docs/a.md，低风险直发\nhealed         = [D-0002 reasons=[\"existing_test_path_collision\"] previous_approval=\"auto_publish\"]\nmisdecompose_stats = {healed:1, attempted:2, rate:0.5, target:0.05,\n                      formula:\"healed / (auto_published + escalated + healed)\"}\npublished      = [T-9501 ← D-0001]\nwatchdog.total = 1               # 在途只剩 1 张\nclosed         = [T-9501, T-9502]（results/ 里两张结果都在，收口与发卡解耦）\nstats          = {claimed:2, done:2, failed:0}\npending_approval = 1\nstate/quality_stats.json 落盘：auto_published=[D-0001]、healed=[D-0002]、rate=0.5\nD-0001 frontmatter approval=approved；D-0002 approval=need_approval\n```\n\n## 4 个用例的新断言（都反映新语义，且带质量佐证）\n\n1. `test_run_once_full_pipeline_and_provider_order`（主证）\n   - `auto_published == [D-0001]`、`healed == [D-0002]`，且显式断言\n     `reasons == [\"existing_test_path_collision\"]`、`previous_approval == \"auto_publish\"`；\n   - `misdecompose_stats` 整字典断言（healed=1 / attempted=2 / rate=0.5 /\n     target=`auto_dec_mod.TARGET_MISDECOMPOSE_RATE` / formula 原文）；\n   - `state/quality_stats.json` **落盘校验**：路径与 `approve[\"quality_state\"]` 一致，\n     内容含 `auto_published=[D-0001]`、`healed[0].draft_id=D-0002`、`rate=0.5`、`attempted=2`；\n   - 派活只发 T-9501（`draft_id=D-0001`），`pending_approval == 1`（dispatch 与 report 都查），\n     `--paths` 只有 `docs/a.md`；看门狗在途 `total == 1`；\n   - 收口仍是 T-9501/T-9502 两张（结果文件独立于发卡），日报「领 2 卡、完 2 张、失败 0 张」\n     不变；`state[\"published\"] == {\"D-0001\"}`（只登记直发成功的）；\n   - 前置断言：`tests/test_config.py` 必须存在——环境不同时是「明确报前提不成立」，\n     而不是莫名其妙变红。\n2. `test_run_once_rerun_is_idempotent`：首轮 `published==1` + `healed==[D-0002]`；\n   二轮 `auto_published==[] & healed==[]`（不重复自愈告警）、不重复发卡/收口。\n3. `test_run_night_loops_until_goal_done`：`published==1`、`closed==1`、\n   `stats=={claimed:1,done:1,failed:0}`、`new` 只 1 次（迭代次数/停止原因不变）。\n4. `test_manual_recover_then_continue_after_circuit_trip`：恢复后仍走门禁——\n   `published==1`、`runs[0].approve.healed==[D-0002]`、`runs[0].approve.misdecompose_rate==0.5`、\n   `closed==1`、`stats=={claimed:1,done:1,failed:0}`。\n\n## 回归输出（Windows win10，Python 3.14，TMP/TEMP=G:\\t）\n\n```\n$ python -m pytest -q tests/test_orchestrator.py     # verify 指令原样\n20 passed\n\n$ python -m pytest -q tests/\n583 passed, 1 skipped in 103.84s\n```\n\n- 基线对照：V10 后全量 579 passed / 4 failed / 1 skipped（584 收集），\n  现在 583 passed / 1 skipped / **0 failed**。\n- 唯一 skip 是 `tests/test_scheduled_run.py::test_run_night_script_alerts_when_preflight_fails`\n  （`@pytest.mark.skipif(not shutil.which(\"sh\"))`，要真 POSIX sh 跑 `run_night.sh`）。\n  本机命中 skip 的原因：PATH 里只有豆包 connector 垫片 `…\\connector_runtime\\shims\\sh.cmd`，\n  `shutil.which(\"sh\")` 为真但 `subprocess.run([\"sh\", ...])` 因 CreateProcess 不认 `.cmd`\n  直接 WinError 2；把该垫片目录从 PATH 剔除后它按设计跳过（与 V10 基线同状态）。\n  该用例与本次改动无交集（只测 `scripts/run_night.sh` 的预检告警），未改。\n\n## 未做 / 边界\n\n- 未改 `beacon/orchestrator.py`（best-effort / 幂等语义在测试注入场景下已确定性通过，\n  没有需要修的编排 bug）。\n- 未改 `tests/test_scheduled_run.py`（不在本卡允许路径内，且属 POSIX-only 环境问题）。\n- 未提交任何关质量门禁的开关，未降级断言口径。\n\n## 环境备注（给下一位 Windows 复跑者）\n\n1. `$env:TMP`/`$env:TEMP` 必须是短路径（本机 `G:\\t`），否则长路径用例 WinError 206。\n2. 跑全量前把 `…\\Doubao\\User Data\\Default\\connector_runtime\\shims` 从 PATH 剔除，\n   否则 `sh` 垫片会让 POSIX 用例「假装可跑」再 WinError 2（不是真红）。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_orchestrator.py",
+    "beacon/orchestrator.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_orchestrator.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "98d080d4624146868ada4d31832e0faf"
+}
