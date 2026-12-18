@@ -1,0 +1,43 @@
+{
+  "task": "T-1049",
+  "agent": "workbuddyai-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1049",
+  "base": "main",
+  "head": "eb180394701e727d6d74a197bd025734fe898122",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T13:29:20+08:00",
+  "finished_at": "2026-12-18T13:40:21+08:00",
+  "duration_s": 661.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_ledger_live.py",
+      "code": 0,
+      "tail": [
+        ".................                                                        [100%]",
+        "17 passed in 0.85s"
+      ]
+    }
+  ],
+  "summary": "# T-1049 完成汇报 · O-2 成本账本真接入\n\n## 做了什么\n- 仅修改任务卡允许的 4 个路径：`beacon/meter.py`、`beacon/ledger.py`、`beacon/cost_report.py`、`tests/test_ledger_live.py`。\n- `meter.py`：新增 `parse_usage` / `usage_to_turn` / `response_to_frame`，解析真实 8326 网关 OpenAI 兼容 usage（prompt_tokens/completion_tokens/total_tokens/prompt_tokens_details.cached_tokens，cached 从 prompt 扣除避免与 cache_read 重复计数）；缺测保留 None、无 token 字段抛 `MeterError`。\n- `ledger.py`：新增 `record_gateway_usage`（真实响应 usage → `card_usage`，带 model/agent/source/ts/memory_id/goal_id），`bind_card`/`record_usage` 向后兼容扩展 ts/model/agent/memory_id；`card_cost` 汇总 total_tokens/models；`summarize_by_agent` 同时聚合 frame + card_usage（同 session 不重复计），输出 token/费用/完成卡数/ROI。\n- `cost_report.py`：内置 `deepseek-chat` / `buddy/hy4flash-free` 单价，`BEACON_PRICE_TABLE` 支持 JSON 字符串或文件覆盖；带 model 的记账精确查价，缺单价 `cost=None` 展示「—」不猜数；晨报成本列增加「本夜 token/费用（元）」汇总，无账本时明确标「—」；`weekly_roi` 消费真实 card_usage + frame；新增 `write_weekly_report` 落 `weekly-<date>.md`，口径声明写进周报尾部（成本仅作运营参考，不作为考核唯一指标）。\n- `tests/test_ledger_live.py`：17 个用例覆盖真实形态 usage 采集、落账、env 覆盖单价、缺价降级、晨报成本列非空/无数据标「—」、周报聚合与落盘、summarize_by_agent 不重复计。\n\n## 实测与样例\n- 真实调用本机 8326 网关（`buddy/hy4flash-free`）返回 usage：prompt 63 / completion 123 / total 186；经新 API 生成脱敏三件样例：`.hive/samples/ledger.jsonl`（card_bind + card_usage）、`.hive/samples/daily.md`（「本夜 token：186 / 费用（元）：0.0000」非空成本列）、`.hive/samples/weekly-2026-12-18.md`（agent ROI 周报）。\n- `python -m pytest -q tests/test_ledger_live.py` → **17 passed in 0.44s**；`tests/test_ledger_live.py + tests/test_meter.py + tests/test_cost_report.py` → **51 passed**；全量 `tests` → **493 passed, 1 failed**（`tests/test_scheduled_run.py::test_run_night_script_alerts_when_preflight_fails` 为本机 Windows 环境 FileNotFoundError，与本卡改动无关）。\n\n## 遗留风险 / 需后续接线（因超出允许修改路径未动）\n- `beacon/llm_client.py` 的 `chat()` 仍只返回 content 并丢弃 response 的 `usage`；需在调用侧把完整响应交给 `ledger.record_gateway_usage`（或扩展 llm_client 暴露 usage）才能让夜跑自动捕获每次分解用量——受允许路径限制本轮未改该文件。\n- `beacon/orchestrator.py` / `e2e.py` 未调用 `write_weekly_report`；夜跑需配置 `ledger_path`（或 `BEACON_LEDGER_PATH`）才能让晨报自动带成本列并落周报。\n- 价格口径说明只写在周报/晨报渲染尾部，未改 `docs/runbook.md`（不在允许路径内）。",
+  "error": "",
+  "declared_paths": [
+    "beacon/meter.py",
+    "beacon/ledger.py",
+    "beacon/cost_report.py",
+    "tests/test_ledger_live.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/cost_report.py",
+    "beacon/ledger.py",
+    "beacon/meter.py",
+    "tests/test_ledger_live.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4f8f5e9cb16446faa93be482faeef914"
+}
