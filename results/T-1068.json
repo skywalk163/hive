@@ -1,0 +1,39 @@
+{
+  "task": "T-1068",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1068",
+  "base": "main",
+  "head": "3160655cbfca52e6769a9e75a5b4808a4f908ba1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T18:35:44+08:00",
+  "finished_at": "2026-12-18T18:59:46+08:00",
+  "duration_s": 1442.6,
+  "verify": [
+    {
+      "cmd": "python3 -m pytest -q tests/test_dashboard_hlsa.py tests/test_dashboard_refresh_cadence.py",
+      "code": 0,
+      "tail": [
+        "....................................                                     [100%]",
+        "36 passed in 14.78s"
+      ]
+    }
+  ],
+  "summary": "## T-1063 dashboard 快照直读 store（T-1068）\n\n- `dashboard/serve.py`：新增 db 快照后端（`HIVE_DASH_SNAPSHOT_BACKEND=db`，缺省/非法仍 cli）。从 `hive_store` 批量快照 + Git 卡面组装与 `hive status --json --sync-health` 同结构的快照（`tasks/sync_health/local_stale`，每行 60 字段逐字段对齐 `cmd_status`），不 fetch/不 merge、不改对外字段与 gzip/ETag/304、水位语义。\n- 复用卡面/本地结果/归档/land_probe/repo 解析的落盘缓存（`dashboard/status.json.tmp.snapshot-db-cache.json`，命中既有 gitignore 规则），预填 `_project_idx`，稳态 tick 幂等可字节级 `cmp` 节流。\n- `scripts/serve-dashboard.sh`：`refresh()` 按 env 走 db 分支调用 `serve.py --snapshot-db-out`，失败记 `status.err` 告警并回退 fork `hive.py status`；db 稳态直接用 `cmp`/单趟 `status_same`，水位沿用开头值；cli 分支与 THROTTLE 自包含保持原样。\n- 验证：`pytest -q tests/test_dashboard_*.py` → 230 passed, 6 skipped；523 卡基准仓 db 快照与 CLI 全量 JSON 逐字段相等（0 diff），单次 fresh 约 0.63~0.9s，稳态 shell tick 约 0.85s，空闲水位跳过 0.14s；故障注入（serve 失败/refresh_loop 抛错）均告警并回退 CLI、正常落盘；`/api/status` gzip/ETag/If-None-Match 304 与响应头复核不变。\n- 风险/取舍：未改测试文件（卡 paths 限制），验证用临时基准仓与故障注入脚本；缓存仅作加速器，缺失/旧格式自动重建；db 模式只读计算 sync_health，不跑自动同步/自愈（保持看板无副作用）。",
+  "error": "",
+  "declared_paths": [
+    "dashboard/serve.py",
+    "scripts/serve-dashboard.sh"
+  ],
+  "skills": [],
+  "changed_files": [
+    "dashboard/serve.py",
+    "scripts/serve-dashboard.sh"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "aaf942b540774857990c19b30b207a0e"
+}
