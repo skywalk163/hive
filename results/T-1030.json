@@ -1,0 +1,42 @@
+{
+  "task": "T-1030",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1030",
+  "base": "main",
+  "head": "79194f0adc3bea3a2b2c1f51168071babb617956",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T09:11:15+08:00",
+  "finished_at": "2026-12-18T09:28:33+08:00",
+  "duration_s": 1038.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_string_facade.py tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 56.08s"
+      ]
+    }
+  ],
+  "summary": "# T-1030 交付说明：stdlib/字符串处理.light 纯光明实现\n\n## 修改文件清单\n- `stdlib/字符串处理.light`：从 decl 0 导出空壳补齐为纯光明实现（111 个段落，104 项导出面完整保留）。\n- `tests/unit/test_native_string_facade.py`：新增门禁测试（非空壳/导出面/两腿对拍/消费方复测）。\n\n## 实现/差异摘要\n- 消费方实际使用的 13 个接口全部纯光明实现：`字符转ASCII`、`截取`、`匹配正则`、`长度`、`查找`、`去除空格`、`字符串到列表`、`替换`、`去空格`、`包含`、`URL编码`、`URL解码`、`合并成行`。\n- 其余已实现（共 96/104 导出）：分割/分割成行/列表到字符串、大小写/对齐/填充、字符分类、插入/删除/切片/设置字符、反转/重复、子串查找/计数/比较系列、Base64/Base32/十六进制/HTML 编解码、`编码`/`解码`、正则系列（`匹配正则`/`搜索正则`/`替换正则`/`分割正则`/`查找所有匹配`/`转义正则`，委托 `light-merge/stdlib/re.light`）。\n- 未实现导出（如实列账，非静默删除；导出声明保留）：`字符串哈希`（Python hash 含随机盐，跨腿不可对拍）、`格式化`、`格式化f字符串`、`格式化字典`（原生腿无变参）、`格式化为百分比`、`格式化为科学计数法`、`格式化数字`（原生腿浮点格式化能力不足）、`转义`（Python repr 边界复杂）。消费方均未使用。\n- 原生成员方法边界（已绕开）：原生字符串 `.包含()` 恒返假（`包含` 改用 `查找>=0`）；`.替换(old,new,count)` 第三参被忽略（`替换` 改为手动按次数实现）；`.center/.ljust/.rjust` 不可用（`居中/左对齐/右对齐` 手写）；`.分割()` 无参不可用（空白分割手写）。\n- `搜索结果` 类型差异：`搜索正则` 原生返回匹配子串或 `空`（源码腿返回 Match 对象或 None），真值判断一致；`编码` 原生返回 0-255 整数列表、`解码` 接受整数列表（源码腿为 bytes）。\n- `居中` 奇数余量时右侧多 1 个填充字符（Python 奇数宽度 center 的分配细节未完全逐位复刻，偶数宽度一致）；`拼接` 原生为两参（源码腿变参）。\n- `stdlib/字符串处理.py` 未修改。\n\n## 自检命令输出\n- `LIGHT_MERGE=/Users/skywalk/dswork/light-merge LIGHT_CLANG=/tmp/hive954/clang-shim python3.12 -m pytest -q -o addopts=\"\" tests/unit/test_native_string_facade.py tests/unit/test_native_facade_convention.py`\n  → `8 passed in 49.56s`（16 行探针逐行与 `.py` 源码腿一致）\n- 关键消费方原生编译复测（未改 src）：\n  - OK：`src/文件引用.light`、`src/工作区路径.light`、`src/溢出.light`、`src/定时工具.light`\n  - 仍被其他依赖卡住（非 `字符串处理`）：`src/交付呈现.light`（`正则表达式` 空壳）、`src/提示_环境段.light`/`src/智能体指令.light`/`src/网页搜索.light`/`src/acp内容.light`（`字符串工具` 仅 .py 无 .light）、`src/客户端RPC.light`（未定义段落 `取可选`）、`src/插件管理.light`（未定义段落 `截取到末尾`）、`src/路径规则.light`（未定义段落 `字符串计数`）。\n\n## 未能对齐项/阻塞\n- 8 个未实现导出见上（均为非消费方接口）。\n- 上述其他消费方阻塞属其他门面/核心模块收口范围，本卡未触碰 src/stdlib 其他文件。\n\n## 推送远端\nmyrepo / origin / github（由 hive submit 推送）",
+  "error": "",
+  "declared_paths": [
+    "stdlib/字符串处理.light",
+    "tests/unit/test_native_string_facade.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/字符串处理.light",
+    "tests/unit/test_native_string_facade.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3cbffde3e9074e8a8a089b7c7b946965"
+}
