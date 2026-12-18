@@ -1,0 +1,42 @@
+{
+  "task": "T-1031",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1031",
+  "base": "main",
+  "head": "c9d6a379e86ca7cfe14595b6dabafc44e2cff322",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T09:11:24+08:00",
+  "finished_at": "2026-12-18T09:41:30+08:00",
+  "duration_s": 1806.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_external_command_facade.py tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 23.13s"
+      ]
+    }
+  ],
+  "summary": "# T-1031 回报\n\n- 完成：`stdlib/外部命令.light` 已由 decl 0 空壳改为纯光明实现（约 370 行，2 类 + 26 段落，导出面 8 个导出与 `stdlib/外部命令.py` 对齐）。\n- 方案：基于原生 `system()` 内建 + POSIX sh 临时脚本/重定向文件取回输出与精确退出码；工作目录/环境变量合并/超时/后台进程组（`set -m` + SIGTERM→宽限→SIGKILL 收树）/`命令存在`/缺失命令返回 -1「命令未找到」/空管道返回 -1「命令列表为空」/管道执行按「前条输出落临时文件喂后条 stdin」顺序等价。\n- 与 `门面-新02` subprocess 规划边界：同类 POSIX 进程组收树语义；当前原生 runtime 无 pipe/fork/execve 级内建，真管道流式需 subprocess 门面补齐，本实现不伪造并发流式、不静默降级。\n- 修改文件：`stdlib/外部命令.light`、`tests/unit/test_native_external_command_facade.py`（均为 LF）。\n- 验证：`PATH=/Users/skywalk/py312/bin:$PATH LIGHT_MERGE=/Users/skywalk/dswork/light-merge LIGHT_CLANG=/tmp/hive954/clang-shim python3.12 -m pytest -q tests/unit/test_native_external_command_facade.py tests/unit/test_native_facade_convention.py` → `7 passed in 20.79s`。\n- 测试覆盖：非空壳/导出完整/LF、原生探针与 `.py` 语义对拍（执行命令、执行命令并获取输出、命令是否成功、命令存在、工作目录、环境变量、超时、后台执行+等待进程、管道、缺失命令、空管道）。\n- 复测 `src/插件安装.light` 原生编译：`外部命令` 空壳阻塞已解除，编译推进到下一阻塞「未定义的段落：删目录树」（非本卡范围，未改该文件）。\n- 未能对齐项/风险：Windows cmd 分支未实现（返回 -1 并提示仅支持 POSIX /bin/sh）；`编码` 参数保留但不生效且输出按 UTF-8 读取（不做 GBK 自动探测）；`管道执行` 非并发流式；临时文件在 `/tmp`（优先 TMPDIR/TEMP/TMP）。\n- 原生坑记录：模块内曾用 `尝试/捕获` 导致大量 `system()` 调用组合下 setjmp 崩溃，已改为 `文件存在` 守卫，避免 try/catch。\n- 推送远端：由 hive submit 推 myrepo / origin / github；commit sha 以 submit 输出为准（branch `task/T-1031`）。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/外部命令.light",
+    "tests/unit/test_native_external_command_facade.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/外部命令.light",
+    "tests/unit/test_native_external_command_facade.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "9fc638d701934cf3b6b442f3f58cd539"
+}
