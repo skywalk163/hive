@@ -1,0 +1,41 @@
+{
+  "task": "T-1060",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1060",
+  "base": "main",
+  "head": "0d7659a9ab3251bbf9225d8af08c62c1d3616816",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T17:03:21+08:00",
+  "finished_at": "2026-12-18T17:08:49+08:00",
+  "duration_s": 328.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_ledger_wiring.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 0.23s"
+      ]
+    }
+  ],
+  "summary": "# T-1060 完成汇报 · W-1 夜跑自动落账\n\n## 做了什么\n- 仅改任务卡允许的 3 个路径：`beacon/llm_client.py`、`beacon/orchestrator.py`、`tests/test_ledger_wiring.py`。\n- `beacon/llm_client.py`：`chat()` 新增 `return_usage=True`（默认 False，向后兼容仍返回 str）；开启时返回 `{\"content\": ..., \"usage\": {...}}`，usage 优先取 `choices[0].message.usage`、其次顶层 `usage`（兼容 8326 网关形态），并附 `model`；新增 `extract_usage()` 与 `capture_usage()` 旁路捕获（thread-local），不改变脱敏/错误语义。\n- `beacon/orchestrator.py`：分解阶段用 `llm_client.capture_usage()` 捕获网关兜底 usage（与 return_usage 同源），经 `ledger.record_gateway_usage` 落 `card_usage`（`card_id=goal_id`、`session_id=decompose:<goal_id>`、`agent=beacon`、`model`、`goal_id`、`ts`）；落账 best-effort，失败只写审计 `orchestrator.ledger_failed`、不进 errors 不阻断分解。账本路径 `ledger_path` / `BEACON_LEDGER_PATH` 可配，缺省指向数据根 `ledger.jsonl`；晨报写盘与 dry-run 预演都读账本，成本列真非空（无账本仍标「—」）。\n- `tests/test_ledger_wiring.py`：9 个用例覆盖 usage 暴露（顶层/消息级）、`return_usage=False` 兼容、无 usage 空态、capture 旁路、orchestrator 落账 + 晨报成本列非空（1500 tok / 0.0048 元）、`BEACON_LEDGER_PATH` 覆盖、落账失败不阻断、无账本标「—」。\n\n## 验证\n- `python -m pytest -q tests/test_ledger_wiring.py` → **9 passed**。\n- 关联回归：`test_llm_client + test_llm_reqtrace + test_orchestrator + test_ledger_live + test_report + test_cost_report + test_unattended_gateway` → 86 passed, 4 failed（4 个失败在基线 main 上同样存在，属 T-1052/自动批准已有问题，与本卡改动无关，已用 `git stash` 对比确认）。\n- 注入真 usage 样例（`.hive/samples/ledger.jsonl`、`.hive/samples/daily.md`）：ledger 有 `card_usage`（input 1200 / output 300 / total 1500 / model deepseek-chat）；晨报「本夜 token：1500 / 费用（元）：0.0048」非空成本列。\n\n## 没做 / 风险\n- 分解用量按「目标」归属（`card_id=G-xxxx`）：分解发生在发卡前，单次分解产出多张草稿，未按卡均摊（不编造拆分）；发卡后的执行用量仍由后续执行链路记录。\n- 未改 `beacon/harness_client.py`（不在允许路径）：其兜底调用仍不带 `return_usage`，靠 `capture_usage()` 旁路捕获等价拿到 usage；`return_usage=True` 已作为显式 API 暴露并测过。\n- 未改 `config/beacon.example.yaml` 与 `config.py`（不在允许路径）；`ledger_path` 缺省值已在 orchestrator 内落为数据根 `ledger.jsonl`。",
+  "error": "",
+  "declared_paths": [
+    "beacon/llm_client.py",
+    "beacon/orchestrator.py",
+    "tests/test_ledger_wiring.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/llm_client.py",
+    "beacon/orchestrator.py",
+    "tests/test_ledger_wiring.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d99c063a1ff04674aafc9eace86520aa"
+}
