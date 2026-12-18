@@ -1,0 +1,47 @@
+{
+  "task": "T-1064",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1064",
+  "base": "main",
+  "head": "abaf9646ca065038eb8f6fab14df4d6dfb82e769",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T17:09:29+08:00",
+  "finished_at": "2026-12-18T17:41:05+08:00",
+  "duration_s": 1896.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_subprocess_facade.py tests/unit/test_native_subprocess_streaming.py tests/unit/test_light_re_alias_fallback.py",
+      "code": 0,
+      "tail": [
+        "0.01s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_loaded_compiler_module[custom-compiler-name]",
+        "0.01s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_enforces_pure_light_magic",
+        "0.01s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_is_narrow_and_keeps_host_priority",
+        "0.01s setup    tests/unit/test_native_subprocess_facade.py::test_two_legs_match",
+        "9 passed, 8 skipped in 14.32s"
+      ]
+    }
+  ],
+  "summary": "# T-1064 工作说明（Windows 原生 subprocess 修复）\n\n- 修改文件：src/llvm/runtime_typed.c、src/llvm/codegen_typed.py、stdlib/subprocess.light（仅边界注释）、tests/unit/test_native_subprocess_streaming.py。\n- 根因 1：Windows spawn 创建 stdin 写流时漏设 `in_s->writable = 1`，`dv_np_write_all` 直接返回 0 → `stdin.write` 返回空、交互/communicate 输入全丢；已补写端可写标志。\n- 根因 2：`CreateProcessW` 传入宽字符环境块却未带 `CREATE_UNICODE_ENVIRONMENT`，env/cwd 用例报 ERROR_INVALID_PARAMETER(87) 启动失败；已按 wenv 存在时补该标志。\n- 根因 3：启动失败返回裸整数 127，门面把它当进程句柄 → `wait` 误报“等待子进程超时”；改为登记 exited=1/exit_code=127 的真实进程句柄，wait/poll 立即返回 127。\n- 根因 4：Windows codegen 的内联 try setjmp 调 `@_setjmp`，MinGW/UCRT 导入库只导出 `__intrinsic_setjmpex` 导致链接失败；改为调用 UCRT 的 `__intrinsic_setjmpex(ptr, ptr)`（Windows x64 双参入口，MSVC UCRT 同样导出）。\n- 测试适配：test_env_and_cwd 子进程改为 `normcase(realpath(getcwd())) == normcase(realpath(期望目录))` 比较，严格校验 cwd 相等但兼容 Windows 反斜杠/大小写表示；未放宽/删除断言、未新增 skip。\n- 本机 Windows 原生真跑（配置 `LIGHT_CLANG=C:/traework/duan/llvm-mingw-20240619-ucrt-x86_64/bin/clang.exe`、`INCLUDE=.../include`）：\n  `python -m pytest -q -rs -o addopts=\"\" tests/unit/test_native_subprocess_facade.py tests/unit/test_native_subprocess_streaming.py tests/unit/test_light_re_alias_fallback.py`\n  → **15 passed, 2 skipped in 70.95s**；3 条原失败用例全过且无新增 skip；skip 为 Windows 无 POSIX 信号语义、mcp客户端被无关 `stdlib/字符串处理.light` decl 0 空壳阻塞（既有）。\n- 回归：本机 `test_native_process_pipe.py + test_native_file_readline.py` → 14 passed, 1 skipped；FreeBSD 15.1 远端 `remote_ci.py --jobs 0 --no-addopts` 跑三文件 → **16 passed, 1 skipped**。\n- 遗留风险：本机无 MSVC/SDK，普通 verify 未注入 LIGHT_CLANG/INCLUDE 时原生用例仍会按既有平台条件 skip；需带上述环境才真跑。`__intrinsic_setjmpex` 依赖 UCRT（Win10+），POSIX 路径未改。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "stdlib/subprocess.light",
+    "tests/unit/test_native_subprocess_facade.py",
+    "tests/unit/test_native_subprocess_streaming.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "stdlib/subprocess.light",
+    "tests/unit/test_native_subprocess_streaming.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0f0af6119f114a8da95679cdd189adc2"
+}
