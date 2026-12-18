@@ -17,11 +17,13 @@
   ],
   "projects": [
     "default",
-    "hiveteam"
+    "hiveteam",
+    "beacon"
   ],
   "repos": {
     "hive": "/Users/skywalk/dswork/hive",
-    "hiveteam": "/Users/skywalk/dswork/hiveteam"
+    "hiveteam": "/Users/skywalk/dswork/hiveteam",
+    "beacon": "/Users/skywalk/dswork/beacon"
   },
   "launch": "",
   "worktrees": "/Users/skywalk/.hive/wt/doubao-mac",
