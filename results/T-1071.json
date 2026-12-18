@@ -1,0 +1,46 @@
+{
+  "task": "T-1071",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1071",
+  "base": "main",
+  "head": "072a7ab25ccba9db5e8c7693d06c31a33403c4cd",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T21:11:12+08:00",
+  "finished_at": "2026-12-18T21:40:33+08:00",
+  "duration_s": 1761.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_batchA_acceptance.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 7.98s"
+      ]
+    }
+  ],
+  "summary": "# T-1071 批 A 逐文件原生编译验收复跑与报告刷新\n\n## 修改文件清单\n\n- `tools/native_batchA_recompile.py`（新增）：30 文件逐个真编译 + 属性式残留扫描 + 写 JSON + 打印汇总表，支持 `--scan-only` / `--no-write` / `--limit N`。\n- `tests/fixtures/native_phase0/batchA_recompile_latest.json`（新增，实测产物）：基线元信息、逐文件 `OK(bytes)` / `FAIL(error_type, error, category)`、`residue`、`counts`、`residue_total`。\n- `docs/native_batchA_acceptance.md`（重写）：新基线、实测结论、30 行逐文件状态表、失败归类与 Top 清单（含最小复现行号）、残留扫描分布、历史（T-0932：11/30）沿革、复现命令与平台说明。\n- `tests/unit/test_native_batchA_acceptance.py`（重写）：不再锁死 11/30 旧数字，改为「报告 = JSON = 清单」对账 + 残留现场重算 + 编译入口抽检。\n- 未改任何 `.light` 业务文件、未改 `native_stubs/dual_track.py`。\n\n## 实测汇总\n\n- 基线：`lightharness HEAD = fa2b0ea`，light = `abaf9646`，平台 `darwin`（macOS 12 / x86_64），Python 3.12.9，`LIGHT_CLANG` = 本地 llvmlite 包装器；全量真编译耗时 94.4s。\n- **通过 13/30，失败 17/30**（0 跳过）。旧结论 11/30 已被推翻（11 → 13），但 **30/30 未达成**，报告中明确写「30/30 仍未达成」，不伪报通过。\n- **属性式残留 19 处**（旧账 112 处 → 19 处）：`stdlib/套接字.light` 10、`src/任务控制.light` 2、`src/会话存储.light` 2、`src/工具_bash.light` 2、`stdlib/事件总线.light` 2、`src/查询工具.light` 1。\n- 增量来源：`src/公共地址.light`（旧报 `查找子串`）、`src/包清单.light`（旧报 `最后索引`）在 light 侧补齐内建后转为通过；旧通过集合 11 个文件全部仍通过，无回归。\n\n失败归类：语法不兼容 8、缺内建 6、缺门面 3。\n\n**Top 3 失败原因**\n\n1. **缺门面 — `HTTP` / `线程` 空壳**：`src/mcp客户端.light`、`src/总入口.light` 仍报 `模块 'HTTP' 的 stdlib/HTTP.light 是 decl 0 空壳`（本基线不含 T-1070 的纯光明实现，`task/T-1070` 未合入）；`src/会话存储.light` 报 `线程.light` 空壳。\n2. **语法不兼容 — 内建段落缺口**：`未定义的段落：取可选`（`工具`/`工具_搜索文件`/`技能目录`，最小复现 `src/客户端RPC.light:148`）、`深拷贝`（`agent`/`压缩E5`，`src/模型目录.light:411`）、`主目录`（`src/工具_路径安全.light:71`）、`删目录树`（`src/插件安装.light:144`）、`句柄状态`（`stdlib/路径护栏.light:395`）。\n3. **缺内建 — Python 生态模块未门面化**：`signal`（`任务控制`，连带 `工具_bash`）、`ssl`（经 `选择器` 打到 `web服务器`）、`math`（`查询工具`）、`locale`（`代理工具集`）、`json`（经 `大模型客户端` 打到 `代理运行时`）。\n\n## 自检输出\n\n### 复跑脚本汇总表（节选）\n\n```\n[30/30] stdlib/路径护栏.light ...\n    -> FAIL NotImplementedError\n\n=== 汇总 ===\n通过 13/30，失败 17/30\n属性式残留命中：19 处\n失败归类：语法不兼容 8，缺内建 6，缺门面 3\n已写入 tests/fixtures/native_phase0/batchA_recompile_latest.json\n```\n\n### pytest\n\n```\n$ python -m pytest -q tests/unit/test_native_batchA_acceptance.py\n6 passed in 6.72s\n```\n\n锁定内容：30 文件全覆盖无重复且顺序与 inventory 一致；`counts` 与逐文件状态自洽；OK 有产物字节数、FAIL 有异常类型+首错+归类；残留字段与「现场按同一正则重算」逐文件相等且总数等于求和；报告 30 行状态表与 JSON 逐行一致（文件/状态/字节数或异常类型/归类/残留）；报告计数与残留总数一致；保留 `历史（T-0932：11/30）` 并标明旧数值；`ok < 30` 时强制要求报告写明「30/30 仍未达成」；编译入口在 `src/权限.light` 上真编译可用。\n\n## 未对齐 / 阻塞\n\n- **Windows 平台本次未真跑**：本机为 macOS（darwin），`TMP=G:\\t; TEMP=G:\\t`、`INCLUDE` 注入等 Windows 专有步骤无法在本机验证；报告中已显式注明「Windows 平台本次未真跑」，Windows 侧需按 T-0930 §4 注入 `LIGHT_CLANG` / `INCLUDE` 后重跑脚本对账。\n- **批 A 未达 30/30**：17 个失败文件的根因集中在 light 侧内建缺口（`取可选`/`深拷贝`/`主目录`/`删目录树`/`句柄状态`/`最后索引` 类）与 Python 生态导入（`signal`/`ssl`/`math`/`locale`/`json`），以及 `HTTP`/`线程` 空壳门面；本卡按纪律只做验收与文档刷新，未改业务代码凑绿。\n- **远端**：本机 `git remote` 只有 `origin = http://192.168.1.5:3000/skywalk/lightharness.git`，卡面要求的 `myrepo` / `github` 未配置，无法推送。\n\n## 复现命令\n\n```\nexport LIGHT_CLANG=<native clang 包装器>\nexport LIGHT_MERGE=<light-merge 工作树>\npython tools/native_batchA_recompile.py --scan-only   # 残留扫描，秒级\npython tools/native_batchA_recompile.py               # 30 文件全量真编译 + 写 JSON\npython -m pytest -q tests/unit/test_native_batchA_acceptance.py\n```",
+  "error": "",
+  "declared_paths": [
+    "docs/native_batchA_acceptance.md",
+    "tests/unit/test_native_batchA_acceptance.py",
+    "tools/native_batchA_recompile.py",
+    "tests/fixtures/native_phase0/batchA_recompile_latest.json"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_batchA_acceptance.md",
+    "tests/unit/test_native_batchA_acceptance.py",
+    "tests/fixtures/native_phase0/batchA_recompile_latest.json",
+    "tools/native_batchA_recompile.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6d3367ed0e53428184df227294c93a8e"
+}
