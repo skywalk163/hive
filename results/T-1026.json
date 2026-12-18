@@ -1,0 +1,40 @@
+{
+  "task": "T-1026",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1026",
+  "base": "main",
+  "head": "c89040f761741ed7d70585ffb5134e73de893959",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T08:36:24+08:00",
+  "finished_at": "2026-12-18T08:36:39+08:00",
+  "duration_s": 15.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_preflight.py",
+      "code": 0,
+      "tail": [
+        "...............................                                          [100%]",
+        "31 passed in 0.38s"
+      ]
+    }
+  ],
+  "summary": "（人工 submit，未写 summary）",
+  "error": "",
+  "declared_paths": [
+    "beacon/preflight.py",
+    "beacon/llm_client.py",
+    "tests/test_preflight.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/preflight.py",
+    "tests/test_preflight.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cfe1a678634e4fd18da76427a79b402c"
+}
