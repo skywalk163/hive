@@ -1,0 +1,42 @@
+{
+  "task": "T-1070",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1070",
+  "base": "main",
+  "head": "7b884992671a6dc03a7a81ee5cdd848f6f5535c6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T21:10:54+08:00",
+  "finished_at": "2026-12-18T21:33:29+08:00",
+  "duration_s": 1355.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_http_facade.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 26.97s"
+      ]
+    }
+  ],
+  "summary": "# T-1070 stdlib/HTTP.light 纯光明实现（原生 TCP HTTP/1.1 客户端门面）\n\n## 修改文件清单\n\n- `stdlib/HTTP.light`：19 行 decl 0 空壳 → 657 行纯光明实现，15 个导出全部有真实段落。\n- `tests/unit/test_native_http_facade.py`：新增门禁测试（4 条，进程内 `http.server` + `threading`，原生编译后 `subprocess` 真跑）。\n- 未改 `src/*.light`、未改 `stdlib/HTTP.py`、未新增任何 C 内建。\n\n## 实现摘要\n\n- 传输层只用 codegen 已暴露的 socket 内建（ASCII 名 `socket_create / socket_connect / socket_send / socket_recv / socket_close / socket_set_recv_timeout / socket_last_error_code`；中文别名 `接收socket` / `关闭socket` 会被关键字切碎）。\n- 请求：请求行 + 头（自动补 Host / Content-Length / `Connection: close`）+ 体；`Content-Length` 按 **UTF-8 字节**计（`内部UTF8字节长度`），不按字符计。\n- 响应：全程在 **bytes** 上做——`编码(recv块)` 累加 → 按 `\\r\\n\\r\\n` 切头 → 头字典解析 → `Transfer-Encoding: chunked` 走字节级 `内部解块`（十六进制块长 + `;` 扩展 + `0` 收尾）→ 否则按 `Content-Length` 读够 → 都没有则读到 EOF（`Connection: close`）。\n- 方法覆盖：GET / POST / PUT / DELETE / 任意方法（`HTTP发送`），JSON 版本用 `解析JSON` / `序列化JSON`。\n- 返回值：`HTTP获取 / HTTP获取JSON / HTTP发送 / HTTP发送JSON / HTTPPost / HTTPPut / HTTPDelete` 返回 `{\"状态码\": int, \"响应头\": dict, \"响应体\": str}`，与 `HTTP.py` 同形；`HTTP解析URL` 返回 `协议 / 域名 / 路径 / 参数 / 查询 / 片段` 六键，口径对齐 `urllib.parse.urlparse`（`参数` 是路径里的 `;...` 段，不是查询字典；无路径时 `路径` 为 `\"\"`，请求行内部再兜底为 `/`）。\n- 请求头入参两种都吃：字典，或键值对列表（`src/客户端.light:453` 传 `[\"Authorization\": \"Bearer \" + 己.密钥]`），由 `内部头规范化` 递归摊平。\n- `HTTP下载文件(url, 保存路径, 超时)` 二进制安全：`响应体字节` 先转整数列表再 `写入二进制文件`（`dv_write_bytes` 只吃 list/str，直接喂 bytes 会写 0 字节）。\n- `HTTPPost流式` 降级口径：原生腿没有逐行读流原语，**收齐响应体后**按 SSE 帧边界（空行）回调 `每帧回调`，帧语义与 Python 腿逐字对齐（`data:` 去一个前导空格、多行 data 用 `\\n` 拼、`:` 注释行忽略、`每帧回调` 为空时等同 `HTTPPost`）；返回字典 `响应体` 置 `\"\"` 与 Python 腿一致，多一个 `帧数` 键。\n- 超时：连接建立后用 `socket_set_recv_timeout` 设 SO_RCVTIMEO，接收阶段不会永久挂起；**连接阶段本身没有超时**（runtime 的 `socket_connect` 无超时参数，如实声明，连接拒绝会立刻返回错误码 61 而不是挂起）。\n- 边界显式失败，不静默：`https://` 立即抛「原生 HTTP 门面暂不支持 TLS（https）」；响应 `Content-Encoding: gzip/deflate` 明确报错；`socket_send` 用 `strlen`（含 NUL 的体会截断，故一次性发完并校验，未一次发完明确抛错）；字符集按 UTF-8，非 UTF-8 不保证；非 2xx **不抛错**（与 Python 腿 urllib 抛 HTTPError 不同，已在文件头声明，供 `HTTP检查状态码` 判读）。\n\n## 自检输出\n\n### pytest\n\n```\n$ LIGHT_CLANG=... LIGHT_MERGE=... python -m pytest -q tests/unit/test_native_http_facade.py\n4 passed in 26.70s\n```\n\n覆盖：结构门禁（15 导出全实现、非空壳、LF）、纯函数六接口与 `HTTP.py` 逐行对拍、原生网络链路（GET 200 / POST JSON 回环 / 带 `Authorization` 键值对列表头 / chunked 中文解码 / 404 状态码 / PUT / DELETE / 下载 12 字节落盘校验 / SSE 两帧载荷）、边界（https 明确拒绝、连接拒绝报错、404 不抛错）。\n\n### 两个消费方原生编译复测（同一台 macOS 12 / x86_64，light `main=abaf9646c`，light-merge `stdlib`）\n\n修复前（旧 19 行空壳），两个文件的首错**都是 HTTP**：\n\n```\nCOMPILE_FAIL src/mcp客户端.light NativeImportError 模块 'HTTP' 的 'stdlib/HTTP.light' 是 decl 0 空壳（实现在同名 'stdlib/HTTP.py'）…\nCOMPILE_FAIL src/总入口.light   NativeImportError 模块 'HTTP' 的 'stdlib/HTTP.light' 是 decl 0 空壳（实现在同名 'stdlib/HTTP.py'）…\n```\n\n修复后（首错均已前移，**HTTP 不再是阻塞**）：\n\n```\nCOMPILE_FAIL src/mcp客户端.light NotImplementedError 未定义的段落：取可选（源码行 未知（适配层未保留行号））\nCOMPILE_FAIL src/总入口.light   NativeImportError 模块 '线程' 的 'stdlib/线程.light' 是 decl 0 空壳（实现在同名 'stdlib/线程.py'）\n```\n\n下一处阻塞（如实上报，均不在本卡 paths 内）：\n\n1. **内建 `取可选` 原生腿未实现**（light 侧缺口，不在 lightharness 仓库内）。最小复现：`src/客户端RPC.light:148` `设 结果 为 取可选(值, \"result\")`，经 `src/mcp客户端.light` 导入链触达；`stdlib/builtins.py:2179` 有 Python 腿实现，`src/llvm/*.py` 无对应 codegen 分支。\n2. **`stdlib/线程.light` 仍是 decl 0 空壳**（真实实现在 `线程.py`），`src/总入口.light` 导入即被拦。与 HTTP 无关。\n\n## 未对齐 / 阻塞\n\n- TLS（https）、HTTP/2、代理：不支持，显式报错。\n- gzip / deflate 压缩响应：不支持，显式报错（不返回乱码）。\n- 连接阶段无超时；仅接收阶段有 SO_RCVTIMEO。\n- `Transfer-Encoding: chunked` 与 `Content-Length` 同时出现的畸形响应未做优先级仲裁（按 chunked 处理）。\n- 二进制安全仅保证「收到即写」；若响应体含 NUL 字节，字符串层（`响应体`）会截断，但 `HTTP下载文件` 走 bytes 通道不受影响。\n- **远端**：本机 `git remote` 只有 `origin = http://192.168.1.5:3000/skywalk/lightharness.git`，卡面要求的 `myrepo` / `github` 未配置，无法推送。Windows 专有验证（`TMP=G:\\t; TEMP=G:\\t`、注入 `LIGHT_CLANG` / `INCLUDE`）在本机（macOS）无法真跑，报告中如实注明。\n\n## 复现命令\n\n```\nexport LIGHT_CLANG=<native clang 包装器>        # 本机：/Users/skywalk/tools/native-clang/clang\nexport LIGHT_MERGE=<light-merge 工作树>\npython -m pytest -q tests/unit/test_native_http_facade.py\n```",
+  "error": "",
+  "declared_paths": [
+    "stdlib/HTTP.light",
+    "tests/unit/test_native_http_facade.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/HTTP.light",
+    "tests/unit/test_native_http_facade.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "db3e5fe93fc24233a896b8f861aadfba"
+}
