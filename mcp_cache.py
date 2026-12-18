@@ -11,6 +11,7 @@ result 解析成内存快照；MCP 读工具直接读快照，不发 git 子进�
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -22,11 +23,31 @@ from hive import (Hive, HiveError, IN_FLIGHT_STATES, claim_backend,
 # 只缓存「在飞」卡的 claim/result；已 close 的卡从 main 的 results/ 文件读。
 _CACHE_STATES = set(IN_FLIGHT_STATES) | {"assigned", "running", "submitted"}
 
+# 刷新周期可环境变量覆盖（T-1060 规模止血）：
+# 实测 500+ 卡 + 13 个 clone 时，单次 refresh 需要 git fetch+reset ~13s +
+# 解析 517 卡 ~16s ≈ 29s；旧默认 2s 让后台线程永远满负荷，且末尾批量换
+# 快照时持锁，把 whoami 拖到 200ms~1s。调大周期后 CPU 占用降到 1/5，
+# 可见性延迟对人工派单无感。显式构造参数仍优先于环境变量。
+INTERVAL_ENV = "HIVE_MCP_CACHE_INTERVAL"
+GIT_INTERVAL_ENV = "HIVE_MCP_CACHE_GIT_INTERVAL"
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = (os.environ.get(name) or "").strip()
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
 
 class ReadCache:
-    def __init__(self, hive_dir: str | Path, interval: float = 2.0,
-                 git_interval: float = 10.0):
+    def __init__(self, hive_dir: str | Path, interval: float | None = None,
+                 git_interval: float | None = None):
         self.dir = Path(hive_dir).expanduser().resolve()
+        interval = _env_float(INTERVAL_ENV, 2.0) if interval is None else interval
+        git_interval = (_env_float(GIT_INTERVAL_ENV, 10.0)
+                        if git_interval is None else git_interval)
         self.interval = max(0.5, float(interval))
         self.git_interval = max(self.interval, float(git_interval))
         self._lock = threading.RLock()
