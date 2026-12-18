@@ -22,6 +22,9 @@ HOST="${HIVE_DASHBOARD_HOST:-0.0.0.0}"
 # T-0799：节拍到了也**不一定** fork status —— 先比本地事件水位，没事件就只 touch
 # 心跳，status 内部那 ~22 个 git 一个都不起。水位判据见 watermark()。
 INTERVAL="${INTERVAL:-20}"
+# 快照后端开关（T-1063）：cli=每轮 fork `hive status`（默认，兼容旧行为）；
+# db=直读 store + Git 卡面组装同一份快照（~1s，不 fork status，失败回退 cli）。
+SNAPSHOT_BACKEND="${HIVE_DASH_SNAPSHOT_BACKEND:-cli}"
 # 保底强制刷新：连续跳过这么多拍后无条件跑一次 status，防水位机制自身出错时把
 # 看板永久冻住。HIVE_DASH_FORCE_EVERY=1 等于退回「每拍都 fork」的旧行为。
 FORCE_EVERY="${HIVE_DASH_FORCE_EVERY:-10}"
@@ -101,6 +104,55 @@ try:
 except Exception:
     raise SystemExit(0)
 print(hashlib.sha256(packed.encode("utf-8")).hexdigest()[:12])
+PY
+}
+
+# 一趟同时判「序号+内容指纹」是否都相同（db 后端节流用，省 3 个 python 进程）。
+# 语义与 status_seq / status_sig 完全一致；任一读不出/解析失败都按「不同」返回 0。
+status_same() {
+    [ -s "$1" ] && [ -s "$2" ] || { echo 0; return 0; }
+    python3 - "$1" "$2" <<'PY' 2>/dev/null || echo 0
+import hashlib
+import json
+import sys
+
+def load(path):
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            return json.load(fh)
+    except Exception:
+        return None
+
+def seq_of(data):
+    health = data.get("sync_health") if isinstance(data, dict) else None
+    if isinstance(health, dict) and not health.get("degraded"):
+        seq = health.get("lsdb_seq", health.get("seq"))
+        if isinstance(seq, int) and seq >= 0:
+            return str(seq)
+    return ""
+
+def sig_of(data):
+    if isinstance(data, dict):
+        tasks, board = data.get("tasks"), data.get("board")
+    else:
+        tasks, board = data, None
+    if not isinstance(tasks, list):
+        tasks = []
+    rows = [{k: v for k, v in t.items() if k != "sync_health"}
+            if isinstance(t, dict) else t for t in tasks]
+    try:
+        packed = json.dumps([rows, board], ensure_ascii=False, sort_keys=True,
+                            default=str)
+    except Exception:
+        return ""
+    return hashlib.sha256(packed.encode("utf-8")).hexdigest()[:12]
+
+old, new = load(sys.argv[1]), load(sys.argv[2])
+if old is None or new is None:
+    print(0)
+else:
+    ns, os_ = seq_of(new), seq_of(old)
+    print(1 if ns and ns == os_ and sig_of(new) and sig_of(old) == sig_of(new) else 0)
 PY
 }
 
@@ -214,27 +266,59 @@ refresh() {
     # A 写完、B 的失败分支把它 rm 掉、A 再去 mv 就报「stat 失败: 没有那个文件或目录」，
     # 这种错误会以每秒上百行的速度灌进日志（实测灌到 338MB）。各写各的 tmp 就没有竞争。
     tmp="$STATUS.tmp.$$"
-    if ! python3 "$HIVE/hive.py" --dir "$HIVE" status --json --sync-health >"$tmp" 2>"$DASH/status.err"; then
+    snap_backend="${HIVE_DASH_SNAPSHOT_BACKEND:-cli}"
+    used_db=0
+    db_same=""
+    if [ "$snap_backend" = "db" ]; then
+        # T-1063：db 后端直读 store 组装快照（~1s，不 fork hive status）；
+        # 生成失败自动回退 fork status，并把告警留在 status.err。
+        if python3 "$DASH/serve.py" --snapshot-db-out "$tmp" --hive-dir "$HIVE" 2>>"$DASH/status.err"; then
+            used_db=1
+            # db 幂等：稳态 tick 字节级相同，先 cmp 走掉最热的节流判断；
+            # 否则一趟 status_same 比序号+指纹（等价 4 次 status_seq/status_sig）。
+            if [ -s "$STATUS" ] && cmp -s "$STATUS" "$tmp"; then
+                db_same=1
+            else
+                db_same="$(status_same "$STATUS" "$tmp")"
+            fi
+        else
+            rm -f "$tmp"
+            echo "[hive-dashboard] db 快照生成失败，回退 hive status" >>"$DASH/status.err" 2>/dev/null || true
+            if ! python3 "$HIVE/hive.py" --dir "$HIVE" status --json --sync-health >"$tmp" 2>>"$DASH/status.err"; then
+                rm -f "$tmp"
+                return 0
+            fi
+        fi
+    elif ! python3 "$HIVE/hive.py" --dir "$HIVE" status --json --sync-health >"$tmp" 2>"$DASH/status.err"; then
         rm -f "$tmp"
         return 0
     fi
-    new_seq="$(status_seq "$tmp")"
-    old_seq="$(status_seq "$STATUS")"
-    new_sig="$(status_sig "$tmp")"
-    old_sig="$(status_sig "$STATUS")"
-    if [ -n "$new_seq" ] && [ -n "$new_sig" ] && [ -s "$STATUS" ] \
-        && [ "$new_seq" = "$old_seq" ] && [ "$new_sig" = "$old_sig" ]; then
-        # 落盘节流（T-0354 §3 + T-0384）：序号与内容都没变 = 卡面等价，不重写
-        # status.json，只 touch 心跳。省掉 20s 一次的全量序列化与整份落盘。
+    if [ "$db_same" = "1" ]; then
         rm -f "$tmp"
     else
-        # 序号或内容变了 / 首次 / 旧后端没有序号：整份替换（宁可多写也不漏变化）。
-        mv -f "$tmp" "$STATUS" 2>/dev/null || rm -f "$tmp"
+        new_seq="$(status_seq "$tmp")"
+        old_seq="$(status_seq "$STATUS")"
+        new_sig="$(status_sig "$tmp")"
+        old_sig="$(status_sig "$STATUS")"
+        if [ -n "$new_seq" ] && [ -n "$new_sig" ] && [ -s "$STATUS" ] \
+            && [ "$new_seq" = "$old_seq" ] && [ "$new_sig" = "$old_sig" ]; then
+            # 落盘节流（T-0354 §3 + T-0384）：序号与内容都没变 = 卡面等价，不重写
+            # status.json，只 touch 心跳。省掉 20s 一次的全量序列化与整份落盘。
+            rm -f "$tmp"
+        else
+            # 序号或内容变了 / 首次 / 旧后端没有序号：整份替换（宁可多写也不漏变化）。
+            mv -f "$tmp" "$STATUS" 2>/dev/null || rm -f "$tmp"
+        fi
     fi
     # 记下本次真正渲染时的水位：status 自己可能推进同步记账，所以**跑完再读**，
     # 否则下一拍会把「自己造成的位移」当成新事件，白 fork 一次。
+    # db 后端只读（不写节流状态/不跑自愈），水位没变，直接沿用开头读到的值。
     SKIP_TICKS=0
-    wm_after="$(watermark)"
+    if [ "$used_db" = "1" ]; then
+        wm_after="$wm"
+    else
+        wm_after="$(watermark)"
+    fi
     if [ -n "$wm_after" ]; then
         printf '%s\n' "$wm_after" >"$WMARK" 2>/dev/null || true
     else

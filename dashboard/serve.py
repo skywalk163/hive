@@ -13,6 +13,7 @@ import gzip
 import hashlib
 import json
 import os
+import pickle
 import re
 import socket
 import subprocess
@@ -647,6 +648,680 @@ def norm_chat_scope(value):
     return text if CHAT_SCOPE_RE.match(text) else "hall"
 
 
+# ---- 快照后端：db 直读 store（T-1063 / 卡号 T-1068） ---------------------- #
+# 背景：serve-dashboard.sh 每 20s fork 一次 `hive status --json --sync-health`，
+# 500+ 卡时单轮 6.9~9s。db 后端直接从 hive.db（store 批量快照）+ Git 卡面组装
+# 同一份快照：顶层 {tasks, sync_health, local_stale}、每行 60 个字段与 CLI 同口径。
+# 开关：HIVE_DASH_SNAPSHOT_BACKEND=db|cli（默认 cli，保持兼容）。
+# 失败语义：db 生成任何异常都自动回退 fork `hive status` 并在 stderr 记告警。
+SNAPSHOT_BACKEND_ENV = "HIVE_DASH_SNAPSHOT_BACKEND"
+SNAPSHOT_BACKEND_DEFAULT = "cli"
+SNAPSHOT_DB_CACHE_TTL_S = 1800.0
+
+_DB_HIVE_CACHE = {}   # str(hive_dir) -> Hive 实例（保留 _repo_resolution 等进程内缓存）
+_DB_CARD_CACHE = {}   # str(hive_dir) -> {相对路径: {mtime_ns, size, data, body}}
+_DB_RESULT_CACHE = {} # str(hive_dir) -> {tid: {mtime_ns, size, data}}
+
+
+def snapshot_backend():
+    """当前快照后端：'db' 直读 store；其余（缺省/非法值）一律 'cli'。"""
+    raw = (os.environ.get(SNAPSHOT_BACKEND_ENV) or "").strip().lower()
+    return "db" if raw == "db" else SNAPSHOT_BACKEND_DEFAULT
+
+
+def snapshot_db_cache_path(hive_dir):
+    """db 后端的落盘缓存（卡面解析 + 仓路径解析）。
+
+    名字命中 .gitignore 里已有的 `dashboard/status.json.tmp*` 规则，不给协调仓
+    留未跟踪垃圾（.gitignore 不在本卡 paths 里）。
+    """
+    return (Path(hive_dir).resolve() / "dashboard"
+            / "status.json.tmp.snapshot-db-cache.json")
+
+
+def _read_db_disk_cache(path):
+    try:
+        with open(path, "rb") as fh:
+            data = pickle.load(fh)
+    except Exception:                     # noqa: BLE001 —— 缺文件/旧格式都按无缓存
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_db_disk_cache(path, payload):
+    path = Path(path)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".%d.tmp" % os.getpid())
+        with open(tmp, "wb") as fh:
+            pickle.dump(payload, fh, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, path)
+    except Exception:                     # noqa: BLE001 —— 缓存只是加速器
+        pass
+
+
+class _SnapshotStore:
+    """把 hive_store.read_snapshot() 的字典包成 overlay_store_state 要的接口。
+
+    规则不在这里重写：直接复用 hive.overlay_store_state（只有有效租约才覆盖）。
+    """
+
+    __slots__ = ("_tasks", "_claims")
+
+    def __init__(self, snap):
+        tasks = snap.get("tasks") if isinstance(snap, dict) else None
+        claims = snap.get("claims") if isinstance(snap, dict) else None
+        self._tasks = tasks if isinstance(tasks, dict) else {}
+        self._claims = claims if isinstance(claims, dict) else {}
+
+    def task(self, tid):
+        return self._tasks.get(str(tid))
+
+    def claim_info(self, tid):
+        return self._claims.get(str(tid))
+
+
+def _db_hive(H, hive_dir, disk):
+    key = str(hive_dir)
+    h = _DB_HIVE_CACHE.get(key)
+    if h is None:
+        h = H.Hive(Path(hive_dir))
+        res = disk.get("repo_resolution")
+        try:
+            at = float(disk.get("repo_at") or 0)
+        except (TypeError, ValueError):
+            at = 0.0
+        if isinstance(res, dict) and res and (time.time() - at) <= SNAPSHOT_DB_CACHE_TTL_S:
+            h._repo_resolution = res
+        _DB_HIVE_CACHE[key] = h
+    return h
+
+
+def _cached_cards(H, hive_dir, disk):
+    """按 (mtime_ns, size) 增量复用卡面解析结果；返回 (cards, memo, dirty)。
+
+    memo 用**文件路径**做 key：同一卡号可能同时躺在 tasks/ 与 tasks/<project>/
+    （如 T-0710），用文件名做 key 会互相覆盖、缓存每轮都判定失效。
+    """
+    key = str(hive_dir)
+    memo = _DB_CARD_CACHE.get(key)
+    if memo is None:
+        prev = disk.get("cards")
+        memo = dict(prev) if isinstance(prev, dict) else {}
+        _DB_CARD_CACHE[key] = memo
+    root = Path(hive_dir)
+    cards = {}
+    seen = set()
+    dirty = False
+    for p in H.iter_card_files(root):
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        pkey = str(p)
+        entry = memo.get(pkey)
+        if (not isinstance(entry, dict)
+                or entry.get("mtime_ns") != st.st_mtime_ns
+                or entry.get("size") != st.st_size):
+            data, body = H.parse_card(p)
+            clean = {k: v for k, v in data.items()
+                     if k not in ("_path", "_body")}
+            entry = {"mtime_ns": st.st_mtime_ns, "size": st.st_size,
+                     "data": clean, "body": body}
+            memo[pkey] = entry
+            dirty = True
+        data = dict(entry.get("data") or {})
+        data["_body"] = entry.get("body") or ""
+        data["_path"] = p
+        data.setdefault("project", H.project_of_dir(p, root))
+        cards[str(data.get("id") or p.stem)] = data
+        seen.add(pkey)
+    for pkey in list(memo):
+        if pkey not in seen:
+            memo.pop(pkey, None)
+            dirty = True
+    return cards, memo, dirty
+
+
+def _existing_origin_tids(H, hive_dir):
+    """一次 `git for-each-ref` 拿到 origin 下 res/status 的存续卡号集合。
+
+    返回 {kind: set|None}；git 失败时该 kind 为 None（调用方退回盲拼，和
+    hive.existing_ref_tids 的失败语义一致）。
+    """
+    out = {"res": set(), "status": set()}
+    proc = H.git(["for-each-ref", "--format=%(refname)",
+                  "refs/remotes/origin/"], Path(hive_dir), check=False)
+    if getattr(proc, "returncode", 1) != 0:
+        return {k: None for k in out}
+    for line in (proc.stdout or "").splitlines():
+        ref = line.strip()
+        if not ref.startswith("refs/remotes/origin/"):
+            continue
+        rest = ref[len("refs/remotes/origin/"):]
+        kind = rest.split("/", 1)[0]
+        if kind in out:
+            tid = rest.strip("/").rsplit("/", 1)[-1]
+            if tid:
+                out[kind].add(tid)
+    return out
+
+
+def _prime_ref_cache_fast(H, h, hive_dir, cards, archived_local=None,
+                           local_results=None):
+    """一次 `git cat-file --batch` 预热 res/status ref（与 prime_ref_cache 同口径）。
+
+    archived_local 为已缓存的归档结果 {tid: dict}（见 _make_result_reader）：
+    已在缓存命中的不再进批量读，稳态 tick 连 cat-file 都不用起。
+    """
+    kinds = ("res", "status")
+    existing = _existing_origin_tids(H, hive_dir)
+    archived_local = archived_local or {}
+    specs = []
+    known_missing = []
+    for tid, card in cards.items():
+        project = H.project_of(card)
+        for kind in kinds:
+            rel = H._REF_FILE_DIRS.get(kind)
+            if not rel:
+                continue
+            spec = f"origin/{H.branch_ref(kind, tid, project)}:{rel}/{tid}.json"
+            have = existing.get(kind)
+            if have is not None and tid not in have:
+                known_missing.append(spec)
+                continue
+            specs.append(spec)
+        if "res" in kinds:
+            has_local = ((tid in local_results) if local_results is not None
+                         else (Path(hive_dir) / "results" / f"{tid}.json").exists())
+            if (not has_local
+                    and str(card.get("state") or "").strip().lower()
+                    in H._TERMINAL_STATES
+                    and tid not in archived_local):
+                specs.append(H.archived_result_spec(tid))
+    cache = {}
+    if specs:
+        batch = H.read_ref_files_batch(hive_dir, specs)
+        if not batch:
+            h._ref_cache = {}             # 批量失败：退回逐卡读（与 prime_ref_cache 一致）
+            return
+        cache = dict(batch)
+    for spec in known_missing:
+        cache.setdefault(spec, None)
+    h._ref_cache = cache
+
+
+def _make_result_reader(H, h, hive_dir, raw_states, disk, archived_memo=None,
+                         res_stats=None):
+    """本地 results/<tid>.json 按 (mtime_ns, size) 缓存；返回 (result_of, memo, dirty)。
+
+    优先级与 hive.Hive.result_info 完全一致：res 分支 ref > 本地 results/ >
+    已关闭卡的 origin/main 归档。只是把「每轮重读 500+ 个 JSON 文件」换成
+    只 stat；文件一变（submit/重跑）mtime/size 变，立刻重解析。
+    """
+    root = Path(hive_dir)
+    key = str(hive_dir)
+    memo = _DB_RESULT_CACHE.get(key)
+    if memo is None:
+        prev = disk.get("results")
+        memo = dict(prev) if isinstance(prev, dict) else {}
+        _DB_RESULT_CACHE[key] = memo
+    dirty = {"flag": False}
+
+    def result_of(tid, card):
+        project = H.project_of(card)
+        data = h._read_ref_cached(
+            f"origin/{H.branch_ref('res', tid, project)}",
+            f"results/{tid}.json")
+        if data is not None:
+            return data
+        local = root / "results" / f"{tid}.json"
+        if res_stats is not None:
+            st = res_stats.get(tid)
+        else:
+            try:
+                st = local.stat()
+            except OSError:
+                st = None
+        if st is not None:
+            ent = memo.get(tid)
+            if (not isinstance(ent, dict)
+                    or ent.get("mtime_ns") != st.st_mtime_ns
+                    or ent.get("size") != st.st_size):
+                try:
+                    data = json.loads(local.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    data = None
+                memo[tid] = {"mtime_ns": st.st_mtime_ns,
+                             "size": st.st_size, "data": data}
+                dirty["flag"] = True
+                return data
+            return ent.get("data")
+        if str(raw_states.get(tid, "")).strip().lower() in ("done", "closed"):
+            if archived_memo is not None and tid in archived_memo:
+                return archived_memo[tid]
+            return h._read_ref_cached(H.ARCHIVED_RESULT_REF,
+                                      f"results/{tid}.json")
+        return None
+
+    return result_of, memo, dirty
+
+
+def _git_dir_fast(repo):
+    """不 fork git 的 git 目录解析（普通仓 .git/ 或 linked worktree 的 gitdir:）。"""
+    dotgit = Path(repo) / ".git"
+    if dotgit.is_dir():
+        return dotgit
+    try:
+        line = dotgit.read_text(encoding="utf-8").splitlines()[0].strip()
+    except (OSError, IndexError):
+        return None
+    if line.startswith("gitdir:"):
+        target = line.split(":", 1)[1].strip()
+        p = Path(target)
+        return p if p.is_absolute() else (Path(repo) / p).resolve()
+    return None
+
+
+def _read_ref_fast(repo, refname):
+    """直接读 .git 里的 ref 文件 / packed-refs（失败返回 None，调用方退回 git）。"""
+    gd = _git_dir_fast(repo)
+    if gd is None:
+        return None
+    try:
+        val = (gd / refname).read_text(encoding="utf-8").strip()
+        if re.fullmatch(r"[0-9a-f]{40,64}", val):
+            return val
+    except OSError:
+        pass
+    try:
+        packed = (gd / "packed-refs").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    for line in packed.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or line.startswith("^"):
+            continue
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == refname:
+            return parts[0]
+    return None
+
+
+def _head_sha_fast(repo):
+    gd = _git_dir_fast(repo)
+    if gd is None:
+        return None
+    try:
+        head = (gd / "HEAD").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if re.fullmatch(r"[0-9a-f]{40,64}", head):
+        return head
+    if head.startswith("ref:"):
+        return _read_ref_fast(repo, head.split(":", 1)[1].strip())
+    return None
+
+
+def _assess_sync_db(R, hive_dir):
+    """sync 三态判定：干净且 HEAD==origin/main 的常见稳态走 1 条 git 的捷径。"""
+    head = _head_sha_fast(hive_dir)
+    remote = _read_ref_fast(hive_dir, "refs/remotes/origin/main")
+    if head and remote and head == remote:
+        rc, porcelain, _ = R._git_live(["status", "--porcelain"], hive_dir)
+        if rc == 0 and not porcelain.strip():
+            return {
+                "clean": True, "porcelain": "", "head_sha": head,
+                "remote_sha": remote, "behind": False, "ff_possible": True,
+                "diverged": False, "state": "up-to-date", "action": "none",
+                "reason": "已与 origin/main 一致（或本地领先）", "banner": "",
+                "dirty_files": [], "overlap_files": [], "dirty_ff": False,
+                "merge_base": "", "diverged_files": [], "local_only_files": [],
+                "remote_only_files": [], "diverged_tasks": [],
+                "repo_path": str(hive_dir),
+            }
+    return R.assess_sync_state(hive_dir,
+                               allow_dirty_ff=R.dirty_ff_enabled())
+
+
+def _sync_gate_db(H, R, h, hive_dir, local_remote_sha):
+    """与 Hive._sync_gate 同口径，但跳过 SyncThrottle 里那条 rev-parse git-dir。"""
+    hints = R.sync_env_hints()
+    forced = bool(hints["force"])
+    gd = _git_dir_fast(hive_dir)
+    if gd is not None:
+        throttle = R.SyncThrottle(
+            hive_dir, state_path=gd / R.SYNC_STATE_BASENAME,
+            state_basename=R.SYNC_STATE_BASENAME)
+        decision = throttle.check(
+            tier=hints["tier"], peer_head_sha=hints["peer_head_sha"],
+            local_remote_sha=local_remote_sha,
+            event=hints["event"], force=forced)
+        if hints["disabled"] and not forced:
+            decision["due"] = False
+            decision["ask_remote"] = False
+            decision["reason"] = "HIVE_SYNC_NO_AUTOSYNC=1，自动同步已关闭"
+        return throttle, decision
+    gate = h._sync_gate("status", local_remote_sha=local_remote_sha) or {}
+    return gate.get("throttle"), gate.get("decision") or {}
+
+
+def _sync_health_db(H, h, hive_dir):
+    """只读计算 sync_health（不 fetch、不 merge，不写节流状态文件）。"""
+    R = getattr(H, "hive_repos", None)
+    if R is None:
+        raise RuntimeError("缺少 hive_repos.py，db 快照无法计算 sync_health")
+    assess = _assess_sync_db(R, hive_dir)
+    throttle, decision = _sync_gate_db(H, R, h, hive_dir,
+                                       assess["remote_sha"])
+    state = {}
+    if throttle is not None:
+        try:
+            state = throttle._load() or {}
+        except Exception:                 # noqa: BLE001 —— 读不到节流状态按空处理
+            state = {}
+    health = R.build_sync_health(
+        assess, decision, state, autosynced=False,
+        throttled=bool(assess.get("clean") and not decision.get("due")))
+    return health, bool(assess.get("behind"))
+
+
+LAND_PROBE_CACHE_TTL_S = 60.0
+
+
+def _land_probe_key(tid, card, cards, res):
+    """land_probe 的输入指纹：依赖状态 / 结果 head / changed_files / 卡声明。"""
+    deps = [(dep, str((cards.get(dep) or {}).get("state") or ""))
+            for dep in (card.get("depends_on") or [])]
+    try:
+        src = json.dumps([
+            tid, card.get("repo") or "", card.get("base") or "main",
+            bool(card.get("allow_empty_diff")), deps,
+            res.get("head") or "", res.get("changed_files") or [],
+        ], ensure_ascii=False, sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        src = repr((tid, card.get("repo"), res.get("head")))
+    return hashlib.md5(src.encode("utf-8")).hexdigest()
+
+
+def _build_status_rows_db(H, h, cards, claim_of, health, local_stale,
+                          result_of=None, land_cache=None):
+    """逐字段对齐 hive.Hive.cmd_status 的行构造；返回 (rows, repo_error_count)。"""
+    rows = []
+    repo_errors = 0
+    now_ = H.now()
+    dt = getattr(H, "dt", None)
+    for tid, c in cards.items():
+        claim = claim_of(tid) or {}
+        res = (result_of(tid, c) if result_of is not None
+               else h.result_info(tid)) or {}
+        state = h.display_state(c, claim, res)
+        lease_until = claim.get("lease_until")
+        st = h.status_info(tid) or {}
+        stale = bool(lease_until and not res and H.parse_iso(lease_until) < now_)
+        stale_suspected = stale
+        if stale and st:
+            try:
+                pushed = H.parse_iso(st.get("updated_at") or "")
+                if pushed > now_ - H.timedelta(minutes=H.STALE_GRACE_MINUTES):
+                    stale = False
+            except (ValueError, TypeError):
+                pass
+        budget = H.task_budget(c, str(c.get("_body") or ""))
+        land_ready = None
+        land_block = ""
+        land_block_kind = ""
+        if res.get("status") == "done" and state not in ("done", "closed"):
+            done_probe = False
+            if land_cache is not None:
+                lkey = _land_probe_key(tid, c, cards, res)
+                ent = land_cache["memo"].get(lkey)
+                if (isinstance(ent, dict)
+                        and land_cache["now"] - float(ent.get("at") or 0)
+                        <= LAND_PROBE_CACHE_TTL_S):
+                    r = ent.get("r") or [None, "", ""]
+                    land_ready, land_block, land_block_kind = r[0], r[1], r[2]
+                    done_probe = True
+            if not done_probe:
+                land_ready, land_block, land_block_kind = h._land_probe(
+                    tid, c, res, cards)
+                if land_cache is not None:
+                    land_cache["memo"][lkey] = {
+                        "at": land_cache["now"],
+                        "r": [land_ready, land_block, land_block_kind]}
+                    land_cache["dirty"] = True
+            if land_block_kind == "repo":
+                repo_errors += 1
+        fk = H.result_failure_kind(res)
+        m_ok, m_reasons = None, []
+        rows.append({
+            "id": tid,
+            "state": state,
+            "owner": c.get("owner") or "",
+            "shelved_at": c.get("shelved_at") or "",
+            "shelved_from": c.get("shelved_from") or "",
+            "shelve_reason": c.get("shelve_reason") or "",
+            "stage": (dt.board_stage(c) if dt is not None else state),
+            "dispatched_to": c.get("dispatched_to") or "",
+            "dispatched_at": c.get("dispatched_at") or "",
+            "title": c.get("title", ""),
+            "repo": c.get("repo") or "",
+            **H.series_row_fields(c),
+            "priority": c.get("priority") or "",
+            "depends_on": c.get("depends_on") or [],
+            "claim": (f"{claim.get('agent')}@{claim.get('claimed_at', '')[5:16]}"
+                      if claim else ""),
+            "claim_agent": claim.get("agent") or "",
+            "claimed_at": claim.get("claimed_at") or "",
+            "lease_until": lease_until or "",
+            "lease_id": claim.get("lease_id") or "",
+            "fence": max(int(c.get("fence") or 0), H.Hive._fence_of(claim)),
+            "claim_fence": H.Hive._fence_of(claim),
+            "result_fence": res.get("fence"),
+            "fenced": h.result_fenced(c, res),
+            "stale": stale,
+            "stale_suspected": stale_suspected,
+            "result_agent": res.get("agent") or "",
+            "abnormal_agent": (claim.get("agent") or c.get("owner")
+                               or c.get("dispatched_to")
+                               or res.get("agent") or ""),
+            "timeout_minutes": int(c.get("timeout_minutes") or 0),
+            "lease_minutes": int(c.get("lease_minutes") or 0),
+            "budget_score": budget["score"],
+            "budget_timeout": budget["timeout_minutes"],
+            "budget_lease": budget["lease_minutes"],
+            "budget_note": budget["note"],
+            "land_ready": land_ready,
+            "land_block": land_block,
+            "land_block_kind": land_block_kind,
+            "local_stale": local_stale,
+            "sync_health": health,
+            "result": res.get("status", ""),
+            "result_status": res.get("status", ""),
+            "failure_kind": fk["kind"] if fk else "",
+            "env_error_hint": fk["hint"] if fk else "",
+            "verify_env_errors": fk["items"] if fk else [],
+            "result_error": res.get("error") or "",
+            "verdict_mismatch": bool(state in ("done", "closed")
+                                    and res.get("status") == "failed"),
+            "finished_at": res.get("finished_at") or "",
+            "duration_s": res.get("duration_s", 0),
+            "head": res.get("head") or "",
+            "verify": res.get("verify") or [],
+            "summary": ((res.get("summary") or "").splitlines() or [""])[0][:60]
+                       if res else "",
+            "result_summary": res.get("summary") or "",
+            "progress": st.get("progress"),
+            "push_state": st.get("state") or "",
+            "push_step": st.get("step") or "",
+            "push_message": st.get("message") or "",
+            "pushed_at": st.get("updated_at") or "",
+            "push_source": "git" if st else "",
+            "machine": H.machine_requirements_of(c),
+            "machine_text": H.machine_text_of(c),
+            "machine_ok": m_ok,
+            "machine_reasons": m_reasons,
+        })
+    return rows, repo_errors
+
+
+def build_snapshot_db(hive_dir=None):
+    """db 后端：从 hive.db（store 快照）+ Git 卡面组装 status 快照 dict。
+
+    顶层结构与 `hive status --json --sync-health` 完全一致：
+    ``{"tasks": [...], "sync_health": {...}, "local_stale": bool}``。
+    不 fetch / 不 merge（sync_health 只读计算），Git 卡面仍是终态权威。
+    """
+    import hive as H                    # 延迟导入：hive.py 很大，只在 db 模式付代价
+
+    d = Path(hive_dir or HIVE_ROOT).resolve()
+    cache_path = snapshot_db_cache_path(d)
+    disk = _read_db_disk_cache(cache_path)
+    h = _db_hive(H, d, disk)
+    had_cached_repos = isinstance(getattr(h, "_repo_resolution", None), dict)
+    repo_before = getattr(h, "_repo_resolution", None)
+
+    health, local_stale = _sync_health_db(H, h, d)
+
+    snap = None
+    store_mode = H.claim_backend() == "store"
+    if store_mode:
+        store = H.local_store()
+        if store is not None:
+            try:
+                if (hasattr(store, "tasks_snapshot")
+                        and hasattr(store, "claims_snapshot")):
+                    snap = {"tasks": store.tasks_snapshot(),
+                            "claims": store.claims_snapshot()}
+                elif hasattr(store, "read_snapshot"):
+                    snap = store.read_snapshot()
+            except Exception:           # noqa: BLE001 —— 旧库/锁冲突退回逐卡路径
+                snap = None
+
+    memo = None
+    res_memo = None
+    res_dirty = None
+    cards_dirty = False
+    result_of = None
+    land_cache = None
+    main_sha = _read_ref_fast(d, "refs/remotes/origin/main") or ""
+    archived_memo = None
+    archived_dirty = False
+    if (main_sha and isinstance(disk.get("archived"), dict)
+            and disk.get("archived_sha") == main_sha):
+        archived_memo = dict(disk["archived"])
+    if isinstance(snap, dict):
+        cards, memo, cards_dirty = _cached_cards(H, d, disk)
+        raw_states = {tid: str(c.get("state") or "")
+                      for tid, c in cards.items()}
+        local_results = {}
+        results_dir = d / "results"
+        for tid in cards:
+            try:
+                local_results[tid] = os.stat(results_dir / f"{tid}.json")
+            except OSError:
+                local_results[tid] = None
+        output_present = {tid for tid, st in local_results.items()
+                          if st is not None}
+        if archived_memo is None:
+            archived_memo = {}
+            if main_sha:
+                archived_dirty = True
+        result_of, res_memo, res_dirty = _make_result_reader(
+            H, h, d, raw_states, disk, archived_memo=archived_memo,
+            res_stats=local_results)
+        adapter = _SnapshotStore(snap)
+        for tid, c in list(cards.items()):
+            if c.get("state") == H.SHELVED_STATE:
+                continue
+            cards[tid] = H.overlay_store_state(c, adapter)
+        _prime_ref_cache_fast(H, h, d, cards, archived_local=archived_memo,
+                              local_results=output_present)
+        for tid, card in cards.items():
+            if not main_sha or tid in archived_memo or tid in output_present:
+                continue
+            if str(card.get("state") or "").strip().lower() not in H._TERMINAL_STATES:
+                continue
+            raw = (getattr(h, "_ref_cache", None) or {}).get(
+                H.archived_result_spec(tid), "__MISSING__")
+            if raw == "__MISSING__":
+                continue
+            if raw is None:
+                archived_memo[tid] = None
+            else:
+                try:
+                    archived_memo[tid] = json.loads(raw)
+                except ValueError:
+                    archived_memo[tid] = raw
+            archived_dirty = True
+        lp_memo = disk.get("land_probe")
+        land_cache = {"memo": dict(lp_memo) if isinstance(lp_memo, dict) else {},
+                      "dirty": False, "now": time.time()}
+        claims = snap.get("claims") if isinstance(snap.get("claims"), dict) else {}
+
+        def claim_of(tid):
+            claim = claims.get(tid)
+            if not claim:
+                return None
+            out = dict(claim)
+            out["agent"] = out.get("owner") or ""
+            out["lease_until"] = H.lease_until_iso(out.get("lease_until"))
+            return out
+    else:
+        # 非 store 模式（或旧 store 无批量接口）：沿用 CLI 的 cards/claim 路径
+        cards = h.cards(prime_kinds=("res", "claim", "status"))
+        claim_of = h.claim_info
+
+    # 复用卡面扫描结果预填 tid→project 索引，省掉 Hive._project_index 再扫一遍文件树
+    #（每行 status_info/claim_info 都会经由 _project_for 查它）。
+    try:
+        h._project_idx = {tid: H.project_of(c) for tid, c in cards.items()}
+    except Exception:                   # noqa: BLE001 —— 索引只是加速器
+        pass
+
+    rows, repo_errors = _build_status_rows_db(
+        H, h, cards, claim_of, health, local_stale, result_of=result_of,
+        land_cache=land_cache)
+    if had_cached_repos and repo_errors:
+        # 落盘缓存的仓路径过期（绑定被改/仓搬走）：作废重解析一次再算行
+        h._repo_resolution = None
+        try:
+            h.resolve_repos()
+            rows, _ = _build_status_rows_db(
+                H, h, cards, claim_of, health, local_stale, result_of=result_of,
+                land_cache=land_cache)
+        except Exception:               # noqa: BLE001 —— 解析失败保留首轮结果
+            pass
+
+    repo_after = getattr(h, "_repo_resolution", None)
+    land_dirty = bool(land_cache and land_cache.get("dirty"))
+    dirty_any = (cards_dirty or bool(res_dirty and res_dirty["flag"])
+                 or archived_dirty or land_dirty
+                 or repo_after is not repo_before
+                 or disk.get("repo_resolution") is not repo_after)
+    if memo is not None and dirty_any:
+        payload = {"v": 1, "cards": memo, "results": res_memo or {},
+                   "archived_sha": main_sha,
+                   "archived": archived_memo or {},
+                   "land_probe": (land_cache or {}).get("memo") or {},
+                   "repo_resolution": repo_after,
+                   "repo_at": (time.time() if repo_after is not repo_before
+                               else float(disk.get("repo_at") or 0) or time.time())}
+        _write_db_disk_cache(cache_path, payload)
+
+    return {"tasks": rows, "sync_health": health, "local_stale": local_stale}
+
+
+def render_snapshot_db(hive_dir=None):
+    """db 后端快照文本（紧凑 JSON、非 ASCII 原样、末尾换行）。
+
+    字段与顺序与 `hive status --json --sync-health` 完全一致；紧凑序列化
+    （2.9MB → ~1.2MB）省掉 ~0.09s 的 dump 与 shell 侧 status_seq/sig 的解析。
+    """
+    return json.dumps(build_snapshot_db(hive_dir), ensure_ascii=False,
+                      separators=(",", ":")) + "\n"
+
+
 def write_status_atomic(status_path, text):
     """原子替换写状态文件（T-0191 §4）。
 
@@ -977,6 +1652,16 @@ def status_needs_rewrite(status_path, new_text):
     return signature_of_status_text(old_text) != signature_of_status_text(new_text)
 
 
+def _snapshot_db_text_or_none(hive_dir=None):
+    """db 后端生成快照文本；失败记录告警并返回 None（调用方回退 fork status）。"""
+    try:
+        return render_snapshot_db(hive_dir or HIVE_ROOT)
+    except Exception as exc:  # noqa: BLE001 —— db 失败必须回退，不能让刷新断档
+        sys.stderr.write("[hive-dashboard] db 快照生成失败，回退 hive status: %s\n"
+                         % exc)
+        return None
+
+
 def refresh_loop(status_path, interval):
     """「辅」通道：定期跑 `hive status --json` 重生成状态文件。
 
@@ -995,24 +1680,29 @@ def refresh_loop(status_path, interval):
         started = time.time()
         ok = False
         try:
-            # 顶层仍用 CREATE_NO_WINDOW：它给整条调用链留一个隐藏控制台，
-            # status 里那些不带 flag 的 git（hive_repos._git_live）会继承它，
-            # 不会各自新建（可见的）控制台。真正要消灭的是 no_window_kwargs
-            # 出口下每调一次就建一个 conhost 的那些 git —— 靠 env 让它们走 DETACHED。
-            proc = subprocess.run(argv, capture_output=True, text=True,
-                                  encoding="utf-8", env=DETACHED_PYTHON_ENV,
-                                  timeout=_hive_op_timeout(),
-                                  **no_window_kwargs())
-            if proc.returncode == 0 and proc.stdout.strip():
-                if status_needs_rewrite(status_path, proc.stdout):
-                    write_status_atomic(status_path, proc.stdout)
+            # T-1063：db 后端直接组装快照（不 fork status）；失败回退 CLI 并告警。
+            text = _snapshot_db_text_or_none() if snapshot_backend() == "db" else None
+            if text is None:
+                # 顶层仍用 CREATE_NO_WINDOW：它给整条调用链留一个隐藏控制台，
+                # status 里那些不带 flag 的 git（hive_repos._git_live）会继承它，
+                # 不会各自新建（可见的）控制台。真正要消灭的是 no_window_kwargs
+                # 出口下每调一次就建一个 conhost 的那些 git —— 靠 env 让它们走 DETACHED。
+                proc = subprocess.run(argv, capture_output=True, text=True,
+                                      encoding="utf-8", env=DETACHED_PYTHON_ENV,
+                                      timeout=_hive_op_timeout(),
+                                      **no_window_kwargs())
+                if proc.returncode == 0 and proc.stdout.strip():
+                    text = proc.stdout
+                else:
+                    # 不能全静默：Windows 上 cp936 曾让这里连续失败而没人发现，
+                    # 表现就是「看板一直不刷新」。留一行证据，保留上一份状态。
+                    sys.stderr.write("[hive-dashboard] 刷新失败 rc=%s: %s\n"
+                                     % (proc.returncode,
+                                        (proc.stderr or "").strip().splitlines()[-1:]))
+            if text is not None and text.strip():
+                if status_needs_rewrite(status_path, text):
+                    write_status_atomic(status_path, text)
                 ok = True
-            else:
-                # 不能全静默：Windows 上 cp936 曾让这里连续失败而没人发现，
-                # 表现就是「看板一直不刷新」。留一行证据，保留上一份状态。
-                sys.stderr.write("[hive-dashboard] 刷新失败 rc=%s: %s\n"
-                                 % (proc.returncode,
-                                    (proc.stderr or "").strip().splitlines()[-1:]))
         except Exception as exc:  # noqa: BLE001 —— 刷新失败不影响服务，下一轮再试
             sys.stderr.write("[hive-dashboard] 刷新异常: %s\n" % exc)
         duration = time.time() - started
@@ -2655,18 +3345,23 @@ def build_handler(status_path, write_auth="off"):
                                   "output": out[-800:], "error": err[-600:]})
 
         def _refresh_status(self):
-            """操作成功后重跑 `hive status --json` 覆盖状态文件，使看板即时更新。"""
+            """操作成功后重跑快照覆盖状态文件，使看板即时更新。"""
             try:
-                proc = subprocess.run(
-                    hive_argv("status", "--json"),
-                    capture_output=True, text=True, encoding="utf-8",
-                    env=DETACHED_PYTHON_ENV, timeout=_hive_op_timeout(),
-                    **no_window_kwargs())
-                if proc.returncode == 0 and proc.stdout.strip():
-                    write_status_atomic(status_path, proc.stdout)
-                else:
-                    sys.stderr.write("[hive-dashboard] 状态重生成失败 rc=%s\n"
-                                     % proc.returncode)
+                text = (_snapshot_db_text_or_none()
+                        if snapshot_backend() == "db" else None)
+                if text is None:
+                    proc = subprocess.run(
+                        hive_argv("status", "--json"),
+                        capture_output=True, text=True, encoding="utf-8",
+                        env=DETACHED_PYTHON_ENV, timeout=_hive_op_timeout(),
+                        **no_window_kwargs())
+                    if proc.returncode == 0 and proc.stdout.strip():
+                        text = proc.stdout
+                    else:
+                        sys.stderr.write("[hive-dashboard] 状态重生成失败 rc=%s\n"
+                                         % proc.returncode)
+                if text is not None and text.strip():
+                    write_status_atomic(status_path, text)
             except Exception as exc:  # noqa: BLE001
                 sys.stderr.write("[hive-dashboard] 状态重生成异常: %s\n" % exc)
 
@@ -2694,7 +3389,22 @@ def main(argv=None):
     parser.add_argument("--auth", choices=["auto", "on", "off"], default=None,
                         help="写操作鉴权：auto=非回环绑定就要 token（默认）、"
                              "on=始终要 token、off=关闭（也可用 $HIVE_DASH_AUTH）")
+    parser.add_argument("--snapshot-db-out", dest="snapshot_db_out", default=None,
+                        help="db 快照后端一次性入口：把快照写入该文件后退出"
+                             "（供 serve-dashboard.sh 刷新循环调用）")
+    parser.add_argument("--hive-dir", dest="hive_dir", default=None,
+                        help="协调仓目录（缺省为 serve.py 上一级）；配合 --snapshot-db-out")
     args = parser.parse_args(argv)
+
+    if args.snapshot_db_out:
+        # T-1063：shell 刷新循环的 db 分支 —— 生成失败 exit 1，由脚本回退 fork status。
+        try:
+            text = render_snapshot_db(args.hive_dir or HIVE_ROOT)
+            Path(args.snapshot_db_out).write_text(text, encoding="utf-8")
+        except Exception as exc:  # noqa: BLE001
+            sys.stderr.write("[hive-dashboard] db 快照生成失败: %s\n" % exc)
+            return 1
+        return 0
 
     # 绑定地址：命令行 > 环境变量 > hive_ports 默认值（不在本文件写第二套默认）
     if not args.host:
