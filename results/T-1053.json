@@ -1,0 +1,43 @@
+{
+  "task": "T-1053",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1053",
+  "base": "main",
+  "head": "8c82b33c9cfb9ba85277cb2840914d57c6d63d4e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T14:57:34+08:00",
+  "finished_at": "2026-12-18T15:10:38+08:00",
+  "duration_s": 784.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_security_audit.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 1.71s"
+      ]
+    }
+  ],
+  "summary": "T-1053 完成：O-6 全链路安全审计。\n- 新增 scripts/security_scan.py：正则（sk-/Bearer/api-key/gitea/GitHub/私钥/通用赋值）+ 高熵令牌检测，命中非白名单泄漏 file:line 且退出码 1；tests/ 合成假值 fixture 与 api-key 路径文本显式标注 WHITELISTED 原因；输出掩码不回显完整密钥。\n- 新增 beacon/audit.py：只读汇总 orchestrator_state.json（兼容 orchestrator.json）+ beacon.log + git status，按自动写入白名单（goals/drafts/results/reports/state/evidence/beacon.log/alerts.jsonl + Hive tasks/<project>/T-*.md）输出越界清单，有越界退出码 1。\n- 新增 tests/test_security_audit.py（8 用例）：合成泄漏反证扫描命中/白名单标注/只读、越界多源检测/路径归一/CLI 退出码、熔断现场取证演练（连续失败 2 次 → 快照四要素 → 告警 critical 且脱敏 → 人工 recover 自动模式恢复）。\n- 新增 docs/security.md：五条治理（审批分级/权限边界/密钥不进仓/可审计/熔断）逐条自证表 + 真扫描/审计结果 + 遗留风险。\n- 真结果：security_scan.py 扫描 86 文件疑似泄露 0、白名单命中 37 均带原因；beacon.audit 干净工作区 0 越界；pytest tests/test_security_audit.py → 8 passed；关联 auto_decompose/approval 31 passed、circuit_breaker 13 passed。\n- 已验证只改允许路径并本地 commit（未 push）。",
+  "error": "",
+  "declared_paths": [
+    "beacon/audit.py",
+    "scripts/security_scan.py",
+    "tests/test_security_audit.py",
+    "docs/security.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/audit.py",
+    "docs/security.md",
+    "scripts/security_scan.py",
+    "tests/test_security_audit.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "917c7de4fece466b82a2baad676dd024"
+}
