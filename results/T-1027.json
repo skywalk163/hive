@@ -1,0 +1,43 @@
+{
+  "task": "T-1027",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1027",
+  "base": "main",
+  "head": "a50d98b26f2bb937e2e53caa7aef9fdb5237303e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T08:40:17+08:00",
+  "finished_at": "2026-12-18T08:40:55+08:00",
+  "duration_s": 38.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_scheduler_env.py",
+      "code": 0,
+      "tail": [
+        "............                                                             [100%]",
+        "12 passed in 0.12s"
+      ]
+    }
+  ],
+  "summary": "# T-1027 交付说明：值守配置落位 LLM 网关 + 定时器注入 BEACON_LLM_MODEL\n\n## 改了什么\n\n1. **`config/beacon.example.yaml`**：新增「LLM 网关兜底」段：`llm_url: http://127.0.0.1:8326/v1`、`llm_model: buddy/hy4flash-free`、`llm_key_file: ~/.dsh/openai-gateway/api-key`（只写路径，不含密钥值）；环境变量清单补 `BEACON_LLM_URL / BEACON_LLM_MODEL / BEACON_LLM_KEY_FILE / BEACON_LLM_TIMEOUT`。\n2. **`scripts/scheduler_setup.ps1`**：\n   - 新增 `-LlmModel` 参数与 `Get-BeaconConfigValue / Resolve-BeaconLlmModel / Get-BeaconLlmKeyState`；解析顺序：进程 env `BEACON_LLM_MODEL` > `-LlmModel` > yaml `llm_model`。\n   - `Register`：把生效模型名（非密钥）追加到任务启动参数 `-LlmModel \"...\"`；密钥不回显、不进任务 XML。\n   - `RunNow`：启动 `beacon.cli run-night` 前把 env 缺失的 `llm_url / llm_model / llm_key_file` 映射为 `BEACON_LLM_URL / BEACON_LLM_MODEL / BEACON_LLM_KEY_FILE`，并在 scheduler.log 记录一行脱敏 LLM 状态。\n   - `Status`：显示当前生效模型、来源（进程 env / 配置 yaml）、密钥状态（仅「密钥文件可读/缺失/环境变量已配置」）。\n3. **`docs/runbook.md`**：新增 `## 6.4 LLM 网关兜底值守配置（T-1027）`（yaml 片段、优先级、Register/Status/RunNow 用法、说明与 6.4.3 验证记录表）。\n4. **`tests/test_scheduler_env.py`**：12 个用例——示例 yaml 契约与无密钥值、load_config 读取 llm_*、env>yaml/param 解析优先级、缺失模型不启用兜底、llm_client.resolve_config 联调、PS 脚本注入/Status/优先级/脱敏静态契约、runbook 章节。\n\n## 越界说明\n\n卡面「要做什么 3」要求改 `beacon/config.py`（load_config 映射 llm_* 到 env），但该文件**不在本卡 paths 白名单**（paths 仅 `scripts/scheduler_setup.ps1 / docs/runbook.md / config/beacon.example.yaml / tests/test_scheduler_env.py`），路径闸门会拒绝越界提交，故本卡未改动；定时器值守路径已由 scheduler_setup.ps1 注入补位，`beacon/config.py` 的 yaml→env 映射需另开卡补齐。\n\n## 验证\n\n- `python -m pytest -q tests/test_scheduler_env.py` → `12 passed`\n- 值机 `.beacon-data/beacon.yaml` LLM 配置片段（无密钥值，按示例）：\n\n```yaml\nllm_url: http://127.0.0.1:8326/v1\nllm_model: buddy/hy4flash-free\nllm_key_file: ~/.dsh/openai-gateway/api-key\n```\n\n- `scheduler_setup.ps1 -Action Status` 生效模型输出：本机为 macOS，无 Windows 任务计划程序/pwsh，未执行真机 Status，不伪造输出；预期格式：\n  `LLM 网关兜底：模型=buddy/hy4flash-free（来源=配置 yaml llm_model），key=密钥文件可读`\n  需在 Windows 值机执行 `powershell -ExecutionPolicy Bypass -File scripts\\scheduler_setup.ps1 -Action Status` 后回填 6.4.3 表。",
+  "error": "",
+  "declared_paths": [
+    "scripts/scheduler_setup.ps1",
+    "docs/runbook.md",
+    "config/beacon.example.yaml",
+    "tests/test_scheduler_env.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_scheduler_env.py",
+    "config/beacon.example.yaml",
+    "docs/runbook.md",
+    "scripts/scheduler_setup.ps1"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "416d29d3b7e248e188afc41829378917"
+}
