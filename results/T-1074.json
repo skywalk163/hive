@@ -1,0 +1,68 @@
+{
+  "task": "T-1074",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1074",
+  "base": "main",
+  "head": "1e3ec8f0317e8b8f42c93c6ac965c83060444b83",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T23:26:17+08:00",
+  "finished_at": "2026-12-18T23:39:31+08:00",
+  "duration_s": 794.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_org_isolation.py",
+      "code": 0,
+      "tail": [
+        "18 passed in 2.22s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1074 完成汇报 · V11/P1-4 租户/团队隔离（架构级）\n\n## 做了什么\n- 新增 `beacon/paths.py`：租户隔离公共原语（stdlib-only + 显式 UTF-8，Windows 兼容）：\n  - `org_v2_enabled()` 灰度开关：`ORG_V2_ENABLED` env > `config/org.yaml gray.org_v2_enabled` > 默认 off（V10 老语义）；\n  - `record_org_team()` 老数据默认映射 `org=default / team=default`，`owner` 原值保留；\n  - `tenant_matches()` / `query_records_for_scope()` / `console_query()` / `filter_recall_records()` 统一隔离判据（ABAC org/team 匹配）；\n  - 文件名 org/team 维度：`scoped_filename()`（`G-0001-org-teamA-team-alpha-<title>.md`）、`parse_scoped_filename()`、`scoped_report_path()`（`daily-org-<org>-team-<team>.md`）；\n  - 迁移：`migrate_legacy_data()`（goals/drafts/results/reports，幂等、dry-run、逐文件 diff、审计 `org.migrate`）+ `snapshot_record()` / `diff_snapshots()` / `verify_migration_diff()`，只行级补 `org/team`，正文/既有字段逐字节保留；\n  - webhook 目标策略：`validate_webhook_target()` / `create_webhook_target()`（无 org/team 标签必拒 + 审计 `org.webhook_target_rejected`）、`query_webhook_targets()`、`webhook_add_goal()`（缺标签/跨租户写入必拒）。\n- `config/org.yaml`：`migration:` 段（策略/保留字段/步骤/回退步骤/幂等/dry-run/回退产物路径）、`gray.org_v2_enabled`（默认 false）、`defaults`、`orgs` 骨架、`webhook_policy.require_org_team`。\n- `beacon/goals.py`：`add_goal()` 支持 org/team（v2 on 或显式传入时记录与文件名带 org/team；v2 off 与 V10 逐字节一致）；`read_goal/show_goal/list_goals/update_status/goal_summary` 全部接 scope 隔离；frontmatter 键序新增 org/team。\n- `beacon/cli.py`：`add/drafts/status` 增加 `--org/--team`；v2 on 时 status 列表/单查、drafts、add 全部按 scope 过滤/落租户；跨租户直查返回 rc=2 且写审计 `org.out_of_bounds_query`，列表隐藏写 `org.query_filtered`；v2 off 行为等同 V10。\n- `beacon/report.py`：晨报/报表隔离——v2 on 时晨报落盘文件名带 org/team、正文加 `租户：org/team`、记录带 org/team frontmatter，成本列从账本 card 归属过滤（`_ledger_tenant_map`），新增 `filter_report_rows()`；v2 off 原路径原格式不变。\n- `beacon/audit.py`：越界审计新增跨租户判据——`check_write_path(..., scope/record_org/record_team)`、`audit_workspace(..., scope, enabled)` 扫描 state/beacon.log/git 状态里的跨 org 写入，全部判 `OUT_OF_BOUNDS`（reason=`cross_org_write`，含 `code=OUT_OF_BOUNDS`）；CLI 加 `--org/--team/--org-v2`；v2 off 老行为不变。\n- `tests/test_org_isolation.py`：18 个真跑用例（真文件/真子进程 CLI/真审计/真账本），覆盖迁移 diff 空+幂等+dry-run、回退重跑迁移读写、v2 on/off CLI 隔离、晨报隔离、webhook 标签必拒、控制台预留接口、lightmem recall 隔离、合成跨 org 写入 100% OUT_OF_BOUNDS、反证（去过滤判据/破坏映射必红）、回退产物校验。\n- `reports/org_v2_rollback.json`：真实回退演练产物（ok=true / diff_empty=true / 回退重跑迁移 changed=0 且读写 diff 空 / v10_legacy_semantics=true / new_failures=[]）。\n\n## 六条查询路径隔离落地\n1. CLI（status/drafts/add）→ cli.py 传 scope，goals.py 过滤/stamp；\n2. webhook 入口 → paths.py `query_webhook_targets` / `webhook_add_goal`（无 org/team 标签必拒）；\n3. 控制台（本卡只预留接口）→ paths.py `console_query()`；\n4. 报表/晨报 → report.py `write_daily` 作用域路径+成本行过滤、`filter_report_rows`；\n5. lightmem recall → paths.py `filter_recall_records()`；\n6. 越界审计 → audit.py 跨 org 写入判 OUT_OF_BOUNDS。\n\n## 验证\n- `python -m pytest -q tests/test_org_isolation.py` → **18 passed**。\n- 全量回归（macOS py3.11）：改动前基线 568 passed / 7 failed / 9 skipped；改动后 **586 passed / 7 failed / 9 skipped**，7 个失败为改动前既有环境基线失败（test_scheduled_run / test_scheduler_full_chain 的 shell 脚本相关），无新增失败。\n- 回退演练：`ORG_V2_ENABLED=on` 迁移 4 条老记录 → diff 空；`off` 回退重跑迁移 changed=0、读回并写回状态后 diff 仍空；v2 off 下 add_goal 文件名/字段与 V10 逐字节一致、write_daily 原路径无租户行。\n\n## 没做 / 风险 / 备注\n- Windows 真机全量回归未在本机执行（本机 macOS，无 Windows 环境）；V10 基线 583 passed 为 Windows 真机口径，待 Windows 值守机复核。测试已按跨平台写（pathlib/UTF-8/子进程 sys.executable，无 POSIX-only 用法）。\n- `reports/org_v2_rollback.json` 为卡面交付物 4 显式要求（不在 frontmatter paths 列表内，提交时可能计入 out_of_paths）。\n- 老数据文件迁移只补 frontmatter/JSON 的 org/team 字段、不改文件名（避免既有日志/状态里的 `_path` 引用漂移）；老文件名解析默认 default/default，新写入统一带 `-org-<org>-team-<team>-`。\n- 控制台 UI 未接入（按卡面只预留 `console_query()` 接口）。",
+  "error": "",
+  "declared_paths": [
+    "beacon/goals.py",
+    "beacon/paths.py",
+    "beacon/report.py",
+    "beacon/audit.py",
+    "beacon/cli.py",
+    "tests/test_org_isolation.py",
+    "config/org.yaml",
+    "reports/org_v2_rollback.json"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/audit.py",
+    "beacon/cli.py",
+    "beacon/goals.py",
+    "beacon/report.py",
+    "beacon/paths.py",
+    "config/org.yaml",
+    "reports/org_v2_rollback.json",
+    "tests/test_org_isolation.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "beacon/goals.py",
+      "beacon/paths.py",
+      "beacon/report.py",
+      "beacon/audit.py",
+      "beacon/cli.py",
+      "tests/test_org_isolation.py",
+      "reports/org_v2_rollback.json"
+    ],
+    "removed": [],
+    "at": "2026-12-18T23:39:33+08:00",
+    "by": "doubao-mac"
+  },
+  "lease_id": "87b4c6215f2940eda3574361fac0d7cc"
+}
