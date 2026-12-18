@@ -1,0 +1,43 @@
+{
+  "task": "T-1052",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1052",
+  "base": "main",
+  "head": "c63a93f253bc8ecaab243d8a3612e30c5cfaf387",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T14:57:28+08:00",
+  "finished_at": "2026-12-18T15:06:00+08:00",
+  "duration_s": 512.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_decompose_quality.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 0.34s"
+      ]
+    }
+  ],
+  "summary": "T-1052 完成：O-5 分解质量攻坚。\n- 真实样本：G-0001 真实目标文本（测试读取时脱敏）+ 2026-12-18 夜跑已发布 D-0001~D-0005（hive T-1042~T-1046 frontmatter），未伪造历史草稿。\n- 迭代：config/risk_rules.yaml 增加凭据/密钥类高风险词与 allowed_path_prefixes/protected_path_patterns/require_new_test_files；beacon/auto_decompose.py 增加 validate_paths（越界/保护路径/已有 tests 碰撞）、build_quality_prompt、prompt_quality_lint、replay_with_quality_prompt、evaluate_plan_quality。\n- 真实碰撞：D-0001 tests/test_preflight.py、D-0004 tests/test_approval.py 已存在；改前 5 草稿回放 healed 2/5=40%≥5%（红），旧 prompt lint 红；改后修正计划 0/4=0.0%<5%（绿），分类正确率 5/5=100%，全部 valid。\n- 反证：旧 prompt 回放必须红，空 verify/依赖环/13 路径粒度过大全部判非法。\n- 边界：允许路径不含 harness_client.py，新 prompt/回放入口落在 auto_decompose.py；主链路接线列入 docs/quality.md 遗留风险。\n- 验证：python -m pytest -q tests/test_decompose_quality.py → 7 passed；连同 auto_decompose/decomposer/unattended_gateway/final 共 64 passed。",
+  "error": "",
+  "declared_paths": [
+    "beacon/auto_decompose.py",
+    "config/risk_rules.yaml",
+    "tests/test_decompose_quality.py",
+    "docs/quality.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/auto_decompose.py",
+    "config/risk_rules.yaml",
+    "docs/quality.md",
+    "tests/test_decompose_quality.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "97c7649bca8040a1b4459ea9726abfbe"
+}
