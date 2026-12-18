@@ -1,0 +1,44 @@
+{
+  "task": "T-1036",
+  "agent": "workbuddyai-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1036",
+  "base": "main",
+  "head": "da4b4cd583c1514ce4115581c9abd8fc48c64883",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T11:16:26+08:00",
+  "finished_at": "2026-12-18T11:48:30+08:00",
+  "duration_s": 1924.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_compare_logic.py tests/unit/test_light_re_alias_fallback.py",
+      "code": 0,
+      "tail": [
+        "0.01s setup    tests/unit/test_native_compare_logic.py::test_比较逻辑_类内校验_模式校验器_两腿一致",
+        "0.01s setup    tests/unit/test_native_compare_logic.py::Test源码级守::test_类方法调用侧与定义侧都做形参写回",
+        "0.01s call     tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_env_both_dir_names[light]",
+        "0.01s setup    tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_loaded_compiler_module[light]",
+        "12 passed in 43.67s"
+      ]
+    }
+  ],
+  "summary": "# T-1036 完成总结：批A收口-原生02 —— 修复类内校验/空值比较逻辑失真（模式校验器）\n\n- commit sha：`da4b4cd583c1`（`task/T-1036`）\n- 推送远端：origin / gitcode / gitea / github（四远端 task/T-1036 均新建并推送成功）\n\n## 根因（T-1011 阻塞证据：TYPE_BAD=真、OK/BAD/EMPTYMATCH 误判）\n\n源码腿正常、原生腿失真的 5 处引擎缺陷：\n\n1. **类方法形参缺写回**：`_gen_typed_method` 没登记 `_seg_param_writeback`，`_gen_self_method_call` / `_gen_typed_method_call` 调用侧也没 `_emit_args_writeback`；`己.记错误(errs, ...)` 里 `errs.追加(...)` 只改形参壳副本，调用方 `errs` 恒空 → `校验(...)[\"通过\"]` 恒真。\n2. **dict/str 运行时不 deref REF**：`dv_dict_get` 返回 REF(type=8)，而 `dv_dict_keys`/`dv_dict_has`/`dv_dict_find`/`dv_dict_get_def`、`dv_str_starts_with`/`dv_str_ends_with`/`dv_str_contains`/`dv_str_count` 不解引用 → 嵌套 schema 的 `有键(schema,\"type\")`、`ref.开头(\"#/$defs/\")` 恒假。\n3. **`.keys()` 无原生内建映射**：落 `dv_call_method` 返回 null，`长(空)=0` → `有键` 恒假。\n4. **切片未解引用 REF**：`_gen_typed_slice` 直接按 type==3 判定，REF 字符串走列表切片返回空 → `ref[长(前缀):]` 取不到 `$defs` 名，`$ref` 解析恒失败。\n5. **`re.search` 模块英文名无映射**：`导入 re` + `re.search(...)` 落 `dv_call_method` 返回 null → pattern 校验恒误报。\n\n## 修改文件清单（严格在卡面 paths 内）\n\n- `src/llvm/codegen_typed.py`：类方法/静态方法/自调用三处调用侧补 `_emit_args_writeback`；`_gen_typed_method` 登记形参写回并在隐式结尾调 `_emit_param_writeback()`、出口重置；`_gen_typed_builtin` 把 `keys`/`键` 归 `dv_dict_keys`；`_gen_typed_slice` 先 `dv_deref_value`；模块 `re` 的英文函数名（search/match/fullmatch/findall/split/escape/compile）映射到 `re.light` 中文段名。\n- `src/llvm/runtime_typed.c`：`dv_dict_has`/`dv_dict_keys`/`dv_dict_find`/`dv_dict_get_def` 解引用 REF；`dv_str_contains`/`dv_str_starts_with`/`dv_str_ends_with`/`dv_str_count` 解引用 REF。\n- `tests/unit/test_native_compare_logic.py`（新增）：最小比较探针（空值/字符串/数字/容器/`非`/dict 取值/re_搜索==空）、类方法形参写回与自调用链、模式校验器全量关键字（type/pattern/minLength/maxLength/minimum/maximum/properties/required/items/minItems/maxItems/uniqueItems/enum/const/allOf/anyOf/oneOf/not/$defs/$ref 等）两腿逐行一致+明确期望值、lightharness `stdlib/模式校验.light` 原生冒烟、源码级守。\n\n## 自检输出\n\n- `python -m pytest -q tests/unit/test_native_compare_logic.py tests/unit/test_light_re_alias_fallback.py` → **12 passed in 35.05s**\n- 回归：`test_codegen_ref_dict_O0.py` + `test_原生腿_R11B_中文工具.py` → **15 passed**\n- 回归：`test_R149_文件系统原语.py` + `test_native_os_facade.py` + `test_地板搬迁_字典与转换_S2.py` + `test_LH41_原生腿参数口径.py` → **207 passed, 1 failed**（失败为 `test_native_os_facade.py::test_导出门面且非空壳_LF行尾`，因本工作树 checkout 把 `stdlib/os.light` 转成 CRLF 的既有环境问题，路径不在本卡允许范围，未改动）\n- §5 lightharness `stdlib/模式校验.light` 原生冒烟（未修改该文件，`search_paths=[lightharness/stdlib, 本工作树/stdlib]`）：TYPE_BAD=F、TYPE_OK=T、PATTERN_OK=T、PATTERN_BAD=F、OBJ_PROP_BAD=F、ARR_ITEM_BAD=F、REF_OK=T、REF_BAD=F、EMPTYMATCH_NULL=T、EMPTYMATCH_CMP=T，已消账。\n\n## 未对齐项 / 说明\n\n- 主仓 `stdlib/re.light` 的 `re_替换` 参数顺序与 Python `re.sub(pattern, repl, string)` 不同，未映射 `sub`（避免引入语义错位）；其余常用名（search/match/fullmatch/findall/split/escape/compile）已映射。\n- 未改动源码腿语义（改动仅在原生 codegen/runtime 与新增测试）；未修改任何 `.light` 文件。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_compare_logic.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_compare_logic.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cb4fe0fb57a346bbb50a041f3abb7741"
+}
