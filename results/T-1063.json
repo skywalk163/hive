@@ -1,0 +1,41 @@
+{
+  "task": "T-1063",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1063",
+  "base": "main",
+  "head": "c7dfed286525b391d4c07ec3ea37d504c6873e25",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T17:19:42+08:00",
+  "finished_at": "2026-12-18T17:22:52+08:00",
+  "duration_s": 190.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_observe_streak.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 1.62s"
+      ]
+    }
+  ],
+  "summary": "# T-1063 完成汇报 · W-4 未来两夜自动产证据：只读观察脚本 + 跨日夜观察 SOP\n\n## 做了什么\n- 仅改任务卡允许的 3 个路径：`scripts/observe_streak.ps1`（新增）、`tests/test_observe_streak.py`（新增）、`docs/runbook.md`（在 7.5 前插入 `### 7.6 跨日夜观察 SOP（T-1063 / W-4）`，避免与已提交的 T-1062 的 runbook 末尾追加冲突）。\n- `scripts/observe_streak.ps1`（只读观察，不写文件/不发卡/不调 hive 写接口）：\n  - PowerShell 参数 `-ReportsDir/-DataRoot/-Nights/-Json`，内嵌 Python 观察逻辑（OBSERVE_PY_BEGIN..END，Windows 上由 `python -` 执行；macOS 测试直接抽取同一段代码真跑）；\n  - 列出 `reports/night-*` 的日期与 verify 状态（`verify_ok`/`zero_human`/`zero_gateway`/`qualifies`）；\n  - 显示当前连续夜数：读 `check_streak.py` 产出的 `streak_status.json`（`source=streak_status.json`）；缺失时按真实 night-* 现算并提示补跑 `check_streak.py`；\n  - 缺口提示：`missing_dates` / `broken_at` → 「缺口提示：缺少 YYYY-MM-DD（连续链在 YYYY-MM-DD 断开）」；\n  - 不误判合成夜：目录名或 `verify_nogateway.json`/`run_night.json`/`preflight.json` 带 `synthetic/fake/mock/fixture/example` 标记一律剔除；即使 status 文件把连续夜数写虚高，也按真实产物纠正并给出 warning；\n  - 达标提示：`streak >= N` 时提示 `python scripts/verify_streak.py <reports> --nights N --json`（分钟级汇总短卡、rc=0 收口），明确「不自动发卡，由人/total lead 决定」；未达标提示还差 X 夜、等待 `BeaconNightly` 每日 22:00 自动产证据，不手工伪造/不发跨天卡。\n- `tests/test_observe_streak.py`：7 用例真跑内嵌观察逻辑，覆盖观察输出（夜清单/ verify 状态/人类可读与 JSON 双输出）、缺口提示、达标提示（含不自动发卡）、合成夜不误判（目录名 + 产物标记 + status 虚高纠偏）、读 streak_status.json 与缺失回退、PS1 只读静态契约（禁止 hive.py/Set-Content/Out-File/write_text 等）、runbook SOP 要素。\n- `docs/runbook.md`：新增 7.6「跨日夜观察 SOP」——每天看晨报「连续值守：X/N 夜」→ 只读跑 observe_streak.ps1（命令与输出说明、status 落后补跑 check_streak.py）→ 到 N 夜发一张分钟级汇总短卡跑 `verify_streak.py --nights N --json` 收口；明确不自动发卡、不发跨天卡、不用 sleep/poll、不伪造 12-19/20 产物。\n\n## 当前 streak_status.json（12-18 一夜，待 12-19/12-20 自动产出）\n> 说明：本卡在 macOS 机执行，无法直连 win10 生产数据根 `G:\\dswork\\duan-light-merge\\.beacon-data\\reports`；以下为按 runbook 7.5 已记录的真实进度（仅 `night-2026-12-18` 一夜：verify ok / zero_human / zero_gateway / 5 卡全收口）在本地临时夹具上用 T-1062 `check_streak.py` 产出的同口径状态（**示例，非生产数据根直读**；路径已脱敏为 `<DATA_ROOT>`）：\n```json\n{\n  \"target_nights\": 3,\n  \"streak\": 1,\n  \"achieved\": false,\n  \"ok\": false,\n  \"label\": \"连续值守：1/3 夜\",\n  \"streak_dates\": [\"2026-12-18\"],\n  \"latest_night\": \"2026-12-18\",\n  \"nights_total\": 1,\n  \"missing_dates\": [],\n  \"gaps\": [],\n  \"broken_at\": \"\",\n  \"misdecompose_rate\": 0.0,\n  \"misdecompose\": {\"auto_published\": 5, \"escalated\": 0, \"healed\": 0, \"attempted\": 5, \"rate\": 0.0},\n  \"idempotency\": {\"ok\": true, \"duplicate_memory_ids\": [], \"duplicate_card_ids\": [], \"reasons\": []},\n  \"excluded_synthetic\": [],\n  \"reasons\": [\"streak_below_target:1/3\"],\n  \"aggregate_card_hint\": \"\"\n}\n```\n12-19 / 12-20 证据由已注册的 `BeaconNightly`（每日 22:00）自动产出，本卡未 sleep/poll 等待、未手工伪造；两夜落盘后用 `observe_streak.ps1` 即可看到 streak 2/3 → 3/3 与达标汇总提示。\n\n## 验证\n- `python -m pytest -q tests/test_observe_streak.py` → **7 passed**。\n\n## 没做 / 风险\n- 本机无 Windows/pwsh：PS1 外层 PowerShell 语法未在 Windows 实机执行（内嵌 Python 观察逻辑已用 Python 子进程真跑）；静态契约已校验只读与参数/调用链。外层 wrapper 极薄（param → here-string → `python -`），建议在 Windows 值守机首次运行按 SOP 命令冒烟一次。\n- 未改 `scripts/check_streak.py`（T-1062 分支产出，本卡不在允许路径）：本卡按已提交的 T-1062 接口/字段（streak_status.json）读取；若 T-1062 尚未 land，本卡分支测试不依赖其文件存在（缺失时回退现算）。\n- 不自动发卡（按卡面由人/total lead 决定）；未伪造 12-19/12-20。",
+  "error": "",
+  "declared_paths": [
+    "scripts/observe_streak.ps1",
+    "docs/runbook.md",
+    "tests/test_observe_streak.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/runbook.md",
+    "scripts/observe_streak.ps1",
+    "tests/test_observe_streak.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8b7d817a714f4f8ebbd05bbd7a763bc6"
+}
