@@ -1,0 +1,39 @@
+{
+  "task": "T-1039",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1039",
+  "base": "main",
+  "head": "46f4c854f6c253e7a82e06756849adb23cd895b1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T10:07:36+08:00",
+  "finished_at": "2026-12-18T10:09:10+08:00",
+  "duration_s": 94.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_scheduler_env.py",
+      "code": 0,
+      "tail": [
+        "...................                                                      [100%]",
+        "19 passed in 2.69s"
+      ]
+    }
+  ],
+  "summary": "# T-1039 交付说明：scheduler RunNow 零 harness token 不拦\n\n## 改了什么\n\n**`scripts/scheduler_setup.ps1`**（RunNow 凭据要求裁剪，fail-closed 保留）\n- 新增 `Test-BeaconGatewayFallback`：只看 `Resolve-BeaconLlmModel` 能否解析到 llm_model\n  （T-1038 已把 yaml 的 llm_model 映射进 env），判定网关兜底可用，不读取密钥。\n- 新增 `Get-BeaconCredentialRequireArgs`：\n  - 兜底可用（有 llm_model）→ `@('--require','--names','lightmem_token')`，零 harness_token 放行；\n  - 直连/无兜底（无 llm_model）→ `@('--require')`（默认 lightmem_token + harness_token），\n    fail-closed：既无兜底又无 harness_token 时缺项被拦并告警，不裸跑。\n- RunNow 用 `$credRequireArgs` 动态传参替换原写死 `--require`；日志新增脱敏的模式行与失败 exit。\n- lightmem_token 两种模式都必选（收口强步骤不降级）。\n\n**`tests/test_scheduler_env.py`**（新增 7 用例，共 19 passed）\n- 网关兜底零 harness token 放行（真实 credential.require + 假后端）；\n- 无兜底无 harness token 仍拦；兜底模式 lightmem 缺失仍拦；直连双凭据齐全放行；\n- ps1 静态契约、兜底判定只用模型名不碰密钥、告警脱敏。\n\n## 验证\n\n- `python -m pytest -q tests/test_scheduler_env.py` → **19 passed**（verify 全绿）。\n- `scheduler_setup.ps1` 经 PowerShell Parser 静态解析：语法 OK。\n- 未真跑计划任务，不伪造真机调度输出。\n\n## 两条 RunNow credential 检查输出（脱敏）\n\n网关兜底（有 llm_model，零 harness_token）→ 放行：\n```\n$ python -m beacon.credential --require --names lightmem_token\n  [OK  ] BEACON_LIGHTMEM_TOKEN      长度 18   来源 进程环境变量\nexit=0\n```\n直连/无兜底（缺 harness_token）→ 拦下：\n```\n$ python -m beacon.credential --require --names lightmem_token,harness_token\n  [OK  ] BEACON_LIGHTMEM_TOKEN      长度 18   来源 进程环境变量\n  [MISS] BEACON_HARNESS_TOKEN       未安装（目标名 beacon/harness_token）\nexit=1\n```\n均只报来源与长度，无 token 值；告警为固定模板，脱敏。\n\n## 不做什么（已遵守）\n\n- 未降低 lightmem 凭据要求；未把 token 值写进任务 XML / 日志（动态参数只含凭据名）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/scheduler_setup.ps1",
+    "tests/test_scheduler_env.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/scheduler_setup.ps1",
+    "tests/test_scheduler_env.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4ec3b9e220514735903ad57ca8266012"
+}
