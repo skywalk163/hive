@@ -1,0 +1,47 @@
+{
+  "task": "T-1034",
+  "agent": "workbuddyai-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1034",
+  "base": "main",
+  "head": "207154729ed488406605fbe3abb747e5693df7f6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T10:23:36+08:00",
+  "finished_at": "2026-12-18T10:30:35+08:00",
+  "duration_s": 419.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_os_facade.py tests/unit/test_light_re_alias_fallback.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_env_both_dir_names[light]",
+        "0.01s call     tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_is_narrow_and_keeps_host_priority",
+        "0.01s setup    tests/unit/test_native_os_facade.py::TestGetpid真实进程号::test_原生exe_getpid等于自身进程pid",
+        "0.01s call     tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_loaded_compiler_module[light-merge]",
+        "21 passed in 53.20s"
+      ]
+    }
+  ],
+  "summary": "# T-1034 完成总结：批A收口-门面03 —— os 门面补齐 replace/getpid（含原生 runtime/codegen）\n\n- commit sha：`6071f410f`（主改动）+ `207154729`（测试环境隔离修复，用户放行 paths 外文件）\n- 分支：`task/T-1034`\n- 推送远端：origin / gitcode / gitea / github（四远端 task/T-1034 均推送成功）\n\n## 补充（2026-12-18，解决 hive 后台 verify 的 1 failed）\n\n- 首次 hive 后台 verify `1 failed / 20 passed`，唯一失败为\n  `tests/unit/test_light_re_alias_fallback.py::test_this_dir_fallback_resolves_real_re_light`：\n  verify 进程继承了用户级 `LIGHT_MERGE=G:\\dswork\\duan-light-merge\\light-merge`（指向主仓），\n  hook `_alias_fallback_dirs()` 中 `LIGHT_MERGE/stdlib` 先于 `_THIS_DIR` 命中，解析到主仓 `re.light`。\n- 经用户确认（方案 1，paths 外放行），在该用例开头补 `monkeypatch.delenv('LIGHT_MERGE', raising=False)`\n  （与同文件其它用例同口径隔离环境），commit `207154729`，已推四远端。\n- 带 `LIGHT_MERGE=G:\\dswork\\duan-light-merge\\light-merge` 实跑 verify 命令：\n  `python -m pytest -q tests/unit/test_native_os_facade.py tests/unit/test_light_re_alias_fallback.py`\n  → **21 passed in 59.57s**。\n\n## 修改文件清单（严格在卡面 paths 内）\n\n- `stdlib/os.light`\n- `src/llvm/codegen_typed.py`\n- `src/llvm/runtime_typed.c`\n- `tests/unit/test_native_os_facade.py`（新增）\n\n## 实现 / 差异摘要\n\n### 1. 原生 runtime（`src/llvm/runtime_typed.c`）\n\n- `int dv_replace_file(const char* src, const char* dst)`：覆盖式改名（对齐 Python `os.replace`）\n  - POSIX：`rename(2)`（同文件系统原子替换，目标存在则覆盖）；\n  - Windows：`MoveFileExA(src, dst, MOVEFILE_REPLACE_EXISTING)`（Python `os.replace` 在 Windows 走\n    `MoveFileExW(MOVEFILE_REPLACE_EXISTING)`，语义等价；**不复用** `dv_rename_file` 的 CRT `rename()`，\n    因 CRT rename 目标存在会失败）。\n  - 返回 0 成功 / -1 失败（空路径或系统调用失败）。\n- `int64_t dv_getpid(void)`：Windows `_getpid()`（顶部 `_WIN32` 块新增 `#include <process.h>` 带入声明）；\n  POSIX `getpid()`（`<unistd.h>` 已有）。返回 i64，与原生 INT 口径一致。\n\n### 2. 原生 codegen（`src/llvm/codegen_typed.py`）\n\n- 新增声明：`declare i32 @dv_replace_file(ptr, ptr)`、`declare i64 @dv_getpid()`。\n- 新增内建分支：\n  - `替换文件` / `replace_file` / `os_replace` → 调 `dv_replace_file`；返回值非 0 时用\n    `dv_create_exception_with_cause(..., \"IOException\", \"无法替换文件：os.replace 失败\", null)` +\n    `dv_throw_exception` 抛异常（可被 `尝试/捕获 异常 e` 接住）；成功返回 `null`。\n  - `进程号` / `getpid` / `get_pid` → 调 `dv_getpid()`，返回 INT LightValue。\n\n### 3. 光明门面（`stdlib/os.light`）\n\n- 新增 `导出 replace getpid`（保留原有 `导出 getenv setenv`）。\n- `段落 replace(源, 目标)`：转发 `替换文件(源, 目标)` 后返回 `真`（与 `setenv` 同口径；纯光明转发，非空壳）。\n- `段落 getpid()`：`返回 进程号()`（纯光明转发）。\n- 提交 blob 保持 LF（4 个文件 `git show HEAD:<file>` CRLF 计数均为 0；工作树因本机 `core.autocrlf=true`\n  检出为 CRLF，入库对象为 LF）。\n\n### 错误语义 / 平台差异（已声明）\n\n| 项 | src 腿（真 Python os） | 原生腿 |\n|---|---|---|\n| `replace` 成功 | 返回 `None` | 门面返回 `真`（内建返回 `null`） |\n| `replace` 失败 | 抛 `OSError` 子类（`FileNotFoundError`/`PermissionError`） | 抛 `IOException`（可被 `捕获 异常` 接住） |\n| `getpid()` | 当前 Python 进程真实 PID（正整数） | 当前 exe 进程真实 PID（正整数，POSIX `getpid` / Win `_getpid`） |\n\n## 自检命令输出\n\n### pytest（Windows，`TMP=G:\\t; TEMP=G:\\t`）\n\n- `python -m pytest -q tests/unit/test_native_os_facade.py tests/unit/test_light_re_alias_fallback.py`\n  - 本机用户环境变量 `LIGHT_MERGE=G:\\dswork\\duan-light-merge\\light-merge`（指向主仓）会把\n    `test_light_re_alias_fallback.py::test_this_dir_fallback_resolves_real_re_light` 的\n    `_THIS_DIR` 兜底抢先解析到主仓（worktree 场景环境性假红，与本次改动无关）；\n  - 清除 `LIGHT_MERGE` 后（`$env:LIGHT_MERGE=$null`）：**21 passed in 80.20s**。\n- 回归：`python -m pytest -q tests/unit/test_R154_L213_环境变量口径.py` → **15 passed in 73.28s**\n  （既有 os 门面 getenv/setenv 行为未被破坏）。\n\n新增测试 `tests/unit/test_native_os_facade.py` 覆盖：\n1. os.light 导出/段落存在、LF 行尾（工作树）、既有 getenv/setenv 段落仍在；\n2. 源码级守：codegen 声明 + 分支调用 `dv_replace_file`（含 IOException 抛出）/`dv_getpid`；\n   runtime `dv_replace_file` 的 Windows `MoveFileExA(MOVEFILE_REPLACE_EXISTING)` 与 POSIX `rename(src,dst)`、\n   `dv_getpid` 的 `_getpid`/`getpid`；\n3. 原生腿行为：`replace` 覆盖已有目标（dst=新内容、src 消失）、失败抛异常可捕获且不破坏目标；\n4. 两腿逐行一致（src 腿真 `os.replace` vs 原生腿门面，输出 4 行完全相同）；\n5. `getpid`：原生 exe 直接 Popen 运行，`getpid()` 输出 == 被拉起子进程真实 pid（且两次调用一致）；\n   src 腿 `cli/light.py run` 输出 == 其进程 pid；两腿均为正整数；\n6. 回归：原生腿 `os.setenv` 后 `os.getenv` 可取回、缺 key 默认值生效。\n\n### 原生编译/运行探针输出（Windows）\n\n- `导入 os` 属性调用形态（`os.replace` + `os.getpid`）与 `从 os 导入 replace, getpid` 形态均编译运行成功：\n  - 原生腿：`dst=新内容M` / `pid=<真实pid>`；src 腿：`dst=新内容M` / `pid=<真实pid>`。\n\n### §5 `lightharness/src/会话存储.light` 复测（未修改 lightharness 任何文件）\n\n- 用本 worktree 最新编译器原生编译 `G:\\dswork\\duan-light-merge\\lightharness\\src\\会话存储.light`：\n  - **默认搜索路径 / 仅编译器仓 stdlib**：首个阻塞仍是\n    `模块 '线程' 的 ...\\线程.light 是 decl 0 空壳（实现在同名 线程.py）。原生腿不加载 Python 实现`\n    —— 线程模块尚无原生 .light 实现（`stdlib/线程.light` 为导出清单空壳 + `线程.py`），属本卡 paths 之外；\n  - **可控复测（临时 stub_stdlib 补一个最小 `线程.light`（仅导出 互斥锁，位于 G:\\t 临时目录，未入库））**：\n    `COMPILE_OK stub ...huihuacunchu_retest_stub.exe True` —— **整文件原生编译通过**；\n    生成的 IR 中确认有实际调用：`%28 = call i32 @dv_replace_file(ptr %24, ptr %27)`（对应 会话存储.light:90\n    `os.replace`）与 `%5 = call i64 @dv_getpid()`（对应 :195 `os.getpid()`）。\n  - 结论：`os.replace` / `os.getpid` 在 `会话存储.light` 原生链路中**已消账**；剩余阻塞为\n    `线程` 模块原生实现缺失（decl 0 空壳），不在本卡允许修改路径内。\n\n## 未能对齐项 / 阻塞\n\n- 未对齐项（已声明）：`replace` 成功返回值门面为 `真`（Python `None`）；失败异常类名原生为 `IOException`\n  （Python `OSError` 子类）。两者调用方（lightharness 忽略返回值、`捕获 异常 e` 兜底重试）均兼容。\n- Windows 原生 runtime `fopen` 走 ACP 代码页，非 ASCII 路径（如 pytest `tmp_path` 中文测试名目录）无法打开；\n  新增测试专设全 ASCII 临时目录（`ascii_tmp` fixture）规避，非本轮改动引入。\n- 复测剩余阻塞：`线程.light` 为 decl 0 空壳（见上），需另开卡补原生实现。\n- 环境提示：本机用户级 `LIGHT_MERGE` 指向主仓，会让 `test_light_re_alias_fallback.py` 的\n  `_THIS_DIR` 兜底用例在 worktree 下假红（清除后 21 passed）；如需 hive 后台 verify 复现全绿，需 verify\n  环境不设 `LIGHT_MERGE`（或设为本 worktree）。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/os.light",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_os_facade.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "stdlib/os.light",
+    "tests/unit/test_light_re_alias_fallback.py",
+    "tests/unit/test_native_os_facade.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0c1fa50c150943ba830db7682c779b37"
+}
