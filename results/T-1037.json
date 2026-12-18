@@ -1,0 +1,41 @@
+{
+  "task": "T-1037",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1037",
+  "base": "main",
+  "head": "fa2b0ea2f21809fd88b61fecc64006f71c2775cf",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T15:34:07+08:00",
+  "finished_at": "2026-12-18T15:37:08+08:00",
+  "duration_s": 181.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_batchA_acceptance.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 21.45s"
+      ]
+    }
+  ],
+  "summary": "# T-1037 完成总结：最新 light 复测 `src/包清单.light` 消账并固化回归\n\n- commit：当前分支 `task/T-1037` 提交（见 git log）\n- 修改文件：`tests/unit/test_native_batchA_acceptance.py`\n- 复测入口：使用最新 light 主线（含 T-1057 `截取到末尾` 内建修复，light main `0ab9bd30a`），通过 `dual_track.native_leg_paths(include_gate0=False)` 对 `src/包清单.light` 做原生编译。\n- 复测结果：`COMPILE_OK`，产物大小 `1,473,024` 字节；`最后索引`、`截取到末尾` 两个历史阻塞均已消账，未推进到新的阻塞。\n- 固化回归：新增 `test_package_manifest_native_compiles_with_latest_light`，断言 `src/包清单.light` 原生编译成功且产物非空；保留原有 11/30 验收报告基线断言不变。\n- 本地验证：`LIGHT_MERGE=G:\\dswork\\duan-light-merge\\light-merge TMP=G:\\t TEMP=G:\\t python -m pytest -q -o addopts=\"--timeout=240\" tests/unit/test_native_batchA_acceptance.py` → `5 passed in 18.86s`。\n- 未能对齐项/阻塞：无。",
+  "error": "",
+  "declared_paths": [
+    "src/包清单.light",
+    "tests/unit/test_native_batchA_acceptance.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/unit/test_native_batchA_acceptance.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c7ca5726cfc844e9a15e6038fc9979ca"
+}
