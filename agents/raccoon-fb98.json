@@ -16,8 +16,13 @@
     "python",
     "pytest"
   ],
+  "projects": [
+    "default",
+    "beacon"
+  ],
   "repos": {
     "hive": "/home/skywalk/dswork/hive",
+    "beacon": "/home/skywalk/dswork/beacon",
     "lightharness": "/home/skywalk/dswork/lightharness",
     "light": "/home/skywalk/dswork/light",
     "lighthive": "/home/skywalk/dswork/lighthive",
@@ -28,5 +33,5 @@
   "launch": "",
   "worktrees": "/home/skywalk/.hive/wt",
   "max_concurrency": 1,
-  "created": "2026-11-13T13:34:33+00:00"
+  "created": "2026-12-18T13:32:17+08:00"
 }
