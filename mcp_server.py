@@ -37,12 +37,16 @@ from hive import (  # noqa: E402
     lease_until_iso, local_repo_path, now, parse_iso, rev_parse, store_lease,
     submit_job_status, submit_job_tail, worktree_root,
 )
+from mcp_cache import build_task_rows  # noqa: E402
 try:  # T-0186 的纯逻辑模块；残缺部署（只拷 hive.py）时该工具报错而非整体崩
     import pending_matcher as pm  # noqa: E402
 except ImportError:  # pragma: no cover
     pm = None
 
 PROTOCOL_VERSION = "2024-11-05"
+# T-1060：local_repo_path 结果进程内缓存，键 (repo, agent)。
+# 只缓存「本机能否解析到该仓」的布尔结论；不跨进程共享，避免陈旧路径。
+_REPO_AVAILABLE_CACHE: dict[tuple[str, str], bool] = {}
 # controller（总控）角色：多了 land/close/retry/assign/dispatch/gc 这些
 # 会改动 main 的工具。默认 worker 角色看不到它们。
 CONTROLLER_TOOLS = ("hive_land", "hive_close", "hive_retry", "hive_assign",
@@ -452,41 +456,45 @@ class HiveMcp:
         return worktree_root(self.agent, cfg, state_root(self.agent)) / tid
 
     def _rows(self, h: Hive) -> list[dict]:
-        rows = []
-        for tid, c in h.cards().items():
-            claim = h.claim_info(tid) or {}
-            res = h.result_info(tid) or {}
-            # 与 CLI 同一套显示态推导（T-0438）：不许再自算一套。
-            # 旧逻辑 `state != "done"` 连 shelved/blocked 都会翻成 running，
-            # 已 submit 的卡也仍报 assigned。
-            state = h.display_state(c, claim, res)
-            lease_until = claim.get("lease_until")
-            rows.append({
-                "id": tid,
-                "state": state,
-                "owner": c.get("owner") or "",
-                "claim_agent": claim.get("agent") or "",
-                "lease_until": lease_until or "",
-                "stale": bool(lease_until and not res and parse_iso(lease_until) < now()),
-                "repo": c.get("repo") or "",
-                "priority": c.get("priority") or "",
-                "needs": c.get("needs") or [],
-                "title": c.get("title") or "",
-                "result": res.get("status") or "",
-                "duration_s": res.get("duration_s") or 0,
-                "depends_on": c.get("depends_on") or [],
-            })
-        rows.sort(key=lambda r: (PRIORITY_ORDER.get(r["priority"], 9), r["id"]))
-        return rows
+        """MCP 视图行（T-1060）。
+
+        有 ReadCache 时直接读 refresh 预算好的派生行（浅拷贝），不再每次
+        对全表逐卡调 claim_info/result_info/display_state；没有缓存
+        （stdio 模式）时走 mcp_cache.build_task_rows —— 与缓存**同一份实现**。
+        """
+        cached = getattr(h, "rows", None)
+        if callable(cached):
+            return cached()
+        cards = h.cards()
+        claims = {tid: (h.claim_info(tid) or {}) for tid in cards}
+        results = {tid: (h.result_info(tid) or {}) for tid in cards}
+        return build_task_rows(cards, claims, results, h.display_state)
+
+    def _repo_available(self, cfg: dict, repo: str, h: Hive) -> bool:
+        """本机能不能解析到这个仓库（按 (repo, agent) 进程内缓存，T-1060）。
+
+        local_repo_path 会读 bindings 文件并探测文件系统；whoami 对每张
+        ready 卡都跑一遍的话 500+ 卡就是几百次磁盘探测，是 292ms 抖动的主要
+        来源。仓库路径在进程生命周期内不变（本机配置，非跨进程共享），
+        缓存后 whoami 的能力判定就是纯计算。
+        """
+        key = (repo, self.agent)
+        hit = _REPO_AVAILABLE_CACHE.get(key)
+        if hit is None:
+            try:
+                local_repo_path(h, repo, cfg)
+                hit = True
+            except HiveError:
+                hit = False
+            _REPO_AVAILABLE_CACHE[key] = hit
+        return hit
 
     def _can_do(self, cfg: dict, card: dict, h: Hive) -> tuple[bool, str]:
         """我能不能干这张卡。返回 (能/不能, 原因)。"""
         repo = card.get("repo") or ""
         # 仓库要在本机解析得到，而不是只看共享 agent 登记里有没有这个名字；
         # 本机用 HIVE_REPO_* / repo bind 指定的路径同样算「我名下」（T-0575）。
-        try:
-            local_repo_path(h, repo, cfg)
-        except HiveError:
+        if not self._repo_available(cfg, repo, h):
             return False, f"本机找不到仓库 {repo or '(未填)'}（用 hive repo bind 指定）"
         have = set(cfg.get("abilities") or []) | set(cfg.get("capabilities") or [])
         lack = set(card.get("needs") or []) - have

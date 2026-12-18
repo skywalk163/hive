@@ -16,9 +16,9 @@ import threading
 import time
 from pathlib import Path
 
-from hive import (Hive, HiveError, IN_FLIGHT_STATES, claim_backend,
-                  git, git_net, lease_until_iso, local_store,
-                  overlay_store_state)
+from hive import (Hive, HiveError, IN_FLIGHT_STATES, PRIORITY_ORDER,
+                  claim_backend, git, git_net, lease_until_iso, local_store,
+                  now, overlay_store_state, parse_iso)
 
 # 只缓存「在飞」卡的 claim/result；已 close 的卡从 main 的 results/ 文件读。
 _CACHE_STATES = set(IN_FLIGHT_STATES) | {"assigned", "running", "submitted"}
@@ -39,6 +39,41 @@ def _env_float(name: str, default: float) -> float:
     except (TypeError, ValueError):
         return default
     return value if value > 0 else default
+
+
+def build_task_rows(cards: dict, claims: dict, results: dict,
+                    display_state) -> list[dict]:
+    """把快照推导成 MCP 视图行（`HiveMcp._rows()` 的**唯一**实现，T-1060）。
+
+    ``cards`` / ``claims`` / ``results`` 都是 ``{tid: dict}`` 快照；
+    ``display_state`` 传 ``Hive.display_state``（绑定方法或未绑定函数皆可），
+    保证与 CLI ``status`` / ``task list`` 的显示态同源（T-0438），不另写一套。
+    输出字段与改造前 ``HiveMcp._rows`` 逐字段一致，按 (priority, id) 排序。
+    """
+    rows = []
+    for tid, c in cards.items():
+        claim = claims.get(tid) or {}
+        res = results.get(tid) or {}
+        state = display_state(c, claim, res)
+        lease_until = claim.get("lease_until")
+        rows.append({
+            "id": tid,
+            "state": state,
+            "owner": c.get("owner") or "",
+            "claim_agent": claim.get("agent") or "",
+            "lease_until": lease_until or "",
+            "stale": bool(lease_until and not res
+                          and parse_iso(lease_until) < now()),
+            "repo": c.get("repo") or "",
+            "priority": c.get("priority") or "",
+            "needs": c.get("needs") or [],
+            "title": c.get("title") or "",
+            "result": res.get("status") or "",
+            "duration_s": res.get("duration_s") or 0,
+            "depends_on": c.get("depends_on") or [],
+        })
+    rows.sort(key=lambda r: (PRIORITY_ORDER.get(r["priority"], 9), r["id"]))
+    return rows
 
 
 class ReadCache:
@@ -62,6 +97,10 @@ class ReadCache:
         self._claims: dict[str, dict] = {}
         self._results: dict[str, dict] = {}
         self._statuses: dict[str, dict] = {}
+        # 派生行缓存（T-1060）：refresh 末尾一次算好，读者只做浅拷贝。
+        # 与 _cards/_claims/_results 同一把锁、同一次快照替换。
+        self._rows: list[dict] = []
+        self._row_index: dict[str, dict] = {}
 
     # -- 生命周期 ---------------------------------------------------------- #
     def start(self) -> None:
@@ -84,6 +123,7 @@ class ReadCache:
                 "agents": len(self._agents),
                 "claims": len(self._claims),
                 "results": len(self._results),
+                "rows": len(self._rows),
                 "last_error": self._last_error,
             }
 
@@ -191,12 +231,20 @@ class ReadCache:
                 except HiveError:
                     continue
 
+            # 派生行在这里一次算好（不持锁，读者继续用旧快照）；
+            # 下面和 _cards 等一起在锁内一次性替换，读者要么拿到完整旧版、
+            # 要么拿到完整新版，不会看到半新半旧的组合（T-1060）。
+            rows = build_task_rows(cards, claims, results, h.display_state)
+            row_index = {r["id"]: r for r in rows}
+
             with self._lock:
                 self._cards = cards
                 self._agents = agents
                 self._claims = claims
                 self._results = results
                 self._statuses = statuses
+                self._rows = rows
+                self._row_index = row_index
                 self._updated_at = now
                 self._last_error = ""
         finally:
@@ -234,6 +282,16 @@ class ReadCache:
     def status_info(self, tid: str) -> dict | None:
         with self._lock:
             item = self._statuses.get(str(tid))
+            return dict(item) if isinstance(item, dict) else None
+
+    def rows(self) -> list[dict]:
+        """派生行的浅拷贝列表（每条 dict 拷贝，防止工具改到缓存）。"""
+        with self._lock:
+            return [dict(r) for r in self._rows]
+
+    def row(self, tid: str) -> dict | None:
+        with self._lock:
+            item = self._row_index.get(str(tid))
             return dict(item) if isinstance(item, dict) else None
 
 
@@ -274,6 +332,13 @@ class CachedHive:
 
     def status_info(self, tid: str):
         return self._cache.status_info(tid)
+
+    def rows(self) -> list[dict]:
+        """预计算好的派生行（T-1060）：_rows/whoami/stats 直接读这里。"""
+        return self._cache.rows()
+
+    def row(self, tid: str) -> dict | None:
+        return self._cache.row(tid)
 
     def dep_done(self, dep: str) -> bool:
         res = self.result_info(dep)
