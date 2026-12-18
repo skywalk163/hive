@@ -1,0 +1,59 @@
+{
+  "task": "T-1077",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1077",
+  "base": "main",
+  "head": "42cc00769762e489747fc082b9c69c507f883266",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T23:47:40+08:00",
+  "finished_at": "2026-12-18T23:51:25+08:00",
+  "duration_s": 225.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_budget_shadow.py",
+      "code": 0,
+      "tail": [
+        "24 passed in 0.54s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1077 三级预算影子模式（只告警不熔断 · V13 硬前置）\n\n## 交付\n- `config/budget.yaml`（新增）：`version/enforce: false/unit: tokens/alert_threshold: 0.8/over_limit_ratio: 1.0/shadow_log: reports/budget_shadow.jsonl`；`limits.goal/team/agent` 三级上限（按 key 精确匹配、缺省回落该级 default；仓库默认 goal 200k、team 500k（teamA/teamB 300k）、agent 300k（beacon 200k））。\n- `beacon/budget.py`（新增）：\n  - `validate_budget_config` / `load_budget_config`：校验 enforce/阈值/三级 limits；缺失/空/非法一律回退默认影子配置（enforce=false）不抛异常。\n  - `resolve_limits`：三维归属解析上限；`meter_usage(tokens, goal/team/agent, config, shadow_log, alerts_path, log_file, circuit_breaker, ...)`：累计用量（从影子日志回读）按 8 层阈值出 warning、达到/超过 100% 出 critical 告警——复用 `alert.send_alert`（alerts.jsonl + beacon.log 脱敏）；`enforce=false` 时只告警、**绝不调用 circuit_breaker**（即使传入也不触碰）；`enforce=true` 且超限时 `_trip_breaker` 立即熔断（为 V14 硬顶预留）。\n  - 每条影子日志 `kind=budget_meter` 含 `goal/team/agent` 三维归属、tokens_delta、used/limits/ratios/over_limit/over_dimensions/action/tripped/alerts。\n  - `export_shadow_log(shadow_log, out_path, fmt)`：导出 jsonl/json/csv 供阈值校准，返回 entries 与 goals/teams/agents 三维清单，缺归属兜底 default。\n- `beacon/meter.py`：新增 `usage_tokens()`（与账本同口径：输入+输出+缓存读+缓存写）与可选 `meter_budget(frame, ...)` 接入 budget；既有 `parse_frame/aggregate/parse_usage/response_to_frame` 未改。\n- `beacon/ledger.py`：`record_usage` / `record_gateway_usage` 增加可选 `goal_id/team/budget/budget_log/budget_root` 参数与 `_maybe_budget` 钩子；`budget` 未传时返回 entry 键集合与旧版逐字段一致（零副作用）；启用时仅在返回值附件 `_budget` 摘要（落盘行仍是原 card_usage 结构），既有成本列口径不变。\n\n## 测试\n- `tests/test_budget_shadow.py`：24 用例全过。覆盖：仓库配置合法默认影子、6 种坏配置/缺失文件回退、限额解析；goal/team/agent 三维超限分别告警且 FakeBreaker 0 次调用、5 个超限场景 100% 告警 0 熔断、累计 80% 阈值 warning→100% over critical、未达阈值无告警无熔断；enforce=true 真实 CircuitBreaker 超限即熔断（state.open=true、trip_reason 含“预算超限”）且未超限不熔断；影子日志 jsonl/json/csv 导出含 goal/team/agent 三维及缺失日志空导出；真实夜跑账本成本列（card_cost_rows + render_daily_with_cost）非空且启用 budget 前后成本列 diff 为空、未启用时 entry 键与 V10 一致；meter/ledger 双入口接入 budget 落三维影子日志；反证：monkeypatch `_emit_alert` 空操作后超限不告警不变量必红、monkeypatch `_trip_breaker` 空操作后 enforce=true 未熔断不变量必红。\n- 全量回归（macOS 本机 py311）：`695 passed / 7 failed / 9 skipped`（= T-1076 后 671+24，无新增失败；7 failed 为 macOS 既有基线失败）。\n- 注：Windows 真机回归本机无法执行，待真机复核；影子模式 ≥2 周校准期从本卡 land 后开始计算，校准完成前 V13 不得开卡。",
+  "error": "",
+  "declared_paths": [
+    "config/budget.yaml",
+    "beacon/budget.py",
+    "beacon/meter.py",
+    "beacon/ledger.py",
+    "tests/test_budget_shadow.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/ledger.py",
+    "beacon/meter.py",
+    "beacon/budget.py",
+    "config/budget.yaml",
+    "tests/test_budget_shadow.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "config/budget.yaml",
+      "beacon/budget.py",
+      "beacon/meter.py",
+      "beacon/ledger.py"
+    ],
+    "removed": [],
+    "at": "2026-12-18T23:51:29+08:00",
+    "by": "doubao-mac"
+  },
+  "lease_id": "0f5f395ed45b4e389d0a75676e721a04"
+}
