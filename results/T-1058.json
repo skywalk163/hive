@@ -1,0 +1,38 @@
+{
+  "task": "T-1058",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1058",
+  "base": "main",
+  "head": "ed0480e0e07ecfe0b6d5840792e7411eabb3684c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T15:46:55+08:00",
+  "finished_at": "2026-12-18T15:47:44+08:00",
+  "duration_s": 49.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_streak_live.py tests/test_dashboard_live.py",
+      "code": 0,
+      "tail": [
+        "..................................                                       [100%]",
+        "34 passed in 6.80s"
+      ]
+    }
+  ],
+  "summary": "# T-1058 完成说明\n\n## 根因\n- `tests/test_streak_live.py::_run_cli` 用 `subprocess.run(capture_output=True, text=True)` 未指定编码：Windows GBK(CP936) 控制台下父进程按 GBK 严格解码子进程 UTF-8 中文 JSON → `UnicodeDecodeError: 'gbk' codec can't decode byte ...`，3 个 CLI 用例在 win10 假红；macOS/Linux 默认 UTF-8 全绿。\n- `test_repo_reports_has_no_committed_fake_night_dirs` 一刀切禁止 `reports/night-*`，与真值机产物 `reports/night-2026-12-17-nogateway`（含 verify_nogateway.json ok=true）冲突。\n\n## 修改\n- `tests/test_streak_live.py`（仅此文件；`tests/test_dashboard_live.py` 已显式 UTF-8，无需改动但加入 verify 回归）：\n  1. `_run_cli` 增加 `encoding=\"utf-8\", errors=\"replace\"`，并为子进程注入 `PYTHONUTF8=1` + `PYTHONIOENCODING=utf-8`，确保 Windows GBK 控制台双向 UTF-8 一致。\n  2. `test_repo_reports_has_no_committed_fake_night_dirs` 改为可验证真产物白名单：允许 `night-*` 存在，但必须含 `verify_nogateway.json` 且 `ok=true`；缺 verify / 解析失败 / ok!=true / 目录名或 verify 内容带 synthetic/fake/mock/fixture/example 标记才判红；断言文案改为「仓库内的 night 目录必须是可验证的真产物」。未删除/修改任何 reports 产物。\n  3. 新增回归：\n     - `test_run_cli_decodes_utf8_under_simulated_gbk_console`：monkeypatch `subprocess.run` 模拟 GBK 控制台（未传 encoding 时按 gbk 解码 UTF-8 字节）；\n     - `test_night_dir_whitelist_accepts_verified_real_artifact_and_rejects_fake`：真产物放行，缺 verify / ok=false / 合成标记判红。\n\n## Verify 真跑（macOS，py312）\n```\n$ /Users/skywalk/py312/bin/python -m pytest -q tests/test_streak_live.py tests/test_dashboard_live.py\n.................................. [100%]\n34 passed in 6.38s\n```\n（原 32 个 + 新增 2 个；跨平台模拟回归在 Windows GBK 控制台同样走显式 UTF-8 解码与 PYTHONUTF8 注入。）\n\n## 反证（去掉 encoding 参数必须红）\n临时移除 `_run_cli` 的 `encoding=\"utf-8\", errors=\"replace\"` 后只跑模拟 GBK 用例：\n```\nrc when encoding removed: 1\nE       UnicodeDecodeError: 'gbk' codec can't decode byte 0xa4 in position 35: illegal multibyte sequence\nFAILED tests/test_streak_live.py::test_run_cli_decodes_utf8_under_simulated_gbk_console\n1 failed, 25 deselected in 0.58s\n```\n已恢复正式代码后全绿。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_streak_live.py",
+    "tests/test_dashboard_live.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_streak_live.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "66e55537f7884e7c9fdaeae3714898e0"
+}
