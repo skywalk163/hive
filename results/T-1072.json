@@ -1,0 +1,44 @@
+{
+  "task": "T-1072",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1072",
+  "base": "main",
+  "head": "d58358fd11a3b23ee4c9986b429a4123f7e866b9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T22:09:59+08:00",
+  "finished_at": "2026-12-18T22:25:29+08:00",
+  "duration_s": 930.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_builtin_take_optional.py",
+      "code": 0,
+      "tail": [
+        "0.02s setup    tests/unit/test_native_builtin_take_optional.py::test_take_optional_native_dual_track_and_python_builtins",
+        "0.01s setup    tests/unit/test_native_builtin_take_optional.py::test_take_optional_english_aliases_native",
+        "",
+        "(2 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "3 passed in 47.27s"
+      ]
+    }
+  ],
+  "summary": "# T-1072 工作说明：原生内建 `取可选(容器, 键[, 默认])`\n\n## 修改文件\n\n- `src/llvm/codegen_typed.py`：声明 `@dv_take_optional(ptr, ptr, ptr, ptr)`；`_gen_typed_builtin` 新增 `取可选` / `get_optional` / `take_optional` 分支（2 参默认值传 `ptr null`）。\n- `src/llvm/runtime_typed.c`：新增 `dv_take_optional(result, container, key, def)` 及静态键匹配辅助 `dv_take_optional_dict_find`。\n- `tests/unit/test_native_builtin_take_optional.py`：新增（3 用例，真编译真运行 + 源码腿/builtins.py 三方逐条对拍 + 英文别名原生冒烟 + 结构门禁）。\n\n## 内建实现摘要\n\n- 分派名：`取可选`（主名），并按引擎「中文名 + 英文别名同分支」惯例补 `get_optional` / `take_optional`；三者共用同一运行时。\n- 默认值语义：2 参缺省为 `空`（def 传 NULL）；3 参默认值经 `dv_clone` 原样返回（不转字符串，`假`/`0`/空列表等假值默认也照原值返回）。\n- 字典分支（type 7，先 `dv_deref` 解 REF）：`dv_take_optional_dict_find` 按「类型 + 值」严格匹配键——字符串键只匹配字符串键（strcmp）、整数键只匹配整数键（i64 相等），不把 `{\"0\": v}` 与整数键 `0` 混同；键命中即返回内部存储值的 REF（与 `dv_dict_get` 一致），键存在但值为 `假`/`0`/`空` 照原样返回，仅缺键回落默认。\n- 非字典分支：仅字符串键走 `dv_r117_obj_has_member` + `dv_class_get_member` 取类实例成员；成员不存在 / 键为整数 / 容器是字符串、列表、整数、空 时一律回落默认，不崩溃不抛未捕获异常。\n- 是否改 runtime ABI：是，新增 `dv_take_optional(ptr, ptr, ptr, ptr)`。原因：现有 `dv_dict_get_def` 对非 dict 与缺键都返回默认、无法区分后再走成员查找，`dv_getattr_default` 只吃 `const char*` 且不认整数键；运行时按容器类型分派 + REF 解引用无法用现有 ABI 在 codegen 里干净组合，故加一个 4 参运行时分派函数（不改变任何既有函数签名）。键为其他类型（浮点/列表等）时 `dv_take_optional_dict_find` 返回 -1 走默认（与「类型不符走默认值」一致）。\n- 未修改 `stdlib/builtins.py`，未修改任何 `.light` 业务文件。\n\n## 自检输出\n\n- 验证命令（Python 3.12 + pytest 9.1.1，仓库 addopts；本机无 MSVC，测试内自动发现本机 llvm-mingw `C:/traework/duan/llvm-mingw-20240619-ucrt-x86_64` 并注入 `LIGHT_CLANG`/`INCLUDE` 真跑）：\n  - `python -m pytest -q tests/unit/test_native_builtin_take_optional.py` → **3 passed**（原生 O0 编译 + 真执行；含 dual-track 32 行输出与源码腿、`stdlib/builtins.py:取可选` 逐条一致）。\n- 回归（真跑原生腿，`-o addopts=\"\"` 等价子集）：\n  - `tests/unit/test_native_compare_logic.py`、`tests/unit/test_native_builtin_slice_to_end.py`、`tests/unit/test_light_re_alias_fallback.py` → **14 passed in 55.46s**。\n\n## 未对齐/阻塞\n\n- 原生字典本身以「字符串化键」查重存储（既有运行时设计，`{\"0\": v}` 与 `{0: v}` 不能在同一个 native dict 共存）；`取可选` 的键匹配已按类型严格区分，测试覆盖 15/16/17 三组类型不符用例。\n- 非字典成员访问只覆盖实例字段（与既有 `getattr` 原生实现同口径：`dv_r117_obj_has_member` 仅查实例字段 blob，不查类方法/类静态属性）。\n- 浮点/布尔等非常规键按「取不到」回落默认（未实现 Python 的 `1 == True`、`1 == 1.0` 键等价）。\n- 推送远端：本 worktree 仅配置 `origin`（`http://192.168.1.5:3000/skywalk/light`，gitea）；本机无 gitcode/github 远端与凭据，未推其余三个远端。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_builtin_take_optional.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_builtin_take_optional.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "31c9387b5995478290951d433d589573"
+}
