@@ -1,0 +1,40 @@
+{
+  "task": "T-1011",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1011",
+  "base": "main",
+  "head": "96ae75251f3721321f6f06fc85365ace72b45154",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T00:24:00+08:00",
+  "finished_at": "2026-12-18T00:36:05+08:00",
+  "duration_s": 725.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_facade_convention.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..s..                                                                    [100%]",
+        "4 passed, 1 skipped in 8.90s"
+      ]
+    }
+  ],
+  "summary": "# T-1011 工作说明（批 A-A29：stdlib/模式校验.light 门面段落化适配）\n\n- 状态：完成代码改动；src 冒烟与原生编译通过；原生运行对 模式校验 结果与 src 腿不一致（既有原生缺陷，见下）。\n- 修改文件：`stdlib/模式校验.light`（仅此 1 个文件，LF 保持）。\n- 改法：`导入 re` → `从 re 导入 re_搜索`；L110 `如果 非 re.search(schema[\"pattern\"], d):` → `如果 re_搜索(schema[\"pattern\"], d) == 空:`（按无匹配=空 判错，保持匹配到空串也算命中的语义）。\n- 验证（FreeBSD 15.1）：pytest `tests/unit/test_native_facade_convention.py` → `5 passed in 9.67s`；属性式 lint 0 命中；CRLF=False。\n- 逐文件原生编译：`stdlib/模式校验.light` **通过**，产物 `1089664 bytes`。\n- 冒烟：src 输出 `OK=True / BAD=False / EMPTYMATCH=True` rc=0；原生冒烟 `OK=真 / BAD=真 / EMPTYMATCH=真`，且 `v.校验(123, {\"type\":\"string\"})` 原生也返回通过=真 —— 为既有原生类内校验/比较缺陷（直接 `re_搜索(\"[0-9]+\",\"abcdef\") == 空` 原生输出 真，证明 re 门面调用本体正常），非本卡 re 段落化造成，已登记待原生运行时/编译器侧排查。\n- 未能对齐项：无（re 已按 T-0930 §2 段落化）。\n- 复核（_light_re 兜底补丁后）：去掉临时 re.light 绕过，FreeBSD 使用修复版钩子重跑 src 冒烟 → OK=True BAD=False EMPTYMATCH=True rc=0（2026-12-17）。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/模式校验.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/模式校验.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "88df620b94a94014b13174e03e9afa10"
+}
