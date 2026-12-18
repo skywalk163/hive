@@ -1,0 +1,41 @@
+{
+  "task": "T-1050",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1050",
+  "base": "main",
+  "head": "71dc906fb9c7fbe3ecd224a48463f2f060b4f5b5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T13:25:58+08:00",
+  "finished_at": "2026-12-18T13:30:57+08:00",
+  "duration_s": 299.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_alert_delivery.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 4.68s"
+      ]
+    }
+  ],
+  "summary": "T-1050 完成：外部告警通道（飞书/企微）真送达打通并验证。\n\n- 修改 beacon/alert.py：新增 feishu interactive 卡片（critical 红色标题、消息/建议动作/幂等键/时间，token 作签名 secret 时只发 timestamp+sign）与 wecom markdown 协议；按 `BEACON_ALERT_WEBHOOK_PROVIDER` 或 URL 自动识别；保留本地 alerts.jsonl + beacon.log 文件兜底与旧 generic `beacon-alert` JSON 兼容。\n- 脱敏：token 只走 Authorization Bearer / 飞书 sign，不进消息体；URL query（企微 key）与飞书路径末段 token 在日志/报错中替换为 `***`；消息体序列化后再兜底擦除 token/URL 密钥。\n- 失败重试：默认最多 3 次指数退避，记录 alert.webhook_retry / alert.webhook_failed / alert.webhook_sent（含 provider/http_status/attempts），失败绝不抛异常。\n- 新增 tests/test_alert_delivery.py（9 用例）：本地 http.server 协议兼容接收端真实网络 POST，覆盖飞书/企微 critical 送达 200、消息体字段、token 不出现在 body/日志、到达率 6/6=100%、重复幂等键去重后接收端计数不增、失败重试 500/502→200（3 次）、重试耗尽不抛异常且本地落盘、业务码非 0 重试、generic 兼容；接收端日志仅落脱敏行并带 `secret_leak=false`。\n- 更新 docs/runbook.md 3.1.1（外部通道配置/协议/脱敏重试）与 3.1.2（换 token 后离线验收 + 真通道冒烟 + 日志/到达率核对步骤）。\n- 验证：`python -m pytest -q tests/test_alert_delivery.py` -> 9 passed；`tests/test_alert.py` 13 passed；共 22 passed。测试中到达率 6/6=100%，重复键计数保持 6，重试 3 次成功、耗尽 2 次后 failed 且本地兜底OK。\n- 风险/边界：未使用真实飞书/企微账号，按协议兼容本地接收端验证；真实群机器人联调需按 runbook 3.1.2 配真实 env 后冒烟。test_scheduler_full_chain.py 在 macOS 因 fake_python.sh 权限失败，与本卡无关（未改该路径）。",
+  "error": "",
+  "declared_paths": [
+    "beacon/alert.py",
+    "docs/runbook.md",
+    "tests/test_alert_delivery.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/alert.py",
+    "docs/runbook.md",
+    "tests/test_alert_delivery.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4c0ce0a54cd24287b7fad6afefe2e5ba"
+}
