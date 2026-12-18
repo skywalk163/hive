@@ -1,0 +1,44 @@
+{
+  "task": "T-1035",
+  "agent": "workbuddyai-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1035",
+  "base": "main",
+  "head": "3057cd96e5649de7f3042c59e07552531c26771f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T10:58:54+08:00",
+  "finished_at": "2026-12-18T11:15:31+08:00",
+  "duration_s": 997.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_file_readline.py tests/unit/test_light_re_alias_fallback.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_env_both_dir_names[light]",
+        "0.01s call     tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_is_narrow_and_keeps_host_priority",
+        "0.01s call     tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_via_env_both_dir_names[light-merge]",
+        "0.01s call     tests/unit/test_light_re_alias_fallback.py::test_alias_fallback_enforces_pure_light_magic",
+        "16 passed in 86.11s (0:01:26)"
+      ]
+    }
+  ],
+  "summary": "# T-1035 完成总结：批A收口-原生01 —— 修复 open().readline() 原生返回空/循环挂起\n\n- commit sha：`3057cd96e564`（`task/T-1035`）\n- 推送远端：origin / gitcode / gitea / github（四远端 task/T-1035 均新建并推送成功）\n\n## 根因\n\n- 原生 codegen 的文件句柄方法只映射 `read`/`write`/`close`/`seek`/`tell`，**没有 `readline`**，也无 runtime `dv_file_readline`。`句柄.readline()` 落到通用 `dv_call_method` 返回 null（打印为「空」），`当 行 != \"\"` 恒真，`JSONL.light` 原生读文件死循环挂起（T-1002）。\n- 最小复现修复前原生 `LINE=[空]`，src 腿 `LINE=[第一行\\n]`。\n\n## 修改文件清单（严格在卡面 paths 内）\n\n- `src/llvm/runtime_typed.c`：`dv_file_read` 后新增 `dv_file_readline(LightValue* result, LightValue* handle)`——逐字节读行返回含 `\\n` 的整行；**EOF/无效/已关闭句柄返回空串 `\"\"`（type=3）**，不返回 null；`\\r\\n`/裸 `\\r` 归一为 `\\n`（对齐 Python 文本模式 universal newlines，Windows/POSIX 一致）；结果字符串走 `dv_tmp_alloc`（同 `dv_file_read` 口径），动态缓冲 malloc/realloc 用完 free。\n- `src/llvm/codegen_typed.py`：新增 `declare void @dv_file_readline(ptr, ptr)`；在 `read` 分支后新增 `if name in ('readline', '读取一行'):` 分派到 `dv_file_readline`（无参返回空串）。\n- `tests/unit/test_native_file_readline.py`（新增）：原生腿首行读取、多行 `当 行 != \"\"` 循环 EOF 终止（含超时护栏，挂起即红）、EOF 连续返回空串及空文件、CRLF 行尾归一、JSONL 风格写后读回、lightharness `stdlib/JSONL.light` 原生冒烟、源码级守（codegen 声明+分派、runtime 定义/EOF 口径/CRLF 归一）。全部用全 ASCII 临时目录规避 Windows ACP 中文路径 fopen 失败。\n\n## 自检输出\n\n- `python -m pytest -q tests/unit/test_native_file_readline.py tests/unit/test_light_re_alias_fallback.py` → **16 passed in 70.75s**\n- 回归：`python -m pytest -q tests/unit/test_R149_文件系统原语.py` → **5 passed in 25.61s**\n- §5 lightharness `stdlib/JSONL.light` 原生冒烟（未修改该文件，`search_paths=[lightharness/stdlib, 本工作树/stdlib]`）：`WROTE=真`、`READ=[{\"a\": 1}]`，不再挂起，消账。\n- 两腿一致：首行/多行循环/EOF 空串/CRLF/JSONL 风格写后读回逐条断言通过。\n\n## 未对齐项 / 说明\n\n- 主仓 `light-merge/stdlib/JSONL.light` 自身仍是 `导入 json`，原生编译被 `collect_modules` 以「导入了 Python 生态/标准库模块 'json'」拦截（非本卡 paths，未改；lightharness 版已改为 `从 JSON 导入 解析JSON, 序列化JSON`，§5 以 lightharness 版实测通过）。\n- 未改动源码腿语义（改动仅在原生 codegen/runtime 与新增测试）。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_file_readline.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_file_readline.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0ecc08772ee74c6fb9b4b7a74f031da9"
+}
