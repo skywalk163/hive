@@ -1,0 +1,53 @@
+{
+  "task": "T-1075",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1075",
+  "base": "main",
+  "head": "963e183bb64a857b031a948d951bdfdb1625293a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-18T23:40:21+08:00",
+  "finished_at": "2026-12-18T23:44:06+08:00",
+  "duration_s": 225.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_org_model.py",
+      "code": 0,
+      "tail": [
+        "24 passed in 0.25s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1075 组织 / 岗位 / 角色模型（org / team / position / role）\n\n## 交付\n- `config/org.yaml`：升级为完整组织模型配置。\n  - `version`、`gray`（默认 false，与 T-1074 灰度口径一致）、`migration`、`webhook_policy` 保留兼容。\n  - `defaults`: `org: default / team: default / position: member / role: member`。\n  - `orgs`: `default`(teams: default/teamA/teamB)、`teamA`(alpha/default)、`teamB`(beta/default)。\n  - `positions`: owner(admin, 管理岗 flat=false)、lead(operator)、reviewer(reviewer, flat=true)、member(member, flat=true)、viewer(viewer, flat=true)、finance(finance, flat=true)。\n  - `roles`: admin(8 动作全量)、operator(add_goal/publish_draft/dispatch/read)、reviewer(approve/export/read)、member(add_goal/read)、viewer(read)、finance(spend/export/read)。\n  - `members`: alice→teamA/alpha/member；bob→teamB/beta/member。\n- `beacon/org.py`（新增）：\n  - `validate_org_config(raw)`：orgs 必填（team 可省略）、positions 可省略/可扁平、roles 只能是 8 类动作子集、defaults 与 members 引用必须存在；成员 org 必填、team/position 可省略；任一错误或无 orgs → 返回错误列表并回退默认模型。\n  - `load_org_config(path=None, root=None, force=False)`：模块级缓存按 `(mtime_ns, size, sha256)` 签名热加载——同进程改配置文件后下一次 load 即生效，无需重启；缺失/空/坏配置一律回退 `default_org_model()`（valid=False, fallback=True, errors 非空），不抛异常；`reload_org_config/clear_cache`。\n  - `find_member / position_info / role_permissions / is_flat_position / export_model_summary`。\n  - `map_legacy_owner(owner)` → `{owner, org, team, position, role, mapped}`：老数据 owner 未登记或为空 → default/default/member/member，保留 owner 原文；已登记成员（alice/bob）映射到其组织/团队/岗位/角色。\n  - `map_legacy_record(record)` 不改原 dict；`apply_legacy_owner_mapping(target, dry_run=False)` 对 goals/drafts 目录或单文件做行级补缺（保留既有字段、key 顺序、正文，幂等，返回 changed/unchanged/records/diffs）。\n  - `update_record_fields(path, updates)`：行级字段读写，写回语义 diff 为空。\n\n## 测试\n- `tests/test_org_model.py`：24 用例全过。覆盖 repo 配置合法校验、仅 orgs 最小配置、可选 team 与扁平岗位成员、15 种坏配置参数化回退默认组织不崩、缺失文件回退、热加载（改文件+mtime 后热生效且与 force reload 一致）、老 owner 默认/登记成员映射、映射后逐字段 diff 为空（title/body/status/owner 保留，org/team/position/role 补齐，update_record_fields 写回 diff=[]，二次映射 changed=0 幂等）、反证（破坏映射必红、破坏 defaults.position / member.org 校验必红）。\n- 全量回归（macOS 本机 py311）：`610 passed / 7 failed / 9 skipped`，较改动前基线（568/7/9，T-1074 后 586/7/9）新增 24 用例全过，7 个失败为 macOS 既有基线失败（test_scheduled_run 1 个 + test_scheduler_full_chain 6 个），无新增失败。\n- 注：Windows 真机回归本机无法执行，待 Windows 真机复核（V10 基线 583 passed 口径）。",
+  "error": "",
+  "declared_paths": [
+    "config/org.yaml",
+    "beacon/org.py",
+    "tests/test_org_model.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "config/org.yaml",
+    "beacon/org.py",
+    "tests/test_org_model.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "config/org.yaml",
+      "beacon/org.py"
+    ],
+    "removed": [],
+    "at": "2026-12-18T23:44:08+08:00",
+    "by": "doubao-mac"
+  },
+  "lease_id": "190593850f744c24bf706fbae176d6e8"
+}
