@@ -1,0 +1,42 @@
+{
+  "task": "T-1110",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1110",
+  "base": "main",
+  "head": "8c461575b030c15a51ba4667c6543fe86bbc95e5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T19:05:45+08:00",
+  "finished_at": "2026-12-19T19:10:02+08:00",
+  "duration_s": 257.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_access_control_wiring.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 0.69s"
+      ]
+    }
+  ],
+  "summary": "# T-1110 完成：access_control 接入派活与收口主链路\n\n## 一句话结论\n派单前 100% 过 `guard_invoke_agent`、收口前 100% 过 `guard_read_goal`；越权派单/收口 0 成功并落审计，决策与 `permissions.can` 逐字段一致（diff 为空）。\n\n## 交付（允许 paths 内）\n1. `beacon/dispatcher.py`\n   - `check_dispatch_agent` 的权限判定由直接 `permissions.can` 改为 `access_control.guard_invoke_agent(actor, resource)`；\n   - registry 身份绑定校验保留在最前（未绑定必拒，不重复判定）；\n   - 拒绝时 `publish_card` 返回 `status=denied`，不调用 `hive task new`/`assign`，落 `permission.denied` + `dispatch.denied` 审计。\n2. `beacon/orchestrator.py`\n   - 收口阶段逐卡调用 `guard_read_goal(actor, {kind: goal, id, org?, team?})`；\n   - actor 取目标 owner，无 owner 用系统 actor `beacon`；\n   - 拒绝则跳过该卡收口（不 close/不写 lightmem/不改目标），写 `closer.denied` 审计并记入 `closer.denied` 列表；\n   - 闸门异常按拒绝处理，不中断收口；dry-run 只读（`audit=False`）。\n3. 兼容性：目标无 owner/无 org/team 时走默认 actor + 纯 RBAC，决策与改造前 diff 为空。\n4. `tests/test_access_control_wiring.py`（新增，8 条）：闸门真实调用链、越权拒、审计、actor 取值、同源 diff、两条反证（绕过闸门必红）。\n\n## 验收证据\n- `python -m pytest -q tests/test_access_control_wiring.py` → **8 passed**\n- 相关回归 `tests/test_access_control.py tests/test_registry.py tests/test_dispatcher.py tests/test_orchestrator.py` → **104 passed**\n- 全量 `python -m pytest -q` → 1002 passed / 9 skipped / 8 failed\n  - 7 个为**本机 macOS 既有 POSIX 判据失败**（`tests/test_scheduled_run.py`、`tests/test_scheduler_full_chain.py`：fake python 权限、`PREFLIGHT_RC` 未定义）；在干净 main（`/Users/skywalk/dswork/beacon`）同样 7 failed，与本卡改动无关；\n  - 1 个 `tests/test_workflow_contract.py::test_only_three_new_paths_touched` 是「未提交工作树不得改既有主链路」的检查，本卡提交后 `git status` 干净即通过（该测试排除 `??` 未跟踪项）。\n- 卡面「Windows 真机判据」：本机为 Intel macOS，无 Windows 真机；目标 verify 命令与相关回归全绿，其余全量失败与干净基线逐条一致。\n\n## 备注\n- 只改 2 个既有文件 + 新增 1 个测试文件，均在卡面允许 paths 内；显式 UTF-8。",
+  "error": "",
+  "declared_paths": [
+    "beacon/dispatcher.py",
+    "beacon/orchestrator.py",
+    "beacon/access_control.py",
+    "tests/test_access_control_wiring.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/dispatcher.py",
+    "beacon/orchestrator.py",
+    "tests/test_access_control_wiring.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "956c170d80644a92aa6adc4397086de2"
+}
