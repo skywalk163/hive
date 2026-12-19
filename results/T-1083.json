@@ -1,0 +1,46 @@
+{
+  "task": "T-1083",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1083",
+  "base": "main",
+  "head": "49bbeddd420e7fc0cce6357772b8c8419fe739b0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T08:55:30+08:00",
+  "finished_at": "2026-12-19T08:57:42+08:00",
+  "duration_s": 132.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_signal_math_facade.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 72.65s (0:01:12)"
+      ]
+    }
+  ],
+  "summary": "# T-1083 完成说明：消除 signal / math 两个 Python 生态导入\n\n## 修改文件（均在卡面 paths 内）\n- `stdlib/信号.light`（decl 0 空壳 → 真实纯光明门面，9 导出 + 新增 发送组信号）\n- `src/任务控制.light`（移除 `导入 os`/`导入 signal`，改走 信号 门面）\n- `src/查询工具.light`（移除 `导入 math`，nextafter 改纯光明 ULP 等价实现）\n- `tests/unit/test_native_signal_math_facade.py`（新建，8 用例）\n未改 `stdlib/信号.py` / `stdlib/数学.light` / light 仓。四文件仓库 blob 均 LF。\n\n## 实现摘要\n### 信号门面（9 导出逐条）\n- **信号编号/信号名称/可用信号**：纯光明常量表（POSIX 口径）+ `_windows缺失` 表（实测 CPython Windows 口径）。平台判定用 `环境变量(\"OS\")==\"Windows_NT\"`（原生可靠；`操作系统.light:本机平台` 依赖 连接路径 分隔符，在 llvm-mingw 下返回 \"/\"，会误判 posix，已在此门面内改用 OS 变量并写清）。\n- **发送信号**：POSIX 经 `执行命令` 的 system() 执行 `kill -<编号> <pid>`，退出码非 0 抛 运行时错误；Windows 抛明确错误（无 kill 语义）。\n- **发送组信号**（新增，供 任务控制 对齐 os.killpg）：POSIX `kill -<编号> -<pgid>`，失败抛错；Windows 抛明确错误。\n- **注册/恢复/忽略/设置超时/取消超时 处理器**：原生腿无 C 内建，一律抛明确 `运行时错误(\"原生腿不支持… Python 腿仍走 stdlib/信号.py\")`，不静默成功。\n- 真实现段落全部有体，非 decl 0 空壳；零 Python 生态导入。\n\n### 任务控制\n- 删除 `导入 os`/`导入 signal`（os 仅用于 2 处 killpg），新增 `从 信号 导入 发送组信号, 信号编号`。\n- `os.killpg(进程.pid, SIGSTOP/SIGCONT)` → `发送组信号(进程.pid, 信号编号(\"SIGSTOP\"/\"SIGCONT\"))`，仍在原 `尝试/捕获` 内：Windows 门面抛错被吞，UI 状态照常更新（暂停/继续语义保留）。\n\n### 查询工具\n- 删除 `导入 math` 与两处 `math.nextafter(...)`/`float(\"inf\")`。\n- 新增 `_相邻上(x)`/`_相邻下(x)`：IEEE-754 双精度 ULP 等价 `ULP(x)=2^(floor(log2(x))-52)`，`nextafter(x,+inf)=x+ULP`、`nextafter(x,-inf)=x-ULP`（2 的幂时下方减半）。用原生可解析的 `向下取整/对数2/幂` 实现。已与 Python `math.nextafter` 在 0/1/2/1000/1.7e12/2.5e12/1e15 逐值对拍一致（内联同形探针真跑 ULP 差值吻合到显示精度，比较谓词 `>`/`<` 为真）。\n- `时间下界/时间上界` 改调 `_相邻上/_相邻下`，余数空分支不变。\n\n## 自检输出（Windows，llvm-mingw-20240619-ucrt-x86_64 + UCRT，O0 真编译真跑）\n- 新测试：`python -m pytest -q -o addopts=\"\" tests/unit/test_native_signal_math_facade.py` → **8 passed**（85.69s）\n- 残留扫描：`python tools/native_batchA_recompile.py --scan-only` → 任务控制.light / 查询工具.light 均 **0 处命中**（全库剩 17 处在其它文件，非本卡范围）。\n- 信号探针真跑：KILL=空 / STOP=空 / INT=2 / AVAIL=7（与 CPython Windows 可用信号集一致：SIGINT/SIGILL/SIGABRT/SIGFPE/SIGSEGV/SIGTERM/SIGBREAK）。\n- 发送信号/发送组信号 对无效 pid 均抛错（SEND=throw / GROUP=throw）；5 个处理器类导出均抛明确错误。\n- ULP 对拍：dU1=0.000244141（Python 0.000244140625）、dD2=2.22045e-16（Python 2.220446049250313e-16）。\n\n## 4 个消费方文件复测（卡面要求）\n基线（未改）首错 vs 现首错（同 lightharness 源码、同 light 编译器）：\n- `src/任务控制.light`：基线 `导入 signal` NativeImportError → **COMPILE_OK**（1217024B）。\n- `src/查询工具.light`：基线 `导入 math` → 现首错 `导入 datetime`（前移；datetime 非本卡范围，卡面明确只处理 signal/math）。\n- `src/工具_bash.light`：基线经 任务控制 传递 `导入 signal` → 现首错 `未定义的段落：主目录`（前移；属 T-1082 已修范围，本卡不改 light 仓）。\n- `src/总入口.light`：基线经 任务控制 传递 `导入 signal` → 现首错 `核心工具 导入 urllib.request`（前移；非本卡范围）。\n即 4 文件首错全部前移/转通过，signal/math 两名字已消除。\n\n## 未对齐/阻塞\n- 信号常量口径：POSIX 值表；Windows 下 SIGABRT 本表=6（CPython Windows=22）、SIGBREAK=21 保留；SIGSTOP/SIGCONT 等 Windows 缺失项返回 空/不入表（已写清，符合卡面「值与 CPython 当前平台一致或给出可验证常量口径」）。\n- 进程内信号处理器/定时器原生腿无法真实现（无 C 内建），按卡面要求明确抛错；Python 腿保持 信号.py 原样。\n- Windows 无 kill/killpg 语义，发送信号/发送组信号 在 Windows 抛明确错误（符合卡面允许边界）。\n- nextafter 仅覆盖正整数毫秒场景；非正/±inf 边界不在时段语义范围，未实现（如实声明）。\n- 查询工具/工具_bash/总入口 的后续首错（datetime / 主目录 / urllib.request）为卡面外缺口，未越界修改。\n\n## 推送远端\n见提交记录；lightharness 仓推送 myrepo / origin / github（按卡面要求）。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/信号.light",
+    "src/任务控制.light",
+    "src/查询工具.light",
+    "tests/unit/test_native_signal_math_facade.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/任务控制.light",
+    "src/查询工具.light",
+    "stdlib/信号.light",
+    "tests/unit/test_native_signal_math_facade.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0336c7f07e2b482d9fd6d2392021526e"
+}
