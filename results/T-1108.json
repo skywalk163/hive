@@ -1,0 +1,43 @@
+{
+  "task": "T-1108",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1108",
+  "base": "main",
+  "head": "19546388de0f7d8c0a043dff6b03ff2d08c38327",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T17:43:26+08:00",
+  "finished_at": "2026-12-19T17:53:09+08:00",
+  "duration_s": 583.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_class_methods_and_continue_catch.py",
+      "code": 0,
+      "tail": [
+        "10.74s call     tests/unit/test_native_class_methods_and_continue_catch.py::test_continue_in_catch_outside_loop_native",
+        "0.02s call     tests/unit/test_native_class_methods_and_continue_catch.py::test_structure_codegen_and_lf",
+        "",
+        "(8 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "4 passed in 39.19s"
+      ]
+    }
+  ],
+  "summary": "# T-1108 回报：原生 codegen 三处收口（捕获块跳过 / 类方法裸名兄弟调用 / 路径存在）\n\n## 修改文件清单\n\n- `src/llvm/codegen_typed.py`（+48 行：终止判定覆盖 + 类方法裸名分派 + 路径存在内建）\n- `tests/unit/test_native_class_methods_and_continue_catch.py`（新增）\n- `src/llvm/runtime_typed.c`：**未改**（`dv_file_exists` 已是 `access(path, F_OK)` = `os.path.exists` 语义，直接复用）\n\n## 缺口 A：捕获块里的 `跳过。` 导致 IR 验证失败\n\n- 最小复现：`尝试: 抛出 错误(\"x\") 捕获 错误: 跳过。 结束。`（循环外，类方法内同形），修复前 LLVM 报\n  `基本块 'catch_0_420' 缺少终止指令`。\n- 根因：`LLVMCodeGen._ends_with_terminator`（src/llvm/codegen.py:271）无条件把 `跳过/跳出` 当块终止；\n  而 `_gen_continue/_gen_break` 只在循环 label 栈非空时发射跳转。循环外 `跳过` 不发射指令又被判已终止\n  ⇒ 调用方（try/if/函数体）不补 br/ret。\n- 修法：在 `TypedLLVMCodeGen` 覆盖 `_ends_with_terminator`：仅当 `_loop_break_labels`/`_loop_continue_labels`\n  非空（真在循环内）才把 `跳出/跳过` 视为终止，其余形态 `super()` 沿用基类。\n- 语义对齐依据：转译腿 `code_generator.py:2194-2203` 对非循环语境的 Break/Continue 发射 `pass`。\n\n## 缺口 B：类方法内无前缀调用同类兄弟段落\n\n- 最小复现：`类 甲: 段落 乙(x): 返回 x+1 / 段落 丙(x): 返回 乙(x)`；修复前原生报\n  `未定义的段落：乙`，转译腿正常输出 2。\n- 根因：`_gen_typed_function_call` 只认 parser 拍平的 `己.方法名`（`self.方法名`），没有把「当前类方法表」\n  纳入裸名解析，最终落到 `_reject_unknown_call`。\n- 修法：在内建分派之后、`_reject_unknown_call` 之前补：类方法上下文（`_method_result_ptr` 非空）且\n  `_class_defines_method(_current_class, func_name)` 命中（含继承链）时，走\n  `_gen_self_method_call(func_name, args, arg_asts)`（与 `己.方法` 同一发射路径，支持参数写回）。\n- 优先级对齐：转译腿 `code_generator.py:4626-4641` —— 先局部变量遮蔽、再内建（用户段除外），之后才\n  「类方法名 → self.名」。本修法位于内建之后，与之一致。\n- 兼容：T-1093 的嵌套段模块归属不受影响（未改 `_lookup_nested_seg` 与段落注册）。\n\n## 缺口 C：原生内建 `路径存在`\n\n- 证据：转译腿 `stdlib/builtins.py:174` = `os.path.exists`；原生只映射了 文件存在/目录存在。\n- 修法：新增 `if name in ('路径存在', 'os_path_exists'):` → `dv_file_exists`（`access(path, F_OK)`：\n  文件/目录/有效符号链接为真，断链/权限失败为假）。`path_exists` 别名已被 文件存在 分支占用，未重复登记以免语义分叉。\n\n## 自检输出（本机 macOS x86_64，注入 `LIGHT_CLANG`=clang 23）\n\n- 新卡验证：`python -m pytest -q tests/unit/test_native_class_methods_and_continue_catch.py` → `4 passed in 41.28s`\n  - A：捕获块「只有 跳过。 / 空 / 跳过+后续语句」三形态真编译真跑（计=0 / 循环计=20 / 后续=42），\n    循环内捕获块的 跳过 仍 continue；与源码腿逐行一致；\n  - B：裸名兄弟调用（带参/返回值）、`己.` 前缀、类方法内嵌套 if/while 调用（B=2 / C=3 / D=10），与源码腿一致；\n  - C：`路径存在` 文件/目录/不存在/断链（POSIX）对拍 `os.path.exists`；文件存在/目录存在 回归。\n- 回归：`test_native_missing_builtins_batch / test_native_undefined_segment_lookup /\n  test_native_lowlevel_open_and_global_call / test_native_atomic_replace_builtin / test_native_os_facade`\n  → `36 passed, 6 skipped`（skip 为缺兄弟 lightharness 的集成用例）。\n- 追加回归：`test_native_kwargs_binding / test_native_compare_logic / test_native_builtin_slice_to_end /\n  test_native_file_readline` → `18 passed, 2 skipped`。\n\n## lightharness 四文件复测（本机可访问，用本 worktree 编译器；lightharness main=ee884ff）\n\n- `stdlib/路径护栏.light` → **COMPILE_OK**（426,288 B）\n- `stdlib/代理工具集.light` → COMPILE_FAIL，首错前移为 `原生后端暂不支持二元运算符「in」`（路径存在已不再报）\n- `stdlib/代理运行时.light` → COMPILE_FAIL，首错前移为 `未定义的段落：repr`（类型是字符串 已不再报）\n- `src/总入口.light` → COMPILE_FAIL，首错前移为 `未定义的段落：字符串截取`（造工具调用帧 已不再报）\n\n## 未对齐/阻塞\n\n- 下一层首错：`in` 运算符、`repr`、`字符串截取` 三个原生缺口，均不在本卡三处范围内，建议后续卡。\n- 本机 macOS 需注入 `LIGHT_CLANG` 指向支持 opaque pointer 的 clang（系统自带 Apple clang 14 会 IR 验证失败，与本卡无关）。\n\n## 推送远端\n\n- origin / gitcode / gitea / github（按卡面要求，由 submit 推 task 分支）",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_class_methods_and_continue_catch.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "tests/unit/test_native_class_methods_and_continue_catch.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "76fd2bf36edb453f89acb3bb0ddeecae"
+}
