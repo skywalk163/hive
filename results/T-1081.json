@@ -1,0 +1,46 @@
+{
+  "task": "T-1081",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1081",
+  "base": "main",
+  "head": "25c06047846a7bf0ab0a8bc1e1e0deb34c37a74c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T08:00:43+08:00",
+  "finished_at": "2026-12-19T08:03:57+08:00",
+  "duration_s": 194.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_console_auth.py",
+      "code": 0,
+      "tail": [
+        "11 passed in 0.19s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1081 V11/P1-6 控制台身份接入（本地 token / 系统用户）\n\n## 交付\n- `beacon/console_auth.py`（新增）：\n  - 本地 token 认证：`load_local_tokens()` 支持 `BEACON_CONSOLE_TOKENS`（JSON actor→token 或 `actor=token,...`）、`BEACON_CONSOLE_TOKEN` + `BEACON_CONSOLE_ACTOR`，以及 Credential Manager / 用户级 env（复用 `credential.lookup(\"console_token\")` 后端链）；`authenticate_token()` 常量时间比较（hmac.compare_digest），失败/缺 token/未知 actor 均写 `console.auth_failed` 审计且不落 token 明文；\n  - 系统用户认证 `system_user_login(username)`：OS 用户名须匹配 `config/org.yaml` members.id（未登记不授权，失败写审计）；\n  - session→actor：`SessionStore`（TTL、线程安全）+ `create_session/get_session/destroy_session/current_actor()`（支持 session id 或 Cookie 头 `beacon_session`）；\n  - 身份视图 `identity_view(actor)`：返回 `{actor, org, org_name, team, position, position_name, role, allowed_actions, actions}`，org/team/position/role 来自 `config/org.yaml`，动作清单来自 `permissions.allowed_actions`（与 matrix/can 同源）。\n- `beacon/webui.py`（新增）：\n  - `ConsoleApp.handle(method, path, headers, body)`：`/`、`/login`（GET 表单；POST token 或系统用户 → 303 + HttpOnly Cookie）、`/logout`、`/identity` 身份页（展示我是谁 org/team/position/role 与允许动作列表）、`/api/identity`（JSON）、`/protected?action=...&org=...&team=...`（受保护资源入口）；\n  - 所有受保护资源访问统一经 `ConsoleApp.decide()` → `permissions.can(actor, action, resource)`；`authorize = permissions.console_decision`（与 CLI `cli_decision` 同一函数对象，决策 diff 为空）；\n  - 未登录访问 `/identity` `/api/identity` `/protected` 返回 401 且 100% 写 `console.unauthorized` 审计；越权返回 403（permission.denied + console.denied 审计）；允许返回 200；\n  - 仅做身份与权限展示（不做全员自造页面）；内置 stdlib `run_server()` 启动 HTTP 服务。\n- `beacon/permissions.py`：新增 `allowed_actions(actor, model)`（复用 `_norm_actor` + `matrix`，控制台身份页与 CLI 同源）。\n- `tests/test_console_auth.py`（新增）：token/系统用户认证正反例与审计脱敏、session/Cookie 解析、登录流程 + 身份页内容、身份视图与 org.yaml 逐字段 diff 为空、未登录受保护资源 401 且 3 次访问 3 条审计、受保护端点 can() 正反例（viewer/lead/owner/alice 跨组织）、控制台与 CLI 对同 actor/action/resource 决策逐项 diff 为空（多 actor×动作×资源）、反证（绕过 can() 的 BypassApp 触发 unauthenticated_allowed/forbidden_allowed 必红）。\n\n## 验收\n- `python -m pytest -q tests/test_console_auth.py tests/test_permissions.py` → 72 passed。\n- 全量：783 passed, 9 skipped, 8 failed（均为既有 scheduler/run_night 脚本环境类基线红，与本卡无关）。",
+  "error": "",
+  "declared_paths": [
+    "beacon/console_auth.py",
+    "beacon/webui.py",
+    "beacon/permissions.py",
+    "tests/test_console_auth.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/permissions.py",
+    "beacon/console_auth.py",
+    "beacon/webui.py",
+    "tests/test_console_auth.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8c80097ecbe24d5d969c3ef4b457cab8"
+}
