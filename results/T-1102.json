@@ -1,0 +1,44 @@
+{
+  "task": "T-1102",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1102",
+  "base": "main",
+  "head": "4a3f5f64e583c2491640bd409e71f3f0f78d5780",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T13:40:18+08:00",
+  "finished_at": "2026-12-19T14:10:38+08:00",
+  "duration_s": 1820.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_lowlevel_open_and_global_call.py",
+      "code": 0,
+      "tail": [
+        "0.01s teardown tests/unit/test_native_lowlevel_open_and_global_call.py::test_global_function_value_without_global_declaration_behavior_recorded",
+        "0.01s teardown tests/unit/test_native_lowlevel_open_and_global_call.py::test_global_function_value_call_native_matches_python_leg",
+        "0.01s teardown tests/unit/test_native_lowlevel_open_and_global_call.py::test_dual_track_compile_entry_lowlevel_and_global",
+        "0.01s setup    tests/unit/test_native_lowlevel_open_and_global_call.py::test_dual_track_compile_entry_lowlevel_and_global",
+        "8 passed in 192.66s (0:03:12)"
+      ]
+    }
+  ],
+  "summary": "T-1102 原生腿补齐：低级打开族内建 + 全局函数变量调用\n\n- 修改文件：src/llvm/codegen_typed.py、src/llvm/runtime_typed.c、新增 tests/unit/test_native_lowlevel_open_and_global_call.py（全部 LF）。\n- 缺口 A：codegen 新增 低级打开/低级读/低级写/低级关闭（含 low_*/os_* 别名）分派与声明；runtime 新增 dv_low_open/dv_low_read/dv_low_write/dv_low_close（Windows _open/_read/_write/_close，POSIX open/read/write/close），失败/非法句柄一律抛 IOException；Windows 登记经 dv_low_open 打开的 fd，规避 UCRT 对越界 fd 的 fail-fast（0xC0000409）。\n- 与 Python 腿对拍：新建 8 项测试，直接对照 light-merge/stdlib/builtins.py 同名四函数；真编译+真跑 lowlevel 探针，原生与源码腿输出逐条一致（写 8 字节含 \\n/0x1A 二进制保真、EOF 空 bytes、非法路径/非法句柄/重复关闭/负句柄/只读句柄写入均抛错可捕获）。\n- 缺口 B：根因 _gen_typed_function_call 的 _is_var_callee 未含 self._globals；修法为加入 `or func_name in self._globals`，落 R118-A dv_call_value 分派。全局 空→设段值→判空→调用→替换→再调用→清空 与 Python 腿输出一致；非函数全局调用抛错可捕获；无 `全局` 声明形态差异已固化记录（原生写全局槽 vs Python 局部影子）。\n- 自检：T-1102 新测试 8 passed；test_native_missing_builtins_batch.py 全绿；test_native_undefined_segment_lookup.py 16 passed / 2 failed 系 T-1093 陈旧断言（期望 路径护栏/工具_bash 停在 低级打开/会话沙箱读取器 旧首错，本卡修复后应更新，该文件不在本卡 paths 未改）。\n- lightharness 复测（工作树 main）：src/工具_bash.light COMPILE_OK 10504192 字节；stdlib/路径护栏.light 与 stdlib/代理工具集.light 首错均前移到「未定义的段落：原子替换」（非低级族，留后续卡）。\n- 推送远端：origin / gitcode / gitea / github。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_lowlevel_open_and_global_call.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_lowlevel_open_and_global_call.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "03d5d605dc1f47129d20985e091a7ed2"
+}
