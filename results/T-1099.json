@@ -1,0 +1,66 @@
+{
+  "task": "T-1099",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1099",
+  "base": "main",
+  "head": "b59c2779d6bf04af9be18459c47425ff6a544c31",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T13:38:56+08:00",
+  "finished_at": "2026-12-19T14:03:51+08:00",
+  "duration_s": 1495.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_app_contract.py",
+      "code": 0,
+      "tail": [
+        "............................                                             [100%]",
+        "28 passed in 3.47s"
+      ]
+    }
+  ],
+  "summary": "# T-1099 · V13预设计/A-1 应用模板 schema 与风险权限封顶契约\n\n## 一句话结论\n按「只做契约、不放开」交付：新增应用模板 schema + 校验器 + 权限封顶判定器 + 28 条测试，全绿；0 个应用实体、0 处主链路改动（git diff --name-only 为空）。\n\n## 交付（3 个新文件，全部在允许 paths 内）\n| 文件 | 改了什么 |\n|---|---|\n| `config/app_template_schema.yaml` | 模板 schema：id/title/risk_level/required_roles/max_permissions/budget_defaults/workflow_ref/depends_knowledge；四级风险对应的权限上界；角色/动作/预算/workflow_ref/知识 id 形态约束 |\n| `beacon/app_contract.py` | `validate_template(raw)` 校验（缺字段/非法风险等级/非法角色/非法动作/权限越界/预算形状/引用形态，全拒并抛 ContractError）；`can_create(actor, template, permissions)` 权限封顶：角色覆盖（创建者角色权限集 ⊇ required_roles 角色权限集，取 permissions.matrix）+ 逐动作走注入 `permissions.can()`（同源，diff 为空）；`is_allowed` 布尔快捷。无 create/instantiate/spawn 之类实体工厂 |\n| `tests/test_app_contract.py` | 28 例：schema 正反例（缺字段/非法枚举/权限越界/预算/引用形态）、权限封顶正反例、风险等级映射、`permissions.can()` 逐动作逐岗位 diff 为空、0 实体/0 主链路反证、封顶失效反证必红 |\n\n## verify（本卡 head 上真跑）\n```\npython -m pytest -q tests/test_app_contract.py        -> 28 passed\npython -m pytest -q tests/test_permissions.py tests/test_access_control.py tests/test_org_model.py -> 138 passed（邻接回归）\ngit diff --name-only                                   -> 空（0 处主链路改动）\n```\n平台：FreeBSD 15.1 / Python 3.12.13 / pytest 8.4.2，显式 UTF-8。\n\n## 同源说明\ncan_create 不自建权限表：角色覆盖用 `permissions.matrix(model)`，逐动作判定直接调用注入的 `permissions.can(actor, action, resource, model=..., log_file=..., audit=...)`；测试逐岗位逐动作断言其决策 dict 与直接调 `permissions.can()` 逐字段相等（diff 为空），越权审计由 can() 统一写。\n\n## 反证\n把注入的 permissions.can 换成恒真（_AlwaysAllow）后，低权限创建者的高权限模板由 deny 变 allow，断言「必拒」立红——证明封顶判据不是恒真摆设。\n\n## 未做（按卡面纪律）\n未创建任何应用实体、未接编排/派活主链路、未放开全员自造（V13 开卡在预算影子校准期之后）。",
+  "error": "",
+  "declared_paths": [
+    "config/app_template_schema.yaml",
+    "beacon/app_contract.py",
+    "tests/test_app_contract.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/__pycache__/__init__.cpython-312.pyc",
+    "beacon/__pycache__/access_control.cpython-312.pyc",
+    "beacon/__pycache__/app_contract.cpython-312.pyc",
+    "beacon/__pycache__/goals.cpython-312.pyc",
+    "beacon/__pycache__/log.cpython-312.pyc",
+    "beacon/__pycache__/org.cpython-312.pyc",
+    "beacon/__pycache__/paths.cpython-312.pyc",
+    "beacon/__pycache__/permissions.cpython-312.pyc",
+    "beacon/app_contract.py",
+    "config/app_template_schema.yaml",
+    "tests/__pycache__/test_access_control.cpython-312-pytest-8.4.2.pyc",
+    "tests/__pycache__/test_app_contract.cpython-312-pytest-8.4.2.pyc",
+    "tests/__pycache__/test_org_model.cpython-312-pytest-8.4.2.pyc",
+    "tests/__pycache__/test_permissions.cpython-312-pytest-8.4.2.pyc",
+    "tests/test_app_contract.py"
+  ],
+  "out_of_paths": [
+    "beacon/__pycache__/__init__.cpython-312.pyc",
+    "beacon/__pycache__/access_control.cpython-312.pyc",
+    "beacon/__pycache__/app_contract.cpython-312.pyc",
+    "beacon/__pycache__/goals.cpython-312.pyc",
+    "beacon/__pycache__/log.cpython-312.pyc",
+    "beacon/__pycache__/org.cpython-312.pyc",
+    "beacon/__pycache__/paths.cpython-312.pyc",
+    "beacon/__pycache__/permissions.cpython-312.pyc",
+    "tests/__pycache__/test_access_control.cpython-312-pytest-8.4.2.pyc",
+    "tests/__pycache__/test_app_contract.cpython-312-pytest-8.4.2.pyc",
+    "tests/__pycache__/test_org_model.cpython-312-pytest-8.4.2.pyc",
+    "tests/__pycache__/test_permissions.cpython-312-pytest-8.4.2.pyc"
+  ],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5958f4f827d64d2aadf630e1a3ca19d0"
+}
