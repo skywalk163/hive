@@ -1,0 +1,52 @@
+{
+  "task": "T-1113",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1113",
+  "base": "main",
+  "head": "3a48d39b46ec8e7484911428f0c3f436dbd59134",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T18:30:23+08:00",
+  "finished_at": "2026-12-19T18:35:34+08:00",
+  "duration_s": 311.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_is_negative_zero.py",
+      "code": 0,
+      "tail": [
+        "10.20s call     tests/unit/test_native_is_negative_zero.py::test_is_negative_zero_native_matches_source",
+        "0.02s call     tests/unit/test_native_is_negative_zero.py::test_structure_codegen_runtime_and_lf",
+        "",
+        "(4 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "2 passed in 14.00s"
+      ]
+    }
+  ],
+  "summary": "# T-1113 回报：原生内建补齐 `是负零(值)`（IEEE 754 -0.0 判定）\n\n## commit / 修改文件清单\n\n- `src/llvm/codegen_typed.py`（+24 行）\n- `src/llvm/runtime_typed.c`（+10 行）\n- `tests/unit/test_native_is_negative_zero.py`（新增）\n- 分支基线：已把 `origin/fix/native-followup7`（含 T-1108 与 在/不在/包含、repr、字符串截取）快进合入本任务分支，保证可复现。\n\n## 实现摘要\n\n- 新分派 `if name in ('是负零', 'is_negative_zero'):` → `call i32 @dv_is_negative_zero(ptr)`，\n  结果转布尔 DV；\n- runtime 新函数 `int dv_is_negative_zero(LightValue* v)`：\n  `type == 2`（浮点）且 `f64 == 0.0` 且 `signbit(f64)` → 1，其余 → 0；\n  不抛错，字符串 `\"-0.00\"`、整数 0、+0.0、非零、空一律假（对齐纯光明真身\n  `stdlib/内置核心判型.light:116-121`）；\n- **顺手修一元负号**：浮点操作数改走 `fneg double`。原实现是 `0 - x`，IEEE 下\n  `0 - +0.0` 仍是 `+0.0`，`-0.0` 字面量会丢符号位、是负零 恒假（实测 N1=假）；\n  `fneg` 直接翻符号位，与转译腿 Python `-x` 一致；整数/未知类型仍走原 `dv_sub` 路径。\n\n## 自检输出（本机 macOS x86_64，注入 `LIGHT_CLANG`=clang 23）\n\n- 新卡验证：`python -m pytest -q tests/unit/test_native_is_negative_zero.py` → `2 passed in 13.76s`\n  - 结构门禁：分派 / 声明 / runtime 函数 / signbit / fneg / LF；\n  - 原生 vs 源码腿逐行对拍：\n    `-0.0` 字面量、`0.0 乘以 -1.0` → 真；`+0.0`、`0`、`-0`、`-1.0`、`1.0`、\n    字符串 `\"-0.00\"`、`空` → 假；`是负零(-0.0) != 是负零(0.0)` → 真（防恒假/恒真）；\n    一元负号回归 `-1.5` → `-1.5`。\n- 回归：`test_native_class_methods_and_continue_catch / test_native_in_repr_substr /\n  test_native_missing_builtins_batch / test_native_atomic_replace_builtin / test_native_compare_logic`\n  → `22 passed, 1 skipped`（skip 为缺兄弟 lightharness 的集成用例）。\n\n## 复测 lightharness `src/总入口.light`（可访问工作树，含 T-1109 + 系统接口门面）\n\n- 首错已从 `未定义的段落：是负零` 前移为\n  `NotImplementedError 未定义的段落：字典值列表`（下一处缺口，留给后续卡）。\n- 同次复测 `src/web服务器.light` 仍卡 `模块 '环境' … decl 0 空壳`（T-1114 处理）。\n\n## 未对齐/阻塞\n\n- 下一处首错：`字典值列表` 原生内建缺口（建议后续卡）。\n- 本机 macOS 需注入 `LIGHT_CLANG` 指向支持 opaque pointer 的 clang（系统自带 Apple clang 14\n  会 IR 验证失败，与本卡无关）。\n\n## 推送远端\n\n- origin / gitcode / gitea / github（按卡面要求，由 submit 推 task 分支）",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_is_negative_zero.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_class_methods_and_continue_catch.py",
+    "tests/unit/test_native_in_repr_substr.py",
+    "tests/unit/test_native_is_negative_zero.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "tests/unit/test_native_class_methods_and_continue_catch.py",
+    "tests/unit/test_native_in_repr_substr.py"
+  ],
+  "outside_allow_used": [
+    "tests/unit/test_native_class_methods_and_continue_catch.py",
+    "tests/unit/test_native_in_repr_substr.py"
+  ],
+  "lease_id": "47b6c3c3bff64996af786f78f24c0db5"
+}
