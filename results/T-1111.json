@@ -1,0 +1,41 @@
+{
+  "task": "T-1111",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1111",
+  "base": "main",
+  "head": "51b147941da660d589db8a800dd310181e2fc6a8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T19:10:18+08:00",
+  "finished_at": "2026-12-19T19:12:52+08:00",
+  "duration_s": 154.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_compliance_cli.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 0.43s"
+      ]
+    }
+  ],
+  "summary": "# T-1111 完成：compliance 接入 CLI 合规视图\n\n## 一句话结论\n新增只读 `beacon compliance` 子命令，直接消费 T-1098 六维聚合层；`--json` 机读、默认人读表格；缺测显示 `null`，跨 org 数据 0 泄漏。\n\n## 交付（允许 paths 内）\n1. `beacon/cli.py`\n   - 新增 `compliance` 子命令：`--json`（机读）/ 默认人读；`--actor`（缺省读 `BEACON_ACTOR`）；`--root`（默认仓根）；\n   - 只读命令：仅调用 `collect_compliance`，不修改任何业务数据。\n2. `beacon/compliance.py`\n   - 新增 `COMPLIANCE_ACTOR_ENV = \"BEACON_ACTOR\"`；\n   - 新增 `format_compliance(snapshot)`：六维固定标题（数据边界/权限矩阵/成本水位/审批链/告警/熔断），缺失字段一律 `null`（不当 0）；\n   - 快照继续落 `reports/compliance_snapshot.json`（复用 T-1098，不重复实现）。\n3. `tests/test_compliance_cli.py`（新增，5 条）：JSON 六维可解析 + 落盘一致、人读六标题 + null、env actor 取值、跨 org 过滤（alice/bob 双视角）、反证（mock 账本数据源后输出必偏离真值）。\n\n## 验收证据\n- `python -m pytest -q tests/test_compliance_cli.py` → **5 passed**\n- 相关回归 `tests/test_compliance.py tests/test_permissions.py tests/test_approval.py tests/test_orchestrator.py` → **99 passed**\n- 全量 `python -m pytest -q` → 999 passed / 9 skipped / 8 failed\n  - 7 个为**本机 macOS 既有 POSIX 判据失败**（`test_scheduled_run.py` / `test_scheduler_full_chain.py`，clean main 同样 7 failed）；\n  - 1 个 `test_workflow_contract.py::test_only_three_new_paths_touched` 为未提交工作树检查，提交后即通过（排除 `??` 未跟踪项）。\n- 卡面纪律为「反证判据必红」：已用 mock 单维数据源验证 CLI 输出偏离真值；本机为 macOS，无 Windows 真机证据。\n\n## 备注\n- 只改 2 个既有文件 + 新增 1 个测试文件，均在卡面允许 paths 内；显式 UTF-8；未改快照 schema。",
+  "error": "",
+  "declared_paths": [
+    "beacon/cli.py",
+    "beacon/compliance.py",
+    "tests/test_compliance_cli.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/cli.py",
+    "beacon/compliance.py",
+    "tests/test_compliance_cli.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e86fc547cc04410cbf859f49bf9def1e"
+}
