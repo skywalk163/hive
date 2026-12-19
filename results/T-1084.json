@@ -1,0 +1,42 @@
+{
+  "task": "T-1084",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1084",
+  "base": "main",
+  "head": "9663b56c88a24f8927a2903aff44d7b9c8d995ed",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T08:37:24+08:00",
+  "finished_at": "2026-12-19T08:47:35+08:00",
+  "duration_s": 611.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_mcp_client_compile_probe.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 88.66s (0:01:28)"
+      ]
+    }
+  ],
+  "summary": "# T-1084 完成说明：mcp客户端「未定义的段落：造资源请求」排查与修复\n\n## 结论\n根因在 **light 编译器**（`src/llvm/codegen_typed.py`），不在本卡 paths；但可在\nlightharness 源码侧小改规避，已修好并真编译通过。同时给出可直接发 light 卡的\n诊断证据与建议（见末节）。\n\n## 修改文件（均在卡面 paths 内）\n- `src/mcp客户端.light`（+9/-2）：`绑定资源调用` 父段把 `造资源请求`/`渲染资源结果`\n  先封成一等函数值，嵌套段 `调用函数` 改经捕获函数值调用。\n- `tests/unit/test_native_mcp_client_compile_probe.py`（新建，5 用例）：结构门禁 +\n  根因最小复现（含触发条件）+ 修复对照 + COMPILE_OK 字节数断言 + 闭包行为真跑。\n未改 light 仓、未改 docs/tests fixtures。两文件仓库 blob 均 LF。\n\n## 复现证据（基线，light main@0d1130e1 + lightharness main@b4450e8）\n- 报错全文：`NotImplementedError 未定义的段落：造资源请求（源码行 未知（适配层未保留行号））。本模块已定义：ASCII转字符, … HTTPDelete, HTTPPost, HTTPPost流式 等共 402 个。原生后端暂不支持…`\n- 段落差集：`造资源请求` 在 `src/mcp客户端.light:623` 顶层定义（缩进 0），唯一调用在\n  `:674`（`绑定资源调用`:669 内的嵌套段 `调用函数`:670）。全文 `^段落 ` 22 个；报错\n  候选 402 个 = 段注册表去重裸名（含导入模块段），`造资源请求` 确实在注册表里\n  （诊断：`has 造资源请求 raw=True`、`('mcp客户端','造资源请求') in _segments`），\n  故非「未定义」，而是「嵌套段上下文查不到」。\n\n## 根因判定与依据\n- 根因在 **light 编译器** `src/llvm/codegen_typed.py`：\n  - `_collect_segment`（:6905）用 `(module_name, raw_name)` 作段注册 key（T9A 模块隔离），\n    导入语句使 `mcp客户端.light` 以模块名 `mcp客户端` 收集 → `造资源请求` 注册为\n    `('mcp客户端','造资源请求')`。\n  - `_gen_typed_function_call`（:2660）本地段查找走 `_lookup_nested_seg`（:2018）：\n    先查当前段/祖先段的嵌套段，再回落 `_local_seg_key(name)` = `(self._current_module, name)`。\n  - 生成**嵌套段**体时 `_current_module` 被置为 `None`（monkeypatch 诊断铁证：\n    报错时 `cur_seg=__nested_1__调用函数`、`cur_mod=None`、`local_key=造资源请求`\n    未带模块），于是查 `(None,'造资源请求')` → miss → `_reject_unknown_call` 误报未定义。\n  - 触发条件（实测缩小）：文件须含 `从 X 导入 Y`（建立模块上下文）。无导入时段以裸\n    字符串注册，嵌套段 `cur_mod=None` 恰好也命中，故「普通嵌套段调用外层段」在最小\n    探针上可编译通过——这正是卡面所述例外边界的精确成因。\n- 最小复现片段（已固化为测试 `test_minimal_repro_direct_nested_call_fails`）：\n  ```light\n  从 内置核心列表 导入 列表追加\n  段落 造资源请求(名, 参数):\n    返回 [\"method\": 名]\n  段落 绑定(执行请求, 名):\n    段落 调用函数(参数):\n      设 结果 为 执行请求(造资源请求(名, 参数))\n      返回 结果\n    返回 调用函数\n  段落 主:\n    设 f 为 绑定(空处理, \"x\")\n    输出(\"unused\")\n  段落 空处理(s, r):\n    返回 r\n  ```\n  当前编译器下真编译报「未定义的段落：造资源请求」；去掉首行导入则编译通过。\n  对照：把 `造资源请求` 先封成函数值 `设 造请求值 为 造资源请求`、嵌套段改调\n  `造请求值(...)` 即编译通过（`test_minimal_repro_function_value_capture_works`）。\n\n## 修复（lightharness 源码侧，规避编译器缺陷）\n`绑定资源调用(执行请求, 名)` 父段（模块上下文正确）新增：\n```\n设 造请求值 为 造资源请求\n设 渲染值 为 渲染资源结果\n```\n嵌套段 `调用函数` 内 `造资源请求(名, 参数)` → `造请求值(名, 参数)`、\n`渲染资源结果(服务器, 结果)` → `渲染值(服务器, 结果)`。经一等函数值调用\n（`dv_call_value`）语义与原直呼完全一致；闭包行为探针真跑 `sv:resources/read`\n正确，未删功能、未跳过调用。\n\n## 自检输出（Windows，llvm-mingw-20240619-ucrt-x86_64 + UCRT，O0 真编译真跑）\n- 新测试：`python -m pytest -q -o addopts=\"\" tests/unit/test_native_mcp_client_compile_probe.py` → **5 passed**（63.98s）\n- 复测打印：`src/mcp客户端.light` **COMPILE_OK，产物 4122624 字节**（卡面 DoD 核心断言）。\n- 基线 repro（含导入）COMPILE_FAIL 未定义段落；去导入 COMPILE_OK；函数值捕获 COMPILE_OK。\n\n## 未对齐/阻塞\n- 修复后 `src/mcp客户端.light` 首个报错已消除、编译通过，无下一处首错。\n- 根因仍在 light 编译器（嵌套段生成丢 `_current_module`），本卡按约定不改 light 仓；\n  以函数值捕获规避，light 侧修复前该规避需保留。\n\n## 建议发 light 卡（供协调方）\n- **标题**：修嵌套段落生成时 `_current_module` 丢失导致跨模块段查找误报「未定义的段落」\n- **怀疑文件/行号**：`src/llvm/codegen_typed.py`\n  - `_collect_segment`（约 :6905）：段 key = `(module_name, raw_name)`；\n  - `_lookup_nested_seg`（约 :2018）末尾 `_local_seg_key(name)` 依赖 `_current_module`；\n  - 嵌套段生成路径（约 :9883 / :9669 附近的 `_current_module = module_name` 设置未覆盖\n    嵌套段体，或恢复时置 None）；\n  - `_reject_unknown_call`（约 :7936）：误报点。\n- **判定依据**：报错时 `cur_seg=__nested_1__调用函数`、`cur_mod=None`、\n  `local_key=造资源请求`；但 `('mcp客户端','造资源请求') in _segments`、\n  `_seg_lookup[(None,'造资源请求')]=('mcp客户端','造资源请求')`。\n- **修法建议**：生成嵌套段体时保留/继承父段的 `module_name`（不要用 None），使\n  `_local_seg_key` 命中 `(模块名, 裸名)`；或 `_lookup_nested_seg` 在模块上下文缺失时\n  遍历所有 `(mod, name)` 键按裸名匹配（需处理跨模块同名歧义）。\n- **回归**：上面最小复现片段（含导入）应从未定义段落转为 COMPILE_OK；`mcp客户端.light`\n  可去掉函数值捕获规避、恢复直呼并编译通过。\n\n## 推送远端\n见提交记录；lightharness 仓推送 myrepo / origin / github（按卡面要求）。",
+  "error": "",
+  "declared_paths": [
+    "src/mcp客户端.light",
+    "tests/unit/test_native_mcp_client_compile_probe.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/mcp客户端.light",
+    "tests/unit/test_native_mcp_client_compile_probe.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "9108838efeda49058c2444fe8965dab0"
+}
