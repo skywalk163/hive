@@ -1,0 +1,42 @@
+{
+  "task": "T-1098",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1098",
+  "base": "main",
+  "head": "30ee0c89d5a5010943f2c62d841f80bc54a1700d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T13:37:55+08:00",
+  "finished_at": "2026-12-19T13:40:08+08:00",
+  "duration_s": 133.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_compliance.py",
+      "code": 0,
+      "tail": [
+        "11 passed in 0.33s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1098 完成：V14/S-5 合规驾驶舱数据聚合层（六维·先数据后 UI）\n\n## 交付\n- `beacon/compliance.py`（新增）：\n  - `collect_compliance(root, actor)` 聚合六维快照：数据边界（data_residency 配置摘要：分级/白名单计数与条目）、权限矩阵（permissions.matrix）、成本水位（reports/budget_shadow.jsonl 影子日志 + ledger.jsonl 账本 + budget.yaml 摘要）、审批链（reports/approval_chain.jsonl 经 approval_chain.verify_chain 摘要 + scope 内计数）、告警（alerts.jsonl 按 scope 计数/分级）、熔断（state/circuit_breaker.json 状态）；\n  - 全部读真实产物/配置，文件缺失字段标 null（不当 0）；按 actor org/team scope 过滤（跨 org 恒拒，跨 team 仅 admin），快照带 actor scope/generated_at 并落 `reports/compliance_snapshot.json`。\n- `tests/test_compliance.py`（新增，11 用例）：临时根目录经真实模块合成六维产物（meter_usage/send_alert/record_usage/append_decision/CircuitBreaker）逐字段 exact diff 为空；坏链反映；缺测 null 不当 0；空告警文件为 0；alice/bob 双向 scope 过滤 0 泄漏；反证（逐一 mock 掉六维任一数据源，聚合必偏离真实值→测试红）。\n\n## 验证\n- `python -m pytest -q tests/test_compliance.py` → 11 passed；三套新模块测试（approval_chain/access_control/compliance）合跑全过\n- 仅新增允许的 2 个 paths；显式 UTF-8；仅数据层不做 UI。",
+  "error": "",
+  "declared_paths": [
+    "beacon/compliance.py",
+    "tests/test_compliance.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/compliance.py",
+    "tests/test_compliance.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "41c20970d1d4435f97634b230dfcc410"
+}
