@@ -1,0 +1,44 @@
+{
+  "task": "T-1082",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1082",
+  "base": "main",
+  "head": "87e35945156870d847c6ccb6ac7ae73812a50351",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T08:54:37+08:00",
+  "finished_at": "2026-12-19T08:56:45+08:00",
+  "duration_s": 128.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_missing_builtins_batch.py",
+      "code": 0,
+      "tail": [
+        "0.01s teardown tests/unit/test_native_missing_builtins_batch.py::test_sort_list_native_dual_track",
+        "0.01s teardown tests/unit/test_native_missing_builtins_batch.py::test_home_dir_native",
+        "",
+        "(4 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "8 passed in 73.78s (0:01:13)"
+      ]
+    }
+  ],
+  "summary": "# T-1082 完成说明：原生内建补齐五件套（深拷贝/主目录/删目录树/句柄状态/排序列表）\n\n## 修改文件（均在卡面 paths 内）\n- `src/llvm/codegen_typed.py`（+47）：`_gen_typed_builtin` 新增 5 个分派 + 声明块 5 个 `declare`。\n- `src/llvm/runtime_typed.c`（+303）：新增 5 个 C 实现（含删目录树递归 helper、句柄状态 dict helper、排序比较/归并/类型错误 helper）。\n- `tests/unit/test_native_missing_builtins_batch.py`（新建，9 用例）：结构门禁 + 真编译真跑语义断言 + 源码腿/Python 对拍。\n未改 `stdlib/builtins.py`、未改任何 lightharness 文件。三文件仓库 blob 均 LF。\n\n## 各内建实现摘要\n1. **深拷贝 / deep_copy / deepcopy**：`dv_deep_copy(result,v)` 先解 REF，复用既有 `dv_deep_clone`（对 LIST/DICT/TUPLE 递归、STRING/BYTES/FUNCTION 深拷，标量按值），未改 runtime ABI（新函数）。无需改 C 实现语义，复用既有递归克隆。\n2. **主目录 / home_dir / home**：`dv_home_dir(result)` 取 `getenv(\"USERPROFILE\")`，空回落 `getenv(\"HOME\")`，两者皆缺返 null。与纯光明真身 `stdlib/内置核心系统.light:10` 逐字同口径（Windows/POSIX 统一先 USERPROFILE 后 HOME）。零 C 依赖。\n3. **删目录树 / remove_tree / rmtree**：`dv_remove_tree` + `dv_rmtree_rec`。Windows 用 `FindFirstFileA/FindNextFileA`，重解析点（符号链接/junction）按链接本身删不跟随；POSIX 用 `opendir/readdir + lstat`，链接/文件 unlink、子目录递归后 rmdir。不存在/非目录/删除失败抛 `运行时错误(\"删目录树失败: …\")`，不静默忽略。返回 null。\n4. **句柄状态 / handle_stat / fd_stat / fstat**：`dv_handle_stat` 接受整数 fd（type 1，低级打开口径）与 `LV_TYPE_FILE`（FILE*→fileno，先 fflush）。`fstat` 成功按 `dv_file_stat` 同键集填 dict（st_size/st_mtime/st_atime/st_ctime/st_mode/st_ino/st_nlink/st_uid/st_gid/st_dev/st_user/st_group）；失败/非法句柄返 null 不抛。Windows 上 `st_ino/st_dev` 取 CRT `struct stat` 原值（UCRT 下常为 0，如实返回，与本机 Python `os.stat_result` 的 Windows 口径一致）。\n5. **排序列表 / sorted_list / sorted**：`dv_sort_list_ex(result, seq, reverse, key)`。返回新列表不原地改；reverse 默认 假；第 3 参 `键` 为段函数值（`LV_TYPE_FUNCTION`），经 `dv_call_value` 逐元素求值，结果 dv_deep_clone 到独立槽（避免 REF 悬空——实测发现 dv_clone 对 DICT 浅拷贝、随即 free 会释放共享存储，已改为传元素本体 + 深拷结果）；稳定归并排序（`dv_sort_items_msort`，相等键保序，reverse 亦然）；数值/字符串/中文/带键/空/单元素均可；混合数值+字符串等不可比类型抛 `运行时错误(\"排序列表: 不可比较的类型…\")` 而非静默乱序。key 形参支持英文 `reverse/key` 关键字（`_BUILTIN_KWARGS` 补齐）。所有 5 个内建均按引擎惯例补了中文名 + 英文别名同分支。\n\n## 自检输出（Windows，llvm-mingw-20240619-ucrt-x86_64 + UCRT，O0 真编译真跑）\n- 新测试：`python -m pytest -q -o addopts=\"\" tests/unit/test_native_missing_builtins_batch.py` → **8 passed**（73.57s）\n- 回归：`python -m pytest -q -o addopts=\"\" tests/unit/test_native_compare_logic.py tests/unit/test_native_builtin_take_optional.py tests/unit/test_light_re_alias_fallback.py` → **15 passed**（77.95s）\n- 两腿对拍关键值：深拷贝 O=1/OD=3/CB=99/CD=77（原/副本互不影响）；排序 N=123/R=321/K=丙乙甲/KR=甲乙丙/ORIGN0=3（不原地改）/EMPTY=0/ONE=42/STR=Cherry,apple,banana/MIX=throw；主目录非空；句柄状态 SZ=8、非法句柄空；删目录树 exists_before=真/exists_after=假、再删抛错。\n\n## 7 个消费方文件复测（LIGHT_MERGE 指向本 worktree 最新编译器，O0）\n- COMPILE_OK：`src/agent.light`(2449408B)、`src/压缩E5.light`(1799168B)、`src/工具_搜索文件.light`(3708928B)、`src/工具_路径安全.light`(796160B)、`src/插件安装.light`(2265088B) —— 共 5/7 转通过。\n- COMPILE_FAIL 首错前移（基线用 light `main@0d1130e1` 对比，同一份 lightharness 源码）：\n  - `src/技能目录.light`：基线首错 `未定义的段落：排序列表` → 现首错 `未定义的段落：解析技能文件`（非本卡 5 个名字，登记为后续缺口）。\n  - `stdlib/路径护栏.light`：基线首错 `未定义的段落：句柄状态` → 现首错 `未定义的段落：二进制`（非本卡 5 个名字；`取句柄状态` 段已能越过 句柄状态 调用点）。\n\n## 未对齐/阻塞\n- 两腿口径差异（显式声明）：源码腿 `句柄状态(fd)` 返回 `os.stat_result`（元组，整数下标），原生腿返回 dict（字符串键，与 `文件状态/dv_file_stat` 同键集）；测试按各自口径断言，不伪造逐字对拍。源码腿 `主目录()` 经 `内置核心系统` 取环境变量，原生腿直接 `getenv`，两者在 USERPROFILE/HOME 齐备时一致。\n- Windows `st_ino/st_dev`：CRT `_fstat` 在 Windows 常返回 0，原生腿如实返回该值，与本机 `os.stat_result` 的 Windows 字段口径一致（未特殊伪造）。\n- 混合类型排序：原生腿抛 `运行时错误`，Python `sorted` 抛 `TypeError`，错误类别名不同但均为「明确错误不静默乱序」（卡面允许「抛 TypeError 或给出明确错误」）。\n- `技能目录.light` 的 `解析技能文件`、`路径护栏.light` 的 `二进制` 为卡面外的后续首错，未越界修改。\n\n## 推送远端\n见提交记录；light 仓推送 origin / gitcode / gitea / github（按卡面要求）。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_missing_builtins_batch.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_missing_builtins_batch.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1d90cd4d18034d79b99d2d9512d3f05b"
+}
