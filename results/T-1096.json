@@ -1,0 +1,42 @@
+{
+  "task": "T-1096",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1096",
+  "base": "main",
+  "head": "beff80a541f05bafe1bdc36664923070faf4e41d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T13:33:45+08:00",
+  "finished_at": "2026-12-19T13:35:08+08:00",
+  "duration_s": 83.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_approval_chain.py",
+      "code": 0,
+      "tail": [
+        "13 passed in 0.10s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1096 完成：V14/S-4 人工审批哈希链（不可篡改留痕）\n\n## 交付\n- `beacon/approval_chain.py`（新增）：\n  - `append_decision(record, chain_path)`：记录字段 actor/role/position/org/team/action/resource/decision/reason/target_snapshot/ts 归一补全，敏感键（token/secret/password/api_key/authorization 等）、内嵌 key=value 与长随机串递归脱敏为 `***` 后入链；补 `seq`（0 起递增）、`prev_hash`（首条 64 个 0，其后指向上一条 hash）、`hash = sha256(canonical_json(record)+prev_hash)`；忽略调用方伪造的 seq/prev_hash/hash。\n  - `verify_chain(chain_path)`：逐条校验 JSON 完整性、seq 连续性、prev_hash 链接与记录哈希；返回 `{ok, broken_at, broken_seq, reason, count}`，四类篡改（改正文/删记录/改seq/改prev_hash）均精确定位 `broken_at` 下标与原因；空链/不存在文件回退 ok=True，坏 JSON/缺字段回退 ok=False。\n- `tests/test_approval_chain.py`（新增，13 用例）：正常链/顺序/哈希复算、四类篡改定位、脱敏、空链/坏链回退、弱校验反证（去掉 prev_hash 链校验会漏检删记录）。\n\n## 验证\n- `python -m pytest -q tests/test_approval_chain.py` → 13 passed\n- 仅新增两个允许 paths，未改 approval.py 主链路；显式 UTF-8，跨平台换行。",
+  "error": "",
+  "declared_paths": [
+    "beacon/approval_chain.py",
+    "tests/test_approval_chain.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/approval_chain.py",
+    "tests/test_approval_chain.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1a18dad81c9d4f9ba0ac6040459e58fa"
+}
