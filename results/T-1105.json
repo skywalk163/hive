@@ -1,0 +1,43 @@
+{
+  "task": "T-1105",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1105",
+  "base": "main",
+  "head": "d4ed499942745f29b2ced33f67baa85b5175515b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T16:25:49+08:00",
+  "finished_at": "2026-12-19T16:31:08+08:00",
+  "duration_s": 319.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_atomic_replace_builtin.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/unit/test_native_atomic_replace_builtin.py::test_python_leg_atomic_replace_matches_os_replace",
+        "0.01s call     tests/unit/test_native_atomic_replace_builtin.py::test_structure_codegen_runtime_and_lf",
+        "",
+        "(6 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "3 passed in 10.83s"
+      ]
+    }
+  ],
+  "summary": "# T-1105 回报：原生内建补齐 `原子替换(源, 目标)`\n\n## 修改文件清单\n\n- `src/llvm/codegen_typed.py`（+31 行，新增分派分支）\n- `tests/unit/test_native_atomic_replace_builtin.py`（新增）\n- `src/llvm/runtime_typed.c`：**未改**（既有 `dv_replace_file` 已是目标语义，避免动它回归 `替换文件`/`移动文件系统`）\n\n## 实现摘要\n\n- 新增分派 `if name in ('原子替换', 'atomic_replace'):`，底层复用 `dv_replace_file`：\n  - POSIX `rename(2)` 同卷原子替换，目标存在则原子覆盖；\n  - Windows `MoveFileExA(..., MOVEFILE_REPLACE_EXISTING)`；\n  - 失败（源不存在/父目录不存在/目录源/非法路径）→ 抛 `IOException`（可被 `尝试/捕获` 接住），不静默成功。\n- 不做「先删目标再改名」两段式；既有 `替换文件 / replace_file / os_replace` 分支原样保留（`test_native_os_facade.py` 断言不变）。\n- 英文别名按既有惯例补 `atomic_replace`（`os_replace` / `replace_file` 已在既有分支）。\n\n## 自检输出（本机 macOS x86_64，clang 23 注入 `LIGHT_CLANG`）\n\n- 新卡验证：`LIGHT_CLANG=/Users/skywalk/llvm-clang/bin/clang python3 -m pytest -q tests/unit/test_native_atomic_replace_builtin.py`\n  → `3 passed in 11.89s`\n  - 结构门禁（分派/复用 dv_replace_file/抛异常/无 dv_delete_file/LF）；\n  - 原生真编译+真跑 vs 源码腿（Python 腿 builtins.原子替换=os.replace）逐行对拍：\n    `ABSENT_OK / OVERWRITE_OK / CNSPACE_OK / MISSSRC=1 / MISSPARENT=1 / DIRSRC=1`，\n    并在进程外核对终态：源消失、目标已存在被原子覆盖、失败不动源、不自动建父目录、目录源不破坏目标；\n  - Python 腿 `stdlib/builtins.py:原子替换` 与 `os.replace` 行为矩阵对拍。\n- 回归：`tests/unit/test_native_os_facade.py tests/unit/test_native_missing_builtins_batch.py tests/unit/test_native_lowlevel_open_and_global_call.py tests/unit/test_native_undefined_segment_lookup.py`\n  → `33 passed, 6 skipped`（skip 为「worktree 无同级 lightharness」的兄弟仓集成用例）。\n\n## 用最新编译器复测 lightharness（本机可访问工作树，`main=148df6b`）\n\n用本 worktree 的编译器（search_paths = lightharness native_stubs/src/stdlib + light stdlib）：\n\n- `stdlib/路径护栏.light`：`COMPILE_FAIL` — 首错已不是「未定义的段落：原子替换」，前移到 IR 验证：\n  `LLVM IR 验证失败: 函数 _method_f16_f41 基本块 'catch_0_420' 缺少终止指令（另一处 catch_0_454 同）`\n  （新缺口：catch 基本块缺终止指令，留给后续卡）\n- `stdlib/代理工具集.light`：`COMPILE_FAIL` — 首错前移到\n  `NotImplementedError 未定义的段落：路径存在`（下一处缺口，留给后续卡）\n\n## 未对齐/阻塞\n\n- 两个 lightharness 文件均未转通过，但 `原子替换` 缺口已消除、首错前移（如上）；未越界改 lightharness。\n- 未改 `stdlib/builtins.py`、未改 `移动文件系统` 既有行为。\n- 本机 macOS 需注入 `LIGHT_CLANG` 指向支持 opaque pointer 的 clang（系统自带 Apple clang 14 会 IR 验证失败，与本次改动无关）。\n\n## 推送远端\n\n- origin / gitcode / gitea / github（按卡面要求，由 submit 推 task 分支）",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_atomic_replace_builtin.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "tests/unit/test_native_atomic_replace_builtin.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e795ce780bc24b6ba6bfb87bf7b1b97b"
+}
