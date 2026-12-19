@@ -1,0 +1,42 @@
+{
+  "task": "T-1089",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1089",
+  "base": "main",
+  "head": "f822ec15eac798084ea3a0b33c36e5f49ff1dd03",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T09:59:05+08:00",
+  "finished_at": "2026-12-19T10:00:43+08:00",
+  "duration_s": 98.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_knowledge_quality.py",
+      "code": 0,
+      "tail": [
+        "7 passed in 0.14s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1089 完成：V12/K-3 知识质量门（冷启动全进复核）\n\n## 交付\n- `beacon/knowledge_quality.py`（新增）：\n  - `quality_gate(entry, config=None)`：四项必填校验（source/evidence/confidence/applicability）+ 置信度区间/门槛（分类法分类门槛或 `confidence_threshold`/`category_thresholds` 配置覆盖）+ 冷启动策略（auto_extract 质量合格也 100% `review`、0 直入库；manual_seed 合格 `admit`；缺项/低置信度 `reject`），返回 `{decision: admit|review|reject, reasons, threshold, confidence, origin, cold_start, ...}`；\n  - `default_gate_config/load_gate_config/resolve_gate_config/threshold_for`：默认从 `config/knowledge_taxonomy.yaml` 读取分类门槛与 cold_start，支持显式 config 覆盖；\n  - 复核队列：`knowledge/review_queue.jsonl` 数据结构（id/entry_id/category/title/content/source/evidence/confidence/applicability/origin/org/team/decision/reasons/reason/status=pending_review/resolved/queued_at）+ `enqueue_review`（同 id pending 去重）、`load_review_queue`、`mark_reviewed`（approved/rejected 复核流转+时间戳）；\n  - `process_entries(entries, config, root)` 批量过门：review 决策 100% 入队，返回 admitted/review/rejected 与计数。\n- `tests/test_knowledge_quality.py`（新增）：7 个用例——缺源/缺证据/缺适用范围/低置信度/非法置信度 100% 被拦、正例人工种子 admit、分类门槛与配置覆盖、冷启动自动抽取（真 results 抽取候选 + 合成样本）100% review 且 0 admit 且复核队列落盘、真夜跑产物（临时 root 跑 K-2 管线）入库条目 100% 带源、队列去重与复核流转、反证（门槛放到 0.1 或绕过来源校验时断言必红）。\n\n## 验证\n- `python -m pytest -q tests/test_knowledge_quality.py` → 7 passed。\n- 回归：`tests/test_knowledge_pipeline.py tests/test_knowledge_model.py tests/test_seed_knowledge.py` 同跑 → 33 passed。\n\n## 遗留风险\n- 质量门目前按关键词+字段规则判定，语义质量需后续由 K-5 反馈（adopted/rejected/edited）持续修正；`process_entries`/`run_pipeline` 的夜跑主链路接线不在本卡允许路径，入口已可供 orchestrator/closer 调用。",
+  "error": "",
+  "declared_paths": [
+    "beacon/knowledge_quality.py",
+    "tests/test_knowledge_quality.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/knowledge_quality.py",
+    "tests/test_knowledge_quality.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "734720269ec74833b4a6d38e72ea2e6e"
+}
