@@ -1,0 +1,47 @@
+{
+  "task": "T-1117",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1117",
+  "base": "main",
+  "head": "fd9ba9d3752e719764a9f88d0ae83f181c53a10c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T21:38:24+08:00",
+  "finished_at": "2026-12-19T21:55:29+08:00",
+  "duration_s": 1025.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_core_string_align_import.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 142.77s (0:02:22)"
+      ]
+    }
+  ],
+  "summary": "T-1117 完成：补齐 lightharness 字符串对齐相关内建导入（lightharness 仓库，分支 task/T-1117）。\n\n- 修改 `src/定时.light`、`src/字符串替换编辑器.light`：补 `从 内置核心字符串 导入 字符串对齐右`。\n- 修改 `src/字符串增强.light`：补 `从 内置核心字符串 导入 字符串对齐右, 字符串对齐左, 截取`（该文件同时调用 字符串对齐左 与 截取）。\n- 新增 `tests/unit/test_native_core_string_align_import.py`：结构/LF 门禁、原生探针可编译、3 个调用方原生编译、总入口/web服务器消费方复测、Python 腿探针。\n- 验证：`python -m pytest -q -o addopts=\"--timeout=600\" tests/unit/test_native_core_string_align_import.py` → 8 passed（122s）。\n- 编译结果：定时/字符串增强/字符串替换编辑器 原生编译均 OK；总入口/web服务器 已消除 `字符串对齐右`，新首错前移到 `未定义的段落：字符串计数`。\n- 新发现①（light 缺口，需另发 light 卡）：`文本.rjust/ljust/center` 原生方法未分派到已声明的 dv_str_rjust/dv_str_ljust/dv_str_center，探针可编译但真跑输出 `A=空/B=空`。\n- 新发现②（lightharness 缺口，需另发卡）：`字符串计数` 调用方缺导入：`src/e2b配套.light`、`src/应用补丁.light`、`src/路径规则.light`。\n- 风险：本卡仅消除字符串对齐右导入首错；上述两项未在本卡 paths 内修改。",
+  "error": "",
+  "declared_paths": [
+    "src/定时.light",
+    "src/字符串替换编辑器.light",
+    "src/字符串增强.light",
+    "tests/unit/test_native_core_string_align_import.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/字符串增强.light",
+    "src/字符串替换编辑器.light",
+    "src/定时.light",
+    "tests/unit/test_native_core_string_align_import.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "106ee34843b04ab099019d6e6a0645eb",
+  "store_write_error": "T-1117 store 写入失败，已落本地队列 C:\\Users\\skywalk\\.hive\\clones\\mcp-deepseek-win\\.hive\\store-queue\\T-1117.json（`hive store sync --task T-1117` 可补写）：T-1117 结果写入 leader store 失败（已尝试 4 次）：store result 失败（集群不可用/无主，HTTP None）"
+}
