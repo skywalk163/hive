@@ -1,0 +1,42 @@
+{
+  "task": "T-1092",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1092",
+  "base": "main",
+  "head": "9ad827243ce367b2f985d1d925211809877eb4e5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T10:40:46+08:00",
+  "finished_at": "2026-12-19T10:43:05+08:00",
+  "duration_s": 139.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_knowledge_visibility.py",
+      "code": 0,
+      "tail": [
+        "6 passed in 0.23s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1092 总结 · V12/K-6 双轨可见性（组织共享 + 项目私有）\n\n- 扩展 `beacon/knowledge.py`：条目模型新增 `visibility`（tenant/project，默认 tenant）、`project`、`permission` 字段并纳入 validate/normalize/序列化往返；project 可见性必须带 project（permission.project 兜底）。\n- 检索按 actor scope 过滤：新增 `visible_to` / `filter_entries_for_actor`（`find_entries(actor=...)` 透传）/ `search_knowledge_scoped`；复用 T-1074 `paths.query_records_for_scope()` 做 org 级门禁、T-1076 `permissions.can(actor,\"read\")` 做 RBAC+ABAC 判定；tenant 同 org 全员可见（不看 team），project 需同 org+同 project 或 permission.owner，拒绝 100% 落 `permission.denied` 审计。\n- 写入按 visibility 落不同 scope 文件：`write_scoped_entry` / `stamp_entry_scope` / `scope_file_path`（tenant→knowledge/scopes/tenant-<org>.jsonl，project→knowledge/scopes/project-<org>-<project>.jsonl），自动打标 org/team/project/permission.owner，同 id 更新不重复。\n- 新增 `tests/test_knowledge_visibility.py`（6 条）：模型默认值/校验/往返；按 visibility 分文件落盘；A 项目私有在 B 项目查询 0 次出现（含同 org 管理员）；同 org 成员 tenant 100% 可见；跨 org 0 成功且 100% 审计；反证（去掉 scope 过滤泄漏时断言必红）。\n- 验证：`python -m pytest -q tests/test_knowledge_visibility.py` → 6 passed；知识系列回归（model/seed/pipeline/quality/inject/feedback）→ 46 passed。\n- 风险：未传 actor 的旧 `find_entries` 保持 V10 老语义以兼容历史调用；新检索入口应传 actor（`search_knowledge_scoped` 默认过滤）。",
+  "error": "",
+  "declared_paths": [
+    "beacon/knowledge.py",
+    "tests/test_knowledge_visibility.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/knowledge.py",
+    "tests/test_knowledge_visibility.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "134b26bc0600487eb829fdcda8a5b428"
+}
