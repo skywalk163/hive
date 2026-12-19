@@ -1,0 +1,49 @@
+{
+  "task": "T-1094",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1094",
+  "base": "main",
+  "head": "9666f26ae05aa05033133f4af9d43113f58340ce",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T10:03:36+08:00",
+  "finished_at": "2026-12-19T11:07:46+08:00",
+  "duration_s": 3850.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_datetime_locale_json_cleanup.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 127.74s (0:02:07)"
+      ]
+    }
+  ],
+  "summary": "去 python datetime 改纯光明 日期时间轻量；locale 改 是视窗 口径（Windows→cp936/其它→utf-8，注释说明）；去 json/urllib.parse 改 序列化JSON/解析JSON 与纯光明 解析地址。单测 7 passed；查询工具 原生编译通过",
+  "error": "",
+  "declared_paths": [
+    "src/查询工具.light",
+    "stdlib/代理工具集.light",
+    "stdlib/大模型客户端.light",
+    "stdlib/日期时间轻量.light",
+    "stdlib/JSON.light",
+    "tests/unit/test_native_datetime_locale_json_cleanup.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/查询工具.light",
+    "stdlib/代理工具集.light",
+    "stdlib/大模型客户端.light",
+    "stdlib/日期时间轻量.light",
+    "tests/unit/test_native_datetime_locale_json_cleanup.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2849b7dfda1d44faac2f7bec1615afff"
+}
