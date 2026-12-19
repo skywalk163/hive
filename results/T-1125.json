@@ -1,0 +1,40 @@
+{
+  "task": "T-1125",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1125",
+  "base": "main",
+  "head": "44579545727d0a9f5d8edd72bceb46e6371381fe",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T01:13:42+08:00",
+  "finished_at": "2026-12-20T01:17:36+08:00",
+  "duration_s": 234.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_batchA_acceptance.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 8.95s"
+      ]
+    }
+  ],
+  "summary": "# T-1125 完成说明\n\n- 采用 lightharness main bdb1e3c + light main a70514c34 全量复跑产物 `tests/fixtures/native_phase0/batchA_recompile_latest.json`：**通过 30/30、失败 0/30、属性式残留 16 处**（耗时 1101.5s，Windows win32）。\n- 重写 `docs/native_batchA_acceptance.md`：明确 30/30 收口达成（仅指原生编译）、逐文件 30 行结果表与 JSON 逐行一致、0 失败 Top 清单为空项、残留 16 处分布（会话存储 2/工具_bash 2/事件总线 2/套接字 10）、保留 T-0932 11/30 与 112 处旧账及历轮 15→22→24→25→28→30 沿革。\n- 记录本轮里程碑 T-1122（重命名/复制文件）、T-1123（文本/冻结/复制目录/查找目录列表）、T-1124（补齐导入 + 文件.light 重复段落消除）。\n- 验证：`pytest -q -o addopts=\"--timeout=300\" tests/unit/test_native_batchA_acceptance.py` → **6 passed in 10.83s**。\n- 风险/后续：属性式残留 16 处仍待清零（不阻断编译，运行期有风险）。",
+  "error": "",
+  "declared_paths": [
+    "docs/native_batchA_acceptance.md",
+    "tests/fixtures/native_phase0/batchA_recompile_latest.json"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_batchA_acceptance.md",
+    "tests/fixtures/native_phase0/batchA_recompile_latest.json"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5d8e2b845e7e4a83ba6471620001f0d9",
+  "fence": 1
+}
