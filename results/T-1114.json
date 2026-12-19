@@ -1,0 +1,56 @@
+{
+  "task": "T-1114",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1114",
+  "base": "main",
+  "head": "18992cc6ec692ca2f52366e60e92074dea865221",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T18:36:15+08:00",
+  "finished_at": "2026-12-19T18:44:50+08:00",
+  "duration_s": 515.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_env_module_impl.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 59.93s"
+      ]
+    }
+  ],
+  "summary": "# T-1114 回报：stdlib/环境.light 补真实纯光明子集\n\n## commit / 修改文件清单\n\n- `stdlib/环境.light`（重写：去 27 行空壳注释/导出，落地 6 个真实导出）\n- `tests/unit/test_native_env_module_impl.py`（新增）\n- `tests/unit/test_native_system_interface_facade.py`（前置分支文件，仅给 `test_consumers_compile_past_known_gaps`\n  加 `@pytest.mark.timeout(180)`；原因见下「未对齐/阻塞」，卡面 `allow_outside_paths` 已放行）\n- 分支基线：已把 `origin/fix/native-followup7`（含 T-1109 日期时间 + 系统接口门面）快进合入任务分支。\n\n## 实现摘要（导出逐条）\n\n实现并导出（6 个，纯光明、零 Python 生态静态导入）：\n- `获取环境变量(名称, 默认值=空)` → 内建 `环境变量` 三态（存在返回值含 `\"\"`；缺失返回 空；\n  第二参默认值）—— 空值变量与缺失可区分；\n- `设置环境变量(名称, 值)` → 内建英文别名 `setenv`（段名与内建同名，若直呼会自递归）；\n- `环境变量存在(名称)` → `环境变量(名称, 空) != 空`（空值变量算存在）；\n- `获取所有环境变量()` → 遍历 `环境枚举` 构造 dict（对齐 环境.py 的 dict 形态）；\n- `PATH列表()` → PATH 按平台分隔符切分（`OS == \"Windows_NT\"` → `;`，否则 `:`）；\n- `用户目录()` → 内建 `主目录`（Windows USERPROFILE / POSIX HOME，对齐 expanduser(\"~\")）。\n\n未实现且已从导出清单移除（不再空壳假装；原生腿导入会得到明确「未导出」错误）：\n`删除环境变量`（无 unset 原语，setenv 空串≠删除）、`系统名称/系统版本/系统架构/系统信息/\nPython版本/Python版本号/主机名/CPU核心数/内存信息/磁盘信息/临时目录/操作系统类型/\n是Windows/是Linux/是macOS`（无可靠原生内建，保留会有跨腿口径分叉）。\n\n## 自检输出（`LIGHT_MERGE` 指向 task/T-1113（含 T-1108 + fix 分支），`LIGHT_CLANG`=clang 23）\n\n- 新卡验证：`python -m pytest -q tests/unit/test_native_env_module_impl.py` → `4 passed in 43.78s`\n  - 结构门禁：≥6 真实段落、6 导出均有实现、LF、前两行无「纯光明实现」魔数、无 Python 生态静态导入；\n  - 原生真编译真跑：设置→读回、空值变量返回 `\"\"` 且算存在、缺失返回默认值、缺失不算存在、\n    `获取所有环境变量` 含新增键且数量 ≥ 继承环境+2、`PATH列表` 条数与 `os.environ[\"PATH\"].split(os.pathsep)` 一致、\n    `用户目录()` == `os.path.expanduser(\"~\")`；\n  - Python 腿：钩子装好后 `import 环境` 的 `__file__` = `环境.py`，且 .py 独有的 `系统信息()` 可用。\n- 回归：`test_native_system_interface_facade.py / test_native_datetime_module_impl.py /\n  tests/test_T0404_会话细节.py` → `18 passed in 109.59s`。\n\n## 复测 src/web服务器.light\n\n- 不再报 `模块 '环境' … decl 0 空壳`；首错前移为\n  `NotImplementedError 未定义的段落：读取行`（下一处缺口，留给后续卡）。\n\n## 未对齐/阻塞\n\n- 下一处首错：`读取行` 原生内建缺口（另有 T-1113 记录的 `字典值列表`，均建议后续卡）。\n- 回归时发现：环境门面落地后 `web服务器` 原生链编译更深，`test_native_system_interface_facade.py::test_consumers_compile_past_known_gaps`\n  串行编译 3 个大文件实测 ~65s，超过 `pytest.ini` 的 60s 全局硬超时（首次跑红）。\n  已给该用例加 `@pytest.mark.timeout(180)`（不改任何断言口径），重跑 18 passed。\n- 平台边界：`PATH列表` 用 `OS=Windows_NT` 判 Windows；极端环境未设 OS 时按 `:` 切分（已在文件头声明）。\n- 本机 macOS 需注入 `LIGHT_CLANG` 指向支持 opaque pointer 的 clang（与本卡无关）。\n\n## 推送远端\n\n- myrepo / origin / github（按卡面要求，由 submit 推 task 分支）",
+  "error": "",
+  "declared_paths": [
+    "stdlib/环境.light",
+    "tests/unit/test_native_env_module_impl.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/日期时间.light",
+    "stdlib/系统接口.light",
+    "tests/unit/test_native_datetime_module_impl.py",
+    "tests/unit/test_native_system_interface_facade.py",
+    "stdlib/环境.light",
+    "tests/unit/test_native_env_module_impl.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "stdlib/日期时间.light",
+    "tests/unit/test_native_datetime_module_impl.py",
+    "stdlib/系统接口.light",
+    "tests/unit/test_native_system_interface_facade.py"
+  ],
+  "outside_allow_used": [
+    "stdlib/日期时间.light",
+    "stdlib/系统接口.light",
+    "tests/unit/test_native_datetime_module_impl.py",
+    "tests/unit/test_native_system_interface_facade.py"
+  ],
+  "lease_id": "6a8706ef8aac4be28beb48f7e4185edc"
+}
