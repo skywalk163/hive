@@ -1,0 +1,44 @@
+{
+  "task": "T-1104",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1104",
+  "base": "main",
+  "head": "21a26085b059bdc33437f45baf25d94e8258308d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T13:42:49+08:00",
+  "finished_at": "2026-12-19T15:22:54+08:00",
+  "duration_s": 6005.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_streaming_ssl_cleanup.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 56.63s"
+      ]
+    }
+  ],
+  "summary": "T-1104 完成：消除 stdlib/流式.light 的 ssl 静态导入并保 Python 腿 TLS 语义。\n改动（commit 21a2608）：stdlib/流式.light 删除 导入 ssl，升级TLS 委托 流式TLS.升级TLS连接；新增 stdlib/流式TLS.light（纯光明边界，仅 导入 socket；Python 腿经 socket.__builtins__[\"__import__\"] 运行时注入取真实 ssl，按原逻辑 create_default_context/check_hostname/CERT_NONE/load_verify_locations/wrap_socket；原生腿 getattr 得 空，请求 TLS 时抛明确 TLS不可用错误「原生腿当前不提供 TLS 握手」，不伪装成功）；新增 tests/unit/test_native_streaming_ssl_cleanup.py。\n验收：`python -m pytest -q tests/unit/test_native_streaming_ssl_cleanup.py` → 7 passed in 54.70s。覆盖：结构门禁（无 ssl 静态导入/LF/导出面/非空壳）、原生编译 流式TLS.light COMPILE_OK（526848B）并跑探针（SUP=假、TLS不可用错误含原生腿）、流式/代理运行时/大模型客户端原生首错前移为 NativeImportError codecs（不再因 ssl）、Python 腿本地真 TLS：自签 CA+SNI 成功读体、无 CA 抛连接错误(\"TLS 握手失败: ...\")、校验证书=假成功且打中间人风险告警。\n原生复测：stdlib/流式.light → COMPILE_FAIL（首错已从 ssl 前移为 'codecs'，待在后续卡提供纯光明 codecs 门面/降级桩）；stdlib/代理运行时.light、stdlib/大模型客户端.light 同样首错为 'codecs'（经 流式）。\n回归：tests/unit/test_native_ssl_urllib_cleanup.py -n 0 → 6 passed；同批 test_native_http_facade.py / test_native_network_client.py / tests/test_流式推流接线契约.py / tests/unit/test_实时流.py 合计 30 passed（xdist 并发跑 test_native_ssl_urllib_cleanup 的 consumer 用例时 worker 内存压力崩溃，单跑 -n 0 通过）。\n遗留：tests/unit/test_native_gate0_vertical.py 8 passed / 1 failed，失败为该测试 allowed_imports 快照仍写 流式.light 旧导入集（未含新增 流式TLS），非本卡 paths 未改，需主线更新快照；gate0 桩未接入 流式TLS（原生 TLS 待 runtime 原语接入，属后续卡）。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/流式.light",
+    "stdlib/流式TLS.light",
+    "tests/unit/test_native_streaming_ssl_cleanup.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/流式.light",
+    "stdlib/流式TLS.light",
+    "tests/unit/test_native_streaming_ssl_cleanup.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "55f0a5599463424289f7a7d6a5748591"
+}
