@@ -1,0 +1,47 @@
+{
+  "task": "T-1120",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1120",
+  "base": "main",
+  "head": "cbd354b7793fdd4f401eb9bb9d1b93cf42ae5138",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T23:22:50+08:00",
+  "finished_at": "2026-12-19T23:43:55+08:00",
+  "duration_s": 1265.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_temp_dir_impl.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 130.41s (0:02:10)"
+      ]
+    }
+  ],
+  "summary": "T-1120 完成：lightharness `创建临时目录` 真实纯光明实现 + 调用方导入补齐。\n\n- 修改 `stdlib/临时文件.light`：新增 `段落 获取临时目录()`（TEMP/TMP/TMPDIR → \"/tmp\"）与 `段落 创建临时目录(后缀 等于 \"\", 前缀 等于 \"\", 目录 等于 \"\")`；对齐 `stdlib/builtins.py:2036` 位置第 1 参为后缀；目录名含 `lhtmp_`+进程号+时间戳+随机整数，`创建目录` 落盘；不写「纯光明实现」魔数，Python 腿继续用同名 .py。\n- 修改 `src/文件.light`、`src/工具_作业.light`：补 `从 临时文件 导入 创建临时目录`。\n- 新增 `tests/unit/test_native_temp_dir_impl.py`：结构/LF 门禁、原生探针真编译真跑（两次创建唯一目录、存在性、位于 TEMP 根下、第二路径以「作业」结尾）、调用方与消费方复测、Python 腿探针。\n- 依赖 T-1121（light `7baf6fd17`）修复 Windows 盘符路径 `dv_makedirs` 与 `_wmkdir` 宽字符创建；合入后实测。\n- 验证：`python -m pytest -q -o addopts=\\\"--timeout=600\\\" tests/unit/test_native_temp_dir_impl.py` → **7 passed**（123.41s）。\n- 编译结果：`文件` / `工具_作业` 已消除 `创建临时目录`；`总入口` / `web服务器` 也已消除，新首错前移到 `未定义的段落：文本`。\n- 新暴露缺口（建议后续卡）：`src/文件.light` 下一步 `重命名`（light 原生无该内建/codegen 分派）；`src/工具_作业.light` 下一步 `字典项列表`（缺从 内置核心字典 导入）；`总入口`/`web服务器` 下一步 `文本`（`src/预设.light` 已导出，缺从 预设 导入 文本）。\n- 未改 light 仓与 `stdlib/builtins.py`。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/临时文件.light",
+    "src/文件.light",
+    "src/工具_作业.light",
+    "tests/unit/test_native_temp_dir_impl.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/工具_作业.light",
+    "src/文件.light",
+    "stdlib/临时文件.light",
+    "tests/unit/test_native_temp_dir_impl.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cbbda7088ff6428fb84bec0bb6bd361d",
+  "fence": 1
+}
