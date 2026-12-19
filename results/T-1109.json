@@ -1,0 +1,42 @@
+{
+  "task": "T-1109",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1109",
+  "base": "main",
+  "head": "bfeb8d48dff993fd16a7383ef46d89e03c69e990",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T17:53:29+08:00",
+  "finished_at": "2026-12-19T17:59:49+08:00",
+  "duration_s": 380.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_datetime_module_impl.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 8.70s"
+      ]
+    }
+  ],
+  "summary": "# T-1109 回报：stdlib/日期时间.light 补真实纯光明实现\n\n## 修改文件清单\n\n- `stdlib/日期时间.light`（重写：去 293 行注释骨架 + 空壳导出，落地真实纯光明实现）\n- `tests/unit/test_native_datetime_module_impl.py`（新增）\n- `stdlib/日期时间.py`、`stdlib/日期时间轻量.light`：**未改**\n\n## 实现摘要（导出逐条）\n\n已实现并导出（7 个，全部纯光明、零 Python 生态静态导入）：\n- `时间戳转字符串(时间戳, 格式=\"%Y-%m-%d %H:%M:%S\")`：本地时区，对齐 Python\n  `datetime.fromtimestamp(时间戳).strftime(格式)`；\n- `时间戳转字符串友好(时间戳, 包含时间=真)`：`%Y年%m月%d日 %H:%M:%S` / `%Y年%m月%d日`；\n- `时间戳转ISO8601(时间戳)`：对齐 `.isoformat()`（微秒为 0 不带小数，非 0 补 6 位）；\n- `格式化时间戳(时间戳, 格式=...)`：等价 时间戳转字符串；\n- `判断闰年(年)`、`获取月份天数(年, 月)`、`当前时间戳()`（`time()`）。\n\n未实现且**已从导出清单移除**（不再空壳假装；原生腿导入这些名字会得到明确「未导出」错误）：\n原 279-294 行声明的其余全部名字——`农历日期 时间差 日期时间 日期 时间 日期范围 月份范围\n加月份 减月份 加年份 减年份 日期加月份 日期加年份 公历转农历 农历转公历 获取公历节日\n获取农历节日 中国节假日 春节日期 中秋日期 端午日期 生成月历 生成年历 生成月历文本\n自动检测格式 解析日期字符串 解析中文日期 解析ISO8601 计算持续时间 格式化持续时间 计算工作日\n计算年龄 当前时间 当前UTC时间 从时间戳 从字符串 创建时区 北京时间 纽约时间 伦敦时间 东京时间\n计算时间差 日期加减 加天数 减天数 加小时 减小时 获取今天 获取昨天 获取明天 获取本周一 获取本周末\n获取本月第一天 获取本月最后一天 获取本年第一天 获取本年最后一天 计算两个日期天数差 计算工作日天数\n获取月份天数(已实现) 格式化时间戳(已实现) 解析相对时间 获取时区 时区转换 创建日期 创建时间\n创建日期时间 创建时间差 Unix时间戳转日期时间 日期时间转Unix时间戳 日期转时间戳 星期几 星期名称\n是否工作日 是否周末 当前日期 当前时间戳毫秒 日期时间转字符串 字符串转日期时间 字符串转日期\n字符串转时间 获取年份 获取月份 获取日 获取星期几名称 是否闰年 添加天数 时间差天数 日期比较 获取相对时间描述`。\n（改名的取舍：以上能力在 Python 腿仍由 `日期时间.py` 全量提供；原生腿按后续卡逐项补，\n不保留「有名字无实现」的假声明。）\n\n## 本地时区算法与 Python 对拍\n\n- 取分量：`从 time 导入 time, localtime` —— Python 腿=CPython `time`；原生腿=light-merge\n  `stdlib/time.light` 纯光明门面（底层 `dv_format_time` 走 C 本地时区）。两腿同一份源码、\n  同一本地时区口径。\n- 小数秒：先按 floor 取整秒（`向下整秒`，负时间戳对齐 `datetime.fromtimestamp` 的 floor），\n  余数四舍五入为微秒，`>=1000000` 时进位到秒（`1700000000.9999999` 与 Python 同样进位到下一秒）。\n- 实测逐条一致（本机 TZ=Asia/Shanghai）：\n  `0 → 1970-01-01 08:00:00`、`1700000000 → 2023-11-15 06:13:20`、\n  `1709164800 → 2024-02-29 08:00:00`、`-1 → 1970-01-01 07:59:59`、\n  `1700000000.25 → 2023-11-15T06:13:20.250000`、`0.5 → 1970-01-01T08:00:00.500000`、\n  `1700000000.9999999 → 2023-11-15T06:13:21`（均与 `datetime.fromtimestamp(...)` 相同）。\n\n格式符支持清单：`%Y %y %m %d %H %M %S %j %w %I %p %f %%` 与字面量字符；\n`%b %B %z %Z` 等未支持的指令按 glibc/BSD 口径**原样保留**（如 `%Q → %Q`），已在测试钉住。\n\n## 自检输出（`LIGHT_MERGE`=worktree 内 light-merge，`LIGHT_CLANG`=clang 23）\n\n- 新卡验证：`python -m pytest -q tests/unit/test_native_datetime_module_impl.py` → `3 passed in 7.93s`\n  - 结构门禁：≥8 个真实段落、7 个导出均有实现、LF、无 Python 生态静态导入、前两行无「纯光明实现」魔数；\n  - 原生真编译+真跑：时间戳矩阵 × 格式矩阵（含中文格式/`%y %j %w %I %p %f`/`%%`/小数秒/负数/闰年边界）\n    与 `datetime.fromtimestamp(ts).strftime(fmt)` 逐条对拍；ISO8601 7 例、友好字符串 4×2 例、\n    判断闰年/获取月份天数/格式化时间戳/未知指令全部一致；\n  - Python 腿：钩子装好后 `import 日期时间` 的 `__file__` = `日期时间.py`，且 .py 独有的\n    `解析ISO8601(...).格式化(...)` 正常（门面不遮蔽真实现）。\n- Python 腿回归：`tests/test_T0404_会话细节.py` 通过（会话细节 → 日期时间.时间戳转字符串 链路不回归）。\n- `tests/unit/test_web服务器_退出.py`：`1 failed`，失败用例是 `test_起服务用例跑完必须自己退出`，\n  原因 `cannot import name '发送组信号' from '信号'`；**已在 base（stash 本卡改动）复跑同样失败**，\n  属本机 light-merge 与 lightharness main 的既有漂移（与本卡无关）。\n\n## 复测：src/web服务器.light（lightharness main=ee884ff + 本 worktree stdlib）\n\n- 不再报 `日期时间 ... decl 0 空壳`；首错前移为\n  `NativeImportError: 模块 '系统接口' 的 stdlib/系统接口.light 是 decl 0 空壳（实现在同名 .py）`。\n- 同链路 `src/会话细节.light` → **COMPILE_OK**（1,500,984 B）；`stdlib/日期时间.light` → COMPILE_OK（351,896 B）。\n\n## 未对齐/阻塞\n\n- 下一处首错：`stdlib/系统接口.light` 也是 decl 0 空壳，建议后续卡补真实实现。\n- 时区固定为「运行环境本地时区」（与 Python 腿一致）；`%z/%Z` 未支持（原样保留）。\n- 本机 macOS 需注入 `LIGHT_CLANG` 指向支持 opaque pointer 的 clang（系统自带 Apple clang 14 会 IR 验证失败，与本卡无关）。\n\n## 推送远端\n\n- myrepo / origin / github（按卡面要求，由 submit 推 task 分支）",
+  "error": "",
+  "declared_paths": [
+    "stdlib/日期时间.light",
+    "tests/unit/test_native_datetime_module_impl.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/日期时间.light",
+    "tests/unit/test_native_datetime_module_impl.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "eb3bb7b5067747e8a5f1ca3030808d65"
+}
