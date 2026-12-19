@@ -1,0 +1,43 @@
+{
+  "task": "T-1121",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1121",
+  "base": "main",
+  "head": "7baf6fd1719ce731c2779765bb590170da8dfe0c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T23:28:09+08:00",
+  "finished_at": "2026-12-19T23:31:56+08:00",
+  "duration_s": 227.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_makedirs_win_abs.py",
+      "code": 0,
+      "tail": [
+        "0.25s call     tests/unit/test_native_makedirs_win_abs.py::test_structure_runtime_and_lf",
+        "0.01s setup    tests/unit/test_native_makedirs_win_abs.py::test_native_makedirs_absolute_nested_and_utf8",
+        "",
+        "(3 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "2 passed in 19.24s"
+      ]
+    }
+  ],
+  "summary": "T-1121 完成：native runtime 修复 Windows 盘符绝对路径创建目录失败 + UTF-8 目录名宽字符创建。\n\n- 修改 `src/llvm/runtime_typed.c`：\n  - `dv_makedirs`：检测 `X:` 后紧跟 `/` 或 `\\` 时 `start=3`，跳过盘符根（此前截出 `\"G:\"`，`_wstat(\"G:\")` 失败直接 rc=-1）；\n  - `dv_mkdir` 与 `dv_mkdir_one`：Windows 下改用 `dv_path_to_wide` + `_wmkdir`，支持 UTF-8 中文目录名；POSIX 分支不变。\n- 新增 `tests/unit/test_native_makedirs_win_abs.py`：结构/LF 门禁 + 原生真编译真跑（绝对路径、嵌套父目录、UTF-8 `中文作业` 末级、重复创建幂等）。\n- 验证：`python -m pytest -q -o addopts=\\\"--timeout=300\\\" tests/unit/test_native_makedirs_win_abs.py` → **2 passed**（19.08s）。\n- 实测：探针输出 `R1=0 / E1=真 / R2=0 / E2=真`，Python 父进程确认目录真实落盘。\n- 未改 lightharness、未改其它 runtime 函数、未改无关平台分支。\n- 风险：本次只覆盖创建目录；`dv_rmdir` 仍是 ANSI `_rmdir`，若后续原生删除中文/绝对目录遇到问题另发卡。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_makedirs_win_abs.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_makedirs_win_abs.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "85f7419626054447987d91fefd52b103",
+  "fence": 1
+}
