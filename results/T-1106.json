@@ -1,0 +1,44 @@
+{
+  "task": "T-1106",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1106",
+  "base": "main",
+  "head": "1df3e3ae4b9910473030a8f074cb9a3f21576f15",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T16:31:32+08:00",
+  "finished_at": "2026-12-19T16:39:54+08:00",
+  "duration_s": 502.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_dynamic_import_gate.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 60.52s (0:01:00)"
+      ]
+    }
+  ],
+  "summary": "# T-1106 回报：解耦「模块 '_动态加载' 在原生腿不可用」\n\n## 修改文件清单\n\n- `src/_动态加载.light`（新增，纯光明门面，仅导出 `加载为模块`）\n- `tests/unit/test_native_dynamic_import_gate.py`（新增）\n- `src/插件启停.light`、`src/生产挂载.light`：**未改**（导入关系 `从 _动态加载 导入 加载为模块` 保持原样，由同名门面两腿分派）\n\n## 方案比较与选择理由\n\n实测确认 `stdlib/_light_import_hook.py` 的两条解析规则：\n- Python 腿（`LightFinder.find_spec`）：同名 `.py` 存在、且 `.light` 前两行**未**声明「纯光明实现」时返回 None，让位给 CPython 加载 `.py`；\n- 原生腿（light 编译器 `_resolve_native_module`）：`.light` 优先于 `.py`；`src/` 属入口目录不回退。\n\n因此落地「最小忠实方案」：新增 `src/_动态加载.light` 门面，故意**不在前两行写「纯光明实现」魔数**：\n- Python 腿：门面永不参与导入，`加载为模块` 仍由 `src/_动态加载.py` 真实现，插件启停/生产挂载真加载零变化（不存在同名 .light 遮蔽 .py 的递归风险）；无需风险更大的运行期 `__import__` 委托。\n- 原生腿：解析到门面，`加载为模块` 明确抛 `运行时错误(\"_动态加载：原生腿不支持按文件路径动态加载 .light 模块…\")`，不返回空模块、不假装成功。\n\n未采用：方案 A 的 Python 腿运行期委托（本方案下 Python 腿根本不走门面，更小更稳）；方案 B 改消费方导入方式（改动面更大且无必要）。\n\n## 自检输出（本机 macOS x86_64；`LIGHT_MERGE` 指向已同步到 `origin/main=19caac40` 的 light-merge，`LIGHT_CLANG` 注入 clang 23）\n\n- 新卡验证：`python -m pytest -q tests/unit/test_native_dynamic_import_gate.py`\n  → `6 passed in 58.41s`\n  - 结构门禁：门面真实实现/导出/前两行无「纯光明实现」/无 Python 生态静态导入/LF；\n  - 原生真编译：`src/_动态加载.light` COMPILE_OK（251,984 B）、导入门面的探针 COMPILE_OK、\n    `src/插件启停.light` COMPILE_OK（2,141,584 B）、`src/生产挂载.light` COMPILE_OK（303,104 B）；\n  - `src/总入口.light` / `src/web服务器.light` 不再报 `_动态加载` 不可用（首错前移，见下）；\n  - Python 腿：`运行.py` 探针经 `从 _动态加载 导入 加载为模块` 真加载临时 .light（OK=True / VAL=42）；\n    钩子安装后 `import _动态加载` 的 `__file__` = `src/_动态加载.py`（门面不遮蔽真实现）。\n- 回归：`python -m pytest -q tests/unit/test_native_production_mount_decouple.py -k python_leg`\n  → `2 passed`（lightplugin 真挂载 146 工具不回归）。\n\n## 未对齐/阻塞（如实上报，未越界改本卡 paths 之外文件）\n\n- `src/总入口.light` 首错前移为 `未定义的段落：造工具调用帧`（内建缺口，非导入问题）；\n- `src/web服务器.light` 首错前移为 `模块 '日期时间' 的 stdlib/日期时间.light 是 decl 0 空壳（实现在同名 .py）`；\n- `tests/unit/test_native_production_mount_decouple.py` 全量跑：`3 failed, 4 passed`，3 个失败均为 T-1103\n  测试里**刻意钉住旧首错**的断言（期望 `_动态加载` NativeImportError，现首错已前移），属预期过期，\n  需后续收口卡按新状态更新该文件断言（本卡 paths 不含该文件，未改）。\n- 本机 conftest 的 light-merge 探测优先 `../light`（该克隆停留在 bf778988），需显式注入\n  `LIGHT_MERGE` 指向同步后的编译器；与卡面「原生真跑需注入 LIGHT_CLANG 与 LIGHT_MERGE」一致。\n\n## 推送远端\n\n- myrepo / origin / github（按卡面要求，由 submit 推 task 分支）",
+  "error": "",
+  "declared_paths": [
+    "src/_动态加载.light",
+    "src/插件启停.light",
+    "src/生产挂载.light",
+    "tests/unit/test_native_dynamic_import_gate.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/_动态加载.light",
+    "tests/unit/test_native_dynamic_import_gate.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4fd3a9469b6d4d2ea8565c29e0ba3222"
+}
