@@ -1,0 +1,42 @@
+{
+  "task": "T-1088",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1088",
+  "base": "main",
+  "head": "83444dc120924719604f4eb178752d113f91e595",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T09:55:59+08:00",
+  "finished_at": "2026-12-19T09:58:10+08:00",
+  "duration_s": 131.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_knowledge_pipeline.py",
+      "code": 0,
+      "tail": [
+        "6 passed in 0.12s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1088 完成：V12/K-2 知识生命周期管线（五阶段状态机）\n\n## 交付\n- `beacon/knowledge_pipeline.py`（新增）：\n  - 五阶段状态机 collect → validate → index → reuse → retire，逐段可独立调用（`collect_stage/validate_stage/index_stage/reuse_stage/retire_stage`）并有输入/输出统计；\n  - `run_pipeline(root)` 夜跑入口：复用 closer 的 `<root>/results/*.json` + `knowledge/seed/seed_entries.jsonl`，产出 `knowledge/knowledge_entries.jsonl`、`knowledge/knowledge_index.json`、`knowledge/state_transitions.jsonl`、`knowledge/pipeline_log.jsonl`、`knowledge/pipeline_state.json`；不改 closer 主链路，供 orchestrator 后续接线调用；\n  - 状态流转 100% 可追溯：条目内 `transitions` + 全局 `state_transitions.jsonl` 均带 stage/from/to/at/reason/run_id；`audit_trace()` 校验时间戳与淘汰理由；\n  - 淘汰（retire）：`ttl_expired()` 按 `created_at + ttl_days` 判定，`retire_entry()` 必须非空理由否则抛 `PipelineError`；过期条目不进索引直接淘汰；\n  - 复用（reuse）：`record_reuse_event(root, entry_id, query)` 写 `reuse_events.jsonl`，管线消费新事件累计 `reuse_count`/`last_used_at`，已淘汰/未索引条目跳过；按 processed 游标保证幂等；\n  - 幂等：第二次 `run_pipeline` 返回 `changed=0`、`transitions=0`，条目/索引/流转日志内容逐字节不变；\n  - 冷启动：自动抽取候选 validate 后状态 `review`、pipeline_state=`validated`，不进入索引（0 条自动入库）；缺字段坏条目 validate 阶段 rejected。\n- `tests/test_knowledge_pipeline.py`（新增）：五阶段输入输出与全链路流转可追溯、复用计数与跳过已淘汰、TTL 到期 100% 淘汰带理由/未到期 0 误淘汰、幂等（第二次 changed=0 且文件内容不变）、反证（淘汰无理由/空白/None 必抛 + 绕过校验 audit_trace 必红；缺时间戳必红）。\n\n## 验证\n- `python -m pytest -q tests/test_knowledge_pipeline.py` → 6 passed。\n- 回归：`tests/test_knowledge_model.py tests/test_seed_knowledge.py` → 20 passed。\n\n## 遗留风险\n- orchestrator 侧调用 `run_pipeline(root)` 的接线不在本卡允许路径（beacon/orchestrator.py）内，已按卡要求提供入口函数供调用；复核队列文件 `knowledge/review_queue.jsonl` 由 K-3 质量门落地（本卡仅将自动抽取候选标为 review 并挡在索引之外）。",
+  "error": "",
+  "declared_paths": [
+    "beacon/knowledge_pipeline.py",
+    "tests/test_knowledge_pipeline.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/knowledge_pipeline.py",
+    "tests/test_knowledge_pipeline.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2c15f40d52c04e3994cbed8e470b913b"
+}
