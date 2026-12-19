@@ -1,0 +1,43 @@
+{
+  "task": "T-1122",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1122",
+  "base": "main",
+  "head": "273a8dfdf52fec7235917d6b0bb701aef6a9245a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T23:52:40+08:00",
+  "finished_at": "2026-12-19T23:56:28+08:00",
+  "duration_s": 228.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_rename_copy_builtins.py",
+      "code": 0,
+      "tail": [
+        "0.02s setup    tests/unit/test_native_rename_copy_builtins.py::test_rename_and_copy_native",
+        "0.01s teardown tests/unit/test_native_rename_copy_builtins.py::test_rename_and_copy_native",
+        "",
+        "(2 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "2 passed in 15.93s"
+      ]
+    }
+  ],
+  "summary": "# T-1122 完成说明\n\n- 在 `src/llvm/codegen_typed.py` 删除文件分支后新增 `重命名`/`复制文件` 原生分派：解引用两实参提取字符串指针，分别调用既有 `dv_rename_file` / `dv_copy_file`，返回 0 成功 / 非 0 失败（缺参返回 -1）。\n- 未改动 `runtime_typed.c`（两函数与 declare 已在位），未改 lightharness。\n- 新增 `tests/unit/test_native_rename_copy_builtins.py`：结构门禁（分派/声明/runtime/LF/替换分支未破坏）+ 原生真编译真跑（移动、复制、内容一致、源缺失返回非 0、磁盘终态由父进程核对）。\n- 验证：`pytest -q -o addopts=\"--timeout=300\" tests/unit/test_native_rename_copy_builtins.py` → 2 passed in 13.35s。\n- 风险：`dv_rename_file` 在 Windows 目标已存在时失败（CRT rename 语义），本卡未改；`复制目录`、`查找目录列表`、`文本`、`冻结` 仍待后续卡。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "tests/unit/test_native_rename_copy_builtins.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "tests/unit/test_native_rename_copy_builtins.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "58c42597ad474a568144c32fffcd3c53",
+  "fence": 1
+}
