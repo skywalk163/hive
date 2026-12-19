@@ -1,0 +1,45 @@
+{
+  "task": "T-1123",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1123",
+  "base": "main",
+  "head": "a70514c34663494fb00fc45ba26f4f7327aa9102",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T00:01:42+08:00",
+  "finished_at": "2026-12-20T00:05:45+08:00",
+  "duration_s": 243.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_text_freeze_dir_builtins.py",
+      "code": 0,
+      "tail": [
+        "0.85s call     tests/unit/test_native_text_freeze_dir_builtins.py::test_structure_codegen_runtime_and_lf",
+        "0.03s teardown tests/unit/test_native_text_freeze_dir_builtins.py::test_copy_dir_and_find_dir_list_native",
+        "",
+        "(5 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "3 passed in 28.50s"
+      ]
+    }
+  ],
+  "summary": "# T-1123 完成说明\n\n- codegen：转文本别名加入 `文本`；深拷贝别名加入 `冻结/freeze`（复用 dv_deep_copy）；新增 `复制目录` 分派（dv_copy_dir）与 `查找目录列表` 分派（dv_find_dir_list），并补两函数 declare。\n- runtime：新增 `dv_copy_dir`（递归复制目录树）；新增 `dv_find_dir_list`（样式缺省 -> 条目名列表 dv_list_dir；样式非空 -> 复用 dv_glob_match_impl 匹配文件名返回完整路径，递归开关区分顶层/深度优先只收文件）。\n- 新增 `tests/unit/test_native_text_freeze_dir_builtins.py`（结构门禁 + 原生真编译真跑：文本/冻结深拷贝、复制目录、顶层/递归/无样式查找）→ **3 passed in 19.92s**。\n- 风险：Windows 目录遍历沿用 ANSI FindFirstFileA（与既有 dv_list_dir 同口径，中文文件名可能受代码页影响）；复制目录未保留符号链接/权限元数据。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_text_freeze_dir_builtins.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_text_freeze_dir_builtins.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "097895fac896471cbc791b79e4ae52f7",
+  "fence": 1
+}
