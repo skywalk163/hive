@@ -1,0 +1,42 @@
+{
+  "task": "T-1097",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1097",
+  "base": "main",
+  "head": "20ced11f1250013179ea2f62632e1b7f85bc857a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T13:35:48+08:00",
+  "finished_at": "2026-12-19T13:37:04+08:00",
+  "duration_s": 76.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_access_control.py",
+      "code": 0,
+      "tail": [
+        "53 passed in 0.55s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1097 完成：V14/S-2 岗位权限隔离下沉（四类资源闸门）\n\n## 交付\n- `beacon/access_control.py`（新增）：\n  - 四类资源闸门 `guard_read_goal` / `guard_read_knowledge` / `guard_export_report` / `guard_invoke_agent`（映射 read/read/export/dispatch），统一走 `permissions.can(actor, action, resource)`，原样返回其决策 dict（与 can/CLI/控制台同源，diff 为空）；\n  - 主体归一化 `normalize_actor` 直接复用 permissions._norm_actor（V11 组织模型/租户隔离单一来源）；资源入参先脱敏（敏感键、内嵌 key=value、长随机串），越权由 can() 写 `permission.denied` 审计且 0 明文泄漏；\n  - 提供 `GATES`/`guard(gate, ...)` 分发入口与 `cli_decision`/`console_decision` 同源引用。\n- `tests/test_access_control.py`（新增，53 用例）：6 岗位 × 4 闸门逐格与 can() 全字段 diff 为空、岗位正反例、跨岗/跨团队/跨组织 0 成功且 100% 落 permission.denied 审计、审计脱敏 0 泄漏、归一化同源、反证（放开 member export 一格测试必红）。\n\n## 验证\n- `python -m pytest -q tests/test_access_control.py` → 53 passed\n- 仅新增允许的 2 个 paths，不改 CLI/控制台主链路；显式 UTF-8。",
+  "error": "",
+  "declared_paths": [
+    "beacon/access_control.py",
+    "tests/test_access_control.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/access_control.py",
+    "tests/test_access_control.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1a961ff0e456462991e3f03ec65e3361"
+}
