@@ -1,0 +1,43 @@
+{
+  "task": "T-1107",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1107",
+  "base": "main",
+  "head": "e1d95c5f6232d96f631a0e70dda43e889f8ce96d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T16:40:22+08:00",
+  "finished_at": "2026-12-19T16:46:37+08:00",
+  "duration_s": 375.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_streaming_codecs_cleanup.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 22.51s"
+      ]
+    }
+  ],
+  "summary": "# T-1107 回报：消除 stdlib/流式.light 的 codecs 静态导入\n\n## 修改文件清单\n\n- `stdlib/流式.light`（去 codecs，两处增量解码改纯光明 UTF8增量解码器）\n- `tests/unit/test_native_streaming_codecs_cleanup.py`（新增）\n- `stdlib/UTF8增量解码器.light`：**未改**（现有 `解码/刷新/错误` 接口已够用，无需补）\n\n## 改动摘要\n\n- 删除 `导入 codecs`；新增 `从 UTF8增量解码器 导入 UTF8增量解码器`（零 Python 生态静态导入）。\n- 两处（`按行读取`、`协程按行读取`）：\n  - `codecs.getincrementaldecoder(\"utf-8\")()` → `新建 UTF8增量解码器()`；\n  - 显式 `解码器.错误 为 \"strict\"`，对齐原 codecs 增量解码器默认 strict 口径；\n  - 喂入改 `解码器.解码(块.decode(\"latin-1\"), 假)`（bytes→「码点 0-255 字节串」桥接，\n    与 大模型客户端.light 既有用法一致）。\n- 语义差异声明：原实现只 `decode(块, 假)`、从不 final，流末残缺字节静默丢弃；\n  新实现同样不调 `刷新()`，残留行为一致。非法 UTF-8 两者都抛错（原 UnicodeDecodeError →\n  现 `UTF8解码错误`），不静默 replace；测试已钉住。\n- `sys`（TLS 告警 stderr）未动：原生搜索路径里已有 light-merge/stdlib/sys.light 纯光明门面，\n  去 codecs 后 `流式.light` 原生已整文件编译通过，无需再改 `sys`。\n\n## 自检输出（本机 macOS x86_64；`LIGHT_MERGE`=已同步 `origin/main=19caac40` 的 light-merge，`LIGHT_CLANG`=clang 23）\n\n- 新卡验证：`python -m pytest -q tests/unit/test_native_streaming_codecs_cleanup.py`\n  → `6 passed in 22.44s`\n  - 结构门禁：无 `导入 codecs`/`codecs.*`/`getincrementaldecoder`、LF、导出面（HTTP客户端/连接错误/读取错误/HTTP错误）不缩水、无空壳；\n  - 原生真编译：`stdlib/流式.light` COMPILE_OK（605,216 B）、`stdlib/大模型客户端.light` COMPILE_OK（1,125,656 B）；\n  - `stdlib/代理运行时.light` 首错已不是 codecs（前移到 `未定义的段落：类型是字符串`，待后续卡）；\n  - Python 腿行为对拍（本地 TCP 回放服务器）：中文/emoji 多字节被 chunk 边界切开 + ASCII + 流末残缺字节，\n    同步 `按行读取` 与异步 `协程按行读取` 输出均与原 `codecs.getincrementaldecoder(\"utf-8\")()` 逐行一致、无 U+FFFD；\n    非法字节 0xFF → 抛 `UTF8解码错误`（不静默替换）。\n- 回归：`tests/unit/test_native_streaming_ssl_cleanup.py tests/unit/test_native_datetime_locale_json_cleanup.py tests/unit/test_native_network_client.py`\n  → `16 passed, 2 failed`；2 个失败均为前序卡**刻意钉住旧首错**的断言：\n  - `test_native_streaming_first_error_is_codecs_not_ssl`：期望 流式 因 codecs 编译失败，现 COMPILE_OK（本卡目标）；\n  - `test_native_datetime_locale_json_cleanup::test_first_error_moved_reports`：期望 代理工具集 首错为 二进制/低级打开，\n    现为 `未定义的段落：原子替换`（T-1102 落地后的口径漂移，与本卡无关）。\n  两者均在 `paths` 之外，按卡面「不越界改本卡 paths 之外业务文件」未动，留给后续收口卡更新。\n\n## 未对齐/阻塞\n\n- `stdlib/代理运行时.light` 原生首错前移到 `未定义的段落：类型是字符串`（新缺口，留给后续卡）。\n- 两个前序测试文件的旧首错断言已过期（如上），需后续卡更新；本卡 Python 腿行为无回归。\n\n## 推送远端\n\n- myrepo / origin / github（按卡面要求，由 submit 推 task 分支）",
+  "error": "",
+  "declared_paths": [
+    "stdlib/流式.light",
+    "stdlib/UTF8增量解码器.light",
+    "tests/unit/test_native_streaming_codecs_cleanup.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/流式.light",
+    "tests/unit/test_native_streaming_codecs_cleanup.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e6c738d9f04b4ba7bfb44f87d3d2f7f0"
+}
