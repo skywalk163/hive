@@ -1,0 +1,43 @@
+{
+  "task": "T-1118",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1118",
+  "base": "main",
+  "head": "01798a5a9c06accd5ebb9157a785c1c5111fe0e4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T22:53:38+08:00",
+  "finished_at": "2026-12-19T23:05:15+08:00",
+  "duration_s": 697.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_string_align_methods.py",
+      "code": 0,
+      "tail": [
+        "0.46s call     tests/unit/test_native_string_align_methods.py::test_structure_codegen_runtime_and_lf",
+        "0.01s setup    tests/unit/test_native_string_align_methods.py::test_native_align_methods_true_compile_and_run",
+        "",
+        "(6 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "3 passed in 31.34s"
+      ]
+    }
+  ],
+  "summary": "T-1118 完成：原生编译器补齐字符串对齐方法分派（rjust/ljust/center）。\n\n- 修改 `src/llvm/codegen_typed.py`：在 `_gen_typed_builtin` 字符串方法分派区新增 rjust/右对齐/str_rjust、ljust/左对齐/str_ljust、center/居中/str_center 三分支，复用已声明的 `dv_str_rjust/dv_str_ljust/dv_str_center`；支持 2 参默认空格填充与 3 参自定义填充，宽度 ≤ 文本长度原样返回。\n- 新增 `tests/unit/test_native_string_align_methods.py`：结构门禁、原生真编译真跑 12 组（rjust/ljust/center 的 2 参/3 参/短宽度）、Python 腿语义对拍。\n- 验证：`python -m pytest -q -o addopts=\\\"--timeout=300\\\" tests/unit/test_native_string_align_methods.py` → 3 passed（6.79s）。\n- 实测探针输出：`R1=007 / R2=---x / R3=   ab / L1=ab... / C1=--ab-- / C2=070 / C3= ab ` 全部与 CPython 一致。\n- 说明：runtime_typed.c 三函数原本已在位，未改；未改 stdlib / lightharness / 其它文件。\n- 行尾：仓库 blob 保持 LF（Windows autocrlf 检出工作区 CRLF 时测试核对 HEAD blob 为 LF）。\n- 风险：`.center` 奇数余量按 runtime 既有实现分配，已与 CPython 探针对拍通过。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "tests/unit/test_native_string_align_methods.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "tests/unit/test_native_string_align_methods.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f4397fae1f174bdfae3b55d6d1863025",
+  "fence": 1
+}
