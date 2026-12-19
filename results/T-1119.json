@@ -1,0 +1,47 @@
+{
+  "task": "T-1119",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1119",
+  "base": "main",
+  "head": "875124ffb54a639ea0eb61f6309848061f4ed04e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T22:54:34+08:00",
+  "finished_at": "2026-12-19T23:07:13+08:00",
+  "duration_s": 759.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_string_count_import.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 142.77s (0:02:22)"
+      ]
+    }
+  ],
+  "summary": "T-1119 完成：补齐 lightharness 字符串计数导入缺口（含同文件首错前移暴露的缺导入）。\n\n- 修改 `src/e2b配套.light`：补 `从 内置核心字符串 导入 字符串计数, 替换字符串次数`。\n- 修改 `src/应用补丁.light`：补 `从 内置核心字符串 导入 字符串计数, 截取`、`从 字符串工具轻量 导入 去除右侧空白`。\n- 修改 `src/路径规则.light`：补 `从 内置核心字符串 导入 字符串计数`。\n- 新增 `tests/unit/test_native_string_count_import.py`：结构/LF 门禁、原生探针 `字符串计数` 真编译真跑（A=3/B=2/C=0）、3 个调用方原生编译、总入口/web服务器消费方复测、Python 腿探针。\n- 验证：`python -m pytest -q -o addopts=\\\"--timeout=600\\\" tests/unit/test_native_string_count_import.py` → 8 passed（132.88s）。\n- 编译结果：`e2b配套` / `应用补丁` / `路径规则` 原生编译均 OK；`总入口` / `web服务器` 已消除 `未定义的段落：字符串计数`，新首错前移到 `未定义的段落：创建临时目录`。\n- 未改 light 仓与 `stdlib/内置核心字符串.light`；未越出 paths。\n- 风险：消费方仍需后续补 `创建临时目录` 等缺失段落（超出本卡范围，建议另发卡）。",
+  "error": "",
+  "declared_paths": [
+    "src/e2b配套.light",
+    "src/应用补丁.light",
+    "src/路径规则.light",
+    "tests/unit/test_native_string_count_import.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/e2b配套.light",
+    "src/应用补丁.light",
+    "src/路径规则.light",
+    "tests/unit/test_native_string_count_import.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8c4093aabe9a4b34badf0bd12265d8eb",
+  "fence": 1
+}
