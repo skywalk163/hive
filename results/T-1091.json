@@ -1,0 +1,42 @@
+{
+  "task": "T-1091",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1091",
+  "base": "main",
+  "head": "cc133f320c722aafb76b953822f9606e906a424f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T10:06:23+08:00",
+  "finished_at": "2026-12-19T10:08:36+08:00",
+  "duration_s": 133.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_knowledge_feedback.py",
+      "code": 0,
+      "tail": [
+        "7 passed in 0.18s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1091 总结 · V12/K-5 反馈闭环（lightmem feedback）\n\n- 新增 `beacon/knowledge_feedback.py`：`apply_feedback(entry_id, status, ...)` 支持 adopted / rejected / edited 三种反馈，写回知识条目状态（adopted→admitted、rejected→rejected、edited 更新正文并保留旧正文于 `feedback_history` 留痕）、更新 `feedback_score` 并追加 `knowledge/feedback_log.jsonl`；未知字段（如 pipeline_state）原样保留。\n- 反馈写回 lightmem 复用 `beacon.closer.persist_memory`，返回 `memory_id` 回执并写入反馈历史与日志；缺环境变量或无 memory_id 回执时明确抛 `FeedbackError` 且不脏写条目。\n- 检索排序：`rank_entries` / `search_entries` 在词元重合得分上叠加反馈权重（adopted 升权、rejected 降权，edited 以新正文匹配），同查询反馈前后排序变化可证。\n- 驳回闭环：rejected 条目 100% 调用 K-3 `enqueue_review` 进入 `knowledge/review_queue.jsonl`（pending_review，理由 feedback:rejected），并校验必然入队。\n- 新增 `tests/test_knowledge_feedback.py`（7 条）：rejected 降权翻转排序、adopted 升权翻转排序、驳回 100% 进复核队列、edited 正文更新/留痕/新正文检索、lightmem memory_id 回执及失败不脏写、非法状态与缺失条目、反证（反馈权重清零后排序断言必红）。\n- 验证：`python -m pytest -q tests/test_knowledge_feedback.py` → 7 passed。\n- 风险：lightmem 真机连通性依赖环境变量与 poster 注入，未在测试中访问真实服务；反馈权重为确定性启发式，后续可按实际召回效果调参。",
+  "error": "",
+  "declared_paths": [
+    "beacon/knowledge_feedback.py",
+    "tests/test_knowledge_feedback.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/knowledge_feedback.py",
+    "tests/test_knowledge_feedback.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f042b24a75104860a0b6d0a19b7a8fbb"
+}
