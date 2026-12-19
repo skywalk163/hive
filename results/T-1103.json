@@ -1,0 +1,46 @@
+{
+  "task": "T-1103",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1103",
+  "base": "main",
+  "head": "f6b6279f7fe14ac6ec43146048a5a09e560381b8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T13:41:41+08:00",
+  "finished_at": "2026-12-19T14:38:05+08:00",
+  "duration_s": 3384.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_production_mount_decouple.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 96.99s (0:01:36)"
+      ]
+    }
+  ],
+  "summary": "T-1103 解耦 总入口/web服务器 对 lightplugin「生产挂载」的静态依赖\n\n- 修改文件：新增 src/生产挂载.light（宿主门面）、src/总入口.light（仅 3 行注释说明 T-1103 落地方式）、新增 tests/unit/test_native_production_mount_decouple.py（全部 LF）。\n- 方案比较：A 加 lightplugin 路径 —— 实测 生产挂载.light 可编（10.3MB/80s），但 总入口 随即首错停在 _动态加载（插件启停.light:24 导入 src/_动态加载.py，原生不加载 .py），且改 native_leg_paths 会扰动导入快照；C 改 插件启停 不在 paths。最终选 B：宿主自有 src/生产挂载.light 门面。\n- 方案 B 实现：Python 腿导入钩子里 src 先于 lightplugin，门面按 LIGHTPLUGIN/集成/生产挂载.light 用 _动态加载.加载为模块 真加载并委托真实 挂载全部插件（首次缓存）；lightplugin 缺失时抛错，文案保留「生产挂载/模块未找到/导入失败」兼容既有 skip 探测。原生腿不再解析外部路径。\n- 自检：新测试 7 passed（85.8s）。src/总入口.light、src/web服务器.light 原生编译均已消除「模块 '生产挂载' 未找到」，首错前移为 NativeImportError「模块 '_动态加载' 在原生腿不可用」（解析 src/_动态加载.py，待后续卡补纯光明加载）；源码结构门禁与 tools/native_batchA_recompile.py 搜索路径断言均过。\n- Python 腿回归：运行.py 探针直连 生产挂载 门面 → 空 工具注册表 挂出 146 个去重工具名（有待办添加/创建会话/注册工作区），回表同一；缺 lightplugin 时按既有文案抛错。既有 T-0403 装配层/T-0395 类用例在本机基线（main 9afc069）已因 任务控制→信号.py 纯光明标记缺失红，与本卡无关；dual_track_gate 全绿，stubs_dual_track 快照门禁基线已因 subprocess/threading 及本卡 生产挂载 解析变化漂移（快照 JSON 不在 paths）。\n- 推送远端：myrepo / origin / github。",
+  "error": "",
+  "declared_paths": [
+    "src/总入口.light",
+    "src/生产挂载.light",
+    "native_stubs/dual_track.py",
+    "tools/native_batchA_recompile.py",
+    "tests/unit/test_native_production_mount_decouple.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/总入口.light",
+    "src/生产挂载.light",
+    "tests/unit/test_native_production_mount_decouple.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fd2670b818f44a0097159aae14bf24f2"
+}
