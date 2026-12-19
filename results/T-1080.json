@@ -1,0 +1,44 @@
+{
+  "task": "T-1080",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1080",
+  "base": "main",
+  "head": "68e479a362d8c99b351945e158c83e2f0eac6fe0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T07:57:14+08:00",
+  "finished_at": "2026-12-19T07:59:54+08:00",
+  "duration_s": 160.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_credential_scope.py",
+      "code": 0,
+      "tail": [
+        "18 passed in 0.27s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1080 V11/P1-5 最小权限凭据改造（role-scoped）\n\n## 交付\n- `config/credential_scope.yaml`（新增）：凭据作用域配置（default_policy: deny）。`lightmem_token` 允许 roles=[operator, reviewer, finance] / positions=[lead, reviewer, finance]；`harness_token` 允许 roles=[operator] / positions=[lead]；viewer 不列入任何凭据（全部不可解析）；未列出凭据默认拒绝。\n- `beacon/credential.py`：\n  - 新增 `CredentialDenied(CredentialError)`：消息只含凭据名/角色/岗位/原因，绝不含值；\n  - 作用域加载 `load_credential_scope()` / `validate_scope_config()`：缺失或非法回退内置最小作用域；`scope_allows(name, actor)` 用与 permissions 同源的 actor 归一化判定（角色∈roles 且岗位∈positions）；\n  - `resolve(name, actor=None)` / `require(names, actor=None)`：传 actor 时先判作用域，岗位不匹配抛 CredentialDenied；拒绝 100% 写 `credential.denied` 脱敏审计；无 actor 旧调用保持 V10 语义（逐字段兼容）并写 `credential.deprecated` 审计；\n  - `mask_report(actor=...)`：保持只报来源/长度；被拒凭据只报 `allowed=False, present=False, length=0, reason`（不泄露是否装配/长度）；actor 为 None 时返回字段与 V10 完全一致；拒绝落审计；\n  - `load_into_environ(actor=...)`：按 actor 收窄，只加载作用域允许的凭据，越权跳过并审计；\n  - CLI `--status/--require/--load` 增加 `--actor`（成员 id 或 JSON）与 `--scope`；输出保持脱敏（[DENY]/长度/来源，0 值泄漏）。\n- `tests/test_credential_scope.py`（新增）：作用域配置解析、岗位矩阵（lead/reviewer/finance/viewer/member/owner）正反例、职位切换收窄、成员 id actor、require 越权即拒、mask_report/load_into_environ/CLI 全程 0 值泄漏、旧调用 V10 字段一致 + deprecation 审计、反证（故意放开 viewer→lightmem_token 必红）。\n\n## 验收\n- `python -m pytest -q tests/test_credential_scope.py tests/test_credential.py` → 34 passed, 1 skipped（Windows PowerShell 用例按平台跳过）。\n- 全量：772 passed, 9 skipped, 8 failed（均为既有 scheduler/run_night 脚本环境类基线红，与本卡无关）。",
+  "error": "",
+  "declared_paths": [
+    "beacon/credential.py",
+    "config/credential_scope.yaml",
+    "tests/test_credential_scope.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/credential.py",
+    "config/credential_scope.yaml",
+    "tests/test_credential_scope.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4a1570e5341944aa88e5ead9a606f3d0"
+}
