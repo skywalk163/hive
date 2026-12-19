@@ -1,0 +1,37 @@
+{
+  "task": "T-1085",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1085",
+  "base": "main",
+  "head": "7649614ca3803a3ab9ba7660ec3500c2abe492ad",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T09:07:35+08:00",
+  "finished_at": "2026-12-19T09:08:57+08:00",
+  "duration_s": 82.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_dashboard_live.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 6.39s"
+      ]
+    }
+  ],
+  "summary": "# T-1085 交付摘要\n\n## 改动\n- 仅修改 `tests/test_dashboard_live.py`（产品代码 `beacon/` 零改动）。\n- 新增 `_today_label()`（`datetime.now().astimezone().strftime(\"%Y-%m-%d\")`，与 `dashboard_bridge._day_label()` 同口径）与 `_night_dir(reports_dir)`（动态拼 `night-<今天>`）。\n- `_prepare_root()` 的今日夜跑目录从写死 `night-2026-12-18` 改为 `_night_dir(root / \"reports\")`。\n- `NOW` 改为基于本机当天日期的 06:00 锚点，避免与目录日期耦合。\n- 同步把 `test_beacon_state_reads_orchestrator_circuit_and_night_progress` 与 `test_end_to_end_night_run_running_to_done_in_dashboard_sse_frames` 中写死的 `night-2026-12-18` 路径/断言改为动态；`_summary_payload` 中 series 历史日期属于历史数据 fixture，保留不动。\n\n## 验证（Windows 真机，_venv_ciperf Python 3.13.14）\n- 定向：`python -m pytest -q tests/test_dashboard_live.py` → `8 passed`（修前 `1 failed, 7 passed`，失败用例即 `test_cli_live_subscribes_and_publishes_json`）。\n- 全量：`python -m pytest -q` → `799 passed, 1 skipped, 0 failed`。\n  - 注：当前会话 PATH 中的 `connector_runtime\\shims\\sh.cmd` 会被 `shutil.which(\"sh\")` 误命中，导致 `tests/test_scheduled_run.py` 的 POSIX sh 用例以 WinError 2 假失败；剔除该 shims 目录后该用例按平台正常跳过，其余全绿。此为会话环境问题，与本次改动无关，未改其测试文件。\n- 反证：把 `_night_dir` 临时改回写死 `night-2026-12-18` 后重跑定向测试 → `4 failed, 4 passed`（含 `test_cli_live_subscribes_and_publishes_json` 重新变红）；随后已恢复动态版本并复跑全绿。\n\n## 纪律\n- 改动范围严格限定 `tests/test_dashboard_live.py`；无 token/密钥写入。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_dashboard_live.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_dashboard_live.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6e55e61f83dd49eab553809abe3c861f"
+}
