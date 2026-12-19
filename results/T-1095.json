@@ -1,0 +1,45 @@
+{
+  "task": "T-1095",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1095",
+  "base": "main",
+  "head": "145ca12fcf1f49ab109784bf5f4d339128c2c230",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T10:05:03+08:00",
+  "finished_at": "2026-12-19T11:42:35+08:00",
+  "duration_s": 5852.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_ssl_urllib_cleanup.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 104.55s (0:01:44)"
+      ]
+    }
+  ],
+  "summary": "选择器去 ssl：按 类型名(e) 判 SSLWantReadError/SSLWantWriteError，原生+Python 腿真异常对拍；核心工具去 urllib.request：改走 HTTP.light（HTTP获取/HTTP发送/HTTP检查状态码），补头复制与大小写不敏感取头、非2xx/网络异常抛错，捕获 异常 兼容原生运行时错误；新增测试 6 passed；选择器原生编译 OK 596992B，web服务器/总入口首错前移（不再 ssl/urllib，现为缺兄弟模块 生产挂载）",
+  "error": "",
+  "declared_paths": [
+    "stdlib/选择器.light",
+    "src/核心工具.light",
+    "stdlib/HTTP.light",
+    "tests/unit/test_native_ssl_urllib_cleanup.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/核心工具.light",
+    "stdlib/选择器.light",
+    "tests/unit/test_native_ssl_urllib_cleanup.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f925124d0fcd4f9788b2027ef0da1aeb"
+}
