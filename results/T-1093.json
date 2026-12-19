@@ -1,0 +1,44 @@
+{
+  "task": "T-1093",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1093",
+  "base": "main",
+  "head": "1ae80ebc973ea410cb1e08b817a575bd2e27159e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T10:02:39+08:00",
+  "finished_at": "2026-12-19T10:50:12+08:00",
+  "duration_s": 2853.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_undefined_segment_lookup.py",
+      "code": 0,
+      "tail": [
+        "0.01s teardown tests/unit/test_native_undefined_segment_lookup.py::test_lightharness_case_files[src/mcp\\u5ba2\\u6237\\u7aef.light-OK]",
+        "0.01s teardown tests/unit/test_native_undefined_segment_lookup.py::test_case_c_consumer_typo_diagnosis_and_corrected_variant",
+        "0.01s teardown tests/unit/test_native_undefined_segment_lookup.py::test_case_d_nested_function_value_and_direct_call",
+        "0.01s call     tests/unit/test_native_undefined_segment_lookup.py::test_lightharness_case_c_source_evidence",
+        "10 passed in 108.21s (0:01:48)"
+      ]
+    }
+  ],
+  "summary": "A/D: 嵌套段继承所属模块(_segment_module + _gen_typed_segment fallback, safe名裸键); B: 8打开标志常量 dv_open_flag(_O_*/fcntl宏), _light_builtin.新建/追加拦截且零参裸名不劫持追加(表,项); C: 消费方笔误 lightharness/src/工具执行.light:1665 连接文本→具连接文本(未改lh); 新增 tests/unit/test_native_undefined_segment_lookup.py 35项含回归全绿",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_undefined_segment_lookup.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_undefined_segment_lookup.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "eeb67f10413f4953b0591e47be88704b"
+}
