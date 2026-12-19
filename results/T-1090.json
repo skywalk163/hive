@@ -1,0 +1,44 @@
+{
+  "task": "T-1090",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1090",
+  "base": "main",
+  "head": "91f529b5af964f81ee542821f74cf774dc281d32",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T10:02:16+08:00",
+  "finished_at": "2026-12-19T10:05:28+08:00",
+  "duration_s": 192.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_knowledge_inject.py",
+      "code": 0,
+      "tail": [
+        "6 passed in 0.36s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1090 总结 · V12/K-4 检索增强分解（影子开关）\n\n- 新增 `beacon/knowledge_inject.py`：`inject_mode` 读 `KNOWLEDGE_INJECT_ENABLED`（默认 off）；`load_knowledge` 载入种子与管线知识条目（仅 admitted、排除 retired/rejected）；`recall_knowledge` 按词元重合召回候选；off 时只写影子日志 `reports/knowledge_inject_shadow.jsonl`（记录 ts/night/mode/applied/query/候选引用/误拆率），不改 prompt；on 时生成“【共脑知识参考】”注入块并真注入。提供 `shadow_stats` 与 `canary_ready`（连续 14 夜无误拆劣化、on 夜真引用判据）。\n- 修改 `beacon/decomposer.py`：分解前接入 inject 钩子；off 时直接返回原 prompt 对象，不复制不追加，行为与 V10 逐字节一致；仅 mode==\"on\" 才在 user 末尾追加知识块；质量 prompt 路径与旧 client 路径均透传。\n- 新增 `tests/test_knowledge_inject.py`（6 条）：off 与 V10 基线 prompt/消息/输出 JSON 逐字节一致且每夜影子日志≥1 条候选引用；`decompose()` 主入口 off 影子路径；on 注入生效且 prompt 质量门禁仍过；候选引用可统计与 14 夜 canary 判据（含劣化夜拒绝、on 夜真引用）；误拆率≤V10 基线 0%；反证（off 下 inject 改 prompt 必须红，且 decomposer 侧忽略越权 prompt_addition）。\n- 验证：`python -m pytest -q tests/test_knowledge_inject.py` → 6 passed；回归 `tests/test_decomposer.py tests/test_decompose_quality.py tests/test_quality_wiring.py tests/test_auto_decompose.py` → 58 passed。\n- 风险：影子日志默认写入数据根 `reports/knowledge_inject_shadow.jsonl`，测试与运行期产生的临时报告未纳入版本控制；开关默认 off，需连续 14 夜影子观察后再开主链路。",
+  "error": "",
+  "declared_paths": [
+    "beacon/decomposer.py",
+    "beacon/knowledge_inject.py",
+    "tests/test_knowledge_inject.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/decomposer.py",
+    "beacon/knowledge_inject.py",
+    "tests/test_knowledge_inject.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "616472812c344be7a4e4ad194e3e2e26"
+}
