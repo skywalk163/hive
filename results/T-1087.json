@@ -1,0 +1,44 @@
+{
+  "task": "T-1087",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1087",
+  "base": "main",
+  "head": "3c080343b26b65f8d56950f914d95f156add5160",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-19T09:52:44+08:00",
+  "finished_at": "2026-12-19T09:55:03+08:00",
+  "duration_s": 139.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_knowledge_model.py",
+      "code": 0,
+      "tail": [
+        "8 passed in 0.10s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1087 完成：V12/K-1 知识产品模型与分类法（5 类）\n\n## 交付\n- `config/knowledge_taxonomy.yaml`：5 类知识产品定义（sop/retrospective/failure_pattern/best_practice/decision_record），每类含 label/description/keywords/confidence_threshold/required_fields；`ratios: {seed: 1, auto: 1}` 起步 1:1；`cold_start: {auto_extract_to_review: true, auto_admit: false}`。\n- `beacon/knowledge.py`（新增）：\n  - `default_taxonomy/validate_taxonomy/load_taxonomy/get_ratio/category_threshold`：缺失/空/坏/不可解码配置一律回退默认分类法不崩；种子:自动配比可配置默认 1:1；\n  - `KnowledgeEntry` 模型（id/category/title/content/source/evidence/confidence/applicability/status/origin/org/team/created_at/updated_at/reuse_count/ttl_days/feedback_score/feedback_history）+ `validate_entry`；\n  - `load_entries/save_entries/find_entries`（JSONL 原子写、显式 UTF-8）与 `KnowledgeStore` CRUD（add/get/update/delete/find/save，重复 id 拒、校验失败拒）；\n  - `extract_candidates(results, taxonomy)`：支持 results 目录/列表/dict，按分类法关键词命中选主类别（无信号跳过），候选 100% 带 `source=hive:results/<task>.json` 与置信度，冷启动期状态一律 `review`。\n- `tests/test_knowledge_model.py`（新增）：分类法 5 类齐全加载、配比默认 1:1 且可配、缺失/空/坏/乱码配置回退默认、条目 schema 正反例、CRUD + JSONL 往返、真 results 样本（T-1047/T-1052/T-1053/T-1058/T-1059/T-1080）抽取 6 条候选覆盖 5 类且来源/置信度 100% 完整、无信号跳过、反证（删类别/清空关键词/门槛越界/配比非法校验必须红）。\n\n## 验证\n- `python -m pytest -q tests/test_knowledge_model.py` → 8 passed。\n- `python -m pytest -q tests/test_seed_knowledge.py` → 12 passed（K-0 回归）。\n\n## 遗留风险\n- 抽取分类为关键词计数启发式，后续可由 K-3 质量门与 K-5 反馈（adopted/rejected/edited）修正排序；候选统一入 `knowledge/` 存储与复核队列路径由 K-2/K-3 落地。",
+  "error": "",
+  "declared_paths": [
+    "config/knowledge_taxonomy.yaml",
+    "beacon/knowledge.py",
+    "tests/test_knowledge_model.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/knowledge.py",
+    "config/knowledge_taxonomy.yaml",
+    "tests/test_knowledge_model.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "15e59de115504dfb96eb94dab27144ec"
+}
