@@ -1,0 +1,44 @@
+{
+  "task": "T-1132",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1132",
+  "base": "main",
+  "head": "1e92f11d73d31c5d50eb18a8106a98168fb22512",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T11:26:40+08:00",
+  "finished_at": "2026-12-20T12:06:43+08:00",
+  "duration_s": 2403.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=300 tests/unit/test_quickstart_docs_smoke.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 83.41s (0:01:23)"
+      ]
+    }
+  ],
+  "summary": "# T-1132 完成说明：新手指南 + 示例全链路验收（补 `examples/你好.light`）\n\n## 交付\n\n1. **新增 `examples/你好.light`**（快速开始「第一个 Agent」可运行示例）：\n   - 支持环境变量覆盖：`DEEPSEEK_API_KEY` / `HARNESS_API_KEY` / `OPENAI_API_KEY`、`HARNESS_ENDPOINT`、`HARNESS_MODEL`；默认端点 `https://api.deepseek.com/chat/completions`、默认模型 `deepseek-chat`；\n   - 无密钥时打印中文配置指引（PowerShell 与 Linux/macOS/FreeBSD 两种写法 + `.env` 说明）并正常退出（rc=0），不发起网络请求；\n   - 使用当前真实 API `新建 客户端` / `新建会话` / `新建 工具注册表` / `新建 代理循环(..., {})` / `代理.驱动`，打印 `轮次结束: <种类>`，error 时附带失败原因；\n   - 头部用法注释覆盖 Windows PowerShell 与 Linux/macOS/FreeBSD。\n\n2. **同步文档**：\n   - `docs/快速开始.md`：说明仓库自带可运行 `examples/你好.light`；更新「第一个 Agent」代码块与示例一致（密钥兜底/环境变量覆盖/`{}` 选项/`主()`）；平台说明改为 `Linux / macOS / FreeBSD（bash/zsh）`。\n   - `README.md`：命令行使用增加 `python 运行.py examples/你好.light`（注明需密钥、未配置会给中文指引）。\n\n3. **新增 `tests/unit/test_quickstart_docs_smoke.py`**（5 用例）：\n   - 解析 `README.md` / `docs/快速开始.md` 所有 `python 运行.py examples/*.light` 引用，断言文件全部存在，且手册代码片段包含环境变量覆盖与正确 `代理循环` 选项 `{}`；\n   - `examples/你好.light` 无密钥：rc=0、输出含「API 密钥」/`DEEPSEEK_API_KEY`、无导入/Traceback/SyntaxError/NameError/TypeError；\n   - `examples/你好.light` 离线 mock SSE 端到端：测试内起 `ThreadingHTTPServer` 返回 OpenAI 兼容流式帧（assistant 文本 + stop + usage + `[DONE]`），用临时 `HARNESS_HOME/HARNESS_ROOT` 运行示例，断言 rc=0、输出 `轮次结束: completed`、mock 服务收到 `POST /chat/completions`、`Authorization: Bearer sk-test-t1132`、`model=mock-model`、`stream=true`、消息含「用一句话介绍光明语言」；\n   - `examples/冒烟.light` rc=0 且含「自包含 stdlib 冒烟测试通过」；\n   - 无密钥 `examples/运行CLI.light` rc=0 且输出密钥配置指引，无异常关键字。\n   - 不 skip/xfail；不访问外网；路径用 `pathlib`，Windows 短 TMP/TEMP 实测。\n\n## 验收期间发现并已由 T-1131 修复的关键缺陷\n\n首次跑 `examples/你好.light` mock 端到端时暴露真实核心 bug：\n`HTTP.light` 首行带「纯光明实现」魔数，导致 Python 腿优先加载原生专用实现，调用 `HTTPPost` 时 `name 'socket_create' is not defined`（新手按手册跑第一个 Agent 必炸）。\n已在 **T-1131** 修复（移除 `stdlib/HTTP.light` 首两行纯光明魔数，Python 腿回落 `stdlib/HTTP.py`；新增 HTTP 回环测试）并合入 main；本工作树合并 main 后复跑 T-1132 全绿。\n\n## 验收\n\nWindows 实测（短 TMP/TEMP=G:\\t）：\n```\npython -m pytest -q -o addopts=--timeout=300 tests/unit/test_quickstart_docs_smoke.py\n```\n结果：`5 passed in 72.12s (0:01:12)`。\n\n## 四操作系统口径\n\n- 示例只使用跨平台光明 API；文档分 PowerShell（Windows）与 bash/zsh（Linux/macOS/FreeBSD）环境变量写法；\n- 测试用 Python 标准库 `http.server`、`subprocess`、`pathlib`，UTF-8 显式编码，不依赖 POSIX 工具或网络；Windows 已完整实跑，FreeBSD/Linux/macOS 共用同一运行方式。\n\n## 改动文件\n\n- `examples/你好.light`（新增）\n- `README.md`\n- `docs/快速开始.md`\n- `tests/unit/test_quickstart_docs_smoke.py`（新增）",
+  "error": "",
+  "declared_paths": [
+    "examples",
+    "README.md",
+    "docs/快速开始.md",
+    "tests/unit/test_quickstart_docs_smoke.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "README.md",
+    "docs/快速开始.md",
+    "examples/你好.light",
+    "tests/unit/test_quickstart_docs_smoke.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "38ff05e6be7f4f59895ba73b6054b5e1",
+  "fence": 1
+}
