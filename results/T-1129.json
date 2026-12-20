@@ -1,0 +1,43 @@
+{
+  "task": "T-1129",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1129",
+  "base": "main",
+  "head": "3280a4df0c4081a6976b94def4ba8b8fe87aaab4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T11:07:38+08:00",
+  "finished_at": "2026-12-20T11:34:14+08:00",
+  "duration_s": 1596.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=600 tests/unit/test_native_t1129_regressions.py tests/unit/test_native_socket_object_runtime.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 35.15s"
+      ]
+    }
+  ],
+  "summary": "# T-1129 完成说明：原生编译器 `.连接` 方法碰撞 / 嵌套路径内建 / dict 取值字符串直传\n\n## 根因与修改\n\n1. `.连接(a, b)` 方法名碰撞\n   - 根因：`src/llvm/codegen_typed.py` 的 `_gen_typed_builtin` 对 `name == '连接'` 无条件返回 `dv_concat`，把双参数 `.连接(主机, 端口)`（如套接字类方法，或工厂返回的实例）也截成字符串拼接，真实类方法/连接从不执行；Python 腿 `code_generator.py:4899` 早已按 `len(expr.args)==1` 收窄。\n   - 修复：条件收窄为 `if name == '连接' and len(args) == 2:`（单实参 `.连接(x)` 仍是字符串拼接，保持兼容；双实参方法调用落回 `dv_call_method`）。\n\n2. 嵌套路径内建 / 3. dict 下标取值字符串直传内建\n   - 根因：原生 dict 下标取值 `dv_dict_get` 返回 REF（type=8）；`dv_path_join` / `dv_abspath` / `dv_path_dirname` / `dv_path_basename` 未先 `dv_deref`，面对 REF 的 `type != 3` 走空串回落：`连接路径(当前, 盒[\"值\"])` 返回当前目录/首参，`绝对路径(盒[\"值\"])` 返回空；嵌套 `绝对路径(连接路径(当前, 盒[\"值\"]))` 随之错误地得到当前目录。\n   - 修复：在 `src/llvm/runtime_typed.c` 这 4 个路径内建入口统一 `path = dv_deref(path)` / `a,b = dv_deref(a/b)`，只读解引用不改变容器语义；嵌套文字路径/多层 `连接路径` 行为保持正确。\n\n## 新增测试\n\n`tests/unit/test_native_t1129_regressions.py`（3 个用例，真实 clang 原生编译执行）：\n- `test_source_guards`：源码守卫。\n- `test_connect_collision_nested_path_and_dict_ref`：\n  * 工厂函数返回实例 + `.连接(\"a\",\"b\")` 真正调用类方法并打印 `CLASS_CONN=a:b`；\n  * `\"x\".连接(\"y\")==\"xy\"` 不回归；\n  * `连接路径(当前, 盒[\"值\"])`、变量赋值后传参、`绝对路径(连接路径(当前, 盒[\"值\"]))`、`绝对路径(连接路径(当前,\"嵌套\"))`、多层 `连接路径(连接路径(...))`、`绝对路径(盒[\"值\"])`、嵌套 dict `嵌套盒[\"内\"][\"值\"]`、用户段落传参均正确；\n  * `目录名` / `文件名` 接收 dict 字符串正确。\n- `test_connect_collision_real_socket_roundtrip`：测试内起真实 Python TCP 回环服务，原生探针用类包装原生 socket 并调用 `.连接(\"127.0.0.1\", 端口)` + `.发送(\"ping-t1129\")`，断言连接返回 0、服务端收到完整字节；证明 `.连接` 碰撞修复打通真实收发。\n\nWindows 实测（短 TMP/TEMP，clang LLVM）：\n```\npython -m pytest -q -o addopts=--timeout=600 tests/unit/test_native_t1129_regressions.py tests/unit/test_native_socket_object_runtime.py\n```\n结果：`5 passed in 29.14s`。\n\n## 四操作系统口径\n\n- 只改编译器 IR 生成分派与 C 运行时只读 `dv_deref`，无条件编译、无平台专用路径/socket API 改动；\n- 原生路径规范化/ socket 运行时沿用既有跨平台实现，Windows 已真编译执行验证，FreeBSD/Linux/macOS 共用同一 LLVM/C 代码路径。\n\n## 改动文件\n\n- `src/llvm/codegen_typed.py`\n- `src/llvm/runtime_typed.c`\n- `tests/unit/test_native_t1129_regressions.py`（新增）",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "src/code_generator.py",
+    "tests/unit/test_native_t1129_regressions.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_t1129_regressions.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "50b61cb3a388497c8af65af0fb22d81e",
+  "fence": 1
+}
