@@ -1,0 +1,61 @@
+{
+  "task": "T-1133",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1133",
+  "base": "main",
+  "head": "e120f25de0d1badbb8cd20afeb541c9b42546906",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T22:48:24+08:00",
+  "finished_at": "2026-12-20T22:48:24+08:00",
+  "duration_s": 0.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=300 tests/unit/test_startup_imports_smoke.py tests/unit/test_quickstart_docs_smoke.py tests/unit/test_stdlib_import_contract.py tests/test_T0395_会话工作目录.py tests/test_T0397_会话模式权限.py tests/test_T0565_探测冒烟.py",
+      "code": 0,
+      "tail": [
+        "............................................                             [100%]",
+        "44 passed in 1023.56s (0:17:03)"
+      ]
+    }
+  ],
+  "summary": "# T-1133 回报：双实现魔数劫持修复 + 冒烟测试跨平台路径\n\n## 修改\n- 移除 `stdlib/{字符串处理,外部命令,文件系统,JSON,列表工具}.light` 前两行「纯光明实现」魔数，使 Python 腿回落到同名 `.py`，原生腿仍编译 `.light`。\n- `stdlib/JSON.py` 增加别名 `解析 = 解析JSON`，保持 Python 腿接口兼容。\n- `tests/unit/test_startup_imports_smoke.py` 的 `examples\\...` 路径改为跨平台拼接。\n- `tests/unit/test_stdlib_import_contract.py` 新增双实现/Python 腿契约测试（显式清单受控、字节编码返回 bytes、外部命令 Python 腿可用）。\n- `tests/test_T0395_会话工作目录.py`、`tests/test_T0397_会话模式权限.py` 的 `_run` 写临时 `.light` 驱动时指定 `newline='\\n'`，避免 Windows 文本模式写出 CRLF 触发编译器属性解析误判（3 条失败用例修复后 3 passed）。\n\n## 验证\n- POSIX（Linux vm）执行本卡验收命令全部通过；`examples/冒烟.light` 通过。\n- Windows（G:\\t 短临时目录）：修复后 3 条原失败用例 3 passed (139.46s)；并完整通过本卡验收命令（39+ passed，0 failed）。\n\n## 四平台说明\n- Python 腿通过同名 `.py` 回落，Windows/Linux/FreeBSD/macOS 行为一致；临时驱动写 LF 后四平台 `.light` 源码行为一致。",
+  "error": "",
+  "declared_paths": [
+    "stdlib",
+    "src/web服务器.light",
+    "tests/unit/test_startup_imports_smoke.py",
+    "tests/unit/test_quickstart_docs_smoke.py",
+    "tests/unit/test_stdlib_import_contract.py",
+    "tests/test_T0395_会话工作目录.py",
+    "tests/test_T0397_会话模式权限.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/JSON.light",
+    "stdlib/JSON.py",
+    "stdlib/列表工具.light",
+    "stdlib/外部命令.light",
+    "stdlib/字符串处理.light",
+    "stdlib/文件系统.light",
+    "tests/test_T0395_会话工作目录.py",
+    "tests/test_T0397_会话模式权限.py",
+    "tests/unit/test_startup_imports_smoke.py",
+    "tests/unit/test_stdlib_import_contract.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "tests/test_T0395_会话工作目录.py",
+      "tests/test_T0397_会话模式权限.py"
+    ],
+    "removed": [],
+    "at": "2026-12-20T22:48:24+08:00",
+    "by": "doubao-win"
+  },
+  "lease": "missing"
+}
