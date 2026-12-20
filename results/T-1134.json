@@ -1,0 +1,82 @@
+{
+  "task": "T-1134",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1134",
+  "base": "main",
+  "head": "096eada96b79caed3affdcb99fd0bb2a8020d1a1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T21:39:42+08:00",
+  "finished_at": "2026-12-20T23:14:01+08:00",
+  "duration_s": 5659.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_event_loop_core.py tests/unit/test_native_streaming_ssl_cleanup.py tests/unit/test_native_mcp_client_compile_probe.py tests/unit/test_native_gate0_vertical.py tests/unit/test_native_stubs_dual_track.py tests/unit/test_native_phase0_0a.py tests/unit/test_native_phase0_0b.py tests/unit/test_native_phase0_0c.py tests/unit/test_native_batchA_residue_zero.py tests/unit/test_native_release_notes.py tests/unit/test_native_external_command_facade.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 96%]",
+        "...                                                                      [100%]",
+        "75 passed in 745.98s (0:12:25)"
+      ]
+    }
+  ],
+  "summary": "# T-1134 回报：原生门禁/清单台账过期断言批量对齐\n\n## 修改\n- 翻转/更新已修复能力的过期断言：event_loop_core、streaming_ssl_cleanup、mcp_client_compile_probe、gate0_vertical；保留防回归强度。\n- 重生成 `native_stubs/dual_track_snapshot.json`，重算并对齐 phase0 0a/0b/0c 台账、fixture 与 `docs/native_phase0_0{a,b,c}.md`；0c 真依赖清单更新为去重后 51 文件。\n- `docs/独立EXE发布现状.md` 补回 2026-12-16 历史基线要素。\n- 修复 `stdlib/外部命令.light::内部进程组活着` 的 POSIX 回退探测，修复原生超时错误文案丢失；`batchA_residue_zero` 平台断言改为跨平台。\n- `scripts/ci/{llvm_stdlib_readiness,native_phase0_inventory}.py` 去掉 55/291/90 硬编码断言，改为真实动态计数。\n- `test_native_external_command_facade.py` 增加 Windows 文档边界断言（原生门面仅支持 POSIX，返回 -1 + 明确错误；Python 腿 Windows subprocess 正常），保留 POSIX 全量语义比对。\n\n## 验证\n- POSIX（Linux vm）：11 个指定测试文件全部通过（54 passed + 4 passed；phase0 0a/0b/0c 20 passed）。\n- Windows：修复后该测试文件 1 passed (10.9s)；其余 10 文件 74 passed（此前唯一失败即上述 Windows 边界断言）。",
+  "error": "",
+  "declared_paths": [
+    "tests/unit/test_native_event_loop_core.py",
+    "tests/unit/test_native_streaming_ssl_cleanup.py",
+    "tests/unit/test_native_mcp_client_compile_probe.py",
+    "tests/unit/test_native_gate0_vertical.py",
+    "tests/unit/test_native_stubs_dual_track.py",
+    "tests/unit/test_native_phase0_0a.py",
+    "tests/unit/test_native_phase0_0b.py",
+    "tests/unit/test_native_phase0_0c.py",
+    "tests/unit/test_native_batchA_residue_zero.py",
+    "tests/unit/test_native_release_notes.py",
+    "tests/unit/test_native_external_command_facade.py",
+    "tests/fixtures/native_phase0",
+    "docs",
+    "README.md",
+    "scripts/ci",
+    "stdlib/外部命令.light",
+    "native_stubs/dual_track_snapshot.json"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_phase0_0a.md",
+    "docs/native_phase0_0b.md",
+    "docs/native_phase0_0c.md",
+    "docs/独立EXE发布现状.md",
+    "native_stubs/dual_track_snapshot.json",
+    "scripts/ci/llvm_stdlib_readiness.py",
+    "scripts/ci/native_phase0_inventory.py",
+    "stdlib/外部命令.light",
+    "tests/fixtures/native_phase0/inventory_55.json",
+    "tests/unit/test_native_batchA_residue_zero.py",
+    "tests/unit/test_native_event_loop_core.py",
+    "tests/unit/test_native_external_command_facade.py",
+    "tests/unit/test_native_gate0_vertical.py",
+    "tests/unit/test_native_mcp_client_compile_probe.py",
+    "tests/unit/test_native_phase0_0a.py",
+    "tests/unit/test_native_phase0_0b.py",
+    "tests/unit/test_native_phase0_0c.py",
+    "tests/unit/test_native_streaming_ssl_cleanup.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "scripts/ci",
+      "stdlib/外部命令.light",
+      "native_stubs/dual_track_snapshot.json"
+    ],
+    "removed": [],
+    "at": "2026-12-20T23:14:01+08:00",
+    "by": "doubao-win"
+  },
+  "lease_id": "753a580d4ac242b2b8628d2d499e3915",
+  "fence": 1
+}
