@@ -1,0 +1,48 @@
+{
+  "task": "T-1139",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1139",
+  "base": "main",
+  "head": "50c5831ac89829ba9767d522b84c41dc0e2a6592",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T20:56:39+08:00",
+  "finished_at": "2026-12-20T21:21:18+08:00",
+  "duration_s": 1479.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_subprocess_facade.py tests/unit/test_native_subprocess_streaming.py tests/unit/test_native_readline_builtin.py tests/unit/test_native_socket_object_runtime.py",
+      "code": 0,
+      "tail": [
+        "........s....s..                                                         [100%]",
+        "14 passed, 2 skipped in 92.97s (0:01:32)"
+      ]
+    }
+  ],
+  "summary": "# T-1139 总结\n\n## 修复内容\n- **管道读不到（subprocess facade/streaming）**：`read_line` 被 codegen 的 stdin 内建分派（`输入/input/读取行/read_line`）无差别截走，方法形态 `.read_line()` 实际去读父进程 stdin 返回空。改为只有**裸调用**才走 `dv_input`，方法形态落回 `dv_call_method`。\n- **句柄/REF 解引用**：`dv_dict_get` 的键补 `dv_deref`（`字典[己.字段]` 查不到）；`dv_np_as_stream/as_proc`、`dv_np_lv_i64/lv_str` 补 `dv_deref`；`dv_process_spawn` 对 argv/三种模式/cwd/env 先解引用，修复逐子进程 env/cwd 被静默丢弃。`stdlib/subprocess.light::_取句柄` 把字段键归一为文本。\n- **源码腿 `输入()` 行尾 `\\r`**：`code_generator.builtin_map` 的 `输入/读取` 改为 `lambda *a: input(*a).rstrip(\"\\r\\n\")`；fallback 的 `读取行` 也补齐 `\\r` 剥离。\n- **macOS TCP_NODELAY**：实测 Darwin `getsockopt(IPPROTO_TCP, TCP_NODELAY)` 回读内核标志位 4，Python 腿同样返回 4；原测试 `==1` 是平台假设错误，改为「非零=已开启」，Linux/Windows 返回值 1 同样成立。\n\n## 验证\n- 验收 4 文件：**14 passed, 2 skipped**（`LIGHT_CLANG=/Users/skywalk/llvm-clang/bin/clang-23`；本机 `/usr/bin/clang` 是 Apple clang 14，不支持该仓 opaque-pointer IR，属工具链版本限制）。\n- 回归：process/pipe、file_readline、dict REF、socket 常量、stdio、pty、native missing builtins 共 **46 passed / 6 skipped**；唯一失败是 T-1137 尚未合入的深拷贝断言，与本卡无关。\n- Windows/Linux 未在本机实跑；本卡改动集中在共享 runtime 的 REF 解引用与平台无关的 codegen 分派，Windows 分支未改语义。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/runtime_typed.c",
+    "src/llvm/codegen_typed.py",
+    "src/code_generator.py",
+    "stdlib",
+    "tests/unit/test_native_subprocess_facade.py",
+    "tests/unit/test_native_subprocess_streaming.py",
+    "tests/unit/test_native_readline_builtin.py",
+    "tests/unit/test_native_socket_object_runtime.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/code_generator.py",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "stdlib/subprocess.light",
+    "tests/unit/test_native_socket_object_runtime.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f9369b0c0ea540c8bba8c5ccc5a3cd0b"
+}
