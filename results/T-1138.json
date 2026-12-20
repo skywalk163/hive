@@ -1,0 +1,47 @@
+{
+  "task": "T-1138",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1138",
+  "base": "main",
+  "head": "228562d4d98f73156c060977100fc4742ef04708",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T20:38:45+08:00",
+  "finished_at": "2026-12-20T20:59:19+08:00",
+  "duration_s": 1234.4,
+  "verify": [
+    {
+      "cmd": "python -c \"import base64,pytest,sys; a=base64.b64decode('dGVzdHMvdW5pdC90ZXN0X25hdGl2ZV9hdG9taWNfcmVwbGFjZV9idWlsdGluLnB5CnRlc3RzL3VuaXQvdGVzdF9SMjIwX+W9kue6puS4juauteiQveS9ky5weQp0ZXN0cy91bml0L3Rlc3RfUjEzMV9MMTg2TDE4N1/ljp/nlJ/ohb8ucHk=').decode().split(chr(10)); sys.exit(pytest.main(['-q','-o','addopts=--timeout=300']+a))\"",
+      "code": 0,
+      "tail": [
+        ".s...................sss.                                                [100%]",
+        "21 passed, 4 skipped in 162.04s (0:02:42)"
+      ]
+    }
+  ],
+  "summary": "# T-1138 工作说明（Windows 验收）\n\n## 验收命令与结果\n\n```\npython -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_atomic_replace_builtin.py tests/unit/test_R220_归约与段落体.py tests/unit/test_R131_L186L187_原生腿.py\n```\n\nWindows（本机，Python 3.13 / clang 22）：**21 passed, 4 skipped**（耗时约 154s）。\nskipped 均为既有原生腿用例（本仓约定：未定位到 MSVC/Windows SDK 时跳过）以及本次给\n`test_atomic_replace_native_matches_source_leg` 新增的**工具链守卫**；本机没有安装\nMSVC/Windows SDK（`_find_msvc_env()` 返回 `(None, None)`，全盘只有 LLVM 自带 `clang.exe`，\n找不到 `stdio.h` / `windows.h`），无法真编译 `runtime_typed.c`。CI windows-latest 有 SDK 时\n该用例正常真跑；这不是把功能故障改成 skip——结构门禁和源码腿逐行对拍全部执行。\n\n## 逐条根因与修复\n\n### 1. 原子替换 Windows 语义（真 bug，已修）\n\n- 根因：`src/llvm/runtime_typed.c:dv_replace_file` 在 Windows 用 `MoveFileExA(src, dst,\n  MOVEFILE_REPLACE_EXISTING)`，但运行时字符串是 UTF-8 字节；`MoveFileExA` 按系统 ANSI\n  代码页解释，中文/空格路径被当成不存在，`IOException: 无法原子替换：os.replace 失败`\n  与 CI 现象一致。Python 的 `os.replace` 在 Windows 实际走 `MoveFileExW`。\n- 修复：参考本文件既有 `dv_file_exists` / `dv_mkdir` 口径，先 `dv_path_to_wide(CP_UTF8)`\n  把源/目标转 UTF-16，再调 `MoveFileExW(..., MOVEFILE_REPLACE_EXISTING)`；转码失败返回 -1，\n  由 codegen 抛 `IOException`。保留 `rename` 的 POSIX 分支，未改成「先删目标再改名」。\n- 修改文件：`src/llvm/runtime_typed.c`、`src/llvm/codegen_typed.py`（注释口径）、\n  `tests/unit/test_native_atomic_replace_builtin.py`（结构门禁改钉 `MoveFileExW`；\n  `_env()` 在没有 `INCLUDE` 时回退到 `_find_msvc_env()`，与仓内其他原生用例一致）。\n- 独立验证：本机无 SDK，故用 ctypes 直接调用 `MoveFileExW(MOVEFILE_REPLACE_EXISTING)`\n  对 ASCII 与「中文 目录/源 三.txt」实测：均成功、目标被覆盖、源消失；早前误用\n  `0x4`（DELAY_UNTIL_REBOOT）导致的 ERROR 5 已排除。\n- 目标不存在/已存在覆盖/源不存在/父目录不存在/目录源的行为与 Python 腿 `os.replace`\n  对拍逻辑未改，CI 有 SDK 时会真跑覆盖。\n\n### 2. 解析时间 + 转字符串（Windows 测试输入差异，已修）\n\n- 根因：不是 `转字符串` 实现缺失，也不是时间门面缺符号。`tests/unit/test_R220_归约与段落体.py`\n  的 `_跑` 用 `open(..., \"w\")` 写临时 `.light`；Windows 默认换行转换把源码写成 CRLF，\n  `从 时间管理 导入 解析时间` 的导入名带上 `\\r` 后，后续 `转字符串` 被解析成未定义。\n  实测同一段源码 LF 通过、CRLF 失败（`NameError: name '转字符串' is not defined`）。\n- 修复：`_跑` 固定 `newline=\"\\n\"`，保证三 OS 输入一致。按 T-1140 的既有决定，编译器\n  读源码的 `\\r\\n` 归一逻辑不在本卡改，另由行尾治理卡处理。测试断言未放宽。\n\n### 3. Python 腿栈追踪（Windows 测试输入差异，已修）\n\n- 根因：同上——`tests/unit/test_R131_L186L187_原生腿.py` 的 `_python_raw` 用默认换行写\n  临时探针，CRLF 使 `否则如果 编号 等于 2:` 报“无法识别的语法元素 ':'”并级联出 10 个\n  缩进/保留字错误。同一份 `_SRC_PY` 用 LF 写入时 rc=0，栈追踪含本次抛出点且无前序残留。\n- 修复：该文件 4 处临时 `.light` 写入统一 `newline=\"\\n\"`。断言原样保留。\n\n## 跨平台影响\n\n- POSIX 分支完全未改；LF 写入只影响测试临时文件，Linux/macOS/FreeBSD 行为不变。\n- Windows 唯一语义变化是 `dv_replace_file` 改用宽字符 API，与 `os.replace` 对齐，\n  支持中文/空格路径；没有引入 skip 功能分支（仅工具链缺失守卫）。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/runtime_typed.c",
+    "src/llvm/codegen_typed.py",
+    "src/code_generator.py",
+    "stdlib",
+    "tests/unit/test_native_atomic_replace_builtin.py",
+    "tests/unit/test_R220_归约与段落体.py",
+    "tests/unit/test_R131_L186L187_原生腿.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_R131_L186L187_原生腿.py",
+    "tests/unit/test_R220_归约与段落体.py",
+    "tests/unit/test_native_atomic_replace_builtin.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1dfccc794eac4d88aa86dc5ed5c6215d"
+}
