@@ -1,0 +1,45 @@
+{
+  "task": "T-1130",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1130",
+  "base": "main",
+  "head": "fee2b18d990998ed4be7612a15c4e321a91f50cf",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T11:08:50+08:00",
+  "finished_at": "2026-12-20T11:19:53+08:00",
+  "duration_s": 663.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=300 tests/unit/test_startup_imports_smoke.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 129.38s (0:02:09)"
+      ]
+    }
+  ],
+  "summary": "# T-1130 完成说明：新手首跑启动链路导入错误修复\n\n## 根因与修改\n\n1. `stdlib/信号.py`\n   - 根因：`stdlib/信号.light` 已实现并导出 `发送组信号`（注释约定 Python 腿仍走 `信号.py`），但 `信号.py` 漏实现且 `__all__` 未列出，`src/任务控制.light:22` 导入即失败。\n   - 修复：补 `发送组信号(进程组号, 信号编号)`（POSIX `os.killpg`，Windows 无 `killpg` 时抛明确 `RuntimeError`，查找/权限/其他异常均转明确 `RuntimeError`），加入 `__all__`。\n\n2. `stdlib/外部命令.light`\n   - 根因：第 23 行 `从 time 导入 sleep_ms, perf_counter`，宿主 Python `time` 无 `sleep_ms`；该模块为纯光明实现，Python 腿编译执行时导入即报错。\n   - 修复：改为 `从 时间管理 导入 睡眠毫秒, 性能计数器`，全文 `sleep_ms(`→`睡眠毫秒(`、`perf_counter(`→`性能计数器(`（两腿均有导出）。\n\n3. `src/总入口.light`\n   - 根因：第 66 行 `从 errno 导入 是视窗`，`errno` 无此名；第 718 行 `是视窗()`。\n   - 修复：改为 `导入 sys`，使用处 `如果 转字符串(getattr(sys, \"platform\", \"\")) == \"win32\":`。\n\n## 验收\n\n新增 `tests/unit/test_startup_imports_smoke.py`（6 用例，真子进程/真 HTTP/无 skip/xfail）：\n- 信号 `发送组信号` 导出与 Windows 明确 RuntimeError / POSIX mock killpg 语义；\n- Python 腿导入 `任务控制`、`总入口`、`工具_bash`、`信号`、`外部命令` 与 `时间管理.睡眠毫秒/性能计数器` 冒烟；\n- `外部命令` 模块加载与基础 API；\n- `examples/冒烟.light` rc=0；\n- `examples/运行Web服务器.light`（`HARNESS_WEB_MOCK=1`、`HARNESS_WEB_NO_OPEN=1`、`HARNESS_PORT_FILE`）真启动，GET `/` 返回 HTTP 200、正文 19307 字节，日志无导入错误；\n- `examples/运行CLI.light` 无 API 密钥 rc=0 且输出明确密钥提示。\n\nWindows 实测命令：\n```\npython -m pytest -q -o addopts=--timeout=300 tests/unit/test_startup_imports_smoke.py\n```\n结果：`6 passed in 135.86s (0:02:15)`（短 TMP/TEMP=G:\\t）。\n\n原生兼容性额外冒烟：用 light 原生编译器编译运行探针（导入 `外部命令` 并调用 `命令存在(\"definitely-not-real-t1130\")`），输出 `EXT_NATIVE=假`，未引入原生编译破坏。\n\n## 四操作系统口径\n\n- `sys.platform` 判定通用（Windows=`win32`，Linux/macOS/FreeBSD 走非 win32 分支）；\n- `发送组信号` POSIX 走 `os.killpg`，Windows 明确抛错，与 `信号.light` 语义一致；\n- 时间门面 `时间管理` 为跨平台模块；文件行尾保持 LF。\n\n## 改动文件\n\n- `stdlib/信号.py`\n- `stdlib/外部命令.light`\n- `src/总入口.light`\n- `tests/unit/test_startup_imports_smoke.py`（新增）",
+  "error": "",
+  "declared_paths": [
+    "stdlib/信号.py",
+    "stdlib/信号.light",
+    "stdlib/外部命令.light",
+    "src/总入口.light",
+    "tests/unit/test_startup_imports_smoke.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/总入口.light",
+    "stdlib/信号.py",
+    "stdlib/外部命令.light",
+    "tests/unit/test_startup_imports_smoke.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2b4bc1c6b5b64281a028d6eed455e95a",
+  "fence": 1
+}
