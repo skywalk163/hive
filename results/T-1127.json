@@ -1,0 +1,46 @@
+{
+  "task": "T-1127",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1127",
+  "base": "main",
+  "head": "6fa7a537ed65dc237c62f1e9271d77cb22e7d684",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T08:55:38+08:00",
+  "finished_at": "2026-12-20T10:07:05+08:00",
+  "duration_s": 4287.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=600 tests/unit/test_native_batchA_residue_zero.py tests/unit/test_native_import_gaps3.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]",
+        "15 passed in 482.51s (0:08:02)"
+      ]
+    }
+  ],
+  "summary": "# T-1127 完成说明（批A属性式残留清零②：lightharness 四文件 16 处 → 0）\n- 改 `src/会话存储.light`：`导入 os` 改 `从 os 导入 replace, getpid`，调用改 `replace(...)`/`getpid()`。\n- 改 `stdlib/事件总线.light`：删除 `导入 sys。`，stderr 两行合并为 `写入错误(...)`，错误隔离语义不变。\n- 改 `stdlib/套接字.light`：新增 `取属性值` 助手；11 个常量改 `取属性值(getattr(socket, \"名\", 空))`；工厂改 `getattr(socket, \"socket\")` / `getattr(socket, \"socketpair\")`；`平台是否Windows` 改 `取属性值(getattr(sys, \"platform\", \"\")) == \"win32\"`。\n- 改 `src/工具_bash.light`：`os.path.*` 改内建 `绝对路径/连接路径`（拆临时变量避开原生嵌套内建缺陷）；`errno.是视窗` 改 `getattr(sys, \"platform\", \"\") == \"win32\"`（Python 腿 errno 无所导入的 是视窗）；从字典取出的字符串在原生腿传给内建/参数前以 `+ \"\"` 复制成真字符串（原生 dict 取值字符串直传内建会被当空串，已由探针复现）。\n- 新增 `tests/unit/test_native_batchA_residue_zero.py`：LF/残留 0/结构校验、四文件原生真编译、Python 腿会话+事件+套接字+解析cd目标冒烟、原生综合探针（常量/选项/TCP 回环/UDP/socketpair/CD 相对、绝对、..、逃逸拒绝）。\n- 验证：`python tools/native_batchA_recompile.py --scan-only` 总残留 0 处；`python -m pytest -q -o addopts=--timeout=600 tests/unit/test_native_batchA_residue_zero.py tests/unit/test_native_import_gaps3.py` → **15 passed**（429.87s）；原生探针输出 OPT/TCP/UDP/PAIR/CD1/CD2/CD3/CD4/SAFE 全 OK。\n- 既有相关测试 `test_T0470_工具根与cd守卫.py`、`test_T0826_session_autoname.py` 在 worktree 仍红（paths 外存量：`stdlib/外部命令.light` 的 `time.sleep_ms` 宿主不兼容、`stdlib/信号.py` 缺 `发送组信号`、测试注入源码 CRLF 等），非本卡引入。\n- 遗留风险（light 侧，paths 不含 light 未改）：① `.连接(a,b)` 方法名碰撞仍会把套接字连接误编译为 `dv_concat`，本卡探针用 `连接限时` 绕过，真实业务 `套接字.连接` 在原生腿仍受影响；② `绝对路径(连接路径(...))` 嵌套内建返回当前目录；③ 原生 dict 取值字符串直传内建失效。建议另开 light 卡修 ①②③。",
+  "error": "",
+  "declared_paths": [
+    "src/会话存储.light",
+    "src/工具_bash.light",
+    "stdlib/事件总线.light",
+    "stdlib/套接字.light",
+    "tests/unit/test_native_batchA_residue_zero.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/会话存储.light",
+    "src/工具_bash.light",
+    "stdlib/事件总线.light",
+    "stdlib/套接字.light",
+    "tests/unit/test_native_batchA_residue_zero.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d993a22e22ab40d3b8bc70309a59cfc4",
+  "fence": 1
+}
