@@ -1,0 +1,45 @@
+{
+  "task": "T-1146",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1146",
+  "base": "main",
+  "head": "13b14bd30aa66d92cc591c73acba56b402423f24",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T22:53:23+08:00",
+  "finished_at": "2026-12-20T22:55:48+08:00",
+  "duration_s": 145.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_webui_e2e.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 2.87s"
+      ]
+    }
+  ],
+  "summary": "# T-1146 完成说明：知识·夜跑·合规视图与端到端验收\n\n## 交付\n1. `beacon/webui/views/knowledge.js`：共脑检索（关键词 → `/api/knowledge`），展示类别/来源/置信度/反馈分，`status=review/pending` 标记「待复核」；私有/跨 org 条目由后端 scope 过滤。\n2. `beacon/webui/views/nights.js`：夜跑产物表（日期/领取/完成/失败/verify 门禁/影子日志条数），点击「查看晨报」展开晨报摘要（停止原因、迭代、preflight 结论），缺测显示 null。\n3. `beacon/webui/views/compliance.js`：六维合规视图（数据边界/权限矩阵/成本/审批链/告警/熔断）+ 成本水位条（账本 tokens / 预算告警阈值）；缺测一律 `null` 不当 0。\n4. `docs/console.md`：启动/登录、八视图说明、审批→预览→发布到 hive 操作步骤、权限矩阵、审计与哈希链说明；「真人走查记录」保留为**待填模板**（见风险）。\n5. `tests/test_webui_e2e.py`（6 用例）：真实 HTTP 服务器（ThreadingHTTPServer）端到端——登录 → `/console` 八导航 → 八视图 API 非空 → 审批 D-0001 → 预览 → 发布 D-0002（注入 runner 模拟 hive 建卡）→ `/api/cards` 出现 T-9001，全程计时；未登录直达任一视图/接口必拒（反证）；知识跨 org 0 泄漏；合规缺测 null；全部 JS `node --check`；文档关键字校验。\n\n## 验证\n- `python -m pytest -q tests/test_webui_e2e.py`：6 passed；\n- 全量回归：1063 passed / 9 skipped / 7 failed；7 个失败为 macOS `scripts/run_night.sh` 既有环境问题，与本次改动无关。\n- 真实 HTTP 自动化走查耗时约 3 秒。\n\n## 风险 / 待办\n- **真人走查未完成**：任务卡要求 1 位非开发者计时走查并记录卡点原话，且明确「不许用 agent 冒充」。docs 中只留待填模板，未伪造记录；需真实用户按 docs/console.md「三、审批与发布到 hive」执行后回填。\n- 夜跑「晨报」当前展示 API 返回的当夜门禁/停止原因摘要（`/api/nights` 未返回 daily.md 全文，因卡面不允许改 `webui_api.py`）。",
+  "error": "",
+  "declared_paths": [
+    "beacon/webui/views/knowledge.js",
+    "beacon/webui/views/nights.js",
+    "beacon/webui/views/compliance.js",
+    "docs/console.md",
+    "tests/test_webui_e2e.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/webui/views/compliance.js",
+    "beacon/webui/views/knowledge.js",
+    "beacon/webui/views/nights.js",
+    "docs/console.md",
+    "tests/test_webui_e2e.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cfde3e82cac74df896b23c888c1a67a6"
+}
