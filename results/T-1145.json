@@ -1,0 +1,45 @@
+{
+  "task": "T-1145",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1145",
+  "base": "main",
+  "head": "3d87487fa2af8b6ff2610eb24ba8829c8a9b0bb7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T22:50:24+08:00",
+  "finished_at": "2026-12-20T22:52:37+08:00",
+  "duration_s": 133.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_webui_dispatch.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]",
+        "11 passed in 0.64s"
+      ]
+    }
+  ],
+  "summary": "# T-1145 完成说明：审批中心与派活中心（发布到 hive）\n\n## 交付\n1. `beacon/webui/views/approvals.js`：待审草稿表（ID/标题/风险/路径/verify），通过/驳回按钮 → `POST /api/approvals/<id>/approve|reject`；高风险二次确认，成功后刷新队列。\n2. `beacon/webui/views/dispatch.js`：左侧已批准草稿、右侧 agent 匹配预览（`/api/dispatch/preview`）；「预览」显示将派给谁/哪个仓/什么 verify，「发布到 hive」二次确认后 `POST /api/dispatch/publish {draft_id, agent}`，回显 card_id。\n3. `beacon/webui/views/cards.js`：任务看板表（ready/running/done/failed/closes），failed/timeout 红色、running 黄色、done 绿色，数据来自 `/api/cards`。\n4. `beacon/webui_api.py` 新增 `POST /api/dispatch/publish`：\n   - 先 `require_access(actor, \"dispatch\")`；无 agent 显式 403 + `dispatch.denied(agent_required)`；\n   - `dispatcher.load_approved_drafts` 校验草稿已批准（未批准 404）、跨 org 403；\n   - `dispatcher.check_dispatch_agent` 做绑定 + 权限同源校验（未绑定 `agent_unbound` 403）；\n   - `dispatcher.publish_card` 发布（可注入 runner），成功写 `dispatch.published` 审计 + 审批哈希链 `publish` 记录，返回 card_id。\n5. `tests/test_webui_dispatch.py`（11 用例）：预览越权 403、dry-run 前后 hive 文件集合不变且 runner 0 调用、审批→预览→发布→看板全链路、card_id 与 assign 调用、无 agent/未绑定/越权/未批准四类拒绝、审计与哈希链 `verify_chain`、三 JS `node --check`、反证（恒真权限后 403 断言必红）。\n\n## 验证\n- `python -m pytest -q tests/test_webui_dispatch.py`：11 passed；\n- 全量回归：1057 passed / 9 skipped / 7 failed；7 个失败为 macOS `scripts/run_night.sh` 既有环境问题。\n\n## 风险 / 说明\n- 发布走既有 `dispatcher.publish_card` 单一决策点，未绕过权限；dry-run 只读。\n- 现有 `publish_card` 内部审计硬编码 `beacon.log`，本卡在 API 层额外写 `dispatch.published` 到控制台日志，保证审计可查。",
+  "error": "",
+  "declared_paths": [
+    "beacon/webui/views/approvals.js",
+    "beacon/webui/views/dispatch.js",
+    "beacon/webui/views/cards.js",
+    "beacon/webui_api.py",
+    "tests/test_webui_dispatch.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/webui/views/approvals.js",
+    "beacon/webui/views/cards.js",
+    "beacon/webui/views/dispatch.js",
+    "beacon/webui_api.py",
+    "tests/test_webui_dispatch.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "09e9b080343d47a184b7619bc7d9534a"
+}
