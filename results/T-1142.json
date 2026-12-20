@@ -1,0 +1,45 @@
+{
+  "task": "T-1142",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1142",
+  "base": "main",
+  "head": "f6c1cd52ffd3a56267535da7fe556c3b8eaeff6d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T22:38:02+08:00",
+  "finished_at": "2026-12-20T22:42:45+08:00",
+  "duration_s": 283.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_webui_shell.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 0.13s"
+      ]
+    }
+  ],
+  "summary": "# T-1142 完成说明：控制台骨架与静态服务路由\n\n## 交付\n1. `beacon/webui.py`：`ConsoleApp` 增加 `root`/`hive_dir`/`static_dir`/`dispatch_runner` 注入；新增 `GET /console`（未登录 302 → `/login`，登录后走 `permissions.can(\"read\")`，403 落审计）与 `GET /static/<path>`（只读 `beacon/webui/`，URL 解码后拒绝 `..`/绝对路径，`resolve()` 后必须仍在静态目录内）；`/` 增加控制台入口。\n2. `beacon/webui/index.html`：单页外壳 + 左侧八视图导航（总览/目标/审批/派活/卡片/知识/夜跑/合规）+ 顶部身份条（org/team/role/actor + 退出）。\n3. `beacon/webui/app.js`：hash 路由（八视图）、占位渲染、统一 fetch 封装（`credentials: same-origin` 带 session Cookie），无外部依赖。\n4. `beacon/webui/style.css`：离线样式、CSS 变量、响应式（窄屏导航横排）。\n5. `tests/test_webui_shell.py`：静态资源 Content-Type、路径穿越六种编码必拒（反证：放行即红）、未登录 302、登录后八视图导航、去权限 403 + 审计、`webui.authorize is permissions.can` 同源。\n\n## 验证\n- `python -m pytest -q tests/test_webui_shell.py`：9 passed；\n- `node --check beacon/webui/app.js`：exit 0；\n- 全量回归：1025 passed / 9 skipped / 7 failed；7 个失败均为 macOS 上 `scripts/run_night.sh` 的既有环境问题（`PREFLIGHT_RC` unbound、/bin/sh 差异），与本次改动无关，基线同样红。\n\n## 风险 / 说明\n- 仅标准库、无 npm/构建/CDN；静态目录 `beacon/webui/` 不含 `__init__.py`，不会遮蔽 `beacon.webui` 模块导入。\n- `/console` 控制台自身按 `read` 权限门禁；后续 API 卡会逐端点细分动作。",
+  "error": "",
+  "declared_paths": [
+    "beacon/webui.py",
+    "beacon/webui/index.html",
+    "beacon/webui/app.js",
+    "beacon/webui/style.css",
+    "tests/test_webui_shell.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/webui.py",
+    "beacon/webui/app.js",
+    "beacon/webui/index.html",
+    "beacon/webui/style.css",
+    "tests/test_webui_shell.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c81e06a6303c49d39b6b2cfee365f7d1"
+}
