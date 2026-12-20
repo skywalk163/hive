@@ -1,0 +1,41 @@
+{
+  "task": "T-1143",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1143",
+  "base": "main",
+  "head": "5e59ef608825b3d5755a655ca7ed05accbd21f4e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T22:43:37+08:00",
+  "finished_at": "2026-12-20T22:46:28+08:00",
+  "duration_s": 171.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_webui_api.py",
+      "code": 0,
+      "tail": [
+        "..............                                                           [100%]",
+        "14 passed in 0.33s"
+      ]
+    }
+  ],
+  "summary": "# T-1143 完成说明：控制台后端 JSON API 与 SSE\n\n## 交付\n1. `beacon/webui_api.py`（新增）：`build_api(app, method, route, query, body, actor)` 薄分发层，9 个端点：\n   - `GET /api/overview`：`dashboard_bridge.beacon_state_from_files` + `compliance.collect_compliance` + hive 卡片统计；\n   - `GET/POST /api/goals`：`goals.list_goals` / `goals.add_goal`（按 org/team scope）；\n   - `GET /api/approvals` + `POST /api/approvals/<id>/approve|reject`：`approval.list_pending/approve/reject`，并写 `reports/approval_chain.jsonl` 哈希链；\n   - `GET /api/dispatch/preview`：`dispatcher.load_approved_drafts` + `load_agents/match_agent`，dry-run 不写 hive；\n   - `GET /api/cards`：`dashboard_bridge.summary_from_hive`；\n   - `GET /api/knowledge`：`knowledge.search_knowledge_scoped`（tenant/project 双轨可见性）；\n   - `GET /api/nights`：扫描 `reports/night-*` 的 run/verify/preflight/shadow；\n   - `GET /api/compliance`：`compliance.collect_compliance` 六维快照；\n   - `GET /api/stream`：`render_summary_sse` + 心跳帧，`text/event-stream`。\n2. `beacon/webui.py`：`/api/*` 统一交给 `webui_api.build_api`；每个端点先走 `ConsoleApp.require_access`（未登录 401、越权 403 且审计）。\n3. `tests/test_webui_api.py`（新增 14 用例）：逐端点正例、未登录 9 端点 401+100% 审计、viewer/add_goal/approve/dispatch 越权 403、跨 org 目标/草稿/知识 0 泄漏、缺测 null 不当 0、SSE `data:`+心跳、审批哈希链 `verify_chain` 通过、dry-run 前后 hive 文件集合不变、反证（恒真权限后 403 断言必红）。\n\n## 验证\n- `python -m pytest -q tests/test_webui_api.py tests/test_webui_shell.py`：23 passed；\n- 全量回归：1039 passed / 9 skipped / 7 failed；7 个失败仍是 macOS `scripts/run_night.sh` 的既有环境问题，与本次改动无关。\n\n## 风险 / 说明\n- API 只调用既有模块，不复制业务逻辑；审批链写入放在 API 层（`approval_chain.append_decision`），敏感字段由链模块脱敏。\n- 跨 org 记录即使灰度关闭也隐藏（显式 org 不一致即不可见），比 V10 更严格，避免控制台泄漏。",
+  "error": "",
+  "declared_paths": [
+    "beacon/webui.py",
+    "beacon/webui_api.py",
+    "tests/test_webui_api.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/webui.py",
+    "beacon/webui_api.py",
+    "tests/test_webui_api.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cbc0b3c69f734a819a21d5daa4619e04"
+}
