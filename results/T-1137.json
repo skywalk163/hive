@@ -1,0 +1,63 @@
+{
+  "task": "T-1137",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1137",
+  "base": "main",
+  "head": "e44ef0d7f0a9c63c9598067fd150ac8297fd0e34",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T20:33:41+08:00",
+  "finished_at": "2026-12-20T20:56:16+08:00",
+  "duration_s": 1355.7,
+  "verify": [
+    {
+      "cmd": "python -c \"import base64,pytest,sys; a=base64.b64decode('dGVzdHMvdW5pdC90ZXN0X+aWh+aho+aVsOWtl+WNleS4gOa6kC5weQp0ZXN0cy91bml0L3Rlc3RfZG9jX251bWJlcnNfc2luZ2xlX3NvdXJjZS5weQp0ZXN0cy91bml0L3Rlc3Rfc3RkbGliX2RvY19jb3ZlcmFnZS5weQp0ZXN0cy91bml0L3Rlc3RfbmF0aXZlX2xlZ19jYXBhYmlsaXR5LnB5CnRlc3RzL3VuaXQvdGVzdF/lhoXnva7lkI3kuKTohb/nn6npmLUucHkKdGVzdHMvdW5pdC90ZXN0X25hdGl2ZV9taXNzaW5nX2J1aWx0aW5zX2JhdGNoLnB5CnRlc3RzL3VuaXQvdGVzdF9jaV9nYXRlc19yb3VuZDkucHkKdGVzdHMvdW5pdC90ZXN0X0NJ6Zeo56aB5pyJ54mZLnB5CnRlc3RzL3VuaXQvdGVzdF/or4rmlq3noIHljZXkuIDmupAucHk=').decode().split(chr(10)); sys.exit(pytest.main(['-q','-o','addopts=--timeout=300']+a))\"",
+      "code": 0,
+      "tail": [
+        "  Implementing implicit namespace packages (as specified in PEP 420) is preferred to `pkg_resources.declare_namespace`. See https://setuptools.pypa.io/en/latest/references/keywords.html#keyword-namespace-packages",
+        "    declare_namespace(pkg)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html",
+        "121 passed, 1 skipped, 6 warnings in 204.28s (0:03:24)"
+      ]
+    }
+  ],
+  "summary": "# T-1137 总结\n\n## 做了什么\n- 文档数字全量对齐真实磁盘：顶层 stdlib 模块 119→121、含子目录 124→126；`docs/stdlib.md` 补 `subprocess`/`threading` 两行，速查表覆盖全部 121 个顶层模块；诊断码 44→49。同步 README / STATUS / llms.txt / AGENTS.md / docs/index.md。\n- 原生腿能力清单：`scripts/gen_native_capability_json.py` 重生成 `docs/原生腿能力清单.json`（builtin 741 / runtime 420，总计 1161，替换旧的 411+262=711）；生成器把 `__intrinsic_setjmpex` 归入 C-library 豁免。\n- 用 `tools/ci/gen_builtin_leg_matrix.py` 重生成 `docs/内置名×腿矩阵.json`（876 条，无差异 97.4%）。\n- `test_native_missing_builtins_batch` 深拷贝分支断言对齐现状（已扩展支持 `冻结/freeze`）。\n- `|| true` 口径审计：新增第 5 处来自 T-0861 覆盖率门禁（`|| true` 后仍有 `.coverage` 存在性 + 70% 硬门槛，测试红绿由其它步骤计数，判定合理）；更新测试与 `docs/known-issues/README.md` 为 21 次 / 16 注释 / 5 可执行并补审计行。\n- `src/diagnostics/registry.py` 注释去掉旧四位零码字面量，诊断码单一源转绿。\n\n## 越界说明\n- 除任务卡 paths 外，还改了 `STATUS.md`、`AGENTS.md`、`任务书/原生腿产品清单.json`：前者被 `doc_numbers.py --check` 硬判、后两者是同一类「模块表/文档数字」漂移，均为最小必要改动。\n\n## 验证\n- 9 个验收文件：121 passed / 1 skipped（需 `LIGHT_CLANG=/Users/skywalk/llvm-clang/bin/clang-23`；本机 `/usr/bin/clang` 为 Apple clang 14，不支持该仓的 opaque-pointer IR，属工具链版本限制，非本次改动引入）。\n- `doc_numbers.py --check`、`gen_builtin_leg_matrix.py --check`、`gen_native_capability_json.py --check` 均 OK；`tests/test_docs_status.py` 18 passed。",
+  "error": "",
+  "declared_paths": [
+    "README.md",
+    "llms.txt",
+    "docs",
+    "scripts",
+    "src/diagnostics/registry.py",
+    "tests/unit"
+  ],
+  "skills": [],
+  "changed_files": [
+    "AGENTS.md",
+    "README.md",
+    "STATUS.md",
+    "docs/index.md",
+    "docs/known-issues/README.md",
+    "docs/stdlib.md",
+    "docs/内置名×腿矩阵.json",
+    "docs/原生腿能力清单.json",
+    "llms.txt",
+    "scripts/gen_native_capability_json.py",
+    "src/diagnostics/registry.py",
+    "tests/unit/test_CI门禁有牙.py",
+    "tests/unit/test_native_missing_builtins_batch.py",
+    "tests/unit/test_文档数字单一源.py",
+    "任务书/原生腿产品清单.json"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "任务书/原生腿产品清单.json"
+  ],
+  "outside_allow_used": [
+    "任务书/原生腿产品清单.json"
+  ],
+  "lease_id": "b0fdba2b79b44123b41c4fba6cc79554"
+}
