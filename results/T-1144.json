@@ -1,0 +1,45 @@
+{
+  "task": "T-1144",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1144",
+  "base": "main",
+  "head": "c4773fc8991c35bcc393ae2fe5d2e6ba08b247a3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T22:47:31+08:00",
+  "finished_at": "2026-12-20T22:49:33+08:00",
+  "duration_s": 123.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_webui_overview.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 0.44s"
+      ]
+    }
+  ],
+  "summary": "# T-1144 完成说明：总览驾驶舱与前端外壳\n\n## 交付\n1. `beacon/webui/index.html`：完整单页外壳——左侧八视图导航（#overview/#goals/#approvals/#dispatch/#cards/#knowledge/#nights/#compliance）+ 顶部身份条（org/team/role/actor，来自 `/api/identity`）+ 总览驾驶舱五区块（夜跑/卡片/成本/合规/影子期），所有数据点用 `data-field` 占位（默认 `-`，无硬编码假数据）。\n2. `beacon/webui/app.js`：hash 路由 + 视图懒加载（`import('/static/views/<view>.js')`，模块注册到 `window.BeaconViews`，缺失时回落占位）+ 统一 `api()` fetch 封装（同源 session Cookie）+ 身份条填充 + 导航高亮。\n3. `beacon/webui/views/overview.js`：`/api/overview` 取数绑定五区块；`buildBindings()` 纯函数把数据映射为 `data-field` 键（缺测保持 null/undefined，不填 0）；`EventSource('/api/stream')` 订阅 SSE 实时刷新并显示连接状态。\n4. `beacon/webui/style.css`：响应式驾驶舱网格、卡片、状态色；离线无 CDN。\n5. `tests/test_webui_overview.py`（7 用例）：静态资源与视图模块可服务、八导航入口（反证：删一个必红）、五区块 17 个 data-field、无硬编码假数据、未登录 302、`node --check` 两个 JS、Node 内实跑 `buildBindings` 验证缺测为 null。\n\n## 验证\n- `node --check beacon/webui/app.js`、`node --check beacon/webui/views/overview.js`：exit 0；\n- `python -m pytest -q tests/test_webui_overview.py`：7 passed（连同 shell/api 共 30 passed）；\n- 全量回归：1046 passed / 9 skipped / 7 failed；7 个失败为 macOS `scripts/run_night.sh` 既有环境问题。\n\n## 风险 / 说明\n- 视图懒加载用浏览器原生动态 import，无构建链；服务端已以 `text/javascript` 提供 `views/*.js`。\n- SSE 在当前页面生命周期内保持连接；后续视图模块可直接复用 `window.BeaconConsole.api`。",
+  "error": "",
+  "declared_paths": [
+    "beacon/webui/index.html",
+    "beacon/webui/app.js",
+    "beacon/webui/style.css",
+    "beacon/webui/views/overview.js",
+    "tests/test_webui_overview.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/webui/app.js",
+    "beacon/webui/index.html",
+    "beacon/webui/style.css",
+    "beacon/webui/views/overview.js",
+    "tests/test_webui_overview.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0426b7e7d84f4cf4a13943b13db5a5e1"
+}
