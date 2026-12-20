@@ -1,0 +1,41 @@
+{
+  "task": "T-1128",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1128",
+  "base": "main",
+  "head": "4f7535ebf966afb7a7adc759632098174528f012",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T10:16:29+08:00",
+  "finished_at": "2026-12-20T10:39:53+08:00",
+  "duration_s": 1404.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_batchA_acceptance.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 9.32s"
+      ]
+    }
+  ],
+  "summary": "# T-1128 完成说明（批A残留清零③：全量复跑刷新验收 JSON 与文档）\n- 在 T-1127 已合入的 lightharness main（6fa7a53）+ T-1126 已合入的 light main（370ed21ea）上全量复跑 `python tools/native_batchA_recompile.py`。\n- 复跑结果：耗时 1177.5s（Windows win32），**通过 30/30、失败 0/30、跳过 0、属性式残留 0 处**（上一轮旧值 16 处已清零）。\n- 刷新 `tests/fixtures/native_phase0/batchA_recompile_latest.json`：新基线 `lightharness_commit=6fa7a53`、`light_commit=370ed21ea`，30 文件逐项 bytes/residue=0 如实记录。\n- 刷新 `docs/native_batchA_acceptance.md`：标题改为 T-1128 复跑刷新（30/30、残留 0）；写明 T-1126（写入错误/getattr/socket 跨四平台运行期常量与对象 API）与 T-1127（四文件 16 处残留清零）修复要点、四平台口径（C 宏 `#ifdef _WIN32`/POSIX 分支 + Python 腿宿主标准库真值）；保留历史旧值（11/30、112 处、上一轮 16 处均标旧）与全部必需章节；逐文件表与 JSON 逐行一致。\n- 验证：`python tools/native_batchA_recompile.py --scan-only` → 属性式残留 0 处；`python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_batchA_acceptance.py` → **6 passed**（10.21s）。\n- 改动文件（均 LF）：`tests/fixtures/native_phase0/batchA_recompile_latest.json`、`docs/native_batchA_acceptance.md`（未改测试文件，未放宽任何断言）。\n- 遗留风险：无新增；light 侧原生编译器遗留项（`.连接` 方法名碰撞、嵌套 `绝对路径(连接路径(...))`、原生 dict 取值字符串直传内建）已在 T-1127 汇报，建议另立 light 卡处理。",
+  "error": "",
+  "declared_paths": [
+    "tests/fixtures/native_phase0/batchA_recompile_latest.json",
+    "docs/native_batchA_acceptance.md",
+    "tests/unit/test_native_batchA_acceptance.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_batchA_acceptance.md",
+    "tests/fixtures/native_phase0/batchA_recompile_latest.json"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6345857684f64afe98036d1706fc3e1b",
+  "fence": 1
+}
