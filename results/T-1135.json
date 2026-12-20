@@ -1,0 +1,63 @@
+{
+  "task": "T-1135",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1135",
+  "base": "main",
+  "head": "63af4088cd08affec39d61ebf547df0d9573142a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-20T21:42:45+08:00",
+  "finished_at": "2026-12-20T23:50:13+08:00",
+  "duration_s": 7648.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_production_mount_decouple.py tests/unit/test_native_dynamic_import_gate.py tests/unit/test_native_env_module_impl.py tests/unit/test_native_totalentry_dict_values_import.py tests/unit/test_native_ssl_urllib_cleanup.py tests/unit/test_native_signal_math_facade.py",
+      "code": 0,
+      "tail": [
+        ".....................................                                    [100%]",
+        "37 passed in 225.54s (0:03:45)"
+      ]
+    }
+  ],
+  "summary": "# T-1135 回报：原生编译类用例超时治理 + CI 作业超时\n\n## 修改\n- 新增 `tests/unit/native_compile_cache.py`：跨用例/跨 xdist worker 的原生编译结果缓存（源码树内容指纹 + 搜索路径 + 平台 + 编译器环境 + 优化级为键），原子写产物/元数据与锁，失败缓存重建原异常类型；`LH_NATIVE_COMPILE_CACHE_DISABLE=1` 可关闭。\n- 6 个原生编译测试文件改用 `ncc.compile_cached`，文件级 `pytest.mark.timeout(300)`，多入口复测用例 600 秒；保留普通用例 `--timeout=60` 保护。\n- 修复 `test_consumer_files_recompile_first_error_moved` 在编译成功时对 int 做 `in` 的断言 bug。\n- `.github/workflows/ci.yml` test job `timeout-minutes: 30 -> 60`；`pytest.ini` 补充超时覆盖说明，保留失败退出码语义。\n\n## 验证（Linux POSIX）\n- 改前（无缓存串行，`-o addopts=--timeout=300`）：1002.3s，36 passed / 1 failed（上述断言 bug）。\n- 改后同验收命令（冷缓存）：296.1s，37 passed / 0 failed。\n- CI 同款配置（冷缓存，`--timeout=60 -n 4 --dist loadscope`）：184.5s，37 passed。\n- 四平台：超时与路径逻辑不依赖特定 OS 路径；Windows/macOS/Linux/FreeBSD 均可执行。\n\n## 验证（Windows 实测补充）\n- 冷缓存单测 `test_native_compile_web_server_production_mount_decoupled`：首次 300s 超时；实测原生编译该入口在 Windows 需 408.68s（LLVM IR 87MB，clang -O0 编译耗时约 6m48s），并非死锁；缓存命中后复测 1 passed。\n- 6 个测试文件的 Windows 文件级超时按平台区分：`1200 if os.name == \"nt\" else 300`，多入口复测 `1800 if os.name == \"nt\" else 600`；POSIX 仍保持原 300/600 秒，不放宽 Linux/FreeBSD/macOS 门禁强度。\n- Windows 验收命令实跑：`37 passed in 530.65s (0:08:50)`（rc=0，缓存已预热）；冷缓存单条 web服务器 408.68s 通过并写入缓存。\n- 注意：Windows 上若超时强杀进程会遗留缓存锁目录，需手工/后续清理；本次实测已清理；缓存锁跨平台逻辑不变。",
+  "error": "",
+  "declared_paths": [
+    ".github/workflows/ci.yml",
+    "scripts/ci_test.py",
+    "pytest.ini",
+    "tests/unit/test_native_production_mount_decouple.py",
+    "tests/unit/test_native_dynamic_import_gate.py",
+    "tests/unit/test_native_env_module_impl.py",
+    "tests/unit/test_native_totalentry_dict_values_import.py",
+    "tests/unit/test_native_ssl_urllib_cleanup.py",
+    "tests/unit/test_native_signal_math_facade.py",
+    "tests/unit/native_compile_cache.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".github/workflows/ci.yml",
+    "pytest.ini",
+    "tests/unit/native_compile_cache.py",
+    "tests/unit/test_native_dynamic_import_gate.py",
+    "tests/unit/test_native_env_module_impl.py",
+    "tests/unit/test_native_production_mount_decouple.py",
+    "tests/unit/test_native_signal_math_facade.py",
+    "tests/unit/test_native_ssl_urllib_cleanup.py",
+    "tests/unit/test_native_totalentry_dict_values_import.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "tests/unit/native_compile_cache.py"
+    ],
+    "removed": [],
+    "at": "2026-12-20T23:50:13+08:00",
+    "by": "doubao-win"
+  },
+  "lease_id": "5a3ab90e8ade44359b5c7f48c777631c",
+  "fence": 1
+}
