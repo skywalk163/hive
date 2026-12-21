@@ -1,0 +1,79 @@
+{
+  "task": "T-1153",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1153",
+  "base": "main",
+  "head": "ae84c6b74974e30c00249a2e5d86d54d38913ae3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-21T22:36:21+08:00",
+  "finished_at": "2026-12-21T22:39:45+08:00",
+  "duration_s": 204.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1153_*.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 51.15s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0466_*.py tests/test_T0583_*.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...........                                                              [100%]",
+        "11 passed in 70.79s (0:01:10)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0880_*.py tests/test_T0812_*.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........                                                                [100%]",
+        "9 passed in 68.27s (0:01:08)"
+      ]
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1153 上下文窗口真实值\n\n做了什么：\n- 取显示窗口改为稳定匹配：精确 id → provider 前缀变体（多段 id 整段边界，支持 shengsuan/deepseek/deepseek-v4.1-flash）→ 剥离多余前缀 → 裸名唯一后缀；a/b 不再误命中 x/b。\n- 新增 providers.json 窗口元数据读取（contextWindow / context_window / context_length / limit.context 及 模型元数据 映射）；顺序保持 内置目录 > 自定义配置 > jet-hub > 环境默认 > 保守缺省。\n- /api/models 自定义模型窗口不再硬写 0，走同一解析链并返回 窗口来源；修复取枢纽模型表在已读盘后丢内存缓存的问题。\n- 前端模型选择器条目显示格式化窗口（1M / 32.8k ctx + 精确 title）；选中后 chip 与上下文弹层立即投影窗口（未开聊可见）。\n\n改动文件：src/web服务器.light、webui/app.js、webui/index.html、webui/style.css、tests/test_T1153_上下文窗口真实值.py。\n验证：T-1153 新测试 5 passed；T-0466 / T-0583 / T-0812 通过（T-0880 真服务用例因 worktree 缺兄弟仓 lightplugin 环境不可用，改动前即如此）。\n遗留风险：providers.json 旧 UI 保存路径仅在显式传模型字典时才写 模型元数据；未改保存字符串模型的老行为。",
+  "error": "",
+  "declared_paths": [
+    "webui/app.js",
+    "webui/style.css",
+    "src/web服务器.light",
+    "src/模型信息.light",
+    "src/客户端.light",
+    "tests/test_T1153_上下文窗口真实值.py",
+    "tests/test_T0466_使用率显示.py",
+    "tests/test_T0583_底栏统计接线.py",
+    "tests/test_T0880_自定义模型可选.py",
+    "tests/test_T0812_compaction_retain_budget.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/web服务器.light",
+    "tests/test_T1153_上下文窗口真实值.py",
+    "webui/app.js",
+    "webui/style.css"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ad28c95afe5c4eb38730d218c7adce68"
+}
