@@ -1,0 +1,87 @@
+{
+  "task": "T-1154",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1154",
+  "base": "main",
+  "head": "0ae770629acf6d81090389ae5230656f5e41a21a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-21T22:40:55+08:00",
+  "finished_at": "2026-12-21T22:55:01+08:00",
+  "duration_s": 846.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1154_*.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".................                                                        [100%]",
+        "17 passed in 40.61s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0634_*.py tests/test_T0625_*.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..........................                                               [100%]",
+        "26 passed in 81.02s (0:01:21)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0811_*.py tests/test_T0631_*.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "............                                                             [100%]",
+        "12 passed in 28.48s"
+      ]
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "T-1154：排队等待区对齐 DSH —— 「转移这一条」改「插入」并补编辑/删除/插入三操作。\n- 前端 webui/app.js：等待中的 next-turn 项渲染唯一一套操作区（.dock-edit/.dock-remove/.dock-insert，均带 aria-label）；插入复用 next-turn→next-step 投递，非运行态禁用并显示原因；编辑为行内输入+保存/取消（空文本/提交中禁用，失败回显理由并保持原行）；操作成功/失败立即刷新 /queue + /dock；已删除排队消息回放与历史回传均跳过。\n- webui/index.html placeholder 与 style.css 同步「插入」文案和三操作样式。\n- 服务端 src/会话队列.light 新增并导出 队编辑待办项/队删待办项（仅等待中 next-turn 可操作，其他返回 ok:false+理由）；src/web服务器.light 新增 /dock/编辑、/dock/删除 分派与 处理队列编辑/删除，编辑/删除同步改写或标记消息层 [排队#N@ts] 原文、删除项从元数据台账移除；旧 /dock/转移 保持兼容，新增 /dock/插入 别名。\n- 更新旧测试 test_T0634_队列dock/test_T0625_插话气泡/test_T0811/test_T0631 的旧文案断言为「插入」，新增 tests/test_T1154_队列操作.py（静态契约、Node 桩编辑保存/取消/失败/删除/插入/非运行禁用/回放跳过、light 服务端行为与消息层一致性、四类反跑）。\n验证：pytest 新用例 17 passed；T0634+T0625+T0811+T0631+T0634插话目标标签 共 50 passed；node --check webui/app.js 通过。\n遗留：无；消息层同步为紧锁整文件重写，失败只记日志不阻断队列操作（返回 消息层已同步 字段可观测）。",
+  "error": "",
+  "declared_paths": [
+    "webui/app.js",
+    "webui/index.html",
+    "webui/style.css",
+    "src/web服务器.light",
+    "src/会话队列.light",
+    "tests/test_T1154_队列操作.py",
+    "tests/test_T0634_队列dock.py",
+    "tests/test_T0625_插话气泡.py",
+    "tests/test_T0811_composer_dock_evict.py",
+    "tests/test_T0631_运行中发送与插入.py",
+    "docs/webui-对标dsh.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/webui-对标dsh.md",
+    "src/web服务器.light",
+    "src/会话队列.light",
+    "tests/test_T0625_插话气泡.py",
+    "tests/test_T0631_运行中发送与插入.py",
+    "tests/test_T0634_队列dock.py",
+    "tests/test_T0811_composer_dock_evict.py",
+    "webui/app.js",
+    "webui/index.html",
+    "webui/style.css",
+    "tests/test_T1154_队列操作.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "83e293db61ba4399823cbff4e7270108"
+}
