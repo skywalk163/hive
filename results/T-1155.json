@@ -1,0 +1,83 @@
+{
+  "task": "T-1155",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1155",
+  "base": "main",
+  "head": "103ac60d6b9efe5fc26388c1a31524d692455eba",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-21T22:56:07+08:00",
+  "finished_at": "2026-12-21T23:18:14+08:00",
+  "duration_s": 1327.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1155_*.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..........                                                               [100%]",
+        "10 passed in 68.39s (0:01:08)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0557_*.py tests/test_T0555_*.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".................                                                        [100%]",
+        "17 passed in 77.12s (0:01:17)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T0625_*.py tests/test_T0556_*.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".................                                                        [100%]",
+        "17 passed in 92.99s (0:01:32)"
+      ]
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "T-1155：插入 prompt 后误报「疑似卡住：xxs 无活动」——补齐流式/等待期心跳并统一前后端停滞阈值。\n- src/代理.light：新增 上次活动心跳时刻 与 记活动心跳(阶段,步号)；首块回调对有效流帧节流 1s 刷新运行项心跳；收件消息消费、每步请求模型前也刷新心跳，保留 T-0625 锚点相邻关系。\n- src/web服务器.light：造流式响应 收块按 1s 节流 队记心跳；处理队列转移/插入成功后刷新心跳；后台消费保留只收帧不投递的 增量回调（后台空块），让后台轮次流式读帧同样续心跳；取排队状态 在执行视图与顶层下发 停滞阈值秒。\n- webui/app.js：移除独立 QUEUE_STALL_SEC=45，默认统一 120s 并优先采用 /queue 下发的 停滞阈值秒；服务端派生 状态=无响应 / 停滞=true 或心跳年龄>=同源阈值才判停滞；插入成功立即刷新 /queue + /dock，正常流式显示「运行中 / 最近活动 0s 前」，真停滞仍显示「疑似卡住」并保留停止本轮。\n- 测试：新增 tests/test_T1155_插入后不误报卡住.py（静态契约、Node 前端统一阈值/插入后刷新、light 代理流式心跳节流、真服务 E2E 流式不误报/真无活动可停止/插入刷新心跳、三类反跑）；更新 T-0555/T-0557 旧 45s 假设及 T-0556 静态接线，并加固 T-0557 强制释放回执等待避免轮询竞态。\n验证：T-1155 10 passed；T-0557+T-0555 17 passed；T-0625+T-0556 17 passed；node --check webui/app.js 通过。\n遗留：无。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "src/代理.light",
+    "src/任务控制.light",
+    "src/客户端.light",
+    "src/会话队列.light",
+    "webui/app.js",
+    "tests/test_T1155_插入后不误报卡住.py",
+    "tests/test_T0557_排队全链路E2E.py",
+    "tests/test_T0555_前台排队可见.py",
+    "tests/test_T0625_插话步内生效.py",
+    "tests/test_T0556_后台轮次可停止.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/代理.light",
+    "tests/test_T0555_前台排队可见.py",
+    "tests/test_T0556_后台轮次可停止.py",
+    "tests/test_T0557_排队全链路E2E.py",
+    "webui/app.js",
+    "tests/test_T1155_插入后不误报卡住.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "88b02a860ce94f168ea6180871f0d03d"
+}
