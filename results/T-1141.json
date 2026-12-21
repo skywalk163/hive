@@ -1,0 +1,48 @@
+{
+  "task": "T-1141",
+  "agent": "trae-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1141",
+  "base": "main",
+  "head": "8638860af50cb849644157cb04e6c564dbeba956",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-21T22:18:21+08:00",
+  "finished_at": "2026-12-21T22:20:58+08:00",
+  "duration_s": 157.1,
+  "verify": [
+    {
+      "cmd": "python -c \"import base64,pytest,sys; a=base64.b64decode('dGVzdHMvdW5pdC90ZXN0X1IxNTRfTDIxM1/njq/looPlj5jph4/lj6PlvoQucHkKdGVzdHMvdW5pdC90ZXN0X1QwODU3X3JlYWxfcHJvamVjdC5weQp0ZXN0cy91bml0L3Rlc3Rf5Y6f55Sf6IW/X1Q1Q1/pm4blkIjpmo/mnLoucHkKdGVzdHMvaW50ZWdyYXRpb24vdGVzdF9taXNzaW5nX3N0ZGxpYi5weQ==').decode().split(chr(10)); sys.exit(pytest.main(['-q','-o','addopts=--timeout=300']+a))\"",
+      "code": 0,
+      "tail": [
+        "  Implementing implicit namespace packages (as specified in PEP 420) is preferred to `pkg_resources.declare_namespace`. See https://setuptools.pypa.io/en/latest/references/keywords.html#keyword-namespace-packages",
+        "    declare_namespace(pkg)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html",
+        "37 passed, 6 warnings in 140.14s (0:02:20)"
+      ]
+    }
+  ],
+  "summary": "# T-1141 工作总结\n\n只修改 paths 内 4 个测试文件，未改实现代码（核实后均属测试口径与真实行为不一致）：\n\n1. `tests/unit/test_R154_L213_环境变量口径.py`\n   - 原失败：源码守与反跑均报 `AssertionError: 'dv_strdup(\"\")' unexpectedly found`，命中 `#ifdef _WIN32` 内 `if (!val && dv_env_empty_find(name) >= 0) return dv_strdup(\"\");`。\n   - 核实为有意设计：Windows CRT `getenv` 对“已存在但为空”的变量不返回 `\"\"`，需用 `dv_env_empty_find` 还原合法空串，区分“缺失=NULL”与“存在但为空”；POSIX `getenv` 原生返回 `\"\"`，无需该分支（Linux/macOS/FreeBSD 同）。\n   - 修法：抽取 `_缺key返NULL违规` 共用判据，仅豁免受 `#ifdef _WIN32` 保护且查 `dv_env_empty_find(name)` 的补偿块，其余路径仍禁止 `dv_strdup(\"\")`；反跑旧变异体仍判违规（保留有牙）。\n2. `tests/unit/test_T0857_real_project.py`\n   - 原期望写死 `[Errno 61] Connection refused`（macOS/FreeBSD）；Linux 实际 `[Errno 111]` 失配；Windows 为 `[WinError 10061] <本地化文案>`。\n   - 修法：首行按平台断言 errno 码（POSIX 用 `errno.ECONNREFUSED`，Windows 用 10061），报告正文仍逐字比对；不改业务输出逻辑。\n3. `tests/unit/test_原生腿_T5C_集合随机.py::test_随机_空壳判红`\n   - 原失败：CI `DID NOT RAISE`。根因：decl-0 空壳判红需要“空壳 .light + 同名 .py 影子”同时存在，且 `随机整数` 有原生内建兜底，仅放空壳会正常编译。\n   - 修法：补齐同名 `随机.py` 影子，断言 `NativeImportError` 且匹配 `decl 0 空壳`（与 T5a/T6C 空壳反跑口径一致）。\n4. `tests/integration/test_missing_stdlib.py`\n   - 原失败：src 腿输出 `['真','真','真','假','假','真']`，期望 `True/False`（T-0791 起 `打印` 统一输出光明布尔字面）。\n   - 修法：逐行归一化 真/假→True/False（兼容两口径），仍逐项校验 6 条类型谓词结果。\n\n验证：本机 macOS（系统 Apple clang 14 不支持 opaque pointers，需注入 LIGHT_CLANG=/Users/skywalk/tools/native-clang/clang；默认未注入时 16 项原生用例因 IR 验证报 expected type 失败）注入后验收 4 文件全量 `37 passed in 169.47s`；fb98 FreeBSD 15.1（clang 19.1.7，无需包装器）全量 `37 passed in 345.47s`。\n遗留风险：Windows 实机未运行，仅按 os.name=='nt' 与 WinError 10061 口径静态核对。",
+  "error": "",
+  "declared_paths": [
+    "tests/unit/test_R154_L213_环境变量口径.py",
+    "tests/unit/test_T0857_real_project.py",
+    "tests/unit/test_原生腿_T5C_集合随机.py",
+    "tests/integration/test_missing_stdlib.py",
+    "src/llvm/runtime_typed.c",
+    "src/llvm/codegen_typed.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/integration/test_missing_stdlib.py",
+    "tests/unit/test_R154_L213_环境变量口径.py",
+    "tests/unit/test_T0857_real_project.py",
+    "tests/unit/test_原生腿_T5C_集合随机.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "677bae8d39b9469391d01080424732ae"
+}
