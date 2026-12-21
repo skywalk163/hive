@@ -1,8 +1,8 @@
 {
-  "version": "0.16.11",
-  "commit": "a02a66956183fac28bb48d9c9a81cc559fd2b6eb",
-  "published_at": "2026-12-09T14:00:06+08:00",
-  "published_by": "WIN10",
-  "notes": "0.16.11：status 逐卡 git 回退修复（rows 110s→44s，逐卡 git 69→0）+ 看板刷新节拍自适应/gzip/ETag（3.4MB→956KB、304）+ tools/git_hygiene.py 孤儿 idx 隔离（本仓清 11 个）+ assign 按项目路径派发",
+  "version": "0.17.00",
+  "commit": "b740d4063b1da35dc0ae8820f3c81a6975b21358",
+  "published_at": "2026-12-21T23:50:04+08:00",
+  "published_by": "fb98",
+  "notes": "0.17.00：辩论卡型与轮次调度（T-0817）+ 技能命令/派单匹配（T-0821）+ 声誉影子只读日志（T-0890）+ 建卡/领取流程闸门（T-0797/0801/0802/0803）+ 500+ 卡规模性能收口（派生行缓存/ store 批量读/ 增量刷新/ 看板直读 store，T-1060~T-1068）+ prune --coord（T-0769）",
   "debate_min_version": "0.16.11"
 }

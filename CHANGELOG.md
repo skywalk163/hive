@@ -1,10 +1,27 @@
 # Changelog
 
-## 未发布 — 2026-12-15（T-0890）
+## 0.17.00 — 2026-12-21（T-0817、T-0890、T-1060 ~ T-1068）
+
+> 0.16.11 之后、0.17.00 之前的变更归集：辩论卡型与技能匹配、派单声誉影子（只读）、
+> 建卡 / 领取流程闸门，以及一轮针对 500+ 卡规模的性能收口（MCP 派生行缓存 /
+> store 批量读 / 增量刷新 / 看板直读 store）。数字均来自对应 commit 的 summary
+> 与文档实测，未实测的不写。
 
 ### Added
 
-- **声誉影子日志**（T-0890）：`hive dispatch` 在候选排序后多走一条**只读**分支——
+- **辩论卡型与轮次调度**（T-0817，`92525073`）：卡面支持两级 `debate:` 块（解析与写回，
+  普通卡不受影响）；`open → debating → close(理由) → judged`，缺角色 / 缺引用 / 超预算 /
+  超轮次进 blocked 且补齐后从原轮次继续；辩论态走独立字段 `debate_state` / `debate_round` /
+  `debate_speakers` / `debate_log` / `debate_blocked_reason` / `debate_verdict`，**不进 `state`**；
+  `hive debate open|say|close`，`HIVE_DEBATE` 默认关闭；版本门读 `release.json` 的
+  `debate_min_version`。`tests/test_debate_cardtype.py` 15 passed。
+
+- **技能命令与派单匹配**（T-0821，`808acafc`）：`hive skill list|show|search|verify|match`、
+  `hive whoami [--skills]`（只报本机 host 的 agent，避免把全集群登记当成自己）；
+  派单失败原因增加「技能线索」；结果 JSON 增加 `skills` 字段（id/version/hash）。
+  匹配为精确匹配（`contract-check` 不能顶 `contract`）。`tests/test_skill_match.py` 6 passed。
+
+- **声誉影子日志**（T-0890，`7616ae98`）：`hive dispatch` 在候选排序后多走一条**只读**分支——
   `HIVE_REP_SHADOW=1` 时按声誉快照（`HIVE_REP_SNAPSHOT`，默认 `~/.hive/rep-snapshot.json`）
   再排一遍，把「若按 rep 排会换谁」追加到 `~/.hive/rep-shadow.jsonl`（`HIVE_REP_SHADOW_LOG` 可改路径）。
   每行 `ts/tid/real_pick/shadow_pick/changed/reason/candidates`；agent 标识写入前就用
@@ -25,22 +42,14 @@
      "shadow_pick":"agent-03b47d","changed":false,"reason":"score real=12 shadow=12",
      "candidates":[{"agent":"agent-03b47d","score":12}]}
 ```
-## 未发布 — 2026-12-11（T-0767 ~ T-0770）
 
-### Added
-
-- **路径漏登的流程闸门**（T-0797）：`hive submit` 现在默认拒绝「diff 里出现、
+- **路径漏登的流程闸门**（T-0797，`eebc163d`）：`hive submit` 现在默认拒绝「diff 里出现、
   卡面 paths 没写」的文件，除非卡面显式 `allow_outside_paths: [...]`（放行了哪几个
   文件会写进结果 `outside_allow_used`，`hive result` 可见）；卡面 paths 相对「新增该卡」
   的提交被改动时，结果里留 `paths_amended: {added, removed, at, by}`；`hive task new`
   新增 `--paths-from-commit <sha>` / `--paths-from-diff` 从已有改动反推 paths，减少手算漏项。
 
-> 一次「协调仓别再线性膨胀」的组合拳：先量清楚能清多少、再给 prune 补上清自己的模式，
-> 顺手把「浅拉」和「切轮」两条治本路线写成可执行的文档与脚本。
-
-### Feature
-
-- **`hive prune --coord`**（T-0769）：清协调仓自己的 `task/<tid>`、`res/<tid>`，
+- **`hive prune --coord`**（T-0769，`3d462c6c`）：清协调仓自己的 `task/<tid>`、`res/<tid>`，
   三条判据全满足才删 —— 卡已归档（`tasks/archive/*/<tid>.md` 或卡面 `archived: true`，
   或不在热目录但已有结果）、分支已合并进 `origin/main`、卡不在飞。默认 dry-run，
   `--apply` 才 `push --delete` + 本地 `branch -D`；`claim/*`、`status/*` 不碰，
@@ -49,24 +58,104 @@
   新增 `tests/test_prune_coord.py`（4 用例：dry-run 只报不删、apply 只删三条全满足的、
   在飞必留、不带 `--coord` 时协调仓分支一动不动）。
 
+- **`scripts/hive_round_new.sh`**（T-0770，`c8e66c25`）：一键开新一轮协调仓。
+  `--num/--remote/--from/--dir/--dry-run`，`set -euo pipefail`，幂等（目标已是 git 仓就跳过 init）；
+  继承 `agents/*.json` 并改写旧轮路径，其余机器字段留人工核对；建仓、分支保护、repo 扫绑定只打印不代做。
+
+### Changed
+
+- **status 纯本地模式**（T-0798，`cc53ac53`）：`HIVE_STATUS_LOCAL_ONLY=1` 时 status 全程不发起
+  `ls-remote` / `fetch`，三态判定只读本地已有 `origin/*` ref；远端新鲜度交给 T0/T1 事件与
+  T2 定时兜底。默认关闭，不设该 env 时行为逐字节不变。
+
+- **看板事件驱动刷新**（T-0799，`deb3200c`）：`scripts/serve-dashboard.sh` 的 `refresh()` 先比
+  本地事件水位（`hive_sync_state.json` 的 `lsdb_seq` / main 与 HEAD / store `meta.last_seq`），
+  水位未变且快照存在时不 fork `status`，只 touch 心跳；`HIVE_DASH_FORCE_EVERY`（默认 10 拍）
+  强制保底刷新。空闲时 git 压力趋零。
+
+- **cluster serve 纯本地同步模式**（T-0800，`f9075125`）：`HIVE_CLUSTER_SYNC_LOCAL_ONLY=1` 时
+  事件驱动同步与本地对账零网络 git，只读本地 `refs/remotes/origin/*`；T2 定时兜底仍走网络
+  （`HIVE_CLUSTER_SYNC_T2_REMOTE_S`，默认 300s，设 0 则永不联网）；新增跨仓全局限速与
+  `sync_local_only` 状态字段。新增 `tests/test_cluster_sync_local_only.py`（6 用例）。
+
+- **status 热点收口**（T-0739，`dcc59779`）：默认路径 git 子进程 **13 → 6**；`res` 只探存续
+  ref（590 卡盲拼 → 72 个存续 ref）；`assess_sync_state()` 4 个 rev/ancestor 调用压成 2 个。
+  实测（594 卡）：fb98 `cmd_status` 1.286s → 0.843s（-34%），Windows total 59.3s → 36.3s；
+  `tests/test_status_perf.py` 7 passed。详见 `docs/测试套件性能.md` §6。
+
+- **ReadCache 刷新周期可配置**（`5bbaf8e5`）：新增 `HIVE_MCP_CACHE_INTERVAL` /
+  `HIVE_MCP_CACHE_GIT_INTERVAL` 环境变量覆盖（默认仍是 2s / 10s）；500+ 卡时单次 refresh ~29s。
+
+- **MCP 派生行缓存**（T-1060，卡 T-1065，`83f1f276`）：`mcp_cache.build_task_rows` 成为
+  `_rows()` 的唯一实现；`ReadCache` 新增 `_rows` / `_row_index` 与 `rows()` / `row()`，
+  与卡/claim/结果快照同锁替换；`_rows` / `whoami` / `stats` 不再每次全表重建；
+  `local_repo_path` 结果按 `(repo, agent)` 进程内缓存。实测 523 卡：`hive_whoami` p50
+  **2.20ms** / p95 5.07ms（基线 p50 ~292ms），`hive_stats` p50 **1.27ms**；
+  缓存行与旧逐卡实现 523/523 逐字段相等。
+
+- **store 批量读**（T-1061，卡 T-1066，`bd7ae97c`）：`hive_store.Store` 新增
+  `tasks_snapshot()` / `claims_snapshot()` / `results_snapshot()` / `read_snapshot()`（单只读
+  DEFERRED 事务）；`ReadCache` 走 `StoreSnapshot` + `commit_seq` 位点缓存，空闲 tick 零表读取；
+  在飞卡 status ref 批量预热、零逐卡 `git show`。实测 store 模式冷刷新 >120s 未完成 →
+  **1.01~1.31s**，空闲重复 refresh 10 次 p50 48ms / max 63ms；快照与逐卡读 0 diff。
+
+- **增量刷新**（T-1062，卡 T-1067，`7b62d769`）：refresh 开头用 `remote_head()`（进程内 TTL，
+  `HIVE_MCP_CACHE_REMOTE_TTL` 默认 10s，且不小于 2×interval）比对 `origin/main`，head 未变
+  整轮提前返回；head 变了但 `git diff --name-only` 只涉及 `tasks`/`results`/`agents` 之外
+  文件时跳过全量解析。实测 10 次连续空闲 refresh 总耗时 **0.5ms**（阈值 <2s），git 子进程 0。
+
+- **dashboard 快照直读 store**（T-1063，卡 T-1068，`3160655c`）：新增
+  `HIVE_DASH_SNAPSHOT_BACKEND=db|cli`（默认 `cli` 保持兼容）；`db` 模式从 `hive_store`
+  批量快照 + Git 卡面组装与 `hive status --json --sync-health` 同结构快照（60 字段对齐），
+  失败自动回退 fork `status` 并写 `status.err`。实测 523 卡基准仓 db 快照与 CLI 全量 JSON
+  逐字段相等（0 diff），单次 fresh 约 **0.63~0.9s**（旧 fork 6.9~9s），稳态 shell tick
+  约 0.85s；gzip/ETag/304 与水位语义不变。
+
+### Fixed
+
+- **建卡时校验 verify**（T-0801，`1e3752a9`）：`hive task new` 默认拒绝把中文 / 全角或断言口吻
+  混进 `verify` 命令（附可直接粘贴的合法形式建议）；确需人工口径判据用 `--verify-prose`
+  放行并在卡面写 `verify_prose: true`。新增 `tests/test_verify_cmd_lint.py`。
+
+- **Worker.claim() 补依赖闸门**（T-0802，`4a961751`）：`claim` / `take` / MCP `hive_claim`
+  三个显式入口不再绕过 `depends_on`；依赖未完成拒绝领取且不 push claim / 不建 worktree；
+  人工入口可用 `--force-deps` 强领（打醒目告警并在 store ops 留 `force_deps` 标记），
+  自动 work 循环不允许强领。新增 `tests/test_claim_dep_gate.py`。
+
+- **needs 能力匹配三处失真**（T-0803，`661bbd4c`、`c90c2ae4`）：`task new` 校验 needs 词表
+  （未知词默认拒绝，`--allow-unknown-needs` 放行并写 `unknown_needs`；`code,verify` 这类复合词
+  直接判非法）；`dispatch` 的 skip 原因区分「无机器声明该能力 / 有 N 台能做但全是 manual /
+  仓不匹配」；`doctor` 汇总含未知 needs 的卡（只报不改）。新增 `tests/test_needs_capability_match.py`。
+
+- **看板 priority 非字符串不再打挂刷新**（`5cf835c0`）：`dashboard/app.js` 的 priority 用
+  `String()` 兜底；`hive task new --priority 2` 归一为 `P2`（现场 T-0771~T-0779 九张卡）。
+
+- **TUI 异常列收口**（`c28ae810`）：`done` / `closed` 卡不再因历史 `failed` 结果进异常列
+  （与网页看板「终态先归档」口径一致），在跑卡的 `failed` 仍是异常；补回归用例。
+
 ### Docs
 
-- **`docs/prune代码仓清单-2026-12.md`**（T-0767）：7 个登记仓的 prune dry-run 实测清单。
+- **`docs/prune代码仓清单-2026-12.md`**（T-0767，`ba1ab786`）：7 个登记仓的 prune dry-run 实测清单。
   可删 495、保留 21（保留原因全部是「未合并」）；分仓删/留：hive 155/5、hiveteam 60/1、
   light 67/9、lightharness 143/4、lightmem 21/0、lightplugin 3/0、lightprism 46/2。
-- **`docs/worker浅拉配置.md`**（T-0768）：`--filter=blob:none --depth 1` 新接入/原地迁移命令、
+- **`docs/worker浅拉配置.md`**（T-0768，`29302099`）：`--filter=blob:none --depth 1` 新接入/原地迁移命令、
   浅拉边界与告警。实测：协调仓 `.git` 16.86MB → 5.3MB，全 refspec fetch 后 6.77MB/40s；
   但浅仓里 `merge-base --is-ancestor` 会把已合并分支误判为未合并（实测 `T-0739` 返回 1），
   所以 `prune`/`land`/`audit` 在浅仓下不可信。
-- **`docs/轮次制操作手册.md`**（T-0770）：切轮阈值（`.git`>35MB、分支>800、卡>1200、
+- **`docs/轮次制操作手册.md`**（T-0770，`c8e66c25`）：切轮阈值（`.git`>35MB、分支>800、卡>1200、
   fetch>90s、快照>6MB，任两条即排期）、切轮 checklist、旧轮只读化三档、回滚路径。
 - **`docs/操作手册.md`**：prune 一节补 `--coord` 用法。
-
-### Tools
-
-- **`scripts/hive_round_new.sh`**（T-0770）：一键开新一轮协调仓。`--num/--remote/--from/--dir/--dry-run`，
-  `set -euo pipefail`，幂等（目标已是 git 仓就跳过 init）；继承 `agents/*.json` 并改写旧轮路径，
-  其余机器字段留人工核对；建仓、分支保护、repo 扫绑定只打印不代做。
+- **`docs/测试套件性能.md`**（T-0739，`dcc59779`）：新增 §6「status 冷路径热点」，记录 13→6
+  子进程与实测对比。
+- **`docs/任务卡模板.md`**（T-0797，`eebc163d`）：反模式表补「paths 漏登 → `--paths-from-diff`
+  反推 / `allow_outside_paths` 留痕」。
+- **`docs/多机并行开发.md`**（T-0803，`661bbd4c`）：补 `needs` 硬闸门与 `verify_requires` 软闸门
+  的口径对照。
+- **`docs/辩论卡型与轮次调度.md`**（T-0817，`92525073`）：卡面语法、状态机、CLI 与版本门。
+- **`docs/技能匹配.md`**（T-0821，`808acafc`）：技能命令、精确匹配规则、技能线索与版本指纹。
+- **`README.md` / `docs/使用指南.md`**：补 0.17.00 能力索引与版本摘要（辩论卡型、技能命令、
+  声誉影子、`prune --coord`、`task new --paths-from-commit/--paths-from-diff`、
+  `HIVE_STATUS_LOCAL_ONLY` / `HIVE_CLUSTER_SYNC_LOCAL_ONLY`、MCP 缓存开关与看板 `db` 快照）。
 
 ## 0.16.11 — 2026-12-09（T-0600 ~ T-0608、T-0733 ~ T-0737）
 

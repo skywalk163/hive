@@ -204,10 +204,24 @@ python3 hive/hive.py --dir hive assign T-0101 --agent win10
 # 自动分派：先看计划，再 --apply
 python3 hive/hive.py --dir hive dispatch
 python3 hive/hive.py --dir hive dispatch --apply --limit 3
+
+# 从已有改动反推 paths（0.17.00，T-0797）
+python3 hive/hive.py --dir hive task new --title "..." --repo hive --paths-from-diff
+python3 hive/hive.py --dir hive task new --title "..." --repo hive --paths-from-commit <sha>
+
+# 技能目录与能力匹配（0.17.00，T-0821）；声誉影子只读日志（0.17.00，T-0890）
+python3 hive/hive.py --dir hive skill list
+python3 hive/hive.py --dir hive whoami --skills
+HIVE_REP_SHADOW=1 python3 hive/hive.py --dir hive dispatch --json
 ```
 
 任务卡就是 `tasks/T-0101.md`，可以直接改、可以 review、可以回滚。
 `dispatch` 只看 `ready`、依赖已完成的卡，按 `needs`/`repo` 匹配 agent，按 `max_concurrency` 控负载。
+*（0.17.00）* `submit` 默认拒绝 diff 中出现但卡面 `paths` 没写的文件（`allow_outside_paths` 可留痕放行）；
+`task new` 校验 `verify` 不是中文口径说明、校验 `needs` 词表；`claim` / `take` / MCP 领取一律拦未完成依赖
+（人工 `--force-deps` 除外）。
+`HIVE_REP_SHADOW=1` 只把「按声誉快照会换谁」写进日志，**不改真实排序**；辩论卡型见
+[docs/辩论卡型与轮次调度.md](docs/辩论卡型与轮次调度.md)（`HIVE_DEBATE=1` 开启）。
 
 ## 4. worker
 
@@ -478,6 +492,8 @@ python3 hive/hive.py mcp --agent workbuddy --dir hive
 - [prune 代码仓清单（2026-12）](docs/prune代码仓清单-2026-12.md)：7 个仓的 dry-run 实测，可删 495 / 保留 21
 - **[主控与分发](docs/主控与分发.md)：任务卡怎么跑到某台机器的某个 AI 手上；`master.sh` / `worker.sh` / `join-agent` 三个脚本怎么用**
 - [任务卡模板](docs/任务卡模板.md)：代码卡 / 验收卡 / 诊断卡 / 手动卡，含项目组 / 系列 / 机器条件四个新字段
+- [辩论卡型与轮次调度](docs/辩论卡型与轮次调度.md)：`debate:` 卡面块、`hive debate open/say/close`、`HIVE_DEBATE` 开关与版本门（0.17.00）
+- [技能匹配](docs/技能匹配.md)：`hive skill list/show/search/verify/match`、`hive whoami --skills`、派单技能线索（0.17.00）
 - [项目组与系列任务](docs/项目组与系列任务.md)：project 与 series 的区别、建组/绑 agent/打标/挂计划、常见误区
 - [机器条件与产物归属](docs/机器条件与产物归属.md)：`machine_requirements` 全键表、判定口径（未声明不拦 + 两个硬例外）、误领 SOP
 - [升级 runbook（项目组 / 系列 / 机器条件）](docs/升级-项目组与机器条件-v1.md)：A/B/C 分段上线、开关清单、回滚与非默认项目卡搬回
