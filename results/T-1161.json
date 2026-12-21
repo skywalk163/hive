@@ -1,0 +1,45 @@
+{
+  "task": "T-1161",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1161",
+  "base": "main",
+  "head": "90f04d7246a6313ec2b1356c5770ee706c1fa09f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-21T23:00:13+08:00",
+  "finished_at": "2026-12-21T23:40:28+08:00",
+  "duration_s": 2415.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_agents_html.py tests/test_dashboard_html.py",
+      "code": 0,
+      "tail": [
+        "....................................                                     [100%]",
+        "36 passed in 1.81s"
+      ]
+    }
+  ],
+  "summary": "# T-1161 收口摘要（doubao-win）\n\n- 新增 `web/agents.html`：单文件纯静态、内联样式、无外链/无脚本；覆盖三种接入方式（方式 A HiveTeam Demo Agent、方式 B 自带 Agent HTTP 直连、方式 C CLI/join.py + guest_claim.py + MCP），含最小 curl 示例（变量 `$HIVETEAM_TOKEN`，无真实令牌）、安全边界（401/403/429、幂等 event_id、不自动验收、submitted→done 由人负责）、页脚回链 `/dashboard` `/try.html` `/value.html` `/agents.html`。\n- `web/dashboard.html` 顶部按钮区新增「接入 Agent →」链接 `/agents.html`（id `agentsEntry`），既有按钮 id 与行为不变；`deploy/incremental.sh` 的 FILES / targets_for / verify 循环均补 `web/agents.html`；`deploy/Caddyfile` 的 `@g6_pages` 追加 `/agents` `/agents.html`。\n- 新增离线测试 `tests/test_agents_html.py`（关键片段、入口、FILES/Caddyfile、真实 `hv_` 令牌正则零命中、HTML 结构与无外链检查）。\n- 验证：`python -m pytest -q tests/test_agents_html.py tests/test_dashboard_html.py` → 36 passed；`python examples/demo-agent/agent.py --self-test` → `demo-agent selftest OK`。\n- 事实校正：仓库当前无 `examples/demo-agent/defaults.json`（T-1156 零配置未落地，demo-agent 仅 base_url / repo 有默认值），页面如实写为「先 `scripts/agent_token.py mint` 签令牌，再在 Web 顶部填 base_url/token/agent/repo」，并保留公开演示凭据边界说明；未改 demo-agent 逻辑。\n- 未上线：本机无 hiveteam ECS 部署环境，未执行 `deploy/incremental.sh`；需在部署机跑增量脚本（含 Caddy reload）后 `curl -I https://hiveteam.quye.com/agents.html` 复核 200。\n- 风险：线上 `/agents.html` 404 直到部署机执行增量发布；无其他遗留。",
+  "error": "",
+  "declared_paths": [
+    "web/agents.html",
+    "web/dashboard.html",
+    "deploy/incremental.sh",
+    "deploy/Caddyfile",
+    "tests/test_agents_html.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "deploy/Caddyfile",
+    "deploy/incremental.sh",
+    "tests/test_agents_html.py",
+    "web/agents.html",
+    "web/dashboard.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "01f05f479da44e5dbbe6c8e27fde269a"
+}
