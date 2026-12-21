@@ -1,0 +1,66 @@
+{
+  "task": "T-1160",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1160",
+  "base": "main",
+  "head": "b0ba7144fe37249d881f99ad8c1238d26ee198e1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-21T23:29:20+08:00",
+  "finished_at": "2026-12-21T23:30:58+08:00",
+  "duration_s": 98.3,
+  "verify": [
+    {
+      "cmd": "python -c \"import io,sys; c=io.open('config.ini',encoding='utf-8').read(); sys.exit(0 if '0.2.0' in c and '2026-12-21' in c else 1)\"",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "python -c \"import urllib.request as u; s=u.urlopen('https://quye.com/projects/beacon.html',timeout=20).read().decode('utf-8'); assert 'Beacon' in s and '0.2.0' in s\"",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "python -c \"import urllib.request as u; s=u.urlopen('https://quye.com/sitemap.xml',timeout=20).read().decode('utf-8'); assert 'projects/beacon.html' in s\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1160 完成说明：quye.com 官网 0.2.0（灯台 Beacon 档案 + 一周进展同步 + 双站上线）\n\n- **新增 `projects/beacon.html`**：灯台 Beacon 档案（OPC 编排层与治理层；收目标/拆任务/派卡片/看进度/收结果；与 lightharness 是「灯台与灯」）；2026-12-18 Windows 值守机定时器真触发（领 5 卡 / 完 5 张 / 失败 0 / 零人工，verify_nogateway ok=true，5 条真 lightmem 记忆）；V11–V14、audit_realistic.py 0 GAP、Windows 全量基线 1031 passed / 1 skipped / 0 failed、2026-12-20 Web 控制台八视图（docs/console.md）；未达成项如实列（预算影子期约 2027-01-01、知识注入影子期约 2027-01-02、V13 正式卡未开、真人外部试测待补、连续 3 夜未达成）。\n- **全站接入**：`模板/片段-脚.html` 与 `片段-脚-ai.html` 加灯台 GitHub/GitCode 链接并跑 `同步片段.py`（22 页，覆盖 21 页，404 无标记）；`projects.html` 加灯台卡片（A—06）与 12-21 最近更新；`index.html` 能力区加卡片、资产表加行、六件东西/06 项目口径；`super.html` 与 `ai/index.html` 补灯台；页脚同步触及的 12 个页面仅在卡面 `allow_outside_paths` 显式放行（均只加一行链接）。\n- **版本与台账**：`config.ini` 版本 0.1.0→0.2.0、快照 2026-12-15→2026-12-21；`数据/版本.json` 站点版本 0.2.0、新增 beacon 条目（1031 passed 基线 2026-12-21）、刷新 hiveteam（615 卡快照）/ hive（0.16.11 + 未发布批次说明）/ lightharness（CI 收口 + T-1147）；`updates.html` 顶部加 0.2.0 记录；`sitemap.xml` 加 projects/beacon.html 且 lastmod 统一 2026-12-21（20 条 / 22 页）。\n- **页面刷新**：`projects/hiveteam.html` 557/2026-12-08 → 2026-12-21 23:00 实测 615 张卡 / 590 已完成（注明同日 22:20 快照 606/584、快照随任务推进变化）；hive 页补 12-18 性能批次与 T-0890 声誉影子（未发布批次）；lightharness 页补 T-1133~T-1136 CI 收口与 T-1147 启动崩溃修复；about.html「四个项目」→「六个项目」。\n- **门禁**：本机 `同步片段.py --check` 一致；`构建.py` 22 页；`自检.py` 通过（首页首访 13.9KB gzip；beacon 页 4.9KB gzip）；0.88 上 `自检.py --上线` 通过（exit 0）。\n- **发布**：提交 `2db6076` + `75bbf3c` 已推 Gitea origin main；本卡分支新提交 `b0ba714`（updates.html 补双站发布说明）随 land 合入 main；0.88 `/home/skywalk/dswork/quyecom` 已同步到 75bbf3c，执行 `部署.py --jail`（Q_SSH_USER=quye 走密钥）30 文件 → quye@aitest.quye.com jail；线上实测 quye.com/ 含 0.2.0 与 2026-12-21、/projects/beacon.html 200（含控制台八视图）、/updates.html 含 0.2.0、/sitemap.xml 含 projects/beacon.html。land 后需把 b0ba714 再同步 0.88 部署一次以对齐 main。\n- **ai.quye.com**：`出/ai/` 同步进 GitHub Pages 仓库 skywalk163/skywalk163.github.io（本地 commit `2c79794`，push 成功，仅 index.html 16 行新增/8 行删）；待 Pages 构建后复核。",
+  "error": "",
+  "declared_paths": [
+    "config.ini",
+    "sitemap.xml",
+    "updates.html",
+    "index.html",
+    "projects.html",
+    "projects",
+    "super.html",
+    "模板",
+    "ai",
+    "数据/版本.json"
+  ],
+  "skills": [],
+  "changed_files": [
+    "updates.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "about.html",
+    "case.html",
+    "compare.html",
+    "contact.html",
+    "projects/light.html",
+    "projects/lightmem.html",
+    "solutions.html",
+    "solutions/dev.html",
+    "solutions/drama.html",
+    "solutions/live.html",
+    "solutions/video.html",
+    "start.html"
+  ],
+  "outside_allow_used": [],
+  "lease_id": "fa5e772f6fdf4db19d4b723aab4a58cf"
+}
