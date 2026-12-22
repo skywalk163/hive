@@ -1,0 +1,42 @@
+{
+  "task": "T-1178",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1178",
+  "base": "main",
+  "head": "11ddbc84fb6a602683993302315e2c211c64fe26",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T18:53:07+08:00",
+  "finished_at": "2026-12-22T19:10:46+08:00",
+  "duration_s": 1059.5,
+  "verify": [
+    {
+      "cmd": "python -c \"import pytest,sys; sys.exit(pytest.main(['-q',u'tests/test_T1178_DSH\\u63d2\\u4ef6\\u6865.py','tests/test_T0468_MCP\\u6302\\u8f7d.py','tests/test_T0477_\\u5de5\\u5177\\u9762\\u767d\\u540d\\u5355.py']))\"",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..................                                                       [100%]",
+        "18 passed in 125.56s (0:02:05)"
+      ]
+    }
+  ],
+  "summary": "# T-1178 完成摘要\n\n- 新增 `tests/test_T1178_DSH插件桥.py`（pytest，跨平台）：隔离 `_STRIP`（清 HARNESS_*/DSH_BRIDGE_*/LIGHTPLUGIN 等），临时 profile `<tmp>/profiles/web`（dependencies dsh-text-stats 0.1.0 + 从 `../lightplugin/插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-text-stats` 拷贝夹具，缺侧车 skip、侧车在但夹具缺失 fail），临时 mcp.json 用 `node -e process.execPath` 绝对路径。\n- 覆盖：侧车 probe 自检（ok、plugins[0].status=loaded、tools 含 text_stats）；driver1 `组装注册表(\"standard\")` 工具面断言 `mcp__dsh__text_stats`、`bash` 仍在，`HARNESS_MCP_TOOLS=0` 不出现 `mcp__dsh__*`；driver2 真调用合法参数与非法参数（charsPerToken=0 / 空 text）；driver3 不设 HARNESS_MCP_CONFIG、数据根 `<tmp>/data/mcp.json` 仍能发现并挂载。\n- 未改 src/、白名单、预设、总入口与 sidecar。\n\n## 验证\n\n- node 版本：v22.23.2（node 路径 `...\\sandbox_runtime\\...\\node\\node.exe`）\n- `python -m pytest -q tests/test_T1178_DSH插件桥.py tests/test_T0468_MCP挂载.py tests/test_T0477_工具面白名单.py` → `18 passed in 125.26s`（T-1178 4 项 + T-0468/T-0477 14 项）\n- driver 输出片段：\n  - `STD_COUNT=23`, `STD_MCP_COUNT=1`, `STD_MCP=mcp__dsh__text_stats`, `STD_HAS_BASH=True`, `OFF_MCP_COUNT=0`, `OFF_HAS_DSH=False`\n  - `CALL1_ISERR=False`, `CALL1_TEXT=chars=11; words=2; tokens=6`\n  - `CALL2_ISERR=True`, `CALL2_TEXT=工具执行失败: MCP 工具失败: Error: charsPerToken must be a positive finite number`\n  - `CALL3_ISERR=True`, `CALL3_TEXT=工具执行失败: MCP 工具失败: Error: text must be a non-empty string`",
+  "error": "",
+  "declared_paths": [
+    "tests/test_T1178_DSH插件桥.py",
+    "src/mcp客户端.light",
+    "src/mcp接线.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_T1178_DSH插件桥.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0e9d8040057b4ff4b7b04a9b2b06aeea"
+}
