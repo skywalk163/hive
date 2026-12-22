@@ -1,0 +1,42 @@
+{
+  "task": "T-1191",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1191",
+  "base": "main",
+  "head": "8dff186b878c32a20305257f9814697809696de6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T02:51:05+08:00",
+  "finished_at": "2026-12-23T02:55:07+08:00",
+  "duration_s": 242.1,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_data.py",
+      "code": 0,
+      "tail": [
+        "......s                                                                  [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1191 完成摘要\n- 新增 src/liang/data/{__init__,store,sources}.py：Parquet 按年分区 + DuckDB 视图（daily/aux 视图）、normalize_daily 统一 schema、幂等写入、区间/代码过滤读取。\n- 数据源：AKShare 主源（兼容 1.20.46+ 更名 stock_zh_a_hist_em / index_zh_hist_em）+ Baostock 备源；统一 schema（不复权 + adj_factor + pre_close + is_st + turnover）；未复权 volume 股/amount 元。\n- 离线合成数据 make_synthetic_daily（含横截面动量/反转结构，仅演示/测试用）；实测 AKShare 单股 600000 2024-01 抓取 22 行成功。\n- 注意：Windows 保留名 aux 不能作目录，辅助表目录改名 data/ref。\n- tests/test_data.py：6 passed, 1 skipped（live 用例需 LIANG_LIVE=1）。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/data/__init__.py",
+    "src/liang/data/sources.py",
+    "src/liang/data/store.py",
+    "tests/test_data.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/data/__init__.py",
+    "src/liang/data/sources.py",
+    "src/liang/data/store.py",
+    "tests/test_data.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "503ad4f1050b4b93a1a34473804f0c4f"
+}
