@@ -1,0 +1,44 @@
+{
+  "task": "T-1185",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1185",
+  "base": "main",
+  "head": "f3e8def072cfefc44e1282dffe0ea6259b136fbc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T20:30:23+08:00",
+  "finished_at": "2026-12-22T20:42:38+08:00",
+  "duration_s": 735.3,
+  "verify": [
+    {
+      "cmd": "python -c \"import subprocess,sys; sys.exit(subprocess.call([sys.executable,u'\\u8fd0\\u884c.py',u'\\u63d2\\u4ef6/DSH\\u63d2\\u4ef6\\u6865/\\u6d4b\\u8bd5_DSH\\u63d2\\u4ef6\\u6865.light']))\"",
+      "code": 0,
+      "tail": [
+        "/Users/skywalk/Library/Application Support/Doubao/sandbox_runtime/bases/48ab095c4d2616534fe16970f2c4b971/bin/node",
+        "/Users/skywalk/Library/Application Support/Doubao/sandbox_runtime/bases/48ab095c4d2616534fe16970f2c4b971/bin/node",
+        "/Users/skywalk/Library/Application Support/Doubao/sandbox_runtime/bases/48ab095c4d2616534fe16970f2c4b971/bin/node",
+        "/Users/skywalk/Library/Application Support/Doubao/sandbox_runtime/bases/48ab095c4d2616534fe16970f2c4b971/bin/node",
+        "测试_DSH插件桥 全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-1185 完成摘要：DSH插件桥配置透传（hostModules / autoStubServices / applyTimeoutMs / quietPluginStderr）\n\n## 改动文件\n\n- `插件/DSH插件桥/DSH插件桥.light`\n  - `默认配置()` 新增字段默认值：`hostModules: []`、`autoStubServices: true`、`applyTimeoutMs: 8000`、`quietPluginStderr: false`（保留既有 `enabled/profile/plugins/disabled/serverName`）。\n  - `读取配置()`：读取 4 个新字段；类型不合法/`<=0` 回落默认；旧配置缺键回落默认；坏 JSON 仍不覆盖。\n  - 新增导出纯函数 `侧车参数(配置)`：固定顺序 `--profile` → `--plugins` → `--disabled` → `--host-modules`（每项规范化转绝对路径、去空）→ `--auto-stub-services` → `--apply-timeout <ms>`（正数时）→ `--quiet-plugin-stderr`；`--profile` 只出现一次。\n  - 新增 `提取插件状态(探针)`：透出 `name/status/reason` 与可选的 `stubbedServices`。\n  - 三处接入：`探测侧车` 改走 `侧车参数(配置)`（兼容旧的 profile+plugins+disabled 调用与新的完整配置 dict）；`DSH桥同步`/`自动接线` 的 mcp args = `[侧车, \"serve\", ...侧车参数(配置)]`；`DSH桥状态` 与 `DSH桥同步` 的返回新增 `hostModules` 与插件级 `stubbedServices`（既有键 `ok/工具数/工具名/插件状态/mcp路径/配置路径/错误` 保持不变）。\n- `插件/DSH插件桥/测试_DSH插件桥.light`：新增默认/旧配置回落/非法值校验、`侧车参数` 全矩阵断言（默认、全量、autoStub 真/假、timeout 正数/0、quiet 真、相对 hostModules、`--profile` 仅一次）、假侧车配置 dict 探测透传断言、同步与自动接线 mcp args 新开关断言、状态/同步透出 `hostModules`/`stubbedServices` 断言；全部既有用例保持通过。\n- `插件/DSH插件桥/说明.md`：补 4 个新字段配置表（默认值/用途）、`侧车参数` 顺序、`DSH桥状态/同步` 新增透出字段，以及限制说明（hostModules 指向 dsh 共享 node_modules；autoStubServices 是容错桩非真实服务；probe applyTimeout/quiet stderr 边界）。\n\n## 验证\n\n```\n$ python3 -c \"import subprocess,sys; sys.exit(subprocess.call([sys.executable,u'运行.py',u'插件/DSH插件桥/测试_DSH插件桥.light']))\"\n测试_DSH插件桥 全部通过\nEXIT=0\n```\n\n## 新配置 / 参数示例\n\n```json\n{\n  \"enabled\": true,\n  \"profile\": \"/abs/path/profiles/web\",\n  \"plugins\": null,\n  \"disabled\": [],\n  \"serverName\": \"dsh\",\n  \"hostModules\": [\"/abs/path/profiles/node_modules\"],\n  \"autoStubServices\": true,\n  \"applyTimeoutMs\": 8000,\n  \"quietPluginStderr\": false\n}\n```\n\n`侧车参数(配置)` 输出示例（全量）：`[\"--profile\", \"<abs profile>\", \"--plugins\", \"p1,p2\", \"--disabled\", \"d1\", \"--host-modules\", \"<abs hm1>,<abs hm2>\", \"--auto-stub-services\", \"--apply-timeout\", \"2500\", \"--quiet-plugin-stderr\"]`；mcp 条目 args 为 `[<sidecar>, \"serve\", ...上述参数]`。\n\n## 备注\n\n- 未改 `sidecar/`、lightharness、`基础白名单` 或 `集成/*`；未联网。\n- 依赖前置契约 T-1184 的新侧车开关（已在 T-1184 分支落地：`--host-modules`/`--auto-stub-services`/`--apply-timeout`/`--quiet-plugin-stderr`）。",
+  "error": "",
+  "declared_paths": [
+    "插件/DSH插件桥/DSH插件桥.light",
+    "插件/DSH插件桥/测试_DSH插件桥.light",
+    "插件/DSH插件桥/说明.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "插件/DSH插件桥/DSH插件桥.light",
+    "插件/DSH插件桥/测试_DSH插件桥.light",
+    "插件/DSH插件桥/说明.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b41a4c20926e4dad8bcdd39a31197d6b"
+}
