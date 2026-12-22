@@ -1,0 +1,41 @@
+{
+  "task": "T-1181",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1181",
+  "base": "main",
+  "head": "c72ecef9cf1a71bb058323ab55f19f97a497bfd1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T17:41:13+08:00",
+  "finished_at": "2026-12-22T17:56:17+08:00",
+  "duration_s": 905.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_budget_enforce.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 0.24s"
+      ]
+    }
+  ],
+  "summary": "T-1181：V14/S-3 预算硬顶开启（enforce=true，超限真熔断）。\n- config/budget.yaml：enforce 由 false 切 true，保留 goal/team/agent 三级限额与告警阈值 0.8，注释更新为「硬顶已开，超限熔断」；只改本文件，未触碰值守数据根 .beacon-data/beacon.yaml 的 llm 配置。\n- beacon/budget.py：保留 enforce 由配置读取；enforce=true 超限时 _trip_breaker 触发真实 circuit_breaker，并在熔断快照/状态中附加 budget 块（dimensions、over_dimensions、used、limits、ratios、tokens_delta）与 budget_over_dimensions/over_dimensions 字段，供审计核对超限维度。\n- tests/test_budget_enforce.py：8 用例覆盖配置 enforce=true 与限额保留、goal/team/agent 三维度超限必熔断+快照预算字段+critical 告警、未超限/仅达阈值不熔断、enforce=false 旧影子语义不变、反证（关掉 _trip_breaker 必红）。\n- 范围：严格只改卡面允许的 3 个 paths，未触碰历史测试。\n验证：/Users/skywalk/py312/bin/python3 -m pytest -q tests/test_budget_enforce.py（8 passed）；原有 test_budget_shadow/test_compliance/test_operational_audit 中仍断言仓库配置 enforce=false 的旧用例会因本卡切硬顶失败，遵守 paths 未修改，需出题方同步更新旧断言或加 allow_outside_paths。\n遗留风险：上述 3 个历史测试断言需随硬顶切换更新；生产配置与熔断行为符合卡面硬验收。",
+  "error": "",
+  "declared_paths": [
+    "config/budget.yaml",
+    "beacon/budget.py",
+    "tests/test_budget_enforce.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/budget.py",
+    "config/budget.yaml",
+    "tests/test_budget_enforce.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "9baf7a1f09bc44e5877992f8d473bed4"
+}
