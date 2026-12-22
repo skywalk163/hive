@@ -1,0 +1,38 @@
+{
+  "task": "T-1189",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1189",
+  "base": "main",
+  "head": "55d7f2bf55158336dfe6d3d278c83323bc753999",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T02:37:35+08:00",
+  "finished_at": "2026-12-23T02:38:32+08:00",
+  "duration_s": 57.5,
+  "verify": [
+    {
+      "cmd": "git status --short",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1189 完成摘要\n\n- 新增 `docs/梁文锋投资思想.md`：2019 金牛奖演讲要点、幻方/DeepSeek 与西蒙斯思想、11 条原则 P1–P11 及其落地映射、两条路线两本账、四条红线。\n- 新增 `docs/实验记录.md`：预注册模板（假设/适用状态/失效条件/指标/样本内外/结论）。\n- 新增 `docs/决策日志.md`：ADR 模板 + ADR-001..003（虚拟资金、两本账、模拟盘自动撮合）。\n- 验证：三份文档存在且内容完整；未触碰任何真实资金/券商接口。",
+  "error": "",
+  "declared_paths": [
+    "docs/梁文锋投资思想.md",
+    "docs/实验记录.md",
+    "docs/决策日志.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/决策日志.md",
+    "docs/实验记录.md",
+    "docs/梁文锋投资思想.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "85223b11b5524a26ad1e0ee1e630ca0c"
+}
