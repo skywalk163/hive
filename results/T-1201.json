@@ -1,0 +1,42 @@
+{
+  "task": "T-1201",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1201",
+  "base": "main",
+  "head": "2d90320c1a158d42a2f8e2a4fcc44e4009ae6f1e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T05:04:20+08:00",
+  "finished_at": "2026-12-23T05:08:33+08:00",
+  "duration_s": 253.1,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_portfolio.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-13 组合构建与风控 v1\n- 新增 src/liang/portfolio/{__init__,builder,risk}.py：TopK+缓冲区选股、单票≤5%/补充池≤3%且合计≤20%/短线≤10% 独立核算、行业中性(±5%，可从备选池补低配行业)、换手≤40%(双向截断)、暴露日报 exposure_report、违规检查 constraint_violations；DrawdownCircuitBreaker（回撤10%降半仓/15%清仓停机5日、新高重置、单日跌幅告警）。\n- 新增 tests/test_portfolio.py：9 用例全部通过。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/portfolio/__init__.py",
+    "src/liang/portfolio/builder.py",
+    "src/liang/portfolio/risk.py",
+    "tests/test_portfolio.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/portfolio/__init__.py",
+    "src/liang/portfolio/builder.py",
+    "src/liang/portfolio/risk.py",
+    "tests/test_portfolio.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2120d003b3674a849ab7be6df18f8ab9"
+}
