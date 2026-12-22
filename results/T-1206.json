@@ -1,0 +1,40 @@
+{
+  "task": "T-1206",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1206",
+  "base": "main",
+  "head": "91f7b5917055dcde3a90f7fc1c524c31ab4c596f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T05:35:34+08:00",
+  "finished_at": "2026-12-23T05:38:30+08:00",
+  "duration_s": 176.3,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_evergreen.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-20 常青型策略库 v1\n- data/fundamental.py：按公告日 PIT 对齐 align_pit/point_in_time_snapshot（截断数据集无未来函数）、存储读写、离线合成基本面。\n- strategies/evergreen.py：常青因子（低PE/低PB/高股息/高ROE/120-250日动量 + 恶化惩罚）、季度调仓低换手回测 run_evergreen、register_evergreen(kind=常青型)、季度/年度检视 evergreen_review、分账报告 split_accounts_report（常青0.6/时效0.4），cmd_backtest_evergreen。\n- tests/test_evergreen.py：6 用例通过。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/data/fundamental.py",
+    "src/liang/strategies/evergreen.py",
+    "tests/test_evergreen.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/data/fundamental.py",
+    "src/liang/strategies/evergreen.py",
+    "tests/test_evergreen.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "290e74bb011c48adabf3f470030aa3d2"
+}
