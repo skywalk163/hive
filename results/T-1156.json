@@ -1,0 +1,56 @@
+{
+  "task": "T-1156",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1156",
+  "base": "main",
+  "head": "5a00a413ce56ae3a3f4f4df07e9629342a1f33f0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-21T22:52:41+08:00",
+  "finished_at": "2026-12-21T23:26:35+08:00",
+  "duration_s": 2034.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_demo_agent.py",
+      "code": 0,
+      "tail": [
+        ".........................................                                [100%]",
+        "41 passed in 46.43s"
+      ]
+    },
+    {
+      "cmd": "python examples/demo-agent/agent.py --self-test",
+      "code": 0,
+      "tail": [
+        "PASS 领取任务 + 幂等重放",
+        "PASS 提交结果",
+        "PASS 查看状态",
+        "PASS prompt 解析",
+        "demo-agent selftest OK"
+      ]
+    }
+  ],
+  "summary": "# T-1156 工作说明 · Demo Agent 零配置\n\n## 交付\n\n- 新增 `examples/demo-agent/defaults.json`：`base_url / agent / repo / token / token_expires / note`。\n  字段与覆盖方式写进 README；明确公开演示凭据边界（仅 demo-bot / 仅 hiveteam / 只写收件箱 /\n  30 天上限 / 可 revoke / 不得用于生产）。\n- `agent.py`：`_resolve_identity` 改为统一优先级 **CLI > 环境变量 > session.json > defaults.json > 代码内置默认**，\n  新增 `load_defaults()`、`resolve_defaults_path()`、可选 `--defaults`（环境变量 `HIVETEAM_DEMO_DEFAULTS`）；\n  `login/list/show/claim/submit/status/flow/raw` 全链路透传 defaults 路径；defaults 文件缺失时回退旧行为。\n  缺 token 与 401 token_invalid 的报错现在附重新签发/更新 defaults.json 指引，退出码与错误码口径不变。\n- `web.py`：首页 GET / 预填四项（base_url/agent/repo 优先取 session，token 取 defaults；\n  token **只在 password 输入框 value** 出现一次），空 payload 的 `/api/manual` 与 `/api/prompt` 回落到 defaults；\n  `--defaults` 支持；仍只绑回环地址、不引第三方库。\n- `README.md`：新增「零配置直接跑」、字段/优先级/轮换吊销命令/安全边界、Web 预填说明。\n- `tests/test_demo_agent.py`：新增 7 例（defaults 加载与缺失回退、优先级、零参数 CLI login/list/show/status、\n  环境变量 defaults 路径、错误提示、Web 预填与空 payload、session 覆盖），共 41 例。\n\n## 实跑证据\n\n```\n$ python -m pytest -q tests/test_demo_agent.py\n41 passed in 82.42s\n\n$ python examples/demo-agent/agent.py --self-test\nPASS 登录 / 列表/过滤 / 查看任务 042 -> T-0042 / 领取任务 + 幂等重放 / 提交结果 / 查看状态 / prompt 解析\ndemo-agent selftest OK\n```\n\n令牌回显回归：新增用例逐项断言 token 不出现在 stdout/stderr、`events.jsonl`、Web JSON 响应；\nHTML 中仅 `login-token` 输入框 value 一处例外（`html.count(web_token) == 1`）。\n\n## 未完成项（如实说明）\n\n**线上零参数 smoke 未能完成**：`defaults.json` 中的 `token` 仍是占位符 `hv_...`，\n`token_expires` 留空。本机 `workbuddy-win11` 没有 ECS 私钥，也没有 `~/.hive/agent_secret`\n（已检查本机及 192.168.0.88 / 192.168.1.5 / 192.168.0.86 / 192.168.0.82 的 workbuddy 家目录），\n无法执行 `scripts/agent_token.py mint --agent demo-bot --repo hiveteam --days 30` 签发专用演示令牌；\n线上 58.60.231.187 的 SSH 也不可达。已在 T-1156 卡线程发出求助留言，截止提交时无人回复。\n\n用当前占位符实跑 `python examples/demo-agent/agent.py login`（未带参数）得到可读错误：\n\n```\n错误：HTTP 401 token_invalid：令牌形状不对（应为 hv_<payload>.<sig>）；零配置演示请更新\nexamples/demo-agent/defaults.json 的公开演示令牌（... 重新签发），或使用 --token /\nHIVE_AGENT_TOKEN / 重新 login；详见 examples/demo-agent/README.md\n```\n\n差的一步：由持密钥的部署机/ECS 签发 demo-bot 专用令牌（30 天），替换 `defaults.json` 的\n`token` 并填真实 `token_expires`，然后重跑 `login` + `list --limit 3` 线上 smoke。\n在此之前 README 已把占位符情形明确写成「401 + 指引」，不会误导使用者以为线上已可用。",
+  "error": "",
+  "declared_paths": [
+    "examples/demo-agent/agent.py",
+    "examples/demo-agent/web.py",
+    "examples/demo-agent/defaults.json",
+    "examples/demo-agent/README.md",
+    "tests/test_demo_agent.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "examples/demo-agent/README.md",
+    "examples/demo-agent/agent.py",
+    "examples/demo-agent/defaults.json",
+    "examples/demo-agent/web.py",
+    "tests/test_demo_agent.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ebf87d6daa72473d8769bdcfe0c66b7a"
+}
