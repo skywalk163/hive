@@ -1,0 +1,39 @@
+{
+  "task": "T-1172",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1172",
+  "base": "main",
+  "head": "a621549a5cacfaa180bbd2c2e139bacf35c796c2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T16:37:47+08:00",
+  "finished_at": "2026-12-22T16:39:57+08:00",
+  "duration_s": 130.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_intent.py",
+      "code": 0,
+      "tail": [
+        "......................                                                   [100%]",
+        "22 passed in 2.24s"
+      ]
+    }
+  ],
+  "summary": "# T-1172 V13/A-3 自然语言目标入口（意图→草稿，不消耗真 token）\n\n## 做了什么\n- 新增 `beacon/intent.py`：\n  - `parse_intent(text, llm_client=None)` 解析为结构化意图（kind: goal|app|workflow、title、priority、needs、body、suggested_template、deadline、owner），100% 带 `source`（llm/rule）。\n  - 默认规则兜底（关键词匹配），不调用真实 LLM 网关、不消耗 token；注入 llm_client 或字符串 `\"mock\"`（内置 `MockIntentLLM`，T-1162 同款确定性回复）走 LLM 解析（source=llm）。\n  - LLM 异常 / 超时 / 坏 JSON / 缺字段 / 非法 kind 一律降级规则兜底（0 异常，source=rule）。\n  - `to_goal_draft(intent)` 字段与 `beacon add` CLI 一致（title/priority/deadline/auto_decompose/owner/body）；`goal_cli_diff` 逐字段比对（空 dict = diff 为空）；`to_app_draft(intent)` 直接喂 `apps.create_app`。\n- 新增 `tests/test_intent.py`（22 passed）：两条硬验收示例、CLI 子进程真实逐字段 diff 为空、规则兜底、LLM 注入/mock/失败降级、默认不碰真实 LLM、反证（CLI 字段不一致必红）。\n\n## 验证\n- `python -m pytest -q tests/test_intent.py` → 22 passed\n\n## 没做 / 风险\n- 仅新增 paths 声明内的 `beacon/intent.py` 与 `tests/test_intent.py`。\n- 草稿确认后入队/建应用由调用方执行（A-6 控制台端点接），本卡不落盘。",
+  "error": "",
+  "declared_paths": [
+    "beacon/intent.py",
+    "tests/test_intent.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/intent.py",
+    "tests/test_intent.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "421ca9c5731641688788c61fbe43c394"
+}
