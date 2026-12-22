@@ -1,0 +1,42 @@
+{
+  "task": "T-1209",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1209",
+  "base": "main",
+  "head": "e0aa99ba088ec486c9152d53796b76087501e318",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T06:19:15+08:00",
+  "finished_at": "2026-12-23T06:21:54+08:00",
+  "duration_s": 159.6,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_auto.py",
+      "code": 0,
+      "tail": [
+        "............                                                             [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1209 完成总结（T-22 无人值守自动闭环 auto + install_tasks）\n\n## 交付文件\n- `src/liang/auto.py`：`daily_run` / `weekly_run` / `monthly_run` / `model_retrain_check` / `_get_registry` / `cmd_auto`（CLI `liang auto daily|weekly|monthly [--dry-run] [--offline]`）。\n- `src/liang/alerts.py`：轻量告警（`outputs/alerts/alerts.jsonl`）：`add_alert / load_alerts(date/level) / format_alerts / alert_summary / alerts_dataframe`。\n- `scripts/install_tasks.ps1`：Windows 任务计划注册脚本（工作日 17:30 daily、周六 09:00 weekly、每月首个周六 10:00 monthly；支持 `-DryRun / -Remove / -Offline / -RepoRoot / -Python`；已统一 UTF-8 控制台输出）。\n- `tests/test_auto.py`：12 用例全部通过（`scripts/verify.py tests/test_auto.py`）。\n\n## 实现要点\n- daily：ensure_daily（可注入 daily）→ S1 因子打分写 outputs/factors/{date}.csv → detect_regime+save_regime（事件写告警）→ lifecycle.evaluate_all（台账超额做 series）→ 在线策略×状态矩阵 dynamic_weights（无 online 回退 s1）→ generate_signal+write_signal → run_paper（T+1 开盘自动撮合、幂等；失败/非交易日记 MISSED+error 告警）→ 日报 outputs/reports/daily_{date}.md（含异常与 MISSED 标记）。dry-run 零副作用。\n- weekly：evaluate_all 衰减/退役 → 复活（retired 原因含回撤/状态/失配、applicable 重新匹配、冷却期 lifecycle.revive_cooldown_days 默认 20 天）→ 动态加载 research/pipeline.py 跑 T-21 run_weekly 候选回测排队 → build_weekly_report 周报。\n- monthly：pipeline.run_weekly + run_monthly（月度评审晋级 backtest_pass→paper，受月配额）→ model_retrain_check（lgbm.walk_forward_train 严格滚动 OOS 预测→RankIC 均值/正 IC 比例→retrain/keep，异常安全降级 skip）→ build_monthly_report 月报。\n- 兼容：DuckDB 2.0.1 Windows 同进程反复 close/reopen 报 WAL checkpoint 迭代号不一致 → auto._get_registry(cfg) 进程内复用注册表连接并保留锚定连接；测试统一用 _get_registry。\n- install_tasks.ps1：daily 用 New-ScheduledTaskTrigger -Weekly Mon..Fri 17:30；weekly Saturday 09:00；monthly 用 MSFT_TaskMonthlyTrigger（DaysOfWeek=Saturday, WeeksOfMonth=1, EveryMonth, 10:00）；动作 `<python> -m liang.cli auto <kind> [--offline]`，工作目录=仓库根，任务路径 `\\liang\\`。\n\n## 验证\n- `scripts\\verify.py tests/test_auto.py` → 12 passed（含 GBK 控制台环境模拟重跑通过）。\n- 覆盖：alerts 读写/过滤/汇总；daily dry-run 零副作用；daily 全流程（因子 csv、regime parquet、信号 csv/md、虚拟撮合首日账户、日报、二次幂等跳过）；非交易日 MISSED 标记+error 告警；在线策略权重合成（非 fallback）；weekly 全流程（研究候选+实验记录、周报、同周配额用尽）；复活冷却期（大冷却不复活 → 0 冷却复活为 candidate）；在线策略默认指标不被误退役；monthly 全流程（预置 backtest_pass 候选→晋级 paper、月报、模型检查开关）；model_retrain_check 软降级；CLI cmd_auto 三子命令 dry-run；install_tasks.ps1 内容检查 + -DryRun 实际执行（字节解码 utf-8/gbk 兜底）。\n- CLI 冒烟：`python -m liang.cli auto daily|weekly|monthly --dry-run --offline` 返回 0。\n\n## 遗留/说明\n- 首次提交因 hive 验证进程控制台为 GBK，`install_tasks.ps1 -DryRun` 中文输出乱码致断言失败（本机 pwsh7 UTF-8 下通过）；已通过脚本强制 UTF-8 输出 + 测试按 utf-8→gbk 兜底解码修复并复验通过。\n\n## 合规\n纯虚拟资金；不接券商 API、不下真实委托、不存密钥；dry-run 零副作用；所有写盘限于 cfg[\"_root\"] 下 data/ 与 outputs/；未新增第三方依赖。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/auto.py",
+    "src/liang/alerts.py",
+    "scripts/install_tasks.ps1",
+    "tests/test_auto.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/install_tasks.ps1",
+    "src/liang/alerts.py",
+    "src/liang/auto.py",
+    "tests/test_auto.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "627842d028fc4a5a8b656926ff203298"
+}
