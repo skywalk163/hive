@@ -1,0 +1,58 @@
+{
+  "task": "T-1184",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1184",
+  "base": "main",
+  "head": "fe6b2b74b7a9a09b6e31e0d5ab2dcdf7aab29fe4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T20:30:12+08:00",
+  "finished_at": "2026-12-22T20:38:13+08:00",
+  "duration_s": 481.4,
+  "verify": [
+    {
+      "cmd": "python -c \"import subprocess,sys; sys.exit(subprocess.call(['node','--test',u'\\u63d2\\u4ef6/DSH\\u63d2\\u4ef6\\u6865/sidecar/tests/']))\"",
+      "code": 0,
+      "tail": [
+        "# fail 0",
+        "# cancelled 0",
+        "# skipped 0",
+        "# todo 0",
+        "# duration_ms 5748.883359"
+      ]
+    }
+  ],
+  "summary": "# T-1184 完成摘要：DSH 插件桥侧车生态兼容增强\n\n## 环境与验证\n\n- Node：v22.23.2（macOS）\n- 仓/目录：`lightplugin` / `插件/DSH插件桥/sidecar/`\n- 验证命令：`python3 -c \"import subprocess,sys; sys.exit(subprocess.call(['node','--test',u'插件/DSH插件桥/sidecar/tests/']))\"`\n- 结果：**11 passed / 0 failed**（旧 5 组 sidecar 用例全绿 + 新增 6 组生态用例）\n\n## 改动文件\n\n- `sidecar/compat.mjs`\n  - `collectHostModuleRoots()`：候选 host 模块目录（CLI → `DSH_BRIDGE_HOST_MODULES` → 自动探测 `<profile>/../node_modules`、`$DSH_HOME/profiles/node_modules`、`~/.dsh/profiles/node_modules`），去重、只保留存在目录。\n  - 加载任何插件前 `module.register('./resolve-hook.mjs', import.meta.url, { data: { roots } })`；API 不可用记 `module_register_unavailable` 不崩。\n  - `resolvePackageSubpathUrl()`：子路径导出解析（供 resolve-hook 复用）。\n  - `--auto-stub-services` 服务桩：一等桩 `commands` / `credentials`（env 回退 `DSH_BRIDGE_CRED_<大写蛇形名>`）/ `settings` / `llm` / `slots` / `locale` + 通用容错 Proxy（`then=undefined`、`Symbol.toPrimitive`/`toJSON`/`inspect` 安全、set 返回 true、缓存链式访问）。\n  - `ctx.<service>` 与 `ctx.get(name)` 均能拿到桩（插件自己 `ctx.provide` 优先）；插件 entry 仅在有桩时带 `stubbedServices`。\n  - `--apply-timeout`：`Promise.race` 包裹 apply；超时 entry `status:\"error\"`、`reason:\"apply_timeout:<ms>ms\"`，清 timer、屏蔽迟到注册、继续后续插件。\n  - report 顶层新增 `hostModules` / `durationMs`，每个插件 entry 新增 `durationMs`。\n- `sidecar/resolve-hook.mjs`（新增）：ESM resolve 钩子；`nextResolve` 先跑（本地依赖优先），仅在 `ERR_MODULE_NOT_FOUND`/找不到包且为裸包名时，按 root 顺序找 `root/<pkg>` 与 `root/node_modules/<pkg>`，按包 `exports`/`module`/`main` 解析为 file URL `shortCircuit`；找不到原样抛原错误。\n- `sidecar/host.mjs`\n  - 新参数（`--flag value` 与 `--flag=value`）：`--host-modules`（可重复）、`--auto-stub-services`、`--apply-timeout <ms>`（probe 缺省 8000，serve 缺省 0，显式覆盖）、`--quiet-plugin-stderr`。\n  - probe 在 stdout 写回调后 `process.exit(code)` 强制退出（带 5s unref 兜底），插件 ref'd interval/server 挂不住。\n  - `--quiet-plugin-stderr`：加载前保存 raw stderr；拦截 `console.*`、`ctx.logger`、`process.stderr.write` 只计数不输出，host 自身 usage/fatal 走 raw；report 顶层 `pluginStderrBytes`。\n  - 顶部 usage 文本更新。\n- `sidecar/tests/ecosystem.test.mjs`（新增 6 组用例）+ `tests/index.mjs` 引入 + 6 个新夹具：\n  `dsh-host-dep`、`dsh-host-conflict-local`（自带本地 `@deepseek-ai/fake-host` = FROM-LOCAL）、`dsh-ecosystem`（inject credentials/commands/llm + import 宿主包，注册 `cred_echo` 与 `ecosystem_echo`）、`dsh-stub-any`（webServer/sessions 嵌套访问）、`dsh-slow-apply`（500ms 后注册）、`dsh-zombie`（ref'd setInterval）。\n\n## 真实 probe 输出摘录（临时 profile：7 个夹具 + host 模块 + 全开关）\n\n```\n$ DSH_BRIDGE_CRED_DEMO=CRED-OK node host.mjs probe --profile <tmp>/prof \\\n    --host-modules <tmp>/host --auto-stub-services --apply-timeout 150 --quiet-plugin-stderr\n```\n\n- 顶层：`\"hostModules\":[\"<tmp>/host\"]`、`\"errors\":[]`、`\"durationMs\":286`、`\"pluginStderrBytes\":138`；stderr 实际 0 字节（插件日志全被计数拦截）。\n- 插件 entry 摘录：\n  - `{\"name\":\"dsh-ecosystem\",\"status\":\"loaded\",\"tools\":[\"cred_echo\",\"ecosystem_echo\"],\"durationMs\":18,\"stubbedServices\":[\"credentials\",\"commands\",\"llm\"]}`\n  - `{\"name\":\"dsh-host-dep\",\"status\":\"loaded\",\"tools\":[\"host_value\"],\"durationMs\":7}`\n  - `{\"name\":\"dsh-needs-llm\",\"status\":\"loaded\",\"tools\":[\"llm_tool\"],\"durationMs\":3,\"stubbedServices\":[\"llm\"]}`\n  - `{\"name\":\"dsh-slow-apply\",\"status\":\"error\",\"reason\":\"apply_timeout:150ms\",\"tools\":[],\"durationMs\":152}`\n  - `{\"name\":\"dsh-stub-any\",\"status\":\"loaded\",\"tools\":[\"stub_ok\"],\"durationMs\":4,\"stubbedServices\":[\"webServer\",\"sessions\"]}`\n  - `{\"name\":\"dsh-text-stats\",\"status\":\"loaded\",\"tools\":[\"text_stats\"],\"durationMs\":3}`\n- serve 调用同配置：`tools/call ecosystem_echo {\"text\":\"hi\"}` →\n  `{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"host=HOST-OK; cred=CRED-OK; text=hi\"}]}}`\n- 默认（不开 `--auto-stub-services`）时 `dsh-needs-llm` 仍 `skipped / missing_service:llm`（回归用例覆盖）。\n- 无 `--host-modules` 时 `dsh-host-dep` 为 `error`（`Cannot find package '@deepseek-ai/fake-host'`）；加 `--host-modules` 或 `DSH_BRIDGE_HOST_MODULES` 后 `loaded`；本地同名包优先返回 `FROM-LOCAL`。\n- `dsh-zombie` probe 在 ~0.3s 内退出，stdout 为单个合法 JSON 行。\n\n## 备注\n\n- 承 T-1186 夹具口径：`dsh-ecosystem` 同时注册 `cred_echo`（T-1184 卡面）与 `ecosystem_echo`（T-1186 断言用，返回 HOST-OK + 凭证值 + text），空 text 抛可读错误。\n- 未改动 `.light`、其他侧车测试、lightharness 或任何默认行为（未开新开关时既有 5 组用例原样通过）。",
+  "error": "",
+  "declared_paths": [
+    "插件/DSH插件桥/sidecar"
+  ],
+  "skills": [],
+  "changed_files": [
+    "插件/DSH插件桥/sidecar/compat.mjs",
+    "插件/DSH插件桥/sidecar/host.mjs",
+    "插件/DSH插件桥/sidecar/tests/index.mjs",
+    "插件/DSH插件桥/sidecar/resolve-hook.mjs",
+    "插件/DSH插件桥/sidecar/tests/ecosystem.test.mjs",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-ecosystem/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-ecosystem/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-host-conflict-local/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-host-conflict-local/node_modules/@deepseek-ai/fake-host/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-host-conflict-local/node_modules/@deepseek-ai/fake-host/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-host-conflict-local/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-host-dep/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-host-dep/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-slow-apply/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-slow-apply/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-stub-any/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-stub-any/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-zombie/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-zombie/package.json"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5ae0be8561cc4d368a939b5fbaa7b985"
+}
