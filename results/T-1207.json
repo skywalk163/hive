@@ -1,0 +1,40 @@
+{
+  "task": "T-1207",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1207",
+  "base": "main",
+  "head": "44eafda9ec99206c8c2a64afabb5ad3255333404",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T05:41:12+08:00",
+  "finished_at": "2026-12-23T05:44:40+08:00",
+  "duration_s": 208.7,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_reconcile.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-16 对账、周报/月报与缺跑检测\n- paper/reconcile.py：reconcile_paper_vs_backtest（同策略同区间回测净值偏差，>5% 标红）、missed_detection/missed_summary、manual_slippage_summary、trades_with_hold_days(FIFO 持有期)、build_weekly_report/build_monthly_report（周/月净值、超额、回撤、换手、持仓变动、持有期分布、短线单独收益、对账偏差、MISSED）、paper_overview。\n- reports.py：cmd_report 支持 --paper/--weekly/--monthly 落盘 outputs/reports/。\n- tests/test_reconcile.py：7 用例通过。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/paper/reconcile.py",
+    "src/liang/reports.py",
+    "tests/test_reconcile.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/paper/reconcile.py",
+    "src/liang/reports.py",
+    "tests/test_reconcile.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1848bb4f8fde4a98ad30bbadd1cce56f"
+}
