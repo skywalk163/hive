@@ -1,0 +1,42 @@
+{
+  "task": "T-1210",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1210",
+  "base": "main",
+  "head": "a20b375cee76ae5bfaa9393a20f32dfcb87bdb25",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T06:24:36+08:00",
+  "finished_at": "2026-12-23T07:04:14+08:00",
+  "duration_s": 2378.3,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_e2e.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1210 完成摘要\n\n## 做了什么\n- 新增端到端总验收测试 `tests/test_e2e.py`（6 用例）：零环境（仅 configs/ + research/，空 data/ outputs/）用 `python -m liang --home` 串起 `data sync --offline --no-aux → factor run --offline → train --quick --offline → backtest s1/lgbm（--start 2024-06-01 --end 2024-08-12）→ report --paper → auto daily`，随后验证 research run weekly/monthly --dry-run、report weekly/monthly、auto weekly/monthly --dry-run、auto daily 二次幂等、产物落盘、合规红线关键字扫描与文档内容。\n- 重写 `README.md`：安装、快速开始命令链、常用命令表、定时任务 install_tasks.ps1、目录说明、状态全勾、文档索引。\n- 新建 `docs/总验收报告.md`：零环境全链实测结果、样本外指标、分年度说明、成本敏感性（滑点 0/0.1/0.3/0.5%）、压力测试（离线仅覆盖 2024-01~02 窗口）、容量、持有期分布（含差距）、常青/时效分账（含差距）、策略×状态矩阵（24 类状态分布）、生命周期事件、自动研究闭环、合规红线核验、与策划书 §7 KPI 逐项对照表及差距原因。\n- 更新 `docs/实验记录.md`：在「历史条目」追加 EXP-20261223-01（research-pipeline 周度 5 候选评审均为 rejected 的真实离线记录与假设/门槛/结论）与 EXP-20261223-02（生命周期/月度晋级流程验证）。\n\n## 改了什么文件\n- README.md\n- docs/总验收报告.md（新建）\n- docs/实验记录.md\n- tests/test_e2e.py（新建）\n\n## 跑了什么验证\n- `python scripts/verify.py tests/test_e2e.py`：6 passed（零环境全链 + 幂等 + 文档断言 + 红线扫描）。\n- 参考数据（离线合成 60×420）：S1 三因子 2024-06-01~08-12 总收益 1.74%、年化 8.90%、最大回撤 0.66%、年化超额 -75.41%（基准年化 84.31%，合成随机数据无真实 alpha，报告中如实列为未达成/口径不适用）；成本滑点 0→0.5% 年化 7.74%→7.25%；压力窗口 2024-01~02 回撤 0.48%；容量 5.71 亿元。\n\n## 遗留风险 / 差距（已在总验收报告写明）\n- 所有收益指标来自离线合成数据，真实中证 800 超额、分年度、真实压力区间需联网同步真实数据重跑。\n- 模拟盘连续 20 交易日对账、自动研究连续 8 周无人值守 + 真实策略晋级/退役需实际时间积累；框架、单测与离线单日/单周实跑已完成。\n- 持有期分布因回测 trades 未带逐笔 pnl 配对暂全 0；常青分账/压力其余区间受离线无 aux 数据限制，仅单测级验证。\n- 顺带发现 CLI `strategies` 路由映射到 `liang.strategies.registry:cmd_strategies`（实际在 lifecycle.py），待另开修复卡（不在本卡 paths）。",
+  "error": "",
+  "declared_paths": [
+    "README.md",
+    "docs/总验收报告.md",
+    "docs/实验记录.md",
+    "tests/test_e2e.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "README.md",
+    "docs/实验记录.md",
+    "docs/总验收报告.md",
+    "tests/test_e2e.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a3399f3ed3f5452badcbd9751030d47a"
+}
