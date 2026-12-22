@@ -1,0 +1,48 @@
+{
+  "task": "T-1194",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1194",
+  "base": "main",
+  "head": "ffbd9a3adfa3f57de4ddc1af48117b9dbcc1a71e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T03:07:33+08:00",
+  "finished_at": "2026-12-23T03:17:41+08:00",
+  "duration_s": 608.9,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_costs.py tests/test_holding_rules.py tests/test_backtest_engine.py",
+      "code": 0,
+      "tail": [
+        "....................                                                     [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1194 完成摘要\n- 新增 src/liang/backtest/{__init__,costs,rules,engine}.py：CostModel（佣金万2.5最低5元双边、印花税卖0.05%、过户费双边0.001%、滑点0.1%）；A股规则（涨跌停/ST/停牌/整手/调仓日/缓冲区）；事件驱动回测引擎。\n- 引擎口径：T日收盘信号→T+1开盘价成交（开盘涨停买不进/跌停卖不出/停牌→顺延，最多3日）；先卖后买；核心池单票≤5%、补充池单票≤3%且合计≤20%；core每20日评估+最短持有20日、swing每5日+缓冲区0.8/1.5、short T买T+1卖≤10%独立统计；回撤10%减半/15%清仓停机5日。\n- 修复：同代码跨账不重复加仓；short 只选未被 swing/core 占用的票。\n- tests：test_costs(6) + test_holding_rules(7) + test_backtest_engine(7) 共 20 passed。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/backtest/__init__.py",
+    "src/liang/backtest/costs.py",
+    "src/liang/backtest/rules.py",
+    "src/liang/backtest/engine.py",
+    "tests/test_holding_rules.py",
+    "tests/test_costs.py",
+    "tests/test_backtest_engine.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/backtest/__init__.py",
+    "src/liang/backtest/costs.py",
+    "src/liang/backtest/engine.py",
+    "src/liang/backtest/rules.py",
+    "tests/test_backtest_engine.py",
+    "tests/test_costs.py",
+    "tests/test_holding_rules.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fdf3272956ec4d60a72edea5d8ec21c3"
+}
