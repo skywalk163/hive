@@ -11,6 +11,8 @@
 一个 Python 脚本（`hive.py`）+ 一个 git 仓库，把「总控 AI 拆任务」和「多台机器上的 agent 干活」连起来。
 MCP server 与 LLM 总控已拆成独立模块（`mcp_server.py` / `llm_controller.py`）。
 
+![hive 三步上手：总控建卡 → 分派·领取 → 合入·收口](docs/images/hive-quickstart.gif)
+
 - **总控**只做三件事：写任务卡、分派、验收。
 - **worker** 自己拉取、原子领取、在独立 worktree 里干活、把结果推回。
 - **不需要** SSH 进 Windows，**不需要**共享目录，**不需要**中央数据库。
