@@ -1,0 +1,40 @@
+{
+  "task": "T-1193",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1193",
+  "base": "main",
+  "head": "88f7b65384a23b969ecd01c1ec6d874fa3b57bdf",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T03:03:05+08:00",
+  "finished_at": "2026-12-23T03:04:36+08:00",
+  "duration_s": 91.3,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_quality.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1193 完成摘要\n- 新增 src/liang/data/sync.py：`liang data sync` 线上全 A 增量抓取（AKShare 主源+Baostock 备源，ThreadPool 并发、每 50 只分批幂等落盘、ST 按名称标记、失败回退合成演示数据）；--offline 无数据时生成 420 日合成演示数据；自动建 aux + 质检报告。\n- 新增 src/liang/data/quality.py：check_daily（覆盖度、high<low、负价、重复、|涨跌|>25%、零成交、覆盖骤变）、Baostock 抽样 50 只对拍（偏差>0.5% 报警）、outputs/data_quality_{date}.md 报告。\n- tests/test_quality.py：5 passed。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/data/quality.py",
+    "src/liang/data/sync.py",
+    "tests/test_quality.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/data/quality.py",
+    "src/liang/data/sync.py",
+    "tests/test_quality.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3c425dd5605c4cc3bf2b0b8464399eba"
+}
