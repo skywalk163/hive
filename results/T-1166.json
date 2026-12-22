@@ -1,0 +1,41 @@
+{
+  "task": "T-1166",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1166",
+  "base": "main",
+  "head": "70436b8b8cec5f08996b2057c3153dc542a53c0a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T11:54:54+08:00",
+  "finished_at": "2026-12-22T11:59:14+08:00",
+  "duration_s": 260.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_scheduler_mock.py",
+      "code": 0,
+      "tail": [
+        "..s...                                                                   [100%]",
+        "5 passed, 1 skipped in 2.75s"
+      ]
+    }
+  ],
+  "summary": "# T-1166 完成摘要\n\n- scripts/run_night_with_mock.py：保留同进程起 mock → ready；默认改为跑 scripts/run_night.sh 完整链路（注入 BEACON_CODE_ROOT/BEACON_DATA_ROOT/BEACON_CONFIG/BEACON_PYTHON），stdout/stderr 落日志；finally 中无论成功失败 terminate/kill mock 并确认端口释放；保留 --preflight-only 快检。\n- scripts/scheduler_setup.ps1：RunNow 读取 Get-BeaconConfigValue 'llm_url'，含 18099 时改调 scripts/run_night_with_mock.py（传同样 env），否则仍严格走原 run_night.sh 路径（逐字保留）。\n- tests/test_scheduler_mock.py：静态/门控判据 + 完整链路/env/失败清理反证 + --preflight-only 快检；本机（macOS）`python -m pytest -q tests/test_scheduler_mock.py` = 5 passed, 1 skipped（PowerShell AST 解析用例因无 pwsh 跳过）。\n- 反证：临时去掉 finally 清理后，失败清理用例必红（端口仍被 mock 占用），已恢复并复测通过。\n- 说明：全量回归本机 macOS 有 7 个既有环境性失败（fake_python.sh 无执行位 / alerts 路径，与本次改动无关）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/run_night_with_mock.py",
+    "scripts/scheduler_setup.ps1",
+    "tests/test_scheduler_mock.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/run_night_with_mock.py",
+    "scripts/scheduler_setup.ps1",
+    "tests/test_scheduler_mock.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "bae21aced56d4136bcd96299a3b2879e"
+}
