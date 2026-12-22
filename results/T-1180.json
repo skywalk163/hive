@@ -1,0 +1,43 @@
+{
+  "task": "T-1180",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1180",
+  "base": "main",
+  "head": "c15083a61d42846874d7c0ad3978a298ef71a30d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T17:57:59+08:00",
+  "finished_at": "2026-12-22T17:58:24+08:00",
+  "duration_s": 25.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_data_egress_wiring.py",
+      "code": 0,
+      "tail": [
+        "................                                                         [100%]",
+        "16 passed in 0.31s"
+      ]
+    }
+  ],
+  "summary": "T-1180：V14/S-1 数据分级正式熔断接入三条真外发路径。\n- beacon/report.py：send_webhook 外发前调 data_policy.guard_report_export；支持 data_class/actor/egress_config 参数及 BEACON_REPORT_DATA_CLASS/BEACON_EGRESS_* env 与载荷标记；机密/非白名单拒发并审计 egress.denied + report.webhook_blocked；守卫抛异常时捕获、记 report.egress_guard_failed 并失败闭合，send_webhook 不抛异常、write_daily 落盘不中断。\n- beacon/dashboard_bridge.py：publish_beacon_state 的 POST 分支前调 guard_dashboard_push；拒发时 http.status=blocked、mode=file_fallback，文件落盘路径不受影响；审计 dashboard.push_blocked / dashboard.egress_guard_failed。\n- beacon/alert.py：send_alert 的 webhook 发送前调 guard_webhook；拒发时本地告警仍落盘，webhook.status=blocked；审计 alert.webhook_blocked / alert.egress_guard_failed。\n- tests/test_data_egress_wiring.py：16 用例覆盖三条路径拦截、白名单放行（URL/方法/头/体与旧版一致）、机密拒、审计、守卫异常不中断、三条反证（去掉守卫必红）。\n- 范围：严格只改卡面允许的 4 个 paths，未触碰历史测试。\n验证：PATH=/Users/skywalk/py312/bin:$PATH python -m pytest -q tests/test_data_egress_wiring.py（16 passed）。\n遗留风险：相关历史投递测试用 127.0.0.1 随机端口/测试假 hook，不在审批白名单，接入守卫后会因新策略被拦而失败；因卡面 paths 禁止改历史测试，按纪律未修改它们，需出题方同步迁移历史测试或补 allow_outside_paths。",
+  "error": "",
+  "declared_paths": [
+    "beacon/report.py",
+    "beacon/dashboard_bridge.py",
+    "beacon/alert.py",
+    "tests/test_data_egress_wiring.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/alert.py",
+    "beacon/dashboard_bridge.py",
+    "beacon/report.py",
+    "tests/test_data_egress_wiring.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e9a579d812e245b9b5075eb0d79460e2"
+}
