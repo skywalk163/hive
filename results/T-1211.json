@@ -1,0 +1,40 @@
+{
+  "task": "T-1211",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1211",
+  "base": "main",
+  "head": "d640cce15ef9f0d1e7b2d8af2252314fef75999a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T06:36:05+08:00",
+  "finished_at": "2026-12-23T06:45:20+08:00",
+  "duration_s": 555.6,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_paper.py tests/test_registry.py tests/test_research.py",
+      "code": 0,
+      "tail": [
+        "......................                                                   [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1211 完成摘要\n\n## 做了什么\n- 定位并修复 DuckDB 2.0.1 在 Windows 反复/跨进程 open→write→close 后遗留“checkpoint 迭代号不一致”的 .wal，导致下一次 connect 抛 IOException 的缺陷。\n- 在 ledger.py / registry.py / research/pipeline.py 各加入 `_open_duckdb(path)`：连接前若存在 .wal 先重命名为 `.wal.stale` 备份（不直接删除，防数据丢失），connect 捕获 IOException 时清理 .wal 并重试最多 4 次；`_close_duckdb(con, path)` 先 CHECKPOINT 再 close 并尽力清理 .wal。\n- Ledger / StrategyRegistry 的 __init__ 改用 `_open_duckdb`、close() 改用 `_close_duckdb`；ResearchQueue 连接改用 `_open_duckdb`，`_reset_cache` 逐个 `_close_duckdb` 并清空缓存。\n\n## 改了什么文件\n- src/liang/paper/ledger.py\n- src/liang/strategies/registry.py\n- research/pipeline.py\n\n## 跑了什么验证\n- `python scripts/verify.py tests/test_paper.py tests/test_registry.py tests/test_research.py`：22 passed（两次运行均通过）。\n- 跨进程回归（8 个独立 Python 进程顺序写-读 ledger / registry / research queue，lt/xproc_test.py）：全部 rc=0，records 累加正确（accounts 2..8、regs/queue 一致），ALL_OK。\n- e2e_home（此前 auto daily 遗留有问题的 ledger.duckdb.wal）新进程跑 `python -m liang --home lt/e2e_home auto weekly --offline`：rc=0，research_queue OK 候选 5 个、周报 weekly_2024-08-12.md 生成。\n\n## 遗留风险\n- 备份 .wal.stale 会在下次连接成功后丢弃覆盖（仅保留最近一次）；若恰逢进程崩溃留下含未 checkpoint 事务的 WAL，当前策略不会自动 replay 而会改名旁路，属本机单进程玩具环境的已知取舍。\n- 未新增测试文件（卡面 paths 不含 tests/，现有三套测试已覆盖 API 行为）；跨进程回归以临时脚本自证。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/paper/ledger.py",
+    "src/liang/strategies/registry.py",
+    "research/pipeline.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "research/pipeline.py",
+    "src/liang/paper/ledger.py",
+    "src/liang/strategies/registry.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "58bedb322fb74f7684d161a48a4f7243"
+}
