@@ -1,0 +1,42 @@
+{
+  "task": "T-1186",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1186",
+  "base": "main",
+  "head": "6bd3348452ff96f2d23209de0c0562b9eb9b0d09",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T20:44:27+08:00",
+  "finished_at": "2026-12-22T20:58:27+08:00",
+  "duration_s": 840.2,
+  "verify": [
+    {
+      "cmd": "python -c \"import pytest,sys; sys.exit(pytest.main(['-q',u'tests/test_T1186_DSH\\u771f\\u5b9e\\u751f\\u6001.py',u'tests/test_T1178_DSH\\u63d2\\u4ef6\\u6865.py',u'tests/test_T0468_MCP\\u6302\\u8f7d.py',u'tests/test_T0477_\\u5de5\\u5177\\u9762\\u767d\\u540d\\u5355.py']))\"",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "sss......s.........                                                      [100%]",
+        "15 passed, 4 skipped in 158.44s (0:02:38)"
+      ]
+    }
+  ],
+  "summary": "# T-1186 总结\n\n## 改动\n- 新增 `tests/test_T1186_DSH真实生态.py`（唯一改动；未改 `src/`）。\n  - 临时目录构造 `<tmp>/root/profiles/web`（dependencies: `dsh-ecosystem`、`dsh-needs-llm`，夹具拷入 `node_modules/`）、`<tmp>/host/node_modules/@deepseek-ai/fake-host`（导出 `hostValue=\"HOST-OK\"`）、`DSH_BRIDGE_CONFIG` 四字段配置。\n  - 通过 lightplugin `运行.py` + 临时 `.light` 调用光明插件 `DSH桥同步` 生成 `mcp.json`；再用 lightharness `运行.py` + `组装注册表(\"standard\")` 真实挂载并调用 `mcp__dsh__ecosystem_echo`。\n  - 兼容对照：第二份 profile（仅 `dsh-needs-llm`）+ `autoStubServices:false` → `skipped / missing_service:llm`。\n  - 定位 lightplugin 时优先带 T-1184 侧车与 T-1185 光明插件的候选目录（工作树父目录存在指向旧 worktree 的 `lightplugin` 软链），并自动探测兄弟/`~/dswork` 下的 `light`（LIGHT_MERGE）与 `lightplugin`；缺 node/侧车/插件/编译器 skip 并打印原因，夹具缺失 fail。\n\n## 实测证据（本机 py312 pytest）\n- `mcp.json` args 片段：\n  `[\".../lightplugin/插件/DSH插件桥/sidecar/host.mjs\", \"serve\", \"--profile\", \"<tmp>/root/profiles/web\", \"--host-modules\", \"<tmp>/host\", \"--auto-stub-services\", \"--apply-timeout\", \"5000\", \"--quiet-plugin-stderr\"]`\n- 同步返回：`ok=真`，`SYNC_TOOLS=[\"cred_echo\",\"ecosystem_echo\",\"llm_tool\"]`，插件状态\n  `[{\"name\":\"dsh-ecosystem\",\"status\":\"loaded\",\"reason\":\"\",\"stubbedServices\":[\"credentials\",\"commands\",\"llm\"]},{\"name\":\"dsh-needs-llm\",\"status\":\"loaded\",\"reason\":\"\",\"stubbedServices\":[\"llm\"]}]`，`hostModules=[\"<tmp>/host\"]`。\n- driver：`ECO_HAS_TOOL=True`，`ECO_HAS_BASH=True`，`ECO_ISERR=False`，\n  `ECO_TEXT=host=HOST-OK; cred=CRED-OK; text=hi`，\n  `ECO_BAD_ISERR=True`，`ECO_BAD_TEXT=工具执行失败: MCP 工具失败: Error: text must be a non-empty string`。\n- 对照（autoStubServices:false）：`dsh-needs-llm skipped / missing_service:llm`，`tools` 无 `llm_tool`，args 无 `--auto-stub-services`/`--host-modules`。\n\n## 验证\n- `tests/test_T1186_DSH真实生态.py`：`1 passed`。\n- 回归：`tests/test_T1178_DSH插件桥.py`、`tests/test_T0468_MCP挂载.py`、`tests/test_T0477_工具面白名单.py` 全绿（含验证命令整体）。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_T1186_DSH真实生态.py",
+    "src/mcp客户端.light",
+    "src/mcp接线.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_T1186_DSH真实生态.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c6abd0ce2eb7406f8417293a3b20096d"
+}
