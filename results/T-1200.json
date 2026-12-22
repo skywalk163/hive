@@ -1,0 +1,38 @@
+{
+  "task": "T-1200",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1200",
+  "base": "main",
+  "head": "550e501ad4cb2a778d4e3a19ebc1477d2b0e7cbc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T04:58:12+08:00",
+  "finished_at": "2026-12-23T05:01:35+08:00",
+  "duration_s": 203.1,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_model_eval.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-12 模型评估与防过拟合检查\n- 新增 src/liang/model/evaluate.py: aggregate_importance / oos_ic / insample_model_ic / yearly_excess_table / ablation_drop_features / shuffle_label_ic / cost_sensitivity / build_s3_eval_report / full_s3_eval（结论判定 + 报告 outputs/s3_eval_{date}.md）\n- 新增 tests/test_model_eval.py: 5 用例全部通过（aggregate_importance、oos_ic+分年度超额、随机标签 IC≈0、成本敏感性单调、完整 S3 评估报告）",
+  "error": "",
+  "declared_paths": [
+    "src/liang/model/evaluate.py",
+    "tests/test_model_eval.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/model/evaluate.py",
+    "tests/test_model_eval.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d8099bc2b6ab40779befeacf93338fd6"
+}
