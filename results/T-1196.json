@@ -1,0 +1,40 @@
+{
+  "task": "T-1196",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1196",
+  "base": "main",
+  "head": "2f2fffed4528fe1cda93c0363fb0cacceb10a2e1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T03:25:26+08:00",
+  "finished_at": "2026-12-23T04:13:07+08:00",
+  "duration_s": 2861.1,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_no_lookahead.py tests/test_xcheck.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1196 (T-08) 无未来函数测试与对拍\n\n- 新增 liang/backtest/xcheck.py：独立向量化 TopK 换仓净值（信号日收盘算分→次日开盘换仓→每日收盘估值，半程成本），与引擎同口径对拍；run_xcheck/write_xcheck_report（阈值 corr>0.90 且 diff_nav<0.15）。\n- 新增 tests/test_no_lookahead.py（未来函数抖动/截断/随机化等 5 用例）与 tests/test_xcheck.py（引擎 vs 向量化一致性）。\n- 修复：向量化口径对齐引擎（open 换仓、close 估值、半程成本）；7 用例全部通过。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/backtest/xcheck.py",
+    "tests/test_no_lookahead.py",
+    "tests/test_xcheck.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/backtest/xcheck.py",
+    "tests/test_no_lookahead.py",
+    "tests/test_xcheck.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e5655a461d024d94bb20e384da32bea4"
+}
