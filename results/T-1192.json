@@ -1,0 +1,51 @@
+{
+  "task": "T-1192",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1192",
+  "base": "main",
+  "head": "2770470fe3937392c62e0992432808767a7cde6a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T02:57:21+08:00",
+  "finished_at": "2026-12-23T03:00:25+08:00",
+  "duration_s": 184.6,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_aux.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1192 完成摘要\n- 新增 src/liang/data/auxdata.py（原定 aux.py，Windows 保留设备名 AUX 无法建文件，已改名并在 cli.py 映射 data.aux -> auxdata）。\n- 辅助表（data/ref/*.parquet）：index_daily（000300/000905/000906/000852/000985，线上失败自动等权代理）、index_constituents（as-of 快照，按调仓日生效）、industry、daily_status（停牌/ST/涨跌停/上市天数）、pool_flags（is_core=生效300+500成分，is_ext=非核心/非ST/上市≥120日/20日日均≥5000万）。\n- ensure_aux 一键构建；get_universe 剔除停牌/ST 并仅保留核心+补充池。\n- tests/test_aux.py：5 passed。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/data/auxdata.py",
+    "tests/test_aux.py",
+    "src/liang/cli.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/cli.py",
+    "src/liang/data/auxdata.py",
+    "tests/test_aux.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "src/liang/data/auxdata.py",
+      "src/liang/cli.py"
+    ],
+    "removed": [
+      "src/liang/data/aux.py"
+    ],
+    "at": "2026-12-23T03:00:28+08:00",
+    "by": "doubao-liang"
+  },
+  "lease_id": "964c910c2cbd4bfd85e1f3330af5f365"
+}
