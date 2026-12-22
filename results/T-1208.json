@@ -1,0 +1,38 @@
+{
+  "task": "T-1208",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1208",
+  "base": "main",
+  "head": "e5c9c70ceed660d03288ff529755414f3cd53713",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T05:47:10+08:00",
+  "finished_at": "2026-12-23T06:03:09+08:00",
+  "duration_s": 959.9,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_research.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1208 完成总结（T-21 自动研究流水线）\n\n## 交付文件\n- `research/pipeline.py`：自动研究流水线（同时作为 `liang research run --weekly|--monthly [--dry-run]` 的动态入口 `cmd_research`）。\n- `tests/test_research.py`：8 个用例，全部通过（`scripts/verify.py tests/test_research.py`：8 passed）。\n\n## 实现要点\n1. **研究队列 `ResearchQueue`**（DuckDB，`data/research/research.duckdb`，进程内复用连接以规避 DuckDB 2.0.1 Windows 同进程 repeated close/reopen 的 WAL 迭代号不一致问题）：\n   - `pre_register(cand)`：必需字段 `hypothesis/factors/applicable_regime/invalidation_rule/metric_target` 缺一即抛 `ValueError(\"预注册缺失字段…\")`（预注册缺失拒绝登记/回测）；已存在抛错；\n   - `get/update/list(status)/count_week(week)/count_promotions_month(ym)`；对未预注册候选 `update` 抛 `KeyError`（不可绕过预注册回测）。\n2. **候选生成 `generate_candidates(n, seed, week)`**：因子库 `FACTOR_POOL`（rev_20/mom_60/mom_120/vol_20/turnover_mean_20/alpha006/…共 17 个）随机 2–3 因子线性组合（受限随机搜索，非无限枚举），带 `+/-` 权重表达式，确定性可复现；每周新候选数受 `research.max_new_candidates_per_week` 限制。\n3. **初筛 `candidate_score_wide` / `forward_excess_wide` / `screen_score`**：因果因子宽表打分（zscore 截面标准化×权重，clip ±3），5 日持有期超额收益，调仓日 RankIC 序列按 60/40 切分样本内/外 → `ins_ic / oos_ic / oos_icir / monotonic（分 5 组收益 Spearman 单调性）/ turnover（TopK 换手代理）/ n_periods`。\n4. **评审 `review_metrics(metrics, thresholds)`**：阈值 `min_oos_ic=0.01, min_icir=0.0, min_excess=0.02, max_drawdown=0.25, max_corr=0.7`；超额 0.35 + IC 0.25 + 回撤 0.20 + ICIR 0.20 综合分；不通过返回具体原因字符串。\n5. **`run_weekly(cfg, daily, …)` 全流程**：预算检查（周配额耗尽直接返回 `stopped_reason`）→ 生成 → 预注册 → 初筛（未过 IC/ICIR → `rejected`）→ 通过者 `baselines.run_backtest` 标准成本后回测（样本外区间：末 40%）→ 与在线策略相关性（注册表有 online 策略时，用与 S1 三因子复合打分的截面秩相关均值代理；无在线策略为 None）→ 评审 → `backtest_pass/rejected` → 自动追加 `docs/实验记录.md`（日期/候选/假设/参数/样本内 IC/样本外 IC/样本外超额/最大回撤/结论/晋级）。每日时长超限（`time_limit_min`/`research.daily_time_limit_min`）在候选循环开头检查并中止，记录 `stopped_reason`。\n6. **`run_monthly(cfg, now, …)`**：取 `status=backtest_pass` 候选，按 `max_promotions_per_month` 月配额晋级：注册到 `StrategyRegistry`（candidate）→ `lifecycle.transition` 到 `backtest_pass` → `paper`（虚拟观察），`promoted_at` 按 `now` 记月；超配额留待下月并写原因；并追加实验记录。\n7. **`append_experiment_log(cfg, rows)`**：自动建表头并追加 Markdown 表格行，空 rows 不写文件。\n8. **`cmd_research(args)`**：支持 `--weekly/--monthly/--dry-run/--offline`，打印配额/候选/结论/日志路径；已实测 `python -m liang.cli research run --weekly --dry-run --offline` 可经 `cli.py` 动态加载运行。\n\n## 测试覆盖\n- 预注册缺失拒绝、重复注册拒绝、未注册不可 update；\n- 候选生成数量/可复现/2–3 因子组合；\n- 初筛指标键与取值范围、缓存复用、评审 5 种通过/拒绝分支；\n- 周度全流程（预算内 3 个候选、结论落库、实验记录追加、周配额用尽停止、下周配额恢复、重复预注册拒绝）；\n- 时长为负立即中止（0 候选、无日志）；\n- 月度晋级上限（2 通过 / 1 留待下月）、注册表事件链 `candidate→backtest_pass→paper`、同月配额耗尽、次月恢复晋级；\n- 实验日志追加两行与空 rows 返回 None；\n- CLI dry-run weekly/monthly 返回 0。\n\n## 合规\n纯虚拟资金研究流程；不触券商接口、不下真实委托、不存密钥；候选只能经预注册→初筛→回测→评审→月度晋级进入 paper，不能绕过样本外直接上线。",
+  "error": "",
+  "declared_paths": [
+    "research/pipeline.py",
+    "tests/test_research.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "research/pipeline.py",
+    "tests/test_research.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "30902c00217d41069d1a235c32df9d4b"
+}
