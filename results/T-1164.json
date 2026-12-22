@@ -1,0 +1,45 @@
+{
+  "task": "T-1164",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1164",
+  "base": "main",
+  "head": "3ccb40924b7b3f3eeccab4f7cc73f1b931b66e6a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T10:13:37+08:00",
+  "finished_at": "2026-12-22T10:25:28+08:00",
+  "duration_s": 711.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_agents_html.py tests/test_dashboard_html.py",
+      "code": 0,
+      "tail": [
+        ".....................................                                    [100%]",
+        "37 passed in 0.57s"
+      ]
+    },
+    {
+      "cmd": "python -c \"import urllib.request as u; s=u.urlopen('https://hiveteam.quye.com/agents.html',timeout=20).read().decode('utf-8'); assert 'defaults.json' in s\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1164 /agents.html 文案对齐 Demo Agent 零配置 + 线上重新增量发布\n\n## 做了什么\n- `web/agents.html` 仅更新「方式 A · HiveTeam Demo Agent」文案（未动结构/样式/方式 B/C/安全边界表）：\n  - Web UI：`python examples/demo-agent/web.py` 打开 `http://127.0.0.1:8765/` 即可用，零配置，四项已由 `examples/demo-agent/defaults.json` 预填（base_url=https://hiveteam.quye.com / agent=demo-bot / repo=hiveteam / 演示 token 在 password 框），直接点「校验登录 → 列出可领任务 → 领取 → 提交 → 查询」；移除旧的「先准备一枚 hv_ 令牌」指引。\n  - CLI：零参数直接跑 `agent.py login` / `list --limit 10` / `show 042` / `status`；离线自测 `--self-test`；自定义覆盖 `--defaults <路径>` / `HIVETEAM_DEMO_DEFAULTS` / `--token` / `--base-url`。\n  - 公开演示凭据说明保留并补齐：仅 demo-bot / 仅 hiveteam / 写入只进收件箱不改卡状态 / 30 天上限到 2027-01-21 / 可吊销（`agent_token.py revoke`）/ 不得用于生产；页面无任何真实 `hv_` 令牌字面量。\n- `tests/test_agents_html.py`：新增 `test_way_a_matches_zero_config_demo_agent`（defaults.json / web.py / agent.py login / 零配置 / HIVETEAM_DEMO_DEFAULTS / --defaults / 2027-01-21，且不含「先准备一枚」）；更新演示凭据断言含 defaults.json 与到期日；既有安全断言（真实 hv_ 零命中、无外链脚本/样式、HTML 结构）保留。\n\n## 验证\n- `python -m pytest -q tests/test_agents_html.py tests/test_dashboard_html.py` → 37 passed\n- 线上增量发布：经 fb98(192.168.0.88) skywalk 免密 key → workbuddy@hiveteam.quye.com，在 ECS `~/.cache/hiveteam-src` fetch `task/T-1164`（commit 3ccb40924b7b），执行\n  `bash deploy/incremental.sh --apply --src ~/.cache/hiveteam-src --commit-sha 3ccb40924b7b`\n  → 备份 `~/dashboard-p3/.deploy-backups/20261222-022405`，换 web/agents.html 两处副本 + build-info.json + dashboard.html，API 容器重启后实测：\n  - `GET https://hiveteam.quye.com/agents.html` → 200，含 `defaults.json`，线上哈希 `fc8cabb0d861` 与本地逐字节一致；\n  - `GET /api/version` → `{\"commit\":\"3ccb40924b7b\",...}`；\n  - `/api/summary` 200、`/api/card/T-0890` 200、`/api/proposals` 200。\n  - 回滚命令：`bash deploy/incremental.sh --apply --rollback 20261222-022405`。\n- 验收命令 `python -c \"...urlopen('https://hiveteam.quye.com/agents.html')... assert 'defaults.json' in s\"` 通过。\n\n## 没做 / 风险\n- 未改 Demo Agent 代码/defaults.json、dashboard_api.py，未重新 mint 令牌，未引外链资源。\n- 线上版本戳为任务分支 commit `3ccb40924b7b`；land 合入 main 后版本戳仍是该 commit（内容一致），如需与 main 合并提交对齐可再跑一次增量发布（文件无变化可跳过重启）。\n- 说明：incremental.sh 的 verify/post_verify 在本机 SSH 会话断开时被截断未打印，但已逐项手工复核等价判据（页面 200 + 哈希一致 + 版本戳 + API 200）。",
+  "error": "",
+  "declared_paths": [
+    "web/agents.html",
+    "tests/test_agents_html.py",
+    "deploy"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_agents_html.py",
+    "web/agents.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f8502d87b10247e6b86810dbf7262bd9"
+}
