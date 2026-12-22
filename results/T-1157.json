@@ -1,0 +1,59 @@
+{
+  "task": "T-1157",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1157",
+  "base": "main",
+  "head": "51f3bc4829d378caddb806c9f0c317bcac53231b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T08:44:19+08:00",
+  "finished_at": "2026-12-22T08:46:41+08:00",
+  "duration_s": 142.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_readme_claims.py tests/test_proposals_api.py tests/test_demo_agent.py",
+      "code": 0,
+      "tail": [
+        "...........................................................              [100%]",
+        "59 passed in 70.59s (0:01:10)"
+      ]
+    },
+    {
+      "cmd": "python -c \"import urllib.request as u,sys; r=u.urlopen('https://hiveteam.quye.com/api/proposals',timeout=20); sys.exit(0 if r.status==200 else 1)\"",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "python -c \"import urllib.request as u; d=u.urlopen('https://hiveteam.quye.com/api/tasks.json?limit=1',timeout=20).read().decode('utf-8'); assert 'total_ready' in d\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1157 工作说明 · 线上收口与 README 口径纠偏\n\n## 交付\n\n1. **`/api/proposals` 部署侧收口 + ECS 上线**\n   - 新增 `deploy/proposals.seed.json`（空库 `[]`，不用测试 fixture 当线上库）。\n   - `deploy/.env.example`、`deploy/.env.hardened.example` 的 `DASHBOARD_API_CMD` 增加\n     `--proposals-file /var/lib/hive-proposals/proposals.json`。\n   - `deploy/compose.dashboard.yml` 新增 `dashboard-proposals-state` 命名卷挂到\n     `/var/lib/hive-proposals`；容器启动时仅在库文件缺失时从只读仓库的\n     `deploy/proposals.seed.json` 复制，重启不清零。仓库根仍 `:ro`，只新增这一处可写卷。\n   - `deploy/incremental.sh` 把种子文件纳入 FILES/targets_for（随增量发布落盘），\n     并在 verify 阶段增加 `/api/proposals` 检查：非 200 明确 WARN 但不阻塞。\n   - ECS 实机落地：经 0.88 的 `skywalk` 免密 key 登录 ECS，把上述口径同步到\n     `~/hiveteam/deploy/.env`、`~/hiveteam/deploy/compose.dashboard.yml`，\n     在 `~/hiveteam/deploy/` 与 `~/dashboard-p3/deploy/` 放 `proposals.seed.json`，\n     `docker compose -p buzz-prod ... up -d --force-recreate dashboard-api` 重建容器。\n2. **README 过期口径纠偏**\n   - 删除「线上 `/api/tasks.json` 从来不存在」误述，改为 2026-12-21 实测 200：\n     `generated_at / data_generated_at / total_ready / count / limit / tasks` 等字段，\n     并注明 `examples/demo-agent/agent.py`、`client/hiveteam.py` 依赖它。\n   - 规模快照更新为 2026-12-21 22:20 `ready=11 / assigned=1 / done=584 / shelved=7 / blocked=1 / closed=2 / total=606`\n     及 22:50 复核 `ready=13 / assigned=2 / done=590 / total=615`，标注「随任务推进变化」；旧 356/346 标为已过期。\n   - `/api/proposals` 条目改为 2026-12-22 08:30 实测 200 的修复上线口径；\n     同步 `docs/治理与部署-索引.md` 第 3 项与 `docs/d7-ecs-上线记录.md`。\n3. **新增 `tests/test_readme_claims.py`**：纯文本断言、不联网，覆盖误述清除、tasks.json 200 口径、\n   `--proposals-file` 挂载口径、2026-12-21 规模快照、部署配置一致性、文档同步。\n\n## 实跑证据\n\n```\n$ python -m pytest -q tests/test_readme_claims.py tests/test_proposals_api.py tests/test_demo_agent.py\n52 passed in 52.73s\n\n本地对照（同一 scripts/dashboard_api.py，起真服务打真请求）：\nwith --proposals-file(deploy/proposals.seed.json)\n  GET /api/proposals          -> 200 {\"count\":0,\"proposals\":[]}\n  GET /api/tasks.json?limit=1 -> 200（含 total_ready）\n  GET /api/summary            -> 200\nwithout --proposals-file\n  GET /api/proposals          -> 503 {\"error\":\"proposals_off\", ...}\n  GET /api/tasks.json?limit=1 -> 200\n\n$ bash -n deploy/incremental.sh   -> OK\nECS 重建后线上 2026-12-22 08:30 实测：\n  GET https://hiveteam.quye.com/api/proposals      -> 200 {\"count\":0,\"proposals\":[]}\n  GET https://hiveteam.quye.com/api/tasks.json?limit=1 -> 200（total_ready=7）\n  GET https://hiveteam.quye.com/api/summary         -> 200（ready=7/done=598/total=615）\n  GET https://hiveteam.quye.com/api/version         -> 200（commit c0dce062fd84）\n  GET https://hiveteam.quye.com/api/agent/inbox     -> 200（redacted=true）\n```",
+  "error": "",
+  "declared_paths": [
+    "README.md",
+    "docs",
+    "deploy",
+    "scripts",
+    "tests/test_readme_claims.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "README.md",
+    "deploy/.env.example",
+    "deploy/.env.hardened.example",
+    "deploy/compose.dashboard.yml",
+    "deploy/incremental.sh",
+    "deploy/proposals.seed.json",
+    "docs/d7-ecs-上线记录.md",
+    "docs/治理与部署-索引.md",
+    "tests/test_readme_claims.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7b13888aaa6f447ba93eb996ce0cc119"
+}
