@@ -1,0 +1,36 @@
+{
+  "task": "T-1212",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1212",
+  "base": "main",
+  "head": "4e03eaf9358213d2cfddce17ff724981eca983d6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T07:07:33+08:00",
+  "finished_at": "2026-12-23T07:09:41+08:00",
+  "duration_s": 128.8,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_cli.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1212 完成摘要\n\n## 做了什么\n- 修正 `src/liang/cli.py` 中 `strategies` 子命令路由：`liang.strategies.registry:cmd_strategies` → `liang.strategies.lifecycle:cmd_strategies`（`cmd_strategies` 实际定义在 lifecycle.py）。\n- T-1210 验收发现 `python -m liang strategies list/show` 报 no attribute cmd_strategies；本卡修复后恢复。\n\n## 跑过的验证\n- `python scripts/verify.py tests/test_cli.py`：4 passed。\n- 手工 `liang --home lt/e2e_home strategies list`：rc=0，输出「[strategies] 注册表为空（尚无策略登记）」；`strategies show nosuch`：rc=1，输出「未找到策略 nosuch」。\n\n## 遗留\n- 无；仅一行路由映射改动，未动其它逻辑。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/cli.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/cli.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ceb1e1f42b72463a870ff6000cb4e83c"
+}
