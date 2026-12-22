@@ -1,0 +1,39 @@
+{
+  "task": "T-1171",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1171",
+  "base": "main",
+  "head": "09b20537c80a90018d8e4bfc7d7d47e0f87c3925",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T16:34:42+08:00",
+  "finished_at": "2026-12-22T16:36:40+08:00",
+  "duration_s": 119.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_app_market.py",
+      "code": 0,
+      "tail": [
+        ".....................                                                    [100%]",
+        "21 passed in 0.55s"
+      ]
+    }
+  ],
+  "summary": "# T-1171 V13/A-2 应用模板市场（发布审批/订阅/实例化）\n\n## 做了什么\n- 新增 `beacon/app_market.py`：模板市场，存储落 `apps/market/<template_id>.json`（显式 UTF-8）。\n  - `publish_template(actor, app_id, market_dir)`：从应用生成市场模板（risk_level/max_permissions/budget_defaults/workflow_ref 逐项继承），需 `approve` 权限；生成后 status=pending。\n  - `approve_template` / `reject_template`：发布审批（需 approve 权限，逐次审计）。\n  - `list_templates(actor, scope)`：跨 org 0 泄漏；同 org 按 team 过滤（admin 可跨团队）。\n  - `subscribe_template(actor, template_id, team, permissions)`：未审批/已驳回模板订阅必拒（403，0 成功）；跨 org/跨团队非 admin 拒；权限封顶走 `app_contract.can_create`；通过后实例化应用（权限/预算/风险/workflow 与模板逐项一致，template_field_diff 为空）。\n  - `rate_template(actor, template_id, score)`：1-5 分评分聚合，跨 org 拒。\n  - 发布/审批/订阅/评分（含拒绝）100% 写审计。\n- 新增 `tests/test_app_market.py`（21 passed）：发布审批、未审批拒、越权订阅拒、实例化字段 diff 为空、跨 org 0 泄漏、评分、反证（拆掉未审批闸门必红）。\n\n## 验证\n- `python -m pytest -q tests/test_app_market.py` → 21 passed\n\n## 没做 / 风险\n- 仅新增 paths 声明内的 `beacon/app_market.py` 与 `tests/test_app_market.py`，未改其他文件。\n- 审批流用 `approve_template`/`reject_template` 显式动作（复用 permissions.can 的 approve 权限），未接控制台端点（留给 A-6/T-1175）。",
+  "error": "",
+  "declared_paths": [
+    "beacon/app_market.py",
+    "tests/test_app_market.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/app_market.py",
+    "tests/test_app_market.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "749b7ce3b9ca455081eececf8c6d0876"
+}
