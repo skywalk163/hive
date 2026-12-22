@@ -1,0 +1,42 @@
+{
+  "task": "T-1202",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1202",
+  "base": "main",
+  "head": "5a8b1612d2f59e2fbb8d9e3ad4921dcb43ac362a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T05:11:30+08:00",
+  "finished_at": "2026-12-23T05:15:50+08:00",
+  "duration_s": 260.9,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_overlay.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-14 多策略叠加、压力测试与容量估算\n- overlay.py：横截面 zscore、等权/ICIR(仅历史已实现IC)合成单一 score、ensemble_backtest（子策略独立回测+短线单独成本后核算为负则关闭+相关性矩阵）、持有期分布报告。\n- stress.py：4 个默认压力区间（未覆盖如实标记）+ stress_report。\n- capacity.py：单票≤5%日成交额容量上限、8万/50万/300万三档冲击成本与建仓天数、capacity_report。\n- tests/test_overlay.py：5 用例通过。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/portfolio/overlay.py",
+    "src/liang/portfolio/stress.py",
+    "src/liang/portfolio/capacity.py",
+    "tests/test_overlay.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/portfolio/capacity.py",
+    "src/liang/portfolio/overlay.py",
+    "src/liang/portfolio/stress.py",
+    "tests/test_overlay.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c6b2f6f12c09458b96ec064ce7fd244f"
+}
