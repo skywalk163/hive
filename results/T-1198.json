@@ -1,0 +1,42 @@
+{
+  "task": "T-1198",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1198",
+  "base": "main",
+  "head": "2ed04739fe04ccf531245653adb4c760923673d2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T04:25:02+08:00",
+  "finished_at": "2026-12-23T04:48:06+08:00",
+  "duration_s": 1384.1,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_factor_eval.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1198 (T-10) 标签、因子评价与 S1/S2 基线\n\n- 新增 `src/liang/factors/labels.py`：forward_return（close[t+h]/close[t]-1，末 h 行 NaN）、benchmark_forward、build_labels（fwd_h 原始 + ex_h 超额：有指数减中证800、无则减全A等权）、labels_long 长表；对齐明确为 T 日收盘因子→T+h 实现。\n- 新增 `src/liang/factors/evaluate.py`：rank_ic（向量化 Spearman）、ic_metrics（ICIR/t/正比例）、ic_decay、quantile_returns（5 档分层）、quantile_turnover、quantile_summary（单调性/多空年化）、evaluate_factor（含成本后头部年化）、evaluate_frame、write_factor_eval_report、full_factor_eval（outputs/factor_eval_{date}.md）。\n- 新增 `src/liang/strategies/baselines.py`：S1 三因子（rev_20 反转 / turnover_mean_20 低换手 / vol_20 低波动）TopK 回测；S2 多因子等权或 ICIR 加权（权重只用已实现 IC，shift(h) 严格无未来函数）；run_s1/run_s2/run_backtest/get_benchmark（中证800 缺失时等权代理）；cmd_backtest_strategy 接入 `liang backtest --strategy s1|s2`。\n- 新增 `tests/test_factor_eval.py`（6 用例）：标签手工核对（含基准超额）、RankIC 与 pandas spearman 一致+完美/反向因子单调性、IC 衰减、full_factor_eval 报告与确定性、S2 未来扰动无泄漏、S1/S2 冒烟+确定性、CLI `backtest --strategy s1 --offline`。\n- 验证：scripts/verify.py tests/test_factor_eval.py 6 passed。\n- 遗留：S2 样本外年化超额 >0 的验收需真实行情数据；本次仅用合成数据验证结构与确定性。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/factors/labels.py",
+    "src/liang/factors/evaluate.py",
+    "src/liang/strategies/baselines.py",
+    "tests/test_factor_eval.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/factors/evaluate.py",
+    "src/liang/factors/labels.py",
+    "src/liang/strategies/baselines.py",
+    "tests/test_factor_eval.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d18d1eda56634864874b129fecd351e5"
+}
