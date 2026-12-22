@@ -1,0 +1,55 @@
+{
+  "task": "T-1177",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1177",
+  "base": "main",
+  "head": "89133e578343f8c194b53527b5b4169cc7da58cd",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T18:30:50+08:00",
+  "finished_at": "2026-12-22T18:52:22+08:00",
+  "duration_s": 1292.2,
+  "verify": [
+    {
+      "cmd": "python -c \"import subprocess,sys; sys.exit(subprocess.call([sys.executable,u'\\u8fd0\\u884c.py',u'\\u63d2\\u4ef6/DSH\\u63d2\\u4ef6\\u6865/\\u6d4b\\u8bd5_DSH\\u63d2\\u4ef6\\u6865.light']))\"",
+      "code": 0,
+      "tail": [
+        "C:\\Users\\skywalk\\AppData\\Local\\Doubao\\User Data\\sandbox_runtime\\bases\\443d029cf52a32ab98529bf54f395ce1\\node\\node.exe",
+        "C:\\Program Files\\nodejs\\node.exe",
+        "C:\\Users\\skywalk\\AppData\\Local\\Doubao\\User Data\\sandbox_runtime\\bases\\443d029cf52a32ab98529bf54f395ce1\\node\\node.exe",
+        "C:\\Program Files\\nodejs\\node.exe",
+        "测试_DSH插件桥 全部通过"
+      ]
+    },
+    {
+      "cmd": "python -c \"import io,json; t=json.load(io.open(u'\\u96c6\\u6210/\\u5de5\\u5177\\u603b\\u8868.json',encoding='utf-8')); k=u'DSH\\u63d2\\u4ef6\\u6865'; assert k in t['plugins'] and t['plugins'][k]['tool_count']==3; s=io.open(u'\\u96c6\\u6210/\\u751f\\u4ea7\\u6302\\u8f7d.light',encoding='utf-8').read(); assert u'DSH\\u63d2\\u4ef6\\u6865.\\u6302\\u8f7d(\\u6ce8\\u518c\\u8868)' in s and u'\\u5bfc\\u5165 DSH\\u63d2\\u4ef6\\u6865' in s\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1177 完成摘要\n\n- 新增 `插件/DSH插件桥/DSH插件桥.light`：配置（DSH_BRIDGE_CONFIG / 持久化根 dsh-bridge.json，缺键回落默认、坏 JSON 不覆盖）、node 绝对路径解析、侧车路径（参数/LIGHTPLUGIN/脚本向上/ cwd 回退）、`探测侧车`、幂等 `合并MCP条目`、`同步核心`、启动自动接线（node 存在 + 配置存在 + enabled!=假 才合并 mcp.json，失败仅警告）、三个工具 `DSH桥状态`/`DSH桥同步`/`DSH桥安装`。\n- 新增 `插件/DSH插件桥/测试_DSH插件桥.light`：覆盖默认 profile、配置读取/损坏保护、合并 MCP 条目（新建/保留其它/同名替换/幂等/坏结构不覆盖）、挂载 3 工具且配置缺失不写 mcp、假 Python 侧车探测/同步/参数校验、状态摘要、配置缺失同步写默认配置、自动接线 enabled=false 不写 / enabled=true 且 node 存在自动写。\n- 新增 `插件/DSH插件桥/说明.md`。\n- 更新 `集成/生产挂载.light`（`导入 DSH插件桥` + `DSH插件桥.挂载(注册表)`），运行 `集成/生成全量挂载.py` 刷新 `集成/工具总表.json`（76 插件、159 工具、冲突 0）与 `集成/全量挂载.light`。\n- 环境适配说明：lightplugin `运行.py` 的旧编译器引导不注入 stdlib_dir，导致 harness `会话持久化根/mcp接线/插件执行` 导入 `文件系统` 失败；故在插件内按其原语义用内置文件函数 + `系统接口` + `外部命令` 本地实现 解析持久化根/取MCP配置路径/安装插件（相同优先级与参数口径），未改 lightharness src 与侧车。\n\n## 验证\n\n`python 运行.py 插件/DSH插件桥/测试_DSH插件桥.light` → `测试_DSH插件桥 全部通过`\n\n静态断言：`DSH插件桥` in 工具总表 plugins, tool_count==3, tools=['DSH桥状态','DSH桥同步','DSH桥安装']；生产挂载含 `导入 DSH插件桥` 与 `DSH插件桥.挂载(注册表)`。",
+  "error": "",
+  "declared_paths": [
+    "插件/DSH插件桥/DSH插件桥.light",
+    "插件/DSH插件桥/测试_DSH插件桥.light",
+    "插件/DSH插件桥/说明.md",
+    "集成/生产挂载.light",
+    "集成/工具总表.json",
+    "集成/全量挂载.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "集成/全量挂载.light",
+    "集成/工具总表.json",
+    "集成/生产挂载.light",
+    "插件/DSH插件桥/DSH插件桥.light",
+    "插件/DSH插件桥/测试_DSH插件桥.light",
+    "插件/DSH插件桥/说明.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1d3df4c697d9429c97a9b52261e576e6"
+}
