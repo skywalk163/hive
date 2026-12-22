@@ -1,0 +1,40 @@
+{
+  "task": "T-1199",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1199",
+  "base": "main",
+  "head": "c514ab7ea3bf329ac88c153303427c443c0b615f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T04:50:56+08:00",
+  "finished_at": "2026-12-23T04:55:31+08:00",
+  "duration_s": 275.6,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_model.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1199 (T-11) LightGBM 横截面排序模型（S3）\n\n- 新增 `src/liang/model/__init__.py`、`src/liang/model/lgbm.py`：\n  - 特征：T-09 全部 18 因子（已定向）+ log_mktcap（20 日均成交额对数代理）+ 可选行业哑变量；标签：未来 5/10 日超额收益横截面 rank（默认）或 zscore（尾部 h 行为 NaN，不可得）。\n  - walk-forward：每 step（默认 60）交易日重训；训练窗口 750 日（≥3 年）；验证窗口=训练集末尾 step 日（early stopping）；预测窗口=之后 step 日；训练样本只到 R-h（标签已实现），FeatureScaler 均值/方差只用训练集。\n  - 超参默认值（num_leaves=31, lr=0.05, n_estimators=300, min_child_samples=200, subsample=0.8, colsample_bytree=0.7）在 lgbm.DEFAULT_PARAMS（configs/model_lgbm.yaml 不在本卡 paths，未写文件）。\n  - 输出 outputs/pred/{date}.parquet 与 outputs/pred/pred_all.parquet（date, code, score）；load_predictions/make_lgbm_score_fn；`liang train [--quick]`、`liang backtest --strategy lgbm` 已接回测引擎（baselines.cmd_backtest_strategy 分派到 cmd_backtest_lgbm）。\n- 新增 `tests/test_model.py`（6 用例）：特征/标签形状与缺失率、scaler 只用训练集统计量、未来扰动下过去预测不变（无泄漏）、预测确定性/覆盖窗口、落盘读取与 score_fn、cmd_train+cmd_backtest_lgbm 冒烟。\n- 验证：scripts/verify.py tests/test_model.py 6 passed。\n- 遗留：S3 样本外超额 > S2 且 > 5% 需真实行情验收；合成数据仅验证流程与无泄漏。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/model/__init__.py",
+    "src/liang/model/lgbm.py",
+    "tests/test_model.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/model/__init__.py",
+    "src/liang/model/lgbm.py",
+    "tests/test_model.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "84f59e4c051c47dc9161a6f1bd0a5fa3"
+}
