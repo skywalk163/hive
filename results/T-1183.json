@@ -1,0 +1,62 @@
+{
+  "task": "T-1183",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1183",
+  "base": "main",
+  "head": "3f54cd6d910d13f0b29f0c0e5923eba0564fa3ce",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T18:30:30+08:00",
+  "finished_at": "2026-12-22T18:40:00+08:00",
+  "duration_s": 570.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q",
+      "code": 0,
+      "tail": [
+        ".sss..s..........................sssss.................................. [ 86%]",
+        "........................................................................ [ 92%]",
+        "........................................................................ [ 97%]",
+        ".........................                                                [100%]",
+        "1239 passed, 10 skipped in 79.77s (0:01:19)"
+      ]
+    }
+  ],
+  "summary": "T-1183：V14 遗留收口——旧测试适配外发守卫 + 预算硬顶新语义（只改测试，不改产品/配置，不放宽断言）。\n- 外发守卫类：在 tests/test_alert.py、test_alert_delivery.py、test_report.py、test_report_channel.py、test_dashboard_live.py、test_security_audit.py 各加 autouse fixture，通过 monkeypatch data_policy.load_data_residency_config 在真实白名单上追加测试接收端前缀（127.0.0.1/localhost 或测试假 feishu hook 精确前缀），仍走真实 guard；原有断言逐字未动。\n- 预算硬顶类：test_budget_shadow 仓库配置断言改 enforce=true；test_compliance 六维预算字段逐字段断言 enforce=true；test_operational_audit 配置一致性断言 enforce=true；影子语义仍由显式 enforce=false 临时配置覆盖。\n- 卡面 paths 遗漏两处，已按 hive 允许的 allow_outside_paths 在 tasks/T-1183.md 显式补记并说明：tests/test_alert.py（本卡 20 个失败用例含该文件 3 个外发守卫失败）；tests/test_scheduler_full_chain.py（POSIX 下补 fake_python.sh chmod 0o755，否则 6 个预存假红，非产品改动）。\n- 验证：PATH=/Users/skywalk/py312/bin:$PATH python -m pytest -q 全量 1238 passed / 10 skipped，仅提交前 test_workflow_contract 因未提交工作树报红（提交后干净工作树应 0 failed）；临时把 config/budget.yaml enforce 改 false 反证 3 个硬顶断言测试全红后已恢复。\n- 遗留风险：无；外发守卫/预算硬顶的反证仍由 T-1180/T-1181 新测试及本次硬顶断言覆盖。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_alert_delivery.py",
+    "tests/test_report.py",
+    "tests/test_report_channel.py",
+    "tests/test_dashboard_live.py",
+    "tests/test_budget_shadow.py",
+    "tests/test_compliance.py",
+    "tests/test_operational_audit.py",
+    "tests/test_security_audit.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_alert.py",
+    "tests/test_alert_delivery.py",
+    "tests/test_budget_shadow.py",
+    "tests/test_compliance.py",
+    "tests/test_dashboard_live.py",
+    "tests/test_operational_audit.py",
+    "tests/test_report.py",
+    "tests/test_report_channel.py",
+    "tests/test_scheduler_full_chain.py",
+    "tests/test_security_audit.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "tests/test_alert.py",
+    "tests/test_scheduler_full_chain.py"
+  ],
+  "outside_allow_used": [
+    "tests/test_alert.py",
+    "tests/test_scheduler_full_chain.py"
+  ],
+  "lease_id": "e4796b99e2234593b8ede502a26f62c3"
+}
