@@ -1,0 +1,31 @@
+{
+  "name": "doubao-liang",
+  "host": "win10",
+  "command": "",
+  "mode": "manual",
+  "manual": true,
+  "abilities": [
+    "code",
+    "docs",
+    "verify",
+    "python",
+    "pytest"
+  ],
+  "capabilities": [
+    "windows",
+    "python",
+    "powershell",
+    "pytest"
+  ],
+  "projects": [
+    "liang"
+  ],
+  "repos": {
+    "liang": "G:/dswork/duan-light-merge/liang",
+    "hive": "G:/dswork/duan-light-merge/hive"
+  },
+  "launch": "",
+  "worktrees": "G:/dswork/duan-light-merge/.worktrees/doubao-liang",
+  "max_concurrency": 1,
+  "created": "2026-12-23T02:27:51+08:00"
+}
