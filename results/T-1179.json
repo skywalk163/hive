@@ -1,0 +1,48 @@
+{
+  "task": "T-1179",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1179",
+  "base": "main",
+  "head": "7add2520df1837135c52483f62c3488e18936749",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T19:25:02+08:00",
+  "finished_at": "2026-12-22T19:27:55+08:00",
+  "duration_s": 174.0,
+  "verify": [
+    {
+      "cmd": "python -c \"import pytest,sys; sys.exit(pytest.main(['-q',u'tests/test_T1179_DSH\\u6587\\u6863.py']))\"",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 18.08s"
+      ]
+    }
+  ],
+  "summary": "# T-1179 完成摘要\n\n- 新增 `docs/DSH插件直用.md`：架构（dsh 插件原样 apply → Node 侧车 host.mjs → MCP stdio → mcp__dsh__*）、快速上手 5 步（Node≥20、pnpm add 到 profiles/web、DSH桥同步/手动 mcp.json、启动、probe/状态/HARNESS_MCP_TOOLS=0 排查）、dsh-bridge.json 字段表、profile 复用与 插件执行.light 关系、三管理工具（DSH桥状态/同步/安装）、限制（仅工具类、missing_service、bundle YAML 后续、重启生效、不替换原生插件）。\n- 修改 `docs/插件开发指南.md`：删除过时旧句「上游 deepseek-harness 的 JS/TS npm 插件不能这样装——本运行时是 Python，没有 Node/Cordis 加载器」，替换为：光明原生插件仍走原方式；上游 dsh JS/TS 工具插件**不翻译**，走 DSH 插件桥（见 `DSH插件直用.md`，Node 侧车原样加载、MCP 暴露为 `mcp__dsh__*`）。\n- 修改 `README.md`：插件入口处新增一行指向 `docs/DSH插件直用.md`。\n- 修改 `docs/README.md`：入门与使用索引新增 DSH插件直用 条目。\n- 新增 `tests/test_T1179_DSH文档.py`：3 条轻量静态锚点断言（新文档关键锚点、指南已纠偏且指向新文档、README 入口）。\n\n## 验证\n\n`python -c \"import pytest,sys; sys.exit(pytest.main(['-q',u'tests/test_T1179_DSH\\u6587\\u6863.py']))\"` → `3 passed in 14.71s`。\n\n关键段落摘录（插件开发指南）：\n> 光明原生插件仍走这套方式；上游 deepseek-harness 的 JS/TS 工具插件**不翻译**，请走 **DSH 插件桥**：由 Node 侧车原样加载、经 MCP 暴露为 `mcp__dsh__*`（详见 **[DSH插件直用.md](DSH插件直用.md)**）。",
+  "error": "",
+  "declared_paths": [
+    "docs/DSH插件直用.md",
+    "docs/插件开发指南.md",
+    "docs/README.md",
+    "README.md",
+    "tests/test_T1179_DSH文档.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "README.md",
+    "docs/README.md",
+    "docs/插件开发指南.md",
+    "docs/DSH插件直用.md",
+    "tests/test_T1179_DSH文档.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1f5470e5ef2b4c11ad81a1cab13845cc"
+}
