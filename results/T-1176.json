@@ -1,0 +1,67 @@
+{
+  "task": "T-1176",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1176",
+  "base": "main",
+  "head": "c3051ab9231491357943764ac5a16567a7b21fc2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T18:24:30+08:00",
+  "finished_at": "2026-12-22T18:30:17+08:00",
+  "duration_s": 347.6,
+  "verify": [
+    {
+      "cmd": "python -c \"import subprocess,sys; sys.exit(subprocess.call(['node','--test',u'\\u63d2\\u4ef6/DSH\\u63d2\\u4ef6\\u6865/sidecar/tests/']))\"",
+      "code": 0,
+      "tail": [
+        "# fail 0",
+        "# cancelled 0",
+        "# skipped 0",
+        "# todo 0",
+        "# duration_ms 2370.5398"
+      ]
+    }
+  ],
+  "summary": "# T-1176 完成汇报\n\n- 新增 `插件/DSH插件桥/sidecar/`：`host.mjs`（`probe`/`serve` 入口）、`compat.mjs`（最小 Cordis 兼容 ctx + 插件发现/加载）、`package.json`（零第三方依赖，ESM）。\n- `probe`：读 profile 的 `package.json` dependencies（排序）或 `--plugins`，跳过 `--disabled` 与 `cordis.patch.json` 的 `disabled:true`；支持 exports/module/main/index.js 与 CJS default、四种模块形态、`inject` 数组/对象、`provide/get` 服务、配置注入；stdout 仅单个 JSON，profile 不存在退出码 1。\n- `serve`：加载插件前把 console.log/info/debug 重定向到 stderr；MCP stdio 逐行 JSON-RPC 2.0（initialize/initialized/ping/tools/list/tools/call，未知方法 -32601、非法 JSON -32700）；`tools/call` 支持 output.render 规整、timeoutMs abort、unknown tool/抛错均返回 isError；EOF 逆序执行 effect 清理后退出 0。\n- 夹具 10 个：`dsh-text-stats`、`dsh-noisy`、`dsh-needs-llm`、`dsh-crashy`、`dsh-define-tool`（+本地 stub `@deepseek-ai/dsh-tools`）、`dsh-config`、`dsh-effect`、`dsh-needs-greeter`、`dsh-zdup`、`dsh-slow`。\n- Node 版本：`v22.23.2`；`node --test 插件/DSH插件桥/sidecar/tests/`：**tests 5 / pass 5 / fail 0**（0 skipped）。\n- 备注：本机 Node 不把目录参数当目录发现，`tests/` 加了 `package.json`+`index.mjs` 目录入口，使任务卡原命令可直接跑通；`node --test 插件/DSH插件桥/sidecar/tests/sidecar.test.mjs` 同样 5/5 通过。\n- 真实 `host.mjs probe` stdout（stderr 的 `[dsh:dsh-text-stats] ...` 不进 stdout）：\n  `{\"ok\":true,\"protocol\":1,\"profile\":\"G:\\\\tmp\\\\t1176_probe_demo\",\"plugins\":[{\"name\":\"dsh-text-stats\",\"version\":\"0.1.0\",\"status\":\"loaded\",\"reason\":\"\",\"tools\":[\"text_stats\"]}],\"tools\":[{\"name\":\"text_stats\",\"description\":\"Compute character, word and token statistics for a text.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\",\"description\":\"Input text; must be non-empty.\"},\"charsPerToken\":{\"type\":\"number\",\"description\":\"Characters per token; must be a positive finite number. Default 4.\"}},\"required\":[\"text\"],\"additionalProperties\":false},\"plugin\":\"dsh-text-stats\"}],\"errors\":[]}`\n- 遗留风险：不解析 `cordis.patch.yml`/bundle 展开（卡面约定列为后续项）；真实 dsh 插件的 TS 需已编译/Node 可导入的 JS 入口。",
+  "error": "",
+  "declared_paths": [
+    "插件/DSH插件桥/sidecar"
+  ],
+  "skills": [],
+  "changed_files": [
+    "插件/DSH插件桥/sidecar/compat.mjs",
+    "插件/DSH插件桥/sidecar/host.mjs",
+    "插件/DSH插件桥/sidecar/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-config/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-config/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-crashy/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-crashy/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-define-tool/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-define-tool/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-effect/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-effect/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-needs-greeter/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-needs-greeter/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-needs-llm/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-needs-llm/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-noisy/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-noisy/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-slow/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-slow/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-text-stats/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-text-stats/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-zdup/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/plugins/dsh-zdup/package.json",
+    "插件/DSH插件桥/sidecar/tests/fixtures/stub-packages/dsh-tools/index.js",
+    "插件/DSH插件桥/sidecar/tests/fixtures/stub-packages/dsh-tools/package.json",
+    "插件/DSH插件桥/sidecar/tests/index.mjs",
+    "插件/DSH插件桥/sidecar/tests/package.json",
+    "插件/DSH插件桥/sidecar/tests/sidecar.test.mjs"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1e8a285d84124851b23ee23698356d2f"
+}
