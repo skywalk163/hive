@@ -1,0 +1,54 @@
+{
+  "task": "T-1158",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1158",
+  "base": "main",
+  "head": "99e3603cc926b8ffe98d5e1d845acbacecc0841c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T09:31:10+08:00",
+  "finished_at": "2026-12-22T09:34:03+08:00",
+  "duration_s": 173.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_release_version.py tests/test_control_docs.py tests/test_compat.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 55%]",
+        "..........................................................               [100%]",
+        "130 passed in 80.50s (0:01:20)"
+      ]
+    },
+    {
+      "cmd": "python -c \"import sys; sys.path.insert(0,'.'); import hive; sys.exit(0 if hive.VERSION=='0.17.00' else 1)\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1158 · 发布 0.17.00 收口\n\n## 做了什么\n\n- **CHANGELOG.md**：顶部两段「未发布 — 2026-12-15（T-0890）」与「未发布 — 2026-12-11（T-0767 ~ T-0770）」\n  归集为 `## 0.17.00 — 2026-12-21（T-0817、T-0890、T-1060 ~ T-1068）`，按\n  `Added / Changed / Fixed / Docs` 分组；保留原 T-0890 的实测块与 T-0797/`prune --coord`/\n  文档 (T-0767/0768/0770) 内容，补齐 0.16.11 之后已合入 main 的变更：\n  T-0817 辩论卡型（92525073）、T-0821 技能命令（808acafc）、T-0798/0799/0800 纯本地同步与\n  看板事件驱动刷新、T-0739 status 13→6 子进程、T-0801 verify 校验、T-0802 依赖闸门、\n  T-0803 needs 校验、5cf835c0 看板 priority 兜底、c28ae810 TUI 异常列收口、\n  5bbaf8e5 ReadCache 周期可配，以及 T-1060~T-1063（卡 T-1065~T-1068）四项性能收口。\n  数字全部取自已核实 commit / result summary，未编造。\n- **hive.py**：`VERSION` `0.16.11` → `0.17.00`；`hive_cluster.CLUSTER_VERSION` 自动探测，验证跟随。\n- **release.json**：`version: 0.17.00`；`commit` 填发布前 HEAD `b740d4063b1da35dc0ae8820f3c81a6975b21358`\n  （口径同历次 release.json：记录发布前 `origin/main` 的 HEAD，本次发布提交本身不写进 commit）；\n  `published_at: 2026-12-21T23:50:04+08:00`、`published_by: fb98`、`notes` 一行摘要；\n  `debate_min_version` 保留 `0.16.11` 未降。\n- **docs/使用指南.md**：§9 命令速查追加 0.17.00 新命令；新增 §12「0.17.00 变更摘要」（只写已验证的真实能力）。\n- **README.md**：§3 补 `--paths-from-commit/--paths-from-diff`、`skill`/`whoami --skills`、声誉影子只读日志、\n  verify/needs/依赖闸门说明与辩论文档链接；§12 文档索引补 `辩论卡型与轮次调度.md`、`技能匹配.md`。\n- **docs/操作手册.md**：§3 新增 `3.0 0.17.00 新增命令与开关`（paths 反推、技能、辩论、声誉影子、\n  纯本地同步/缓存/看板 db 开关，及 `task new`/`claim` 新校验口径）。\n- **tests/test_release_version.py**（新增）：断言 VERSION 与 CHANGELOG 最新正式版本一致、\n  release.json.version 一致且字段完整、最新段含 T-0890/T-1060/T-1063/T-0817 与四分组、\n  `parse_version(\"0.17.00\")` 可解析且 `compare_versions(\"0.17.00\",\"0.16.11\") == 1`、\n  `hive_cluster.CLUSTER_VERSION == hive.VERSION`。\n\n## 验证\n\n- `python hive.py --version` → `0.17.00`\n- `python -c \"import sys; sys.path.insert(0,'.'); import hive; sys.exit(0 if hive.VERSION=='0.17.00' else 1)\"` → rc=0\n- `python -m pytest -q tests/test_release_version.py` → 5 passed\n- `python -m pytest -q tests/test_control_docs.py` → 12 passed\n- `python -m pytest -q tests/test_docs.py tests/test_docs_handbook.py tests/test_T0608_docs.py` → 33 passed\n- `python -m pytest -q tests/test_compat.py` → 112 passed, 1 skipped\n- verify 全量 `python -m pytest -q tests/test_release_version.py tests/test_control_docs.py tests/test_compat.py tests/test_core.py` → **198 passed, 1 skipped in 4745.79s**（rc=0）\n- `python -m pytest -q tests/test_release_version.py tests/test_control_docs.py` → 17 passed\n\n## 遗留 / 已知风险\n\n- `tests/test_version_consistency.py::test_pyproject_version_matches_hive_py` 仍红：`pyproject.toml`\n  为 `0.16.10`（基线即与 hive.py 0.16.11 不一致），`pyproject.toml` 不在本卡 paths，未改。\n- 不改任何 mock/断言、不删旧 CHANGELOG 段落、不升级 `debate_min_version`、未动 tasks/ 与集群状态文件。\n- 行尾检查：改动文件均为 LF。\n\n---\n\n## 重提说明（2026-12-22）\n- 原结果因 verify 含 tests/test_core.py 实测 79 分钟、超过单条 1800s 上限被判 failed（代码本身 198 passed / 1 skipped）。\n- 卡面 verify 已精简为 tests/test_release_version.py + tests/test_control_docs.py + tests/test_compat.py；本人在 win10 复跑：17 passed + 113 passed 全绿，无代码改动。",
+  "error": "",
+  "declared_paths": [
+    "CHANGELOG.md",
+    "hive.py",
+    "release.json",
+    "README.md",
+    "docs",
+    "tests/test_release_version.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "README.md",
+    "docs/使用指南.md",
+    "docs/操作手册.md",
+    "hive.py",
+    "release.json",
+    "tests/test_release_version.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "17ab6030967344c8bfd7af2b0f34174c"
+}
