@@ -1,0 +1,42 @@
+{
+  "task": "T-1197",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1197",
+  "base": "main",
+  "head": "1e2c8c6a2de754869ab4bbca57ac7baf456679d9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T04:16:12+08:00",
+  "finished_at": "2026-12-23T04:21:48+08:00",
+  "duration_s": 336.9,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_factors.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1197 (T-09) 因子表达式引擎与因子库 v0\n\n- 新增 `src/liang/factors/expr.py`：AST 白名单表达式引擎（不用 eval），支持字段 open/high/low/close/pre_close/volume/amount/turnover/adj_factor、+ - * / **、比较运算，函数 rank/zscore/winsor(MAD 3×)/demean/neutralize/ts_mean/ts_sum/ts_std/ts_min/ts_max/ts_rank/delay/delta/pct/corr/cov/rsi/abs/log/sqrt/sign/clip/where；expr_fields 校验依赖字段；未知函数/字段/危险语法一律 ExprError。\n- 新增 `src/liang/factors/library.py`：18 个量价因子（rev_20, mom_60, mom_120, vol_20, turnover_mean_20, turnover_chg_5_20, pv_corr_20, log_amount_20, amihud_20, shadow_ratio_20, intraday_ret_20, overnight_ret_20, rsi_14, boll_pos_20, aap_20, alpha006, alpha012, alpha033），每个带 direction/group/expr/description；`factor_dict()` 输出因子字典；`compute_frame` 输出 date×code×factor 长表（orient=True 已按 direction 定向）；落盘 `data/factors/factors_{date}.parquet`（按 date+code 去重增量合并，`--all` 另写 factors_all.parquet）；CLI `liang factor run [--all] [--offline]`。\n- 新增 `tests/test_factors.py`（9 用例）：表达式算子/横截面算子/非法表达式拒绝、未来行情随机扰动下过去因子值不变（无未来函数）、因子数≥15 与字典完整性、全库缺失率<5% 且无 inf、随机 3 因子在 10 只票上按独立公式手工核对、落盘/幂等/增量、CLI `factor run --offline`。\n- 验证：`scripts/verify.py tests/test_factors.py` 9 passed。\n- 遗留：全市场真实数据单日耗时待真实数据到位后复测（合成 24×320 秒级完成）。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/factors/__init__.py",
+    "src/liang/factors/expr.py",
+    "src/liang/factors/library.py",
+    "tests/test_factors.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/factors/__init__.py",
+    "src/liang/factors/expr.py",
+    "src/liang/factors/library.py",
+    "tests/test_factors.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e51331e04d534a0caf19184eb2ff1a0b"
+}
