@@ -1,0 +1,42 @@
+{
+  "task": "T-1205",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1205",
+  "base": "main",
+  "head": "b7667afa8a2a944786313bf09623d7fef62cb77e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T05:29:28+08:00",
+  "finished_at": "2026-12-23T05:32:46+08:00",
+  "duration_s": 198.8,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_regime.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-19 市场状态识别与策略×状态绩效矩阵\n- detector.py：trend(bull/bear/range)/vol_state(low/mid/high)/style(large/small/balanced)/breadth(warm/cold) 规则识别 + 各组件独立滞回确认(默认连续5日)+切换事件；因果滚动；save_regime 落 data/regime。\n- matrix.py：strategy_regime_matrix（按策略×状态统计年化超额/回撤/胜率/天数，<60日标记 insufficient）、regime_multiplier/dynamic_weights（匹配1.0、不匹配0.5、样本不足不惩罚、总仓位上限）、adaptive_backtest（状态自适应 vs 静态对比，权重仅用历史数据，可复现）。\n- tests/test_regime.py：7 用例通过。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/regime/__init__.py",
+    "src/liang/regime/detector.py",
+    "src/liang/regime/matrix.py",
+    "tests/test_regime.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/regime/__init__.py",
+    "src/liang/regime/detector.py",
+    "src/liang/regime/matrix.py",
+    "tests/test_regime.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "24aae76e49b54081ae3ab1cb290f69d0"
+}
