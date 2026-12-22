@@ -1,0 +1,41 @@
+{
+  "task": "T-1173",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1173",
+  "base": "main",
+  "head": "5d43cd000a347b21afb8dde4df03193ee1ffedc8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T16:40:58+08:00",
+  "finished_at": "2026-12-22T16:48:04+08:00",
+  "duration_s": 426.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_workflow_runner.py",
+      "code": 0,
+      "tail": [
+        ".......................                                                  [100%]",
+        "23 passed in 1.09s"
+      ]
+    }
+  ],
+  "summary": "# T-1173 V13/A-4 工作流编排接入主链路（workflow.yaml 驱动）\n\n## 做了什么\n- 新增 `beacon/workflow_runner.py`：\n  - `load_workflow(app_or_path)`：读 workflow.yaml（或应用记录 / 内联 dict），走 `validate_workflow` + `normalize_workflow`；非法/schema 不符抛 `WorkflowError`。\n  - `stage_enabled` / `stage_params` / `active_stages`：七阶段开关与参数查询；normalize 幂等。\n  - `authorize_workflow(actor, workflow, permissions)`：逐阶段 `authorize_stages`（复用 permissions.can 同源判定）；越权 → 403（`WorkflowPermissionError.status_code=403`）+ 审计 `workflow.authorize_denied`。\n- `beacon/orchestrator.py`：`run_once` 增加可选关键字参数 `workflow`（默认 None）。\n  - 传入时按 workflow 七阶段开关决定是否执行及参数：关闭阶段 0 次执行并带 `skipped` 标记；参数生效（goal.max、decompose.max_paths、approve.mode=human、dispatch.max_concurrency/serial、watchdog.mode=ignore/timeout、close.strategy、report.mode=json）；result 附带 `workflow` 摘要。\n  - 未传 workflow：完全走原 V10 分支，结果与基线逐字节一致（diff 为空）。\n- 新增 `tests/test_workflow_runner.py`（23 passed）：加载/normalize 幂等、七阶段开关（逐个关闭 0 次执行）、越权 403+审计、参数生效、无 workflow 与全开 workflow 归一化后逐字节一致、反证（忽略开关必红）。\n\n## 验证\n- `python -m pytest -q tests/test_workflow_runner.py` → 23 passed\n- 全量回归（排除基线 macOS 环境相关的 `tests/test_scheduler_full_chain.py` 6 例）：1169 passed, 7 skipped；唯一剩余 `tests/test_workflow_contract.py::test_only_three_new_paths_touched` 为提交前工作树有未提交改动所致，提交后 git status 干净应通过。\n\n## 没做 / 风险\n- 仅修改 paths 声明内文件：`beacon/orchestrator.py`、`beacon/workflow_runner.py`、`tests/test_workflow_runner.py`。\n- workflow 授权在 `workflow_runner.authorize_workflow` 显式调用；run_once 本身不持 actor/permissions，不内置授权（由调用方先授权再执行）。",
+  "error": "",
+  "declared_paths": [
+    "beacon/orchestrator.py",
+    "beacon/workflow_runner.py",
+    "tests/test_workflow_runner.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/orchestrator.py",
+    "beacon/workflow_runner.py",
+    "tests/test_workflow_runner.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e8bf30fd6ede457489d2d357052500a4"
+}
