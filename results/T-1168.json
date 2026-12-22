@@ -1,0 +1,46 @@
+{
+  "task": "T-1168",
+  "agent": "deepseek-harness",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1168",
+  "base": "main",
+  "head": "851471fd4d83018c5667a1adcdaf3be98385110f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T18:32:23+08:00",
+  "finished_at": "2026-12-22T18:43:39+08:00",
+  "duration_s": 676.7,
+  "verify": [
+    {
+      "cmd": "python -c \"import subprocess,sys; p='examples/packages/网络请求/主.light'; r=subprocess.run([sys.executable,'-m','cli.light_unified','compile',p,'-o','/tmp/_v_p_T1168.py'],cwd='.',capture_output=True,text=True); assert r.returncode==0, r.stderr; r2=subprocess.run([sys.executable,'/tmp/_v_p_T1168.py'],capture_output=True,text=True); assert r2.returncode==0, r2.stderr; t=open('tests/e2e/test_L3_domain_e2e.py',encoding='utf-8').read(); assert 'self.assertIn(\\\"真\\\", output)' in t and 'self.assertIn(\\\"假\\\", output)' in t, '邮箱断言未对齐真/假'; print('light CI fix OK')\"",
+      "code": 0,
+      "tail": [
+        "light CI fix OK"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/e2e/test_L3_domain_e2e.py -k test_email_validation",
+      "code": 0,
+      "tail": [
+        "============================= slowest 15 durations =============================",
+        "7.49s call     tests/e2e/test_L3_domain_e2e.py::TestL3_Regex_E2E::test_email_validation",
+        "",
+        "(2 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "1 passed in 47.19s"
+      ]
+    }
+  ],
+  "summary": "T-1168 收口：修复代码已随 4 个 hive(T-1168) 提交合入 light main（基线 8a9d9e471 → HEAD 851471fd4），本次不重复改代码，仅补 task/T-1168 分支与验收结果。\n\n提交清单：\n- 7af488f44 网络请求.py 补 响应文本/响应成功/响应状态码/获取响应头 四个导出（兼容 .light 字典与 .py 类），test_L3_domain_e2e.py::test_email_validation 断言对齐语言输出 真/假（卡面两个 paths）\n- e2e99b746 收紧 3 处零信号 `is not None` 断言为复合断言（断言质量门禁）\n- 98a2ca05b 原生腿能力清单新鲜度门禁 --check 剥离 baseline_commit/snapshot_date 元数据\n- 851471fd4 覆盖率命令移除已删除的 test_lexer.py/test_parser.py 引用\n\n验证：\n- 卡面 verify（源码四访问器 + 真/假断言）通过：light CI fix OK\n- 原 Git 卡面 verify（compile examples/packages/网络请求/主.light + 独立运行产物）通过\n- pytest -q tests/e2e/test_L3_domain_e2e.py -k test_email_validation：1 passed\n- 回归闸门已转绿；遗留覆盖率缺口（src/lexer.py 等 <70%）为长期存量，需独立补测任务，非本卡门禁误判。\n\n分支 task/T-1168 指向 main HEAD 851471fd4，land 时将走「代码已在 main，补 close」分支。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/网络请求.py",
+    "tests/e2e/test_L3_domain_e2e.py"
+  ],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e0832ec3e1604824bf95c97386f2f33e"
+}
