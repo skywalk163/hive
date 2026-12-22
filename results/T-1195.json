@@ -1,0 +1,40 @@
+{
+  "task": "T-1195",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1195",
+  "base": "main",
+  "head": "d723a89c3f0cee360bf9bd02ae7b5f87674eebc4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T03:20:19+08:00",
+  "finished_at": "2026-12-23T03:22:52+08:00",
+  "duration_s": 153.9,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_metrics.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1195 完成摘要\n- 新增 src/liang/backtest/metrics.py：年化/总收益/最大回撤/夏普/索提诺/卡玛/波动/胜率/换手、持有期分布（1日/2-5/6-20/>20 + 分 holding_type）、分 holding_type 表现（short 独立）、核心/补充池拆解、IC/RankIC/ICIR/t 统计、月度收益、容量估算、summary_metrics。\n- 新增 src/liang/backtest/report.py：自包含 HTML 报告（内联 SVG 净值曲线 vs 中证800、核心指标、持有期分布、分子策略表、核心/补充拆解、月度收益、extras），默认 outputs/reports/backtest_{strategy}_{date}.html。\n- tests/test_metrics.py：7 passed。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/backtest/metrics.py",
+    "src/liang/backtest/report.py",
+    "tests/test_metrics.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/backtest/metrics.py",
+    "src/liang/backtest/report.py",
+    "tests/test_metrics.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "645c9586f66444ea9003ba933b3c9756"
+}
