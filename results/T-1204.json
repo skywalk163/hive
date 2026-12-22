@@ -1,0 +1,42 @@
+{
+  "task": "T-1204",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1204",
+  "base": "main",
+  "head": "f642273b6c8f7fd572e0184f892054ce4f2c6115",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T05:24:30+08:00",
+  "finished_at": "2026-12-23T05:26:44+08:00",
+  "duration_s": 134.8,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_registry.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-18 策略注册表与生命周期\n- registry.py：DuckDB strategy_registry(16 字段)+strategy_events；register/get/list/count/update/log_event/events、CLI cmd_strategies list/show。\n- lifecycle.py：candidate→backtest_pass→paper→online→warning→retired，retired→candidate 复活；晋级门槛（观察≥20日、压力通过、相关性<0.7、在线≤10）；衰减/退役/恢复/回撤超限规则、常青型季度检视、evaluate_all 体检、compute_metrics_from_series。\n- tests/test_registry.py：7 用例通过。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/strategies/__init__.py",
+    "src/liang/strategies/registry.py",
+    "src/liang/strategies/lifecycle.py",
+    "tests/test_registry.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/strategies/__init__.py",
+    "src/liang/strategies/lifecycle.py",
+    "src/liang/strategies/registry.py",
+    "tests/test_registry.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d097f8e69b24431d9f3db49b1a1d3ae5"
+}
