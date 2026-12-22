@@ -1,0 +1,50 @@
+{
+  "task": "T-1162",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1162",
+  "base": "main",
+  "head": "769978c01a3177014fced32bf8558dc941fc4eb4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T09:07:54+08:00",
+  "finished_at": "2026-12-22T09:08:28+08:00",
+  "duration_s": 34.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_mock_llm.py tests/test_mock_model_settings.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......................                                                   [100%]",
+        "22 passed in 4.58s"
+      ]
+    }
+  ],
+  "summary": "T-1162：lightharness 本地模拟大模型 —— 不消耗真实 token 的 UI / 任务交互测试。\n\n- scripts/模拟大模型.py：新增纯标准库单文件模拟 OpenAI 服务。仅允许回环 host（127.0.0.1/localhost/::1，非回环拒绝并以非 0 退出）；`--port 0` 时 stdout 首行打印 `MOCK_LLM_LISTENING http://127.0.0.1:<实际端口>`；提供 GET /healthz、POST /chat/completions 与 /v1/chat/completions（JSON + SSE，SSE 首帧 role delta、内容分块、末帧带 finish_reason 与 usage、以 [DONE] 结束）；五个模型场景 mock-chat / mock-long（约 1950 字，含标题/列表/表格/缩进代码块，max_tokens 截断时 finish_reason=length）/ mock-tool（首轮读文件 tool_calls，role=tool 二轮总结；tools 缺「读文件」时降级文本）/ mock-slow（分块间按 --delay-ms 休眠）/ mock-error（--error-status 401/429/500，默认 429 带 Retry-After，不返回 SSE）；不访问外网、不读取/打印/落盘真实密钥，日志只打请求行/模型名/状态码。\n- webui/settings.js + webui/settings.css：在 `details.settings-provider-add` 顶部新增「使用本地模拟模型（不消耗 token）」按钮与提示行（先运行 `python scripts/模拟大模型.py`；全程仅本机回环、不调用真实模型、不消耗真实 token）；点击仅预填表单（route=mock-local、显示名、api=openai-completions、baseURL=http://127.0.0.1:18099、模型列表五个 id、占位 apiKey=mock-key 走瞬态槽与密码框 DOM，不进视图状态、不写渲染 HTML），不自动保存；新增「模型列表」输入框（留空时保持原发现勾选流程不变），用户点原有「添加」仍走既有的 POST /api/settings/providers 保存链路，不新增后端接口；导出纯函数 模拟模型预设 / 解析模型列表 供 node 判据驱动。\n- docs/模拟大模型.md：启动参数、端点、模型场景表、设置页一键预填/保存/选模型步骤、curl 非流式与 SSE 示例、healthz 检查、常见问题（端口占用、429/401、停在工具调用轮、max_tokens 截断），以及与 src/mock大模型服务器.light、src/大模型回放.light、hiveteam examples/demo-agent 的区别说明（仅本机开发/测试）。\n- tests/test_mock_llm.py + tests/test_mock_model_settings.py：真子进程 + 真 HTTP 覆盖 healthz、mock-chat 非流式/流式、mock-long 标记与截断、mock-tool 两轮/降级/流式帧、mock-error 429/500/401、非回环拒绝、静态仅标准库/无外网 URL/不读环境变量/日志不含鉴权原值；设置页静态契约（入口、提示、预设值、只预填不保存、既有保存链路、无外部脚本/CDN）与反跑、node 纯断言。\n\n验证：\n- `python -m pytest -q tests/test_mock_llm.py tests/test_mock_model_settings.py` → 22 passed。\n- 相关既有静态判据（T-0638/T-0645/T-0875/T-0878 静态/node/反跑）→ 37 passed（含新测试）。\n- 手工 E2E 冒烟（临时脚本，不入库）：真起 examples/运行Web服务器.light + 本模拟服务，POST /api/settings/providers 200、GET 目录出现 mock-local、/v1/chat/completions 流式正常引用用户文本并产出真实 usage/统计；落盘 providers.json 仅含凭据引用，明文占位 key 只进既有 provider-keys.json。\n遗留：无。",
+  "error": "",
+  "declared_paths": [
+    "scripts/模拟大模型.py",
+    "docs/模拟大模型.md",
+    "webui/settings.js",
+    "webui/settings.css",
+    "tests/test_mock_llm.py",
+    "tests/test_mock_model_settings.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/模拟大模型.md",
+    "scripts/模拟大模型.py",
+    "tests/test_mock_llm.py",
+    "tests/test_mock_model_settings.py",
+    "webui/settings.css",
+    "webui/settings.js"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "038f7c3fa8264c54a1f78732906f4ebe"
+}
