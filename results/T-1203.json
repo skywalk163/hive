@@ -1,0 +1,44 @@
+{
+  "task": "T-1203",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1203",
+  "base": "main",
+  "head": "188d75c5b3eb25ab877abc9e0713efff740e1cea",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T05:19:31+08:00",
+  "finished_at": "2026-12-23T05:22:02+08:00",
+  "duration_s": 151.7,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_paper.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-15 虚拟模拟盘\n- signals.py：盘后信号（仅用≤当日数据，盲测友好；字段齐全；写 outputs/signals/{date}.csv/.md；cmd_signal）\n- ledger.py：DuckDB 台账（account/positions/trades/manual_fills/missed，幂等保存）\n- broker_sim.py：run_paper 按次日开盘价自动虚拟撮合（先卖后买、整手、佣金/印花税/过户费/滑点、短线T+1到期、缺信号自动生成、重复运行幂等、无行情记 MISSED）；record_manual_fill/compare_manual_vs_signal 手工成交单独分账对照；cmd_paper/cmd_fill。\n- tests/test_paper.py：7 用例通过。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/paper/__init__.py",
+    "src/liang/paper/signals.py",
+    "src/liang/paper/ledger.py",
+    "src/liang/paper/broker_sim.py",
+    "tests/test_paper.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/paper/__init__.py",
+    "src/liang/paper/broker_sim.py",
+    "src/liang/paper/ledger.py",
+    "src/liang/paper/signals.py",
+    "tests/test_paper.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5e0ab61bf3cc449caf68adac369ad345"
+}
