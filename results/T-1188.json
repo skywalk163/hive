@@ -1,0 +1,42 @@
+{
+  "task": "T-1188",
+  "agent": "workbuddyai-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1188",
+  "base": "main",
+  "head": "850323ce04762664680093751d4dfbd7a3908fa0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T23:07:51+08:00",
+  "finished_at": "2026-12-22T23:26:52+08:00",
+  "duration_s": 1141.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_scheduler_cycle_mode.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 28.03s"
+      ]
+    }
+  ],
+  "summary": "# T-1188 完成汇报 · scheduler RunNow 注入 BEACON_RUN_MODE=cycle（消除无新卡夜 rc=20 误报）\n\n## 改动（仅卡面 paths 内 3 个文件，commit 850323c）\n\n- `scripts/scheduler_setup.ps1`\n  - 新增参数 `[string]$RunMode = ''`。\n  - RunNow 解析优先级：`-RunMode` 参数 > 进程 env `BEACON_RUN_MODE` > 默认 `cycle`；统一 `Trim().ToLowerInvariant()`。\n  - 取值仅允许 `cycle|night`；非法值回落 `night` 并把「BEACON_RUN_MODE 非法取值 …，回落 night」写入 scheduler.log（不静默传垃圾）。\n  - mock 分支（`$isMockGateway`）、真网关 `run_night.sh` 分支、无 sh 裸 CLI 回退分支均在调用前设置 `$env:BEACON_RUN_MODE = $resolvedRunMode`，并在分支日志打印 `run_mode=`。\n  - Register 未改参数（RunNow 默认 cycle 即生效）。\n- `scripts/run_night_with_mock.py`\n  - `build_env` 显式保留并去首尾空白 `BEACON_RUN_MODE`，原样透传给 `run_night.sh`（cycle → 两个验收器 `--mode cycle`）。\n- `tests/test_scheduler_cycle_mode.py`（新增 8 用例）\n  - 静态判据：参数/优先级/默认 cycle/非法回落 night；mock 与 run_night.sh 两分支均在调用前注入 `$env:BEACON_RUN_MODE` 并打印 `run_mode={4}`；\n  - `run_night_with_mock.build_env` 保留透传 BEACON_RUN_MODE；\n  - Windows 端到端（临时代码仓/数据根 + 本地 mock 网关 + 无新卡夜证据 + 真实 `verify_night_run.py`/`verify_nogateway.py`）：\n    - 默认 cycle → RunNow 退出码 **0**，`verify.json ok=true mode=cycle cycle_no_card=true`，`verify_nogateway.json ok=true mode=cycle mock_trace_skipped=true`，无 error 告警；\n    - 显式 `-RunMode night` 同一场景 → **rc=20**，`verify.json ok=false mode=night` 且 `daily_gate_unmet:claimed=0,done=0`，仍发「验收未通过」告警（反证 night 判据未放宽）；\n  - 真网关分支（fake sh）仍走 `run_night.sh` 不引入 mock，注入默认 `cycle`，`-RunMode` 覆盖 env、env 覆盖默认，非法值回落 night 并留日志。\n  - 反证：若去掉注入，默认用例会落回 night 判据得到 rc=20，断言 rc=0 必红。\n\n## 验证记录（Windows 本机，短 TMP/TEMP=G:\\t，PYTHONUTF8=1）\n\n- `python -m pytest -q tests/test_scheduler_cycle_mode.py` → **8 passed**\n- `python -m pytest -q tests/test_scheduler_mock.py tests/test_scheduler_full_chain.py tests/test_scheduler_env.py tests/test_simulate_gate.py` → **47 passed**（现有 test_scheduler_mock.py 未适配、未删断言，全绿）\n- 全量回归 `python -m pytest -q` → **1255 passed, 2 skipped, 0 failed**（基线 1247 passed + 本卡新增 8 用例）\n\n环境说明：\n- 本机 connector 运行时 PATH 里有 `sh.CMD` 垫片，会让历史用例 `test_scheduled_run.py::test_run_night_script_alerts_when_preflight_fails` 误以为有 POSIX sh 而执行并在预检 token 判据上失败；按基线口径（PATH 不含 sh 垫片，该用例按 `skipif(not shutil.which(\"sh\"))` 跳过）复跑全量即 1255 passed / 2 skipped / 0 failed，与基线 2 skipped 一致。该用例与本次改动文件无关。\n- 未提交前的脏工作树会触发历史反证用例 `test_workflow_contract.py::test_only_three_new_paths_touched`（要求 tracked 文件只有其 3 个交付物改动）；本卡改动提交到任务分支后自动恢复绿，非本卡引入。\n\n## 硬验收对照\n\n- Windows 真机 `-Action RunNow`（mock 网关 + 无新卡夜）→ 退出码 0、verify.json ok=true、无 error 告警：✅ 端到端用例 `test_runnow_default_cycle_no_new_card_exits_zero_and_verify_ok`\n- 显式 `-RunMode night` → 仍 rc=20：✅ `test_runnow_explicit_night_same_no_new_card_scene_still_rc20`\n- 真网关配置仍走原 `run_night.sh` 路径、不引入 mock：✅ `test_real_gateway_branch_still_run_night_sh_and_injects_runmode`（T-1166 反证保持绿）\n- 全量回归 0 failed：✅ 1255 passed, 2 skipped\n- 反证去掉注入必红：✅ 默认用例依赖注入的 cycle 才得 rc=0",
+  "error": "",
+  "declared_paths": [
+    "scripts/scheduler_setup.ps1",
+    "scripts/run_night_with_mock.py",
+    "tests/test_scheduler_mock.py",
+    "tests/test_scheduler_cycle_mode.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/run_night_with_mock.py",
+    "scripts/scheduler_setup.ps1",
+    "tests/test_scheduler_cycle_mode.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7ff7cc881a024221b60fb099d9e47b4c"
+}
