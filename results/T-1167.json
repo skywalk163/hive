@@ -1,0 +1,43 @@
+{
+  "task": "T-1167",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1167",
+  "base": "main",
+  "head": "2427009e86a6624e138f964a78dfdbbe9e758926",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T14:24:37+08:00",
+  "finished_at": "2026-12-22T14:44:55+08:00",
+  "duration_s": 1218.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_simulate_gate.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 1.24s"
+      ]
+    }
+  ],
+  "summary": "# T-1167 · 分钟级模拟验收门禁收口（cycle 模式）\n\n## 做了什么\n- `scripts/verify_night_run.py`\n  - `verify_night_run(..., mode=\"night\")` 新增 `mode` 参数与 `--mode {night,cycle}`（默认 night）。\n  - night（默认）判据逐字不变：晨报仍要求 claimed≥min_claimed、done≥min_done（`--min-claimed 5` 生效）。\n  - cycle：仅当 `run_night.json.stats` 三项全 0 且 `stop_reason == \"goals_done\"`（无新卡夜）时，\n    晨报门禁改为「晨报 领/完/失败 与 stats 一致（都是 0）」，不一致报 `daily_stats_mismatch`；\n    其余证据判据（preflight/hive_cards/results/memories/zero_human/min 门槛）全部保持原样。\n- `scripts/verify_nogateway.py`\n  - `verify_nogateway(..., mode=\"night\")` 新增 `mode` 参数并透传给 P0 验收器；CLI 新增 `--mode {night,cycle}`。\n  - cycle 且缺 `service_requests.jsonl` 时，若配置 `llm_url` 指向本地 mock（端口 18099）——\n    读取源：`BEACON_CONFIG`（run_night.sh 已导出，即数据根 beacon.yaml）→ `<night_dir>/config/beacon.yaml`\n    → 仓库 `config/beacon.yaml` → 环境变量 `BEACON_LLM_URL`——则跳过 `nogateway:request_trace_missing`，\n    结果标 `mock_trace_skipped=true` / `request_trace.mock_skipped=true` 并给人读提示。\n  - 反证：night 模式无 trace 仍红；cycle 模式下真网关（如 8326）指向且无 trace 仍红（不泛化）；\n    其余零网关判据（preflight_targets/gateway_used/native_schema/gateway_ports）不变。\n- `scripts/run_night.sh`\n  - 新增 `RUN_MODE=${BEACON_RUN_MODE:-night}`；仅 `BEACON_RUN_MODE=cycle` 时设 `MODE_ARGS=\"--mode cycle\"`，\n    否则 `MODE_ARGS=\"\"`（不传 `--mode`，保持夜跑原语义）。\n  - 调 `verify_night_run.py` 与 `verify_nogateway.py` 时都透传 `$MODE_ARGS`；\n    cycle 模式即使没有 `service_requests.jsonl` 也调用 `verify_nogateway.py`（由验收器判定 mock 特例）。\n  - 顺手做 POSIX/旧 bash 兼容：把紧邻中文字符的 `$VAR` 改为 `${VAR}`（macOS `/bin/sh`=bash 3.2 会把\n    中文标点并进变量名报 `PREFLIGHT_RC: unbound variable`，导致脚本走到 preflight 失败分支就崩）。\n- `tests/test_simulate_gate.py`（新增，9 例）\n  - cycle 无新卡夜晨报 0 数字与 stats 一致 → 通过；默认 night 仍判 `daily_gate_unmet`（`--min-claimed 5` 仍生效）；\n  - cycle 放宽仅限 stats 全 0 + goals_done（stats 非 0 / stop_reason=idle / 晨报数字对不上仍红）；\n  - cycle + mock(18099) 无 trace → 零网关验收通过；同目录 night 模式仍红；\n    cycle + 真网关(8326) 无 trace 仍红；两个验收器 CLI `--mode cycle` 接线测试；\n  - run_night.sh 条件透传契约 + `sh -n` 语法检查。\n\n## 验证\n- 验卡命令 `python -m pytest -q tests/test_simulate_gate.py` → 9 passed\n  （加跑 test_night_run_evidence / test_verify_nogateway / test_operational_audit 相关 → 37 passed）。\n- 全量：1087 passed / 10 skipped；失败均为本机基线既有的环境问题：\n  - `tests/test_scheduler_full_chain.py` 6 例（main 基线同样红：fixture fake_python.sh 在 macOS 无执行权限）；\n  - `test_workflow_contract::test_only_three_new_paths_touched` 仅在未提交脏工作树触发（只允许其本卡 3 文件），\n    提交后干净检出即过；\n  - `test_operational_audit::test_real_night_artifacts_pass_gate` 因本地测试临时建了 `.beacon-data` 被扫到，\n    清掉临时数据后即通过（干净检出无产物会自动跳过）。\n- 端到端实测（本机 macOS，构造数据根 + mock 18099 + 历史 5 卡证据）：\n  `BEACON_RUN_MODE=cycle sh scripts/run_night.sh` 全链路跑通 →\n  `verify.json: ok=true, mode=cycle, cycle_no_card=true, reasons=[]`；\n  `verify_nogateway.json: ok=true, mode=cycle, mock_trace_skipped=true, reasons=[]`；\n  `daily.md` 为「领 0 卡、完 0 张、失败 0 张」。同一数据根不设 `BEACON_RUN_MODE` 时两验收器仍按老口径判红（反证）。\n\n## 没做 / 说明\n- 按卡面未改 `scripts/simulate_cycle.py`（`BEACON_RUN_MODE=cycle` 由调用方 env 注入：`BEACON_RUN_MODE=cycle python scripts/simulate_cycle.py --json out.json`）。\n- 本机 macOS 无 Windows 凭据库且 `simulate_cycle._env()` 会 pop `BEACON_LIGHTMEM_TOKEN`，preflight lightmem 探针必报 token_missing，\n  因此 `simulate_cycle.py` 本体在本机无法跑过 preflight（属环境限制，非本次改动引入）；已在有 token 的条件下用同参数的\n  `run_night.sh` 真跑通整条链路并确认两个验收器均 ok=true（rc=0）。值守机（带凭据库 + `.beacon-data/beacon.yaml` mock 配置）上可直接复跑 simulate_cycle。",
+  "error": "",
+  "declared_paths": [
+    "scripts/verify_night_run.py",
+    "scripts/verify_nogateway.py",
+    "scripts/run_night.sh",
+    "tests/test_simulate_gate.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/run_night.sh",
+    "scripts/verify_night_run.py",
+    "scripts/verify_nogateway.py",
+    "tests/test_simulate_gate.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fc6d154de71d4794a3c08c2284bd9d7e"
+}
