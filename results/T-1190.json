@@ -1,0 +1,74 @@
+{
+  "task": "T-1190",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1190",
+  "base": "main",
+  "head": "b5975d1af822ef82cee1fc28dd69cd966625bfb3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T02:48:39+08:00",
+  "finished_at": "2026-12-23T02:48:39+08:00",
+  "duration_s": 0.9,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_cli.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]"
+      ]
+    }
+  ],
+  "summary": "chore: 仓库骨架/配置/CLI + verify 脚本",
+  "error": "",
+  "declared_paths": [
+    "pyproject.toml",
+    "requirements.lock",
+    ".gitignore",
+    ".gitattributes",
+    "conftest.py",
+    "configs/base.yaml",
+    "configs/research.yaml",
+    "scripts/verify.py",
+    "src/liang/__init__.py",
+    "src/liang/__main__.py",
+    "src/liang/config.py",
+    "src/liang/cli.py",
+    "tests/test_cli.py",
+    "data/.gitkeep",
+    "outputs/.gitkeep"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".gitattributes",
+    ".gitignore",
+    "configs/base.yaml",
+    "configs/research.yaml",
+    "conftest.py",
+    "data/.gitkeep",
+    "outputs/.gitkeep",
+    "pyproject.toml",
+    "requirements.lock",
+    "scripts/verify.py",
+    "src/liang/__init__.py",
+    "src/liang/__main__.py",
+    "src/liang/cli.py",
+    "src/liang/config.py",
+    "tests/test_cli.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "tests/test_cli.py",
+      "data/.gitkeep",
+      "outputs/.gitkeep"
+    ],
+    "removed": [],
+    "at": "2026-12-23T02:48:42+08:00",
+    "by": "doubao-liang"
+  },
+  "lease": "missing"
+}
