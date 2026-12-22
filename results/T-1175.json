@@ -1,0 +1,43 @@
+{
+  "task": "T-1175",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1175",
+  "base": "main",
+  "head": "6b86d3ec3a83338803dc888c3f83817de4f0df3f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T16:53:12+08:00",
+  "finished_at": "2026-12-22T16:59:21+08:00",
+  "duration_s": 369.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_webui_apps.py",
+      "code": 0,
+      "tail": [
+        "..........                                                               [100%]",
+        "10 passed in 7.01s"
+      ]
+    }
+  ],
+  "summary": "# T-1175 · V13/A-6 控制台「我的应用」页面 完成总结\n\n- 做了什么：在控制台新增第九视图「我的应用」，全员可自助创建应用、用大白话生成目标/应用草稿、发布模板到市场、查看应用状态。\n- 改动文件（均为允许路径）：\n  - `beacon/webui_api.py`：新增 4 组端点 `GET/POST /api/apps`（列表/创建，走 require_access + apps.create_app 权限封顶）、`POST /api/apps/intent`（自然语言→草稿）、`GET /api/apps/templates`（内置+市场模板）、`POST /api/apps/<id>/publish`（需 approve 权限）；拒绝均有中文 message 与审计（console.denied / app.create_denied / market.publish_denied / console.app_create_denied）。\n  - `beacon/webui/index.html`：侧栏新增 `href=\"#apps\" data-view=\"apps\"`「我的应用」导航 + 末尾内联 bridge 脚本在 #apps 时动态挂载 `/static/views/apps.js` 到 `#view-slot`（未改动不在允许路径的 app.js）。\n  - `beacon/webui/views/apps.js`（新增）：我的应用/模板市场/自然语言造应用三标签页，纯原生 JS、无 npm/CDN、显式 UTF-8。\n  - `tests/test_webui_apps.py`（新增）：10 条测试，真实 HTTP 端到端（登录→建应用→发布模板 7 步 <300s）、权限 403+中文+审计、跨 org 0 泄漏、意图解析、未登录 401、JS `node --check` 与静态资源、反证（绕过权限恒真时必拒断言变红）。\n- 验证：`python -m pytest -q tests/test_webui_apps.py` → 10 passed；webui 相关 39 passed；`node --check beacon/webui/views/apps.js` exit 0；全量回归（排除改动前既有 macOS 环境失败 `tests/test_scheduler_full_chain.py`）除 `test_workflow_contract.py::test_only_three_new_paths_touched` 在未提交脏树阶段因本卡允许修改文件而被判外，其余 1193 passed、0 其他失败；该契约测试在提交后干净树自动通过。\n- 遗留风险：无；`beacon/webui/app.js` 的 8 视图硬编码未改，采用 index.html 内联 bridge 方式挂载第九视图。",
+  "error": "",
+  "declared_paths": [
+    "beacon/webui/views/apps.js",
+    "beacon/webui_api.py",
+    "beacon/webui/index.html",
+    "tests/test_webui_apps.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/webui/index.html",
+    "beacon/webui_api.py",
+    "beacon/webui/views/apps.js",
+    "tests/test_webui_apps.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "44891fac322a49cfa6cbfcfa53d56dfe"
+}
