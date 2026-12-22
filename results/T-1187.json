@@ -1,0 +1,44 @@
+{
+  "task": "T-1187",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1187",
+  "base": "main",
+  "head": "d618b174a76141d695cafddb54eeac25d595ba69",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-22T20:30:29+08:00",
+  "finished_at": "2026-12-22T21:01:25+08:00",
+  "duration_s": 1857.0,
+  "verify": [
+    {
+      "cmd": "python -c \"import pytest,sys; sys.exit(pytest.main(['-q',u'tests/test_T1187_DSH\\u751f\\u6001\\u6587\\u6863.py']))\"",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 2.55s"
+      ]
+    }
+  ],
+  "summary": "# T-1187 总结\n\n## 改动文件\n- `docs/DSH插件直用.md`\n  - 快速上手配置表补 4 个新字段默认值；`DSH桥状态`/`DSH桥同步` 说明补 `hostModules` 与 `stubbedServices`。\n  - 排查步骤补 probe 新开关示例与 `stubbedServices` / `apply_timeout` / `hostModules` / `durationMs` / `pluginStderrBytes` 解读。\n  - 新增「提高真实生态覆盖率」：配置字段表、侧车 CLI 开关表（`--host-modules` / `DSH_BRIDGE_HOST_MODULES` / `--auto-stub-services` / `--apply-timeout` / `--quiet-plugin-stderr`）、自动探测 host 目录说明（`<profile>/../node_modules`、`$DSH_HOME/profiles/node_modules`、`~/.dsh/profiles/node_modules`）、指向 `<dsh-home>/profiles/node_modules` 的示例与常见坑（pnpm 严格布局、损坏链接）。\n  - 新增「兼容矩阵（实测）」：工具类（`dsh-text-stats`）、LLM 适配器类（`dsh-providers-hub` / `dsh-llm-workbuddy`）、UI/会话类（`dsh-roam`）、副作用类（`dsh-trae-api`）。\n  - 新增「边界说明」：容错桩不是真实服务、UI/slots 无模型工具、apply 有副作用、损坏链接仍会失败。\n  - 重写「限制与后续」，删除旧绝对句（不承诺任意插件零配置可用）。\n- `docs/插件开发指南.md`\n  - DSH 桥接段落补 R228 能力（`hostModules` / `auto-stub` / probe 硬化）并再次指向 `DSH插件直用.md`。\n- 新增 `tests/test_T1187_DSH生态文档.py`\n  - 静态断言直用文档含全部必需锚点（`--host-modules`、`DSH_BRIDGE_HOST_MODULES`、`--auto-stub-services`、`stubbedServices`、`applyTimeoutMs`、`quietPluginStderr`、`hostModules`、`profiles/node_modules`、`兼容矩阵`、`容错桩`）、四类实测例子与边界表述；开发指南指向直用文档且含 `hostModules`/`auto-stub`；两份文档均不含旧的夸大绝对句。\n\n## 验证\n- `python -m pytest -q tests/test_T1187_DSH生态文档.py` → `3 passed`。\n- 仅文档 + 静态测试，未改任何 `.light`/`.py`/sidecar 运行时代码。",
+  "error": "",
+  "declared_paths": [
+    "docs/DSH插件直用.md",
+    "docs/插件开发指南.md",
+    "tests/test_T1187_DSH生态文档.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/DSH插件直用.md",
+    "docs/插件开发指南.md",
+    "tests/test_T1187_DSH生态文档.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "679bd6060050418199eb2e76738b3778"
+}
