@@ -1,0 +1,44 @@
+{
+  "task": "T-1231",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1231",
+  "base": "main",
+  "head": "c389c0a2c428e22241b9cc1169f4dc921554fa28",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T13:17:55+08:00",
+  "finished_at": "2026-12-23T13:22:05+08:00",
+  "duration_s": 250.8,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_sentiment_data.py tests/test_data_lake.py tests/test_alternative_data.py",
+      "code": 0,
+      "tail": [
+        "..................                                                       [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1231 完成摘要（本地情绪数据接入与数据湖 manifest）\n\n- 新增 `src/liang/data/sentiment.py`：`LocalSentimentProvider`（继承 `AlternativeDataProvider`，name=`local_sentiment`）读取 `<root>/data/alternative/local_sentiment/` 下 CSV/Parquet/JSON/JSONL；识别 news→`news_sentiment`、cls/cailianpress/财联社→`cailianpress_telegraph`、hudongyi/irm/互动易→`hudongyi`（支持显式 source 覆盖）；复用中英文列别名与 `normalize_code`，支持长表与宽表（sentiment_score/news_count/attention/interaction_count）自动熔炼；严格 PIT：`available_date <= asof`，缺失/不可解析 available_date 的行与整列缺失文件保守丢弃；支持 start/end/codes/asof、多文件合并去重、空目录/损坏文件安全返回空 schema；提供 `to_wide_panel` 与 `fetch_wide`（多特征列名 `<feature>__<code>`，不依赖模型模块）；无网络、无新依赖。\n- 修改 `src/liang/data/alternative.py`（最小注册扩展）：导出 `LocalSentimentProvider`（含 `__getattr__` 兼容循环导入）并在导入时自动注册到全局 REGISTRY，原有 3 个占位与旧测试完全兼容。\n- 新增 `src/liang/data/lake.py`：最小数据湖 manifest 工具 —— `build_manifest`（扫描 raw/alternative 或自定义目录，记录 path/source/size/sha256/rows/columns/date 区间/available_date 区间/status/ingested_at/target/note/error/previous_sha256，sha256 不变保留 done 状态、变化自动回 pending 并保留旧 sha）、`write_manifest`（原子写 JSON + `manifest_files.parquet` 镜像，DuckDB `read_parquet` 可读）、`read_manifest`、`record_ingest_state`（断点续跑，sha 不一致拒绝）、`pending_files`、`sha256_file`；损坏/空文件安全登记，不触碰既有行情同步流程。\n- 新增 `tests/test_sentiment_data.py`（6 条）与 `tests/test_data_lake.py`（4 条）：别名/多来源映射/代码归一化/多文件合并、严格 PIT 与缺失 available_date 丢弃、start/end/codes 过滤、空目录/损坏文件安全、宽表工具、注册表；manifest 血缘字段、幂等重建、JSON+Parquet 落盘与 DuckDB 读取、入库状态续跑/失效/防陈旧 sha、空/损坏文件与自定义目录。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_sentiment_data.py tests/test_data_lake.py tests/test_alternative_data.py` → 18 passed（rc=0）。\n- 遗留风险：无。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/data/sentiment.py",
+    "src/liang/data/lake.py",
+    "src/liang/data/alternative.py",
+    "tests/test_sentiment_data.py",
+    "tests/test_data_lake.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/data/alternative.py",
+    "src/liang/data/lake.py",
+    "src/liang/data/sentiment.py",
+    "tests/test_data_lake.py",
+    "tests/test_sentiment_data.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "02e92525261c4ee89c2ac018ab23803d"
+}
