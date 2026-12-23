@@ -1,0 +1,47 @@
+{
+  "task": "T-1224",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1224",
+  "base": "main",
+  "head": "8c99eda3f446fb47f8dd778b3cdb91761ca6161d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T11:00:24+08:00",
+  "finished_at": "2026-12-23T11:13:16+08:00",
+  "duration_s": 772.7,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python -m pytest -q tests/test_model_ext.py tests/test_model.py",
+      "code": 0,
+      "tail": [
+        ".............                                                            [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1224 完成摘要\n\n- 新增 `src/liang/model/base.py`：`OptionalDependencyError(ImportError)`；`ScoreModel(ABC)`（`name`/`kind`/`fit`/`predict`/`save`/`load` 抽象接口 + 默认 `metadata()` 返回 name/kind/feature_cols/params）；`ModelRegistry`（register/get/list/names、重复注册抛 ValueError、支持 `@registry.register` 与显式 register）与模块级 `REGISTRY`/`register_model`/`get_model`/`list_models`。\n- 新增 `src/liang/model/lgbm_adapter.py`：`LGBMModelAdapter(ScoreModel)`，name=\"lgbm\"/kind=\"tabular\"，复用既有 `lgbm.py` 的 `FeatureScaler` 与 `DEFAULT_PARAMS`（未改 lgbm.py），支持 fit/predict（返回 index=code、与 df 行对齐的 Series）/save/load（joblib，缺失时退 pickle）。\n- 新增 `src/liang/model/sequence.py`：`SequenceModelAdapter(ScoreModel)`，name=\"sequence\"/kind=\"sequence\"，支持 `backend=\"lstm\"|\"transformer\"`、`seq_len`/`hidden_dim`/`nhead`/`epochs`/`lr` 等参数；torch 懒加载，无 torch 时构造成功、fit/predict 抛 `OptionalDependencyError`；有 torch 时实现按 code 分组、date 排序的尾部滑窗最小 LSTM/Transformer 训练与保存/加载。\n- 新增 `src/liang/model/rl.py`：`EnvProtocol`（reset/step 返回约定，兼容 4 元组与 Gymnasium 5 元组）与 `RLPolicyAdapter(ScoreModel)`，name=\"rl\"/kind=\"rl\"，支持 algorithm 配置（dqn/ppo/a2c/sac）；stable-baselines3/torch 懒加载，缺失时 fit/predict_action/predict 抛 `OptionalDependencyError`，不引入强制新依赖。\n- 更新 `src/liang/model/__init__.py`：保留原有 LightGBM 导出，追加导出新接口并把 lgbm/sequence/rl 注册进默认 REGISTRY。\n- 新增 `tests/test_model_ext.py`（7 条）：ScoreModel 抽象约束、ModelRegistry 注册/重复/查询/装饰器、LGBMModelAdapter 小样本 fit/predict/save/load 一致、SequenceModelAdapter 缺 torch 优雅报错 + 有 torch 时独立子进程 LSTM/Transformer smoke、RLPolicyAdapter 协议/缺依赖 OptionalDependencyError、默认 REGISTRY 预置校验。\n\n验证：\n- 卡面 verify 原命令为 Windows venv 解释器；本机（macOS py312）无该盘符，按同脚本语义替换为本机解释器。\n- `python scripts/verify.py tests/test_model_ext.py tests/test_model.py` 在 POSIX 上会受既有 `scripts/verify.py` 硬编码 `G:\\...` 短临时目录影响（test_model.py 的 duckdb 路径含冒号报 IOException，属 T-1225 要修的工程问题），故直接执行等效 `PYTHONPATH=src /Users/skywalk/py312/bin/python -m pytest -q tests/test_model_ext.py tests/test_model.py` → **13 passed**（rc=0）。\n- 依赖说明：本机原 py312 缺 lightgbm/sklearn，已装 lightgbm 4.7.0 + scikit-learn 1.5.2（搭配 numpy 1.26.4 / scipy 1.13.1，保持 torch 2.2.2 可用）；未改 requirements.lock。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/model/base.py",
+    "src/liang/model/registry.py",
+    "src/liang/model/lgbm_adapter.py",
+    "src/liang/model/sequence.py",
+    "src/liang/model/rl.py",
+    "src/liang/model/__init__.py",
+    "tests/test_model_ext.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/model/__init__.py",
+    "src/liang/model/base.py",
+    "src/liang/model/lgbm_adapter.py",
+    "src/liang/model/rl.py",
+    "src/liang/model/sequence.py",
+    "tests/test_model_ext.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d1201c8782104ed0a45d60f1073c6202"
+}
