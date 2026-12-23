@@ -1,0 +1,42 @@
+{
+  "task": "T-1251",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1251",
+  "base": "main",
+  "head": "f11fa5cd6cf4dcda26ffc6d99dd503d8646ad008",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T21:31:00+08:00",
+  "finished_at": "2026-12-23T22:25:45+08:00",
+  "duration_s": 3285.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_platform_macos.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 4.14s"
+      ]
+    }
+  ],
+  "summary": "# T-1251 总结：macOS x64/arm64 原生独立产物构建与验收\n\n## 交付\n- 新增 `tests/unit/test_native_platform_macos.py`（校验 macOS 构建/验收证据与未完成项，防伪报）\n- 新增 `docs/native_build_macos.md`（记录本机环境、工具链、构建命令、两架构指纹、原始冒烟输出、阻断与未完成项）\n- 验证命令：`python -m pytest -q tests/unit/test_native_platform_macos.py` -> `4 passed in 4.11s`\n\n## 两架构产物（真实构建）\n- darwin-x64（T-1248 产物，T-1251 复用）：\n  - 文件：`/tmp/lh_release_1251/darwin-x64/lightharness-darwin-x64`\n  - `file`: `Mach-O 64-bit executable x86_64`\n  - bytes: `35906288`\n  - sha256: `3a78127b84847320f6c3cfdd43a87a23c534090acb92c24bd3b1b1a38ad25dbb`\n  - `otool -L`: 仅 `/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1319.0.0)`，无 `libpython`\n  - `--help` 正常退出 0；`HARNESS_NATIVE_MODE=cli HARNESS_CMD=version` 输出 `0.1.5-lh`（rc=0）\n- darwin-arm64（T-1251 真实构建，LLVM 15.0.7 + `-O0 -mllvm -opaque-pointers` + macOS SDK）：\n  - 文件：`/tmp/lh_release_1251/darwin-arm64-o0/lightharness-darwin-arm64`\n  - `file`: `Mach-O 64-bit executable arm64`\n  - bytes: `29102486`\n  - sha256: `8cd548d2f8af42943113f2ef762b3d78541ac704a850de9683c7995fa027b788`\n  - `otool -L`: 仅 `/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1319.0.0)`，无 `libpython`\n  - 构建退出码 0，耗时 359.67s；本机为 x86_64，运行验收标注**待 arm64 实机**，未用 x64 冒充。\n\n## 冒烟结果（如实登记，未伪报通过）\n- x64 Web 服务启动冒烟**失败**：打印 `能力清单: {\"version\": \"0.1.5-lh\", ...}` 后 `RC=-10 (SIGBUS)`，0.35s 退出，端口文件未生成，`/api/health`、`webui` 首页、mock 流式对话未通过/未执行。\n- 已定位阻断（超出 T-1251 允许改动路径，记录于 docs）：\n  1. `当前目录` 内建名被 `src/会话格式.light` 模块级 `设 当前目录 = 造目录(...)` 遮蔽，`取根目录()` 兜底调用触发 `dv_throw_not_callable`；设 `HARNESS_ROOT` 可绕过。\n  2. `组装注册表()` -> `挂载全部插件()` -> `src/生产挂载.light::_取真实生产挂载模块()` 在独立产物中找不到 `../lightplugin/集成/生产挂载.light`；即使设置 `LIGHTPLUGIN`，原生 `src/_动态加载.light::加载为模块` 仍按设计抛出 `运行时错误`。异常沿失效 try 栈帧 longjmp，在 `_seg_f159`（`文件存在`）+2410 触发 SIGBUS；崩溃报告 `~/Library/Logs/DiagnosticReports/lightharness-darwin-x64-2026-12-23-215852.ips`。\n  3. `获取脚本路径()` 依赖环境变量 `_`，子进程继承 Python 路径会使 `artifact_dir` 错误；需改 `stdlib/系统接口.light` 用真实可执行路径。\n- x64 `otool -L`、arm64 `file`/`otool -L` 已验证；未执行 codesign/notarytool/stapler（未签名、未公证），不伪造。\n\n## 说明\n- 仅修改 T-1251 允许路径：`tests/unit/test_native_platform_macos.py`、`docs/native_build_macos.md`。\n- `LIGHT_MERGE=/tmp/light_latest` 的 `D stdlib/并发.light` 与本任务无关，未改动。\n- 后续需在源码/编译器侧修复上述 Web 启动阻断，并在 arm64 实机完成运行冒烟。",
+  "error": "",
+  "declared_paths": [
+    "tests/unit/test_native_platform_macos.py",
+    "docs/native_build_macos.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_build_macos.md",
+    "tests/unit/test_native_platform_macos.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4e9fa1c11287475e9185f77dc4df7d0a"
+}
