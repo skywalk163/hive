@@ -1,0 +1,40 @@
+{
+  "task": "T-1213",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1213",
+  "base": "main",
+  "head": "6022187aaef4d6c75206830e7fcd11ac5d41ce77",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T07:39:35+08:00",
+  "finished_at": "2026-12-23T07:58:43+08:00",
+  "duration_s": 1148.1,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_metrics.py tests/test_backtest_engine.py",
+      "code": 0,
+      "tail": [
+        "................                                                         [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1213 完成摘要\n\n## 做了什么\n- `metrics.py` 新增 `yearly_returns(equity, benchmark=None, initial_cash=None)`：按自然年输出 year/days/strategy_return/benchmark_return/excess/max_drawdown；首年以 initial_cash（或首日权益）为基数，后续以上年末为基数；空输入返回空表。\n- `summary_metrics` 增加 `yearly` 字段（records 列表）。\n- `report.py` 回测 HTML 新增「分年度表现」卡片表格。\n- `tests/test_metrics.py` 增加 yearly_returns 数值断言与报告含「分年度」断言。\n\n## 改了哪些文件\n- src/liang/backtest/metrics.py\n- src/liang/backtest/report.py\n- tests/test_metrics.py\n\n## 跑了什么验证\n- `python scripts/verify.py tests/test_metrics.py`：8 passed。\n- 卡面完整 verify（含 tests/test_backtest_engine.py）由 hive submit 执行。\n\n## 遗留\n- 无；分年度表随真实多年数据自动呈现。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/backtest/metrics.py",
+    "src/liang/backtest/report.py",
+    "tests/test_metrics.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/backtest/metrics.py",
+    "src/liang/backtest/report.py",
+    "tests/test_metrics.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5d25656f811a499aabaf1749c9e794ae"
+}
