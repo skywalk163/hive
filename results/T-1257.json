@@ -1,0 +1,40 @@
+{
+  "task": "T-1257",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1257",
+  "base": "main",
+  "head": "facff583cb334c728215df8041aab85ee3602306",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T00:22:54+08:00",
+  "finished_at": "2026-12-24T00:34:12+08:00",
+  "duration_s": 678.9,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_parameter_scan.py",
+      "code": 0,
+      "tail": [
+        "..........                                                               [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1257 向量化参数扫描框架\n\n- 新增 `research/parameter_scan.py`：向量化参数网格扫描框架，支持 `dict of lists` / `list[dict]` 网格（笛卡尔展开、去重、非法/空网格 `ValueError`），复用 `baselines` S1 因果打分面板与 `store.apply_adj_prices`。\n- 核心 `scan_parameter_grid`：用矩阵/面板运算评估 `top_k` / `rebalance_days` / `cost_bps` 等组合（T 日收盘信号 → T+1 开盘成交，双边扣 `cost_bps/2`），支持 `score_panel`/`score_fn`/`score_factory`、`factor_weights`、`benchmark`（缺省等权代理）、`warmup_days`、`start/end`、`min_days` 样本不足报错、`max_combos` 大网格保护（报错或 `on_exceed=\"truncate\"` 截断）。\n- 输出 tidy DataFrame：参数列 + 指标列（`total_return`、`annual_return`、`benchmark_return`、`benchmark_annual`、`excess_annual`、`max_drawdown`、`sharpe`、`avg_turnover`、`n_rebalances`、`n_trades`、`days`），默认按 `excess_annual` 降序、稳定排序可复现。\n- 新增 `write_scan_report`：原子写 `outputs/reports/scan_{tag}.csv/.md/.json`（先写 `.tmp` 再 `os.replace`），空结果也安全。\n- 新增 `tests/test_parameter_scan.py`（10 用例）：网格展开/列正确/确定性排序；与 `xcheck.vectorized_topk_equity` 总收益差 < 1e-6、与 `xcheck.run_xcheck` 事件引擎量级一致；未来数据截断与价格扰动不改变过去结果；空网格/非法参数/样本不足/大网格保护/warmup/报告落盘；不依赖 vectorbt。\n- 新增 `docs/向量化参数扫描.md`：API/参数网格示例、无未来函数与成本/成交假设、指标定义、与事件驱动回测差异/校验方法、最大组合数与性能边界（含 T-1258 流水线/CLI 接入章节）。\n- 验证：`G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_parameter_scan.py` → 10 passed（EXIT=0）。",
+  "error": "",
+  "declared_paths": [
+    "research/parameter_scan.py",
+    "tests/test_parameter_scan.py",
+    "docs/向量化参数扫描.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/向量化参数扫描.md",
+    "research/parameter_scan.py",
+    "tests/test_parameter_scan.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0d9079c4caf04348bddec1d02c5c083e"
+}
