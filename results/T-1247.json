@@ -1,0 +1,47 @@
+{
+  "task": "T-1247",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1247",
+  "base": "main",
+  "head": "56b8855bc5da9dc3a0f3cb68546e9b87a1845928",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T19:22:40+08:00",
+  "finished_at": "2026-12-23T20:33:48+08:00",
+  "duration_s": 4268.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_distribution_entry.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 131.41s (0:02:11)"
+      ]
+    }
+  ],
+  "summary": "T-1247 原生独立产物入口契约落地完成。\n改动文件（均在 paths 内）：src/总入口.light、src/web服务器.light、examples/运行Web服务器.light、src/原生入口.light（新增）、tests/unit/test_native_distribution_entry.py、docs/native_entry_contract.md（新增）。\n实现：统一入口由 examples/运行Web服务器.light 承接 CLI+Web 双模（--cli 转 总入口.主()），src/原生入口.light 为无重依赖契约声明；总入口新增 解析产物参数/取产物命令行/应用产物参数/解析产物目录/加载产物环境文件/准备产物布局，兼容 HARNESS_* 并剥离 light run 宿主 argv；web服务器新增 GET /api/health 白名单路由与能力清单（白名单字段拼装、绝不输出 key/token），修复 HARNESS_WEB_PORT 读取空值转 \"None\" 的假报错。\n产物目录相对解析 webui/profiles/agents/.env.example，可选 .env 仅填充未设环境变量，首次启动自动创建 sessions/ 与 data/，不打包密钥。\n验证：python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_distribution_entry.py 8 passed（含源码腿真起服务、--help/未知参数/非法端口、相对产物目录与静态资源、无 key 泄漏）；另跑 test_startup_imports_smoke.py 共 14 passed。\n/api/health 真实响应样例（脱敏）：{\"status\":\"ok\",\"version\":\"0.1.5-lh\",\"请求数\":1,\"native_backend\":\"python-source\",\"loop_backend\":\"degraded\",\"tls_backend\":\"none\",\"pty_mode\":\"degraded\",\"stub_mode\":\"zero\",\"real_llm_api\":\"pending\",\"capabilities\":[\"web_api\",\"health_api\",\"cli\",\"config_env\",\"unsafe_tools\"]}。\n遗留风险：原生独立 EXE 尚未产出或发布，真实四平台构建由 T-1248 负责；能力清单源码腿如实标 python-source/degraded，真实后端由启动器注入；test_web服务器_退出.py 在本机偶发 35.7–36.5s 超 35s 墙钟阈值，基线仓同用例实测 41.8s，属机器负载抖动而非本卡回归。",
+  "error": "",
+  "declared_paths": [
+    "src/总入口.light",
+    "src/web服务器.light",
+    "examples/运行Web服务器.light",
+    "src/原生入口.light",
+    "tests/unit/test_native_distribution_entry.py",
+    "docs/native_entry_contract.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "examples/运行Web服务器.light",
+    "src/web服务器.light",
+    "src/总入口.light",
+    "tests/unit/test_native_distribution_entry.py",
+    "docs/native_entry_contract.md",
+    "src/原生入口.light"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c3452e598d6a4bc1b13db0e50197661e"
+}
