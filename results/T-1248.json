@@ -1,0 +1,44 @@
+{
+  "task": "T-1248",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1248",
+  "base": "main",
+  "head": "2ec6c2fd280d242abf11710bff31dbbccd8cf578",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T21:16:04+08:00",
+  "finished_at": "2026-12-23T21:28:22+08:00",
+  "duration_s": 738.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_release_build.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 8.91s"
+      ]
+    }
+  ],
+  "summary": "完成 T-1248：`scripts/build_native_release.py --build` 原生发布构建管线。\n\n- 新增 `--build --platform <windows-x64|linux-x64|darwin-arm64|darwin-x64> --out-dir <目录> [--json]`，自动探测宿主平台；经 `native_stubs.dual_track.compile_native_light` 编译 `src/原生入口.light` 指定的独立入口，并按平台读取 `LIGHT_MERGE`/`LIGHT_CLANG`。\n- 产物目录复制 `webui/ profiles/ agents/ .env.example`（及现有静态资产文档），过滤 `.env`/`.env.*`（`.env.example` 除外）和 `.pem/.key/.p12/.pfx/id_rsa` 等密钥；预建空 `sessions/ data/`；写 `native-release-manifest.json`（schema `lightharness-native-release/1`，含 platform/entry/artifact 路径/字节/sha256、静态资源详情、clang 版本、构建耗时等）。\n- 缺 `LIGHT_MERGE`、无效/版本 <14 的 clang、跨 OS 平台、编译失败均非零退出并给出可操作错误；保留旧 `--check/--matrix/--prepare-layout` 兼容；macOS 同机跨架构构建支持 clang wrapper（arm64 IR 编译追加 `-O1` 规避 Apple clang 14 segfault）。\n- 新增 `tests/unit/test_native_release_build.py`（7 tests），用临时 root + fake light/clang 验证产物/assets/manifest/sha、不打包 `.env`/密钥、默认平台、错误路径与旧行为兼容。\n- 验证：`LIGHT_MERGE=/tmp/light_latest PATH=/Users/skywalk/py312/bin:$PATH python3 -m pytest -q tests/unit/test_native_release_build.py` -> 7 passed。\n- 真实 `darwin-x64` 构建（Apple clang 14.0.0，耗时 471.33s）退出码 0；产物目录 `/tmp/lh_release_1248/darwin-x64` 列表：`.env.example agents data docs lightharness-darwin-x64 native-release-manifest.json profiles sessions webui`（无 `.env`/密钥）。\n- 产物 `lightharness-darwin-x64`：`Mach-O 64-bit executable x86_64`，35,906,288 bytes，sha256 `3a78127b84847320f6c3cfdd43a87a23c534090acb92c24bd3b1b1a38ad25dbb`；manifest 记录 entry `examples/运行Web服务器.light`、backend `light-native`、static_assets `webui/profiles/agents/.env.example/docs/原生编译_门面适配规范.md`、secrets_bundled false。\n- 文档 `docs/native_phase3_distribution.md` 已补充 `--build` 用法、前置条件、产物与 manifest 字段说明。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_native_release.py",
+    "tests/unit/test_native_release_build.py",
+    "docs/native_phase3_distribution.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_phase3_distribution.md",
+    "scripts/build_native_release.py",
+    "tests/unit/test_native_release_build.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2146346bb2c6455fa3f050a5cf791e0f"
+}
