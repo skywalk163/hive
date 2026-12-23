@@ -1,0 +1,46 @@
+{
+  "task": "T-1243",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1243",
+  "base": "main",
+  "head": "1716e1f07c5a9a331867c845cdb3aa963f0ed616",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T19:41:11+08:00",
+  "finished_at": "2026-12-23T19:44:08+08:00",
+  "duration_s": 177.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_llvm14_compat.py",
+      "code": 0,
+      "tail": [
+        "0.42s call     tests/unit/test_native_llvm14_compat.py::test_version_probe_flags",
+        "0.01s setup    tests/unit/test_native_llvm14_compat.py::test_default_clang_native_probe",
+        "",
+        "(8 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "4 passed in 18.52s"
+      ]
+    }
+  ],
+  "summary": "T-1243 完成：compiler.py 自动适配 LLVM/Apple clang < 15 的 opaque-pointer IR。\n\n改动：\n- src/llvm/compiler.py：新增 `clang_ir_compat_flags`（`clang --version` 主版本 < 15 返回 `['-mllvm','-opaque-pointers']`，>=15 返回 []，带缓存）；用于 verify_ir_with_clang 的 `-x ir` 与两处 `.ll→.o` 编译；runtime_typed.c 编译与链接不加（Apple clang 14 C 前端加该参数会段错误）。\n- tests/unit/test_native_llvm14_compat.py：结构门禁、假 clang 14/18 版本分派、默认 clang 真编译真跑探针、lightharness `stdlib/选择器.light`/`src/客户端.light` 编译。\n- docs/原生腿能力边界.md：新增 §22。\n\n验证（macOS x64 / Apple clang 14.0.0，不设 LIGHT_CLANG）：\n- `python -m pytest -q tests/unit/test_native_llvm14_compat.py` 4 passed（含 lightharness 选择器 421536B、客户端 1985920B 编译 OK）。\n\n风险：clang>=15 走原路径（flags=[]）不变；`clang --version` 无法解析时保守不加参数。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/compiler.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_llvm14_compat.py",
+    "docs/原生腿能力边界.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/原生腿能力边界.md",
+    "src/llvm/compiler.py",
+    "tests/unit/test_native_llvm14_compat.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "95356365752c49dbb444cbca9c601704"
+}
