@@ -1,0 +1,39 @@
+{
+  "task": "T-1233",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1233",
+  "base": "main",
+  "head": "174040674e6a602118ef9c17f0942469dc72d7f9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T17:20:57+08:00",
+  "finished_at": "2026-12-23T17:23:56+08:00",
+  "duration_s": 180.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_upgrade_plan.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 0.10s"
+      ]
+    }
+  ],
+  "summary": "# T-1233 交付摘要：lightmem 轻量升级 P0 计划基线、边界与验收口径\n\n## 改动文件\n\n- `docs/plans/lightmem-upgrade-20261223.md`：由 Hive 协调仓 `origin/main` 的权威草案 `docs/plans/lightmem-upgrade-20261223.md` 原样落盘，并在文末追加「## 8. T-1233 落地适配补充（lightmem 仓内版本）」（不改动前 0–7 节原文）。\n- `tests/test_lightmem_upgrade_plan.py`：新增 8 个 pytest 文档守卫，真实读取计划正文并断言产品边界、现状校准、目标架构、任务地图与依赖、量化与 token 口径、分阶段交付/运维、验证边界，以及宣传数字只能以否定口径出现。\n\n## 对权威草案的必要适配（仅补充、不删改原文）\n\n任务卡要求「原样写入」并确认至少包括 7 类内容。权威草案前 0–7 节缺少几处字面澄清，故在文末新增第 8 节补齐（权威源仍是 Hive 协调仓）：\n\n- 明确 `RefStore` / `ArchiveWithRef` 是摘要外置与摘要校验雏形、不是完整上下文卸载；`procedure` / `goal` / `PkgSkill` 不能冒充 Skill 资产；L0–L3 温度不等于成熟度/可见性。\n- 明确画布是工作上下文、非普通 fact；新增状态不改存量语义；不改既有 SQL 迁移、不破坏旧客户端；平台型能力可关闭、按需启用；默认关不等于省略持久化/访问控制/迁移说明。\n- 明确每条路径 owner、可执行判据、完成定义与退出/回退条件；T-1241 独立系列不算主线。\n- 明确先在 SQLite + Solo 小闭环验证；PG/Qdrant 同口径测试、缺环境标注覆盖边界；不把外部依赖/完整平台列入场券；每阶段独立发布、不引入强制迁移；默认不召回草稿/已弃用/归档；备份恢复与 GDPR 删除纳入交付。\n- 补齐量化口径：字符数 / UTF-8 字节 / token 三者分开；原始全文 vs 画布摘要 vs 画布+引用注入对比；端到端用量、成功率、状态恢复、读取延迟、磁盘开销；30% 停止线；字符预算确定性执行、token 预算误差上界、未知不得假装精确。\n- 明确 Go 1.25 POSIX 真跑；Windows 不能以「未运行 Go」当 PASS。\n\n## 实测命令与结果\n\n```\ncd /Users/skywalk/.hive/wt/doubao-mac/T-1233\n/Users/skywalk/py312/bin/python3 -m pytest -q tests/test_lightmem_upgrade_plan.py\n# 8 passed in 0.18s\n```\n\n（`pytest` 位于本机 py312 环境；提交时 verify 以 `PATH=/Users/skywalk/py312/bin:$PATH` 运行。）\n\n基线：worktree 基于 `main` = `ec8768abeb21852e5c63b462abb8a00f9b77108d`（与任务卡核对基线一致）。\n\n## 风险与未测项\n\n- 本卡只有文档与文档守卫，不涉及 Go 代码；未运行 Go 测试（本卡判据亦不要求）。\n- 权威草案已被 Hive 协调仓引用；若后续协调仓草案更新，本仓需同步前 0–7 节并保持第 8 节适配说明。",
+  "error": "",
+  "declared_paths": [
+    "docs/plans/lightmem-upgrade-20261223.md",
+    "tests/test_lightmem_upgrade_plan.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/plans/lightmem-upgrade-20261223.md",
+    "tests/test_lightmem_upgrade_plan.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "80e041b22c4e421aa80eee02b691570f"
+}
