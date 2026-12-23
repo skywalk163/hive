@@ -1,0 +1,50 @@
+{
+  "task": "T-1255",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1255",
+  "base": "main",
+  "head": "b840f893f130ed021ba018f0eed38fdb055f9d00",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T00:24:14+08:00",
+  "finished_at": "2026-12-24T00:56:44+08:00",
+  "duration_s": 1950.1,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_pit_integration.py tests/test_backtest_engine.py tests/test_auto.py tests/test_no_lookahead.py",
+      "code": 0,
+      "tail": [
+        "tests/test_auto.py::test_weekly_run_uses_requested_date_for_quota_week",
+        "  /Users/skywalk/.hive/wt/doubao-mac/T-1255/src/liang/strategies/baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1255 完成摘要（PIT 股票池接入回测 / 盘后信号 / 自动闭环）\n\n## 交付\n- `src/liang/backtest/engine.py`：\n  - `BacktestEngine` 默认股票池（未注入 `pool`/`universe_fn`）按每个交易日严格 PIT as-of：`pit.query_constituents(cfg, date)` + `auxdata.compute_pool_flags(cfg, date, daily=self.daily)`，按日缓存，不缓成单一最新池；`pool`/`universe_fn` 注入接口保持兼容。\n  - 快照缺失（`no_snapshots`/`before_first_snapshot`）日：股票池为空并记录，不回退最新/未来快照，也不把全市场伪装成补充池；异常安全（异常→当日空池+warning）。\n  - `BacktestResult` 新增默认字段 `pit_meta`：`mode`/`pit_enabled`/`pit_dates`/`missing_dates`/`missing_status`/`snapshot_dates_used`/`warnings`。\n- `src/liang/strategies/baselines.py`：\n  - `_pool_or_default` 默认返回 `None`（交给引擎逐日 PIT）；仅当本地完全无快照且无法离线合成时退回带 `attrs[\"pit\"]=\"fallback_static_non_pit\"` 的静态池并发 `UserWarning` 明确标注非 PIT；绝不回填最新快照。\n  - `run_backtest` 在 PIT 缺失日期时 `warnings.warn`；`cmd_backtest_strategy` 打印 s1/s2 的 PIT 股票池情况或 ⚠ 缺失/降级提示。\n- `src/liang/paper/signals.py`：\n  - `generate_signal` 新增 `_pit_universe_for_day`：PIT 可用时仅允许 `is_core|is_ext`（非停牌/非 ST）进入候选与买入，`pool` 标记 `core`/`ext`；持有但不在 PIT 池（或无打分/停牌）的标的补卖信号并注明原因。\n  - PIT 不可用时安全降级为原「当日可交易全集」，`sig.attrs[\"pit_universe\"]` 记录 `enabled=False/status/warning`，`reason` 追加「PIT股票池不可用，已降级为当日可交易全集」，不伪装已启用 PIT；`SIGNAL_COLS` 保持不变；虚拟撮合直接消费过滤后信号。\n- `src/liang/auto.py`：\n  - `auto.daily_run` 新增 `out[\"pit_universe\"]`（快照日、快照期数、成分/核心/补充/可交易只数、最近一期变更、warnings）；不可用加 `PIT_UNAVAILABLE` 标记与 `warn` 告警（category=pit），可用但池空加 `PIT_POOL_EMPTY`；不改动既有 `stages` 契约。\n  - 日报 `_write_daily_report` 新增「## PIT 股票池」小节；`cmd_auto daily` 打印 PIT 摘要或不可用原因。\n- `tests/test_pit_integration.py`（8 个用例）：默认池逐日 PIT（多期快照、成交代码∈快照）；快照缺失日不回填最新快照（首笔成交晚于首个快照）；未来快照+未来价格扰动不改变过去成交/净值/信号；信号 PIT 过滤与持有池外股票卖出原因；无 PIT 降级标记；auto `out.pit_universe` 与日报小节（可用/不可用两种）；`_pool_or_default` 降级显式标注。\n- `docs/PIT与幸存者偏差.md`：新增第 9 节接入说明（引擎默认池、run_backtest/_pool_or_default、signals 过滤与降级、auto out/日报、已知局限与后续接入）。\n\n## 验证\n- 本项目验收等价命令（macOS 解释器 `/Users/skywalk/py312/bin/python`）：\n  `python -m pytest tests/test_pit_universe.py tests/test_pit_integration.py tests/test_backtest_engine.py tests/test_auto.py tests/test_no_lookahead.py -q`\n  → 41 通过, 1 跳过（`LIANG_LIVE=1` 联网用例）。\n- 附加回归：\n  `tests/test_factor_eval.py tests/test_model_eval.py tests/test_consistency_audit.py tests/test_paper.py tests/test_reconcile.py tests/test_threshold_trigger.py tests/test_portfolio.py`\n  → 全部通过。\n\n## 说明\n- 只修改本卡 paths 列出的文件；未改 `auxdata.py`/`pit.py`/`sync.py`。\n- 无快照的临时/内存日线调用会显式降级并告警（非 PIT），不阻断既有测试与演示流程。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/backtest/engine.py",
+    "src/liang/strategies/baselines.py",
+    "src/liang/paper/signals.py",
+    "src/liang/auto.py",
+    "tests/test_pit_integration.py",
+    "docs/PIT与幸存者偏差.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/PIT与幸存者偏差.md",
+    "src/liang/auto.py",
+    "src/liang/backtest/engine.py",
+    "src/liang/paper/signals.py",
+    "src/liang/strategies/baselines.py",
+    "tests/test_pit_integration.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "88091921a3ee40328675db2f59f3341d"
+}
