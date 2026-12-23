@@ -1,0 +1,45 @@
+{
+  "task": "T-1246",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1246",
+  "base": "main",
+  "head": "2e3b086b0e4c552e083a95e89b8a91d6f69453aa",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T20:40:58+08:00",
+  "finished_at": "2026-12-23T21:00:38+08:00",
+  "duration_s": 1180.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_async_components.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 121.90s (0:02:01)"
+      ]
+    }
+  ],
+  "summary": "完成 T-1246：批 B2 的 `src/重试.light`、`stdlib/重试.light`、`src/中止.light`、`src/异步代理.light` 去 asyncio 化，保持全部既有导出契约与 src 腿语义。\n- 重试两个模块：退避改为 B1 `事件循环` 定时器 + `异步睡眠(0.001)` 让出（`退避等待`），不再导入 asyncio；保留 造策略/判定可重试/退避间隔/带重试 与 退避秒/判断可重试/重试。\n- `src/中止.light`：删除 asyncio 导入，`轮询中止` 仅用语言内建 `异步睡眠(0.01)`，注释改为协作式中止边界。\n- `src/异步代理.light`：删除 asyncio；`竞速请求` 改为“单请求子任务 + 并列全局槽位表写回结果 + 1ms 让出轮询 中止/超时”，移除 首个完成 / task.result() / task.cancel()；`请求带重试` 直接循环调用 竞速请求（每次重建请求协程），复用 重试 模块原语并记录 llm/retry；解决原生嵌套 async 闭包复用与嵌套容器 `.追加` 操作副本的坑。\n- 原生真编译均通过：`src/重试.light` 707,024B（7.6s）、`stdlib/重试.light` 690,568B（4.8s）、`src/中止.light` 319,384B（1.8s）、`src/异步代理.light` 5,206,320B（45.3s）。\n- 重写 `tests/unit/test_native_async_components.py`：断言四模块无 asyncio 导入/无 cancel/result 代码；原生真跑：可重试错误重试 3 次后成功（ATTEMPTS=4）、不可重试立即返回失败（COUNT=1）、预触发取消不调用目标（CALLED=0）、主动取消清理恰好一次（CLEANUP=1）、mock 回环代理 2 次网络错误后成功（MOCK=完成|REQS=3|EVENTS=2，无残留任务）。\n- 验证：`LIGHT_MERGE=/tmp/light_latest PATH=/Users/skywalk/py312/bin:$PATH python3 -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_async_components.py` → 6 passed in 125.09s。\n- 未越界改其它文件；`src/异步子进程.light`（从 进程树 导入）与 `src/异步PTY.light`（从 伪终端 导入）仍保留显式阻断登记与 D3 口径测试，未伪报原生完成。",
+  "error": "",
+  "declared_paths": [
+    "src/重试.light",
+    "stdlib/重试.light",
+    "src/中止.light",
+    "src/异步代理.light",
+    "tests/unit/test_native_async_components.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/中止.light",
+    "src/异步代理.light",
+    "src/重试.light",
+    "stdlib/重试.light",
+    "tests/unit/test_native_async_components.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "71cd8e172c564df082b1bd1f0856fe82"
+}
