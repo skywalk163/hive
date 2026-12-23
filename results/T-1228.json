@@ -1,0 +1,40 @@
+{
+  "task": "T-1228",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1228",
+  "base": "main",
+  "head": "6d1bb58e80ea13eb950782f73c7f068df6733684",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T13:33:19+08:00",
+  "finished_at": "2026-12-23T13:39:22+08:00",
+  "duration_s": 364.0,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_trust_integration.py tests/test_auto.py",
+      "code": 0,
+      "tail": [
+        "....................                                                     [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1228 总结\n\n- 修改 `src/liang/auto.py`：\n  - `daily_run` 在虚拟撮合后调用 `paper.verdict.evaluate_forward_verdict`（使用 Ledger 净值轨迹与 cfg 回测预期），写入返回 `forward_verdict` 与日报“前向验证判决”小节；状态 `review`/`downgrade` 记录 `FORWARD_VERDICT_*` marker 与 `forward_verdict` 告警（只做纸上标记，不发起真实交易）；异常时安全降级记 `FORWARD_VERDICT_FAILED` 并继续生成日报。\n  - `weekly_run` 增加可选 `consistency_audit` 阶段（默认关闭，配置 `paper.consistency_audit.enabled=true` 开启）：读取最近 5 个交易日信号调用 T-1227 审计，写出 JSON/MD 报告并把摘要追加到周报；不一致时阶段标红并告警但周报照常生成；无信号/异常安全跳过留痕。\n  - 更新 `STAGES_DAILY`/`STAGES_WEEKLY` 并保持既有 research_queue/报告流程兼容。\n- 新增 `docs/前向判决与一致性审计.md`：统计边界、状态与处置、使用示例、隔离安全、周报接入、与 QuantConnect/tradeflow-engine 及梁文锋方法论的对应、合规边界。\n- 新增 `tests/test_trust_integration.py`：覆盖真实 daily 流程 insufficient、review/downgrade 标记告警、判决异常安全兜底、weekly 默认关闭/开启一致/发现缺陷/异常跳过。\n- 验证：`tests/test_trust_integration.py tests/test_auto.py` 20 passed。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/auto.py",
+    "docs/前向判决与一致性审计.md",
+    "tests/test_trust_integration.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/前向判决与一致性审计.md",
+    "src/liang/auto.py",
+    "tests/test_trust_integration.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "39039583476a4dc5ac35f8444e51fa4f"
+}
