@@ -1,0 +1,54 @@
+{
+  "task": "T-1237",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1237",
+  "base": "main",
+  "head": "c33382cc07c60a657b74b8e04139520430c9167a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T18:22:33+08:00",
+  "finished_at": "2026-12-23T18:28:25+08:00",
+  "duration_s": 352.0,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./... -count=1",
+      "code": 0,
+      "tail": [
+        "?   \tgithub.com/lightmem/kernel/cmd/lightmem-mcp\t[no test files]",
+        "ok  \tgithub.com/lightmem/kernel/cmd/oidc-stub\t1.907s",
+        "ok  \tgithub.com/lightmem/kernel/frontend\t4.652s",
+        "ok  \tgithub.com/lightmem/kernel/i18n\t0.012s",
+        "?   \tgithub.com/lightmem/kernel/proto\t[no test files]"
+      ]
+    }
+  ],
+  "summary": "# T-1237 Skill 资产模型、校验、不可变版本与范围检索\n\n## 做了什么\n- 新增 `kernel/skill_asset.go`：Skill 资产模型（名称/稳定 ID/semver/摘要/触发与边界/步骤/验证规则/证据引用/scope/生命周期状态/时间戳）、严格校验与可诊断错误、tenant/visibility/permission/role 权限矩阵、确定性触发过滤与请求级 RankFusion 适配器（不复制也不改共享状态）。\n- 新增 `kernel/skill_store.go`：Skill 专用新表（versions 只插入、states 状态、heads 指针），支持创建首版、只增不离线改写的新版本发布、历史列举、重启持久化；SQLite 实跑，PG 走同 SQL 重写但无实例未实测。\n- 新增 `kernel/skill_http.go`：`EnableSkillRoutes(srv)` 显式启停；`/skills` CRUD/版本/recall 端点；认证下拒绝 body 伪造 tenant/owner，未知字段拒绝，跨租户 403。\n- 新增 `docs/skill-assets.md` 与 `docs/api.openapi.yaml` Skill 端点/schema。\n\n## 验证\n- FreeBSD 0.88（Go 1.25.14）：`cd kernel && go test ./... -count=1` 全绿（kernel ok 245s，全部子包 ok）。\n- Windows 本地 Go 1.25：仅既有 `TestBootReportMarkerPath`（路径分隔符）失败，其余全绿；新增 `TestSkill*`/`TestAssetVersion*` 全绿。\n- 覆盖：校验拒绝、草稿/生效版本、旧版不可变、重复/倒序版本冲突、同项目命中/异项目不命中、租户/私有隔离、禁用/过期/归档不召回、真实 memory 证据链、重启持久化与旧 kind 零回归。\n\n## 遗留\n- PG 未实机验证；审核状态机/持久审计/证据状态刷新留给 T-1238，Loadout 预算留给 T-1239，T-1239 需在 main.go 显式调用 EnableSkillRoutes。",
+  "error": "",
+  "declared_paths": [
+    "kernel/skill_asset.go",
+    "kernel/skill_asset_test.go",
+    "kernel/skill_store.go",
+    "kernel/skill_store_test.go",
+    "kernel/skill_http.go",
+    "kernel/skill_http_test.go",
+    "docs/skill-assets.md",
+    "docs/api.openapi.yaml"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/api.openapi.yaml",
+    "docs/skill-assets.md",
+    "kernel/skill_asset.go",
+    "kernel/skill_asset_test.go",
+    "kernel/skill_http.go",
+    "kernel/skill_http_test.go",
+    "kernel/skill_store.go",
+    "kernel/skill_store_test.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "be2edfa5e7794e45b0508dc9851f6ecf"
+}
