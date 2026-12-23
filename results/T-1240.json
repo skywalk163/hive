@@ -1,0 +1,46 @@
+{
+  "task": "T-1240",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1240",
+  "base": "main",
+  "head": "863bed1cad85f46a5d998752068ff6e54b804016",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T19:45:47+08:00",
+  "finished_at": "2026-12-23T23:40:11+08:00",
+  "duration_s": 14064.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_upgrade_acceptance.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]",
+        "15 passed in 38.16s"
+      ]
+    }
+  ],
+  "summary": "# T-1240 summary — lightmem 升级验收（GO）\n\n## 判决\n\n**GO。** 9/9 硬性不变量通过；相对全文基线有可重复的正向压缩收益，且无任务关键信息损失。\n报告：`docs/plans/lightmem-upgrade-20261223-results.md`\n原始数据：`eval/context_assets/results/{raw_results.json,request_traces.json,fixture_manifest.json}`\n\n## 做了什么（全部为新增文件，未改 kernel/、未改 go.mod/go.sum、无部署/凭据变更）\n\n- `eval/context_assets/fixtures.py`：固定双语夹具（4 分支链式长任务，16 条关键细节；\n  第二个「记住做法」Skill 任务 + 真实 memory 证据）。\n- `scripts/verify_lightmem_upgrade.py`（stdlib only）：起**真实** `lightmem-kernel`\n  （临时目录 / 独立回环端口 / 隔离 profile），跑 A/B/C/D 对照、9 项不变量、重启恢复，\n  产出原始 trace 与汇总。禁止硬编码：所有数字来自实测 HTTP 响应。\n- `tests/test_lightmem_upgrade_acceptance.py`：15 条用例，含夹具自检、预算/权限不变量、\n  指标诚实性（`exact_tokens=None`）、以及**反证用例**（破坏证据即必须 NO_GO）。\n- `.gitignore`：忽略本机构建产物与运行目录。\n\n## 实测数字\n\n| 组 | 字符 | UTF-8 字节 | 说明 |\n|---|---|---|---|\n| A 全量工具输出（旧行为） | 16434 | **24350** | 未删任何输出的基线 |\n| B 摘要 + ref 索引 | 1065 | **1171** | 降 **95.19%** 字节 |\n| C 摘要 + 画布 + 按需下钻 | 6700 | **11198** | 降 **54.01%** 字节（3 次重复 sd=0.0） |\n| D 预算/Loadout 召回 | 1832 | **1992** | 单独计量，不混入 A/B/C |\n\n- 关键细节：A 16/16 可见；B 0/16（设计如此，仅摘要+指针）；C **16/16 可恢复**，\n  且原文**逐字节**一致；额外成本仅 **2 次下钻 / 2.9 ms**。\n- 3 次重复的字节标准差均为 0.0（夹具与请求固定），不是「只挑最好一次」。\n\n## 硬性不变量（9/9 ✅）\n\nSolo 单进程无额外服务 · 默认兼容（可选路由关=404、开=200）· SQLite 重启状态恢复 ·\n原文逐字节 sha256 校验 · 权限/状态隔离（跨租户 403/404、陈旧版本 409、悬空 ref 409）·\n治理状态机（`draft→reviewed→active` 通过，反证 `draft→active` 被 409 拒绝）·\n持久审计跨重启（3 条）+ 权限隔离（普通用户 403）· 预算严格不超限且负预算拒绝 ·\n未新增第三方依赖。\n\n## 实跑验证\n\n- `cd kernel && go test ./... -count=1` → **rc=0**（kernel 82.865s，其余包 ok）\n- `python3 -m pytest -q tests/test_lightmem_upgrade_acceptance.py` → **15 passed**\n- 实验脚本 verdict=GO，45 条真实请求，2.9 s\n\n## 诚实口径与未测项\n\n- **不冒称 token 降幅**：未捆绑固定版本 tokenizer，`exact_tokens` 恒为 `null`，\n  `exact_token_target_verified=false`；字节降幅仅作「降级证据」满足 30% 目标。\n- 未测：真实 PG/Qdrant 实例、真实在线 LLM 端到端成功率、浏览器人工体感、\n  异步提炼/混合检索（属 T-1241）。\n- 如实记录：`/assets/recall` 对该查询返回 0 条（未命中触发词），但同一 Skill 在预算召回中\n  按 `keyword:lightmem` 正确命中并注入；未调夹具凑数。\n\n## 已知限制\n\n- `LocalRefStore` 实际以 32 位 hex 为文件名，源码注释写的是 `<hex[2:]>` —— 注释与实现不一致，\n  不影响校验（`Stat` 重算完整 digest）。建议后续统一注释。\n- `max_chars=48` 时对中文摘要做 rune 边界截断（`truncated=true`），属期望行为。\n\n## 回滚\n\n删除本卡新增的 5 个文件即可，无生产状态变更。\n\n## 给 T-1241 的输入\n\n本报告是 T-1241（异步提炼/混合检索条件试点）的准入证据来源。当前结论：\n**未观测到需要异步化或外部索引的规模瓶颈**，建议 T-1241 维持 `defer`，\n除非出现真实的在线召回延迟分位超标或人工标注的召回缺口。",
+  "error": "",
+  "declared_paths": [
+    "scripts/verify_lightmem_upgrade.py",
+    "tests/test_lightmem_upgrade_acceptance.py",
+    "docs/plans/lightmem-upgrade-20261223-results.md",
+    "eval/context_assets/"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/plans/lightmem-upgrade-20261223-results.md",
+    "eval/context_assets/fixtures.py",
+    "eval/context_assets/results/fixture_manifest.json",
+    "eval/context_assets/results/raw_results.json",
+    "eval/context_assets/results/request_traces.json",
+    "scripts/verify_lightmem_upgrade.py",
+    "tests/test_lightmem_upgrade_acceptance.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c565077c166046e78fdda87e0e6c5753"
+}
