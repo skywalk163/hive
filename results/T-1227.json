@@ -1,0 +1,42 @@
+{
+  "task": "T-1227",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1227",
+  "base": "main",
+  "head": "1ec740d78a15bc561a4874429c6067f929095f17",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T13:06:39+08:00",
+  "finished_at": "2026-12-23T13:30:29+08:00",
+  "duration_s": 1430.1,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_consistency_audit.py tests/test_backtest_engine.py",
+      "code": 0,
+      "tail": [
+        "..............                                                           [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1227 总结\n\n- 新增 `src/liang/paper/consistency_audit.py`：`audit_consistency` 用同一组盘后信号分别驱动回测引擎信号回放与隔离临时账本的虚拟撮合，逐笔按 date/code/side 对齐成交价格、数量、费用、滑点及拒绝原因，输出 JSON 可序列化报告、`consistent`/`defects` 与 Markdown/JSON 写出工具。\n- 最小侵入扩展 `backtest/engine.py`：新增可选 `signal_fn`/`audit_log` 信号回放模式与拒绝原因记录（不传入时旧行为不变）。\n- 最小侵入扩展 `paper/broker_sim.py`：新增可选 `audit` 列表记录无法成交的拒绝原因（停牌/无开盘价、短线关闭、资金/整手不足等），既有返回结构与撮合逻辑不变。\n- 新增 `tests/test_consistency_audit.py`：覆盖一致场景与生产隔离、双方同因拒绝不误报、涨停拒绝 vs 模拟成交差异检出、篡改价格/滑点差异检出、拒绝原因不一致检出、空信号与非法输入。\n- 验证：`tests/test_consistency_audit.py tests/test_backtest_engine.py` 14 passed。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/paper/consistency_audit.py",
+    "src/liang/paper/broker_sim.py",
+    "src/liang/backtest/engine.py",
+    "tests/test_consistency_audit.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/backtest/engine.py",
+    "src/liang/paper/broker_sim.py",
+    "src/liang/paper/consistency_audit.py",
+    "tests/test_consistency_audit.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4936425d8f01404b974e9954951fffbb"
+}
