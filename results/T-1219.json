@@ -1,0 +1,38 @@
+{
+  "task": "T-1219",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1219",
+  "base": "main",
+  "head": "b1999bbe26969a8b2fa58edb6c328f311702ad51",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T08:33:12+08:00",
+  "finished_at": "2026-12-23T08:38:40+08:00",
+  "duration_s": 328.7,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_auto.py",
+      "code": 0,
+      "tail": [
+        ".............                                                            [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1219 完成摘要\n- 修复 `auto.weekly_run`：将解析后的交易日 ts 作为 `now=ts` 传给 `P.run_weekly`，历史日期回放/模拟按该日期所属 ISO 周计算配额，不再全部落到系统当前周。\n- 修复 `auto.monthly_run`：周度挖掘同样传 `now=ts`，月度评审 `run_monthly(now=ts)`。\n- `tests/test_auto.py` 新增回归测试 test_weekly_run_uses_requested_date_for_quota_week：历史周标签正确、同周重跑配额耗尽、另一周独立配额可新增。\n- verify：`tests/test_auto.py` 13 项全部通过。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/auto.py",
+    "tests/test_auto.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/auto.py",
+    "tests/test_auto.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "77ab0c597db240fc9e50999e6112cc44"
+}
