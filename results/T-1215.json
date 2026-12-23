@@ -1,0 +1,42 @@
+{
+  "task": "T-1215",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1215",
+  "base": "main",
+  "head": "e35a79c13c25f85c0985952344d5051b164e1ab1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T08:09:12+08:00",
+  "finished_at": "2026-12-23T08:11:14+08:00",
+  "duration_s": 122.8,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_data.py tests/test_cli.py",
+      "code": 0,
+      "tail": [
+        ".......s....                                                             [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1215 完成摘要\n\n## 做了什么\n- CLI `data sync` 新增 `--core-only`（仅同步沪深300+中证500成分核心池）与 `--no-adj`（默认抓复权因子）。\n- `src/liang/data/sync.py` 新增 `filter_core_stock_list(stock_list, constituents)`：按成分 6 位代码过滤/去重，缺失名称补 code。\n- `cmd_data_sync`：core_only 时先 `auxdata.sync_constituents(force=True)` 并检查 meta.source == \"akshare\"，否则打印原因并 return 2；核心池过滤后应用 limit；`with_adj` 默认 True，仅 `--no-adj` 关闭。\n- 测试：test_data 新增 filter_core_stock_list 单测；test_cli 断言 help 含 --core-only/--no-adj。\n\n## 改了哪些文件\n- src/liang/cli.py\n- src/liang/data/sync.py\n- tests/test_data.py\n- tests/test_cli.py\n\n## 跑了什么验证\n- `python scripts/verify.py tests/test_data.py tests/test_cli.py`：12 passed, 1 skipped（网络 live smoke 需 LIANG_LIVE=1）。\n\n## 遗留\n- 无；真实核心池同步可用 `data sync --core-only --start ...` 触发。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/data/sync.py",
+    "src/liang/cli.py",
+    "tests/test_data.py",
+    "tests/test_cli.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/cli.py",
+    "src/liang/data/sync.py",
+    "tests/test_cli.py",
+    "tests/test_data.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "58ecaff7f1a94dd299b4c1422deb941b"
+}
