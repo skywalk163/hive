@@ -1,0 +1,42 @@
+{
+  "task": "T-1249",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1249",
+  "base": "main",
+  "head": "a7642a98049b2a4f703c3efefa03ad7a1620b95b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T01:24:19+08:00",
+  "finished_at": "2026-12-24T01:35:29+08:00",
+  "duration_s": 670.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_platform_linux.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......x.                                                                 [100%]",
+        "7 passed, 1 xfailed in 508.37s (0:08:28)"
+      ]
+    }
+  ],
+  "summary": "# T-1249 Linux x64 原生独立产物实机构建与 E2E 验收\n- 构建：192.168.0.88（FreeBSD 15.1 Linux 兼容层/Ubuntu 22.04，x86_64），clang 15.0.7 + light @1716e1f07，真产出 `lightharness-linux-x64`，36090744 B，sha256 `e18bcc46db12e07883fb4b85b696b3d671e5fbbd164823aa58295edf65a60ced`；manifest 一致，`secrets_bundled=false`，无 `.env`。\n- 冒烟：`--help` rc=0；`--cli HARNESS_CMD=version` rc=0 且 `artifact_dir` 由 `/proc/self/exe` 正确定位；`readelf -d` 仅 libm/libc/loader，无 libpython。\n- Web E2E 未通过（原生腿阻断）：能力清单后 RC=139，端口文件未写出。最小探针复现 `组装注册表→注册全部核心工具→注册收口工具 NotImplementedError: 变量持有 dict 类型的值，不能作为函数调用`；设 `HARNESS_ROOT` 后 `生产挂载→_动态加载.加载为模块`（原生腿明确抛运行时错误）并段错误。\n- 源码腿对照（非原生产物）：`/api/health` 200 字段齐全，webui 200，mock 非流式返回 `SOURCE-MOCK-OK-1249`；流式 200+`[DONE]` 但未见文本增量帧（观察项）。\n- 改动：`tests/unit/test_native_platform_linux.py`（8 用例：构建/manifest/sha256、ELF、help、CLI、artifact_dir、阻断探针、Web E2E xfail、文档证据；兼容 FreeBSD 侧 verify：共享 home 缓存 + Linux Python 驱动 + readelf -d）；`docs/native_build_linux.md`（环境/命令/原始输出/sha256/阻断/未完成项）。\n- 验证：Linux 侧 `python -m pytest -q tests/unit/test_native_platform_linux.py` → **7 passed, 1 xfailed**，exit 0。\n- 风险：Web E2E 修复点在 `当前目录` 遮蔽、`生产挂载`/`_动态加载`、try 栈帧，超出本卡路径，需另开任务；未在独立 Linux 内核上实机复跑；重编译 sha 与留档不同，以当次 manifest 复算为准。",
+  "error": "",
+  "declared_paths": [
+    "tests/unit/test_native_platform_linux.py",
+    "docs/native_build_linux.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_build_linux.md",
+    "tests/unit/test_native_platform_linux.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "27d11e6881694638a5b1ef72f68c3756"
+}
