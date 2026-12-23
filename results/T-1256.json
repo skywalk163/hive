@@ -1,0 +1,50 @@
+{
+  "task": "T-1256",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1256",
+  "base": "main",
+  "head": "651afb037dc539505192dbe99734b7fa06dc8399",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T00:57:49+08:00",
+  "finished_at": "2026-12-24T01:00:42+08:00",
+  "duration_s": 173.6,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_risk_rules.py tests/test_paper.py tests/test_consistency_audit.py tests/test_portfolio.py",
+      "code": 0,
+      "tail": [
+        "tests/test_consistency_audit.py::test_detect_reject_reason_mismatch",
+        "  /Users/skywalk/.hive/wt/doubao-mac/T-1256/src/liang/paper/consistency_audit.py:240: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = B._pool_or_default(cfg_bt, d)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1256 完成摘要（实时风控规则模板与虚拟撮合硬熔断）\n\n## 交付\n- 新增 `src/liang/paper/risk_rules.py`（纯本地、无新依赖、无券商接口）：\n  - `load_rules(cfg, rules=None) -> (rules, warnings)`：读取 `cfg[\"risk\"][\"rules\"]`，缺失/非字典/非法数值（负数、字符串、NaN、bool 当数字等）安全降级为「关闭 / 0=不限」并给 warnings，不崩溃不误拒绝。\n  - `RiskRuleEngine`：`evaluate_order(...)` 返回可 JSON 序列化的 `allow / reason / reason_text / rule / rule_value / observed / details / side / code / amount / date / enabled / warnings`；`record_fill` 更新当日成交/买入计数与持仓市值；`record_reject`；`summary()`。\n  - 规则：`max_orders_per_day`（单日成交笔数，含卖；`risk_max_orders_per_day`）、`max_buys_per_day`（`risk_max_buys_per_day`）、`max_weight_per_stock`（成交后市值/权益硬熔断，仅拒买单，`risk_concentration`）、`max_order_amount`（`risk_max_order_amount`）、`min_cash_reserve`（`risk_min_cash_reserve`）；`enabled=false`/缺失全放行；卖出默认豁免笔数/金额/集中度，`enforce_sell_limits=true` 才约束卖出笔数/金额，集中度永不阻断减仓。\n  - 无状态一次性接口 `evaluate_order(...)`；`REASON_CODES` / `DEFAULT_RULES`。\n- `src/liang/paper/broker_sim.py`：\n  - `run_paper` 接入风控引擎：先卖后买顺序不变；卖单成交前评估（默认放行）→ 买单纯预算/整手/现金检查后评估；被拒买单不成交、不扣现金、不建仓，写 `audit`（`status=\"rejected\", reason=\"risk_*\"`）与 `risk.rejects`；成交后 `record_fill`；返回结果新增 `risk` 摘要（既有字段与幂等语义保持；skipped 路径附 `risk.skipped=True`）。\n- `src/liang/portfolio/risk.py`：新增薄适配入口 `rules_enabled` / `make_rule_engine` / `evaluate_paper_order`（懒加载避免循环依赖），模块文档说明规则模板。\n- `configs/base.yaml`：`risk.rules` 示例配置，默认 `enabled: false`，所有上限默认 0/0.0 不限，`enforce_sell_limits: false`。\n- 新增 `tests/test_risk_rules.py`（7 个用例）：单日买入笔数上限拒绝+audit/结果记录+不建仓不扣现金；单日成交笔数（卖出优先占 1 笔、额外买单被拒）；集中度超限拒买单且已有超限持仓卖出不被阻断；规则关闭/缺省与旧行为一致且 base.yaml 默认 disabled；幂等重跑不重复成交/拒绝；非法配置安全降级；单笔金额/最低现金/卖出显式覆盖/引擎字段与 portfolio.risk 适配。\n- 新增 `docs/风控规则模板.md`：配置示例、规则语义表、执行顺序、拒绝原因码与返回结构、卖出优先与豁免、与真实执行的差距、合规边界。\n\n## 验证\n- 本项目验收等价命令（macOS 解释器 `/Users/skywalk/py312/bin/python`）：\n  `python scripts/verify.py tests/test_risk_rules.py tests/test_paper.py tests/test_consistency_audit.py tests/test_portfolio.py`\n  → 29 passed。\n- 附加：`python scripts/verify.py tests/test_risk_rules.py` → 7 passed。\n\n## 说明\n- 只修改本卡 paths 列出的 6 个文件；纯虚拟研究，不接券商、不产生真实委托。\n- 默认配置与旧撮合行为完全一致；开启规则后被拒单进入 audit，一致性审计中 `risk_*` 拒绝属预期差异（文档已说明）。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/paper/risk_rules.py",
+    "src/liang/paper/broker_sim.py",
+    "src/liang/portfolio/risk.py",
+    "configs/base.yaml",
+    "tests/test_risk_rules.py",
+    "docs/风控规则模板.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "configs/base.yaml",
+    "src/liang/paper/broker_sim.py",
+    "src/liang/portfolio/risk.py",
+    "docs/风控规则模板.md",
+    "src/liang/paper/risk_rules.py",
+    "tests/test_risk_rules.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b763fa3a45a94418b5b41af3b12deafb"
+}
