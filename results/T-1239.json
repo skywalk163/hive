@@ -1,0 +1,68 @@
+{
+  "task": "T-1239",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1239",
+  "base": "main",
+  "head": "0c760f8782e0a1193c00f583761a268948f48036",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T19:06:59+08:00",
+  "finished_at": "2026-12-23T19:35:43+08:00",
+  "duration_s": 1724.4,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./... -count=1",
+      "code": 0,
+      "tail": [
+        "?   \tgithub.com/lightmem/kernel/cmd/lightmem-mcp\t[no test files]",
+        "ok  \tgithub.com/lightmem/kernel/cmd/oidc-stub\t1.756s",
+        "ok  \tgithub.com/lightmem/kernel/frontend\t4.785s",
+        "ok  \tgithub.com/lightmem/kernel/i18n\t0.010s",
+        "?   \tgithub.com/lightmem/kernel/proto\t[no test files]"
+      ]
+    }
+  ],
+  "summary": "# T-1239 完成总结\n\n- 交付 P2-B3：新增显式启用的 `POST /tools/memory/recall/budget` 与 `/loadouts*` 路由；默认关闭，由 `-loadout-budget` / `LIMS_LOADOUT_BUDGET=1` 开启，旧 `/tools/memory/recall` 与 `/search` 参数/默认输出零改动。\n- 实现 `RecallBudget` 硬上限（items / UTF-8 rune chars / UTF-8 bytes / 请求内 timeout），贪心按 Loadout priority + 配额稳定装配；超长候选按 rune 边界截断或跳过且不影响后续候选；超时保留已完成已授权部分并显式标 `timed_out/degraded`；空结果为稳定非 nil 数组。\n- token 预算走注入式真实 `TokenCounter` 适配器（返回 Name/Version/Count）；未注入时 `max_tokens>0` 显式 422 `tokenizer_unavailable`，绝不把字符数当 token；计数仅统计注入字段 `Text`，provenance 不抵扣。测试夹具为 `fixture-bpe@v1.0.0-test`（仅测试，非生产 tokenizer）。\n- `LoadoutStore`/`LoadoutConfig` 新表幂等建表、版本不可变 semver 严格递增、tenant 隔离、按 tenant/team/agent/role/task/project 特定度匹配、显式默认回退、缺失 404/歧义 409 不放开全量；发布要求 token 管理/治理角色且不得伪造 tenant/created_by；请求 role/agent 只信 token，伪造 403；未认证路径忽略 role。\n- 记忆 RRF 顺序/请求级融合未改，Skill 仅走 T-1238 治理目录 active+有效证据+权限/项目/触发过滤；过滤在排序与预算前完成，预算截断不会装入禁用资产。MCP `lightmem_recall` 保持薄适配，仅显式传新预算/Loadout 参数时走新端点。\n- 反证覆盖：草稿/已弃用/跨项目/私有/跨租户/过期/证据失效 Skill 均不进入；伪造 tenant/role/agent 403；负预算/未知字段 422/400；无匹配 404；歧义 409。\n- A/B 原始测量（同排序/配置，固定夹具）：baseline items=5 chars=167 UTF-8 bytes=383 tokens=120；budgeted items=2 chars=46 bytes=110 tokens=36（max_items=3/max_chars=48/max_bytes=144/max_tokens=36）；截断 1 条，省略 3/5（60%），char reduction 72.46%、byte reduction 71.28%；保留 `skill:skill-release@1.1.0`、`memory:mem-2@2`；省略 `memory:mem-1@1`、`memory:mem-4@4`、`memory:mem-3@1`；召回命中 baseline 5/5 vs budgeted 2/5；端到端执行成功率需下游任务运行单独测量（单测夹具不测）。\n- 文档：新增 `docs/loadout-budget.md`，增量更新 `docs/api.md`、`docs/api.openapi.yaml`（53 paths / 73 schemas，PyYAML 校验通过，paths/schemas 层级正确）。\n- 验证：Windows 本机新增定向测试 + `TestMCP` 全绿；FreeBSD 0.88（Go 1.25.14）`cd kernel && GOFLAGS=-mod=mod GOPROXY=https://goproxy.cn,direct go test ./... -count=1` 全绿（91.4s）、`go vet ./...` 通过、`go test -race . -run 'TestRecallBudget|TestLoadout|TestMCPRecallBudget' -count=1` 通过（1.84s）。\n- 限制/风险：生产 main 当前未注入真实 TokenCounter（`max_tokens` 默认显式不可用，需部署方 `SetTokenCounter`）；PG 后端沿用同 SQL/占位符重写但未实机验证；0.88 全量已绿，Windows 仅定向测试；未改第三方依赖/存储迁移/BM25/RRF。\n- 改动文件（均在卡允许范围）：`kernel/loadout*.go/tests`、`kernel/recall_budget*.go/tests`、`kernel/mcp_tools.go/test`、`kernel/cmd/lightmem-kernel/main.go`、`docs/loadout-budget.md`、`docs/api.md`、`docs/api.openapi.yaml`。",
+  "error": "",
+  "declared_paths": [
+    "kernel/recall_budget.go",
+    "kernel/recall_budget_test.go",
+    "kernel/loadout.go",
+    "kernel/loadout_test.go",
+    "kernel/recall_budget_http.go",
+    "kernel/recall_budget_http_test.go",
+    "kernel/loadout_http.go",
+    "kernel/loadout_http_test.go",
+    "kernel/router_mem.go",
+    "kernel/router_tools.go",
+    "kernel/mcp_tools.go",
+    "kernel/mcp_tools_test.go",
+    "kernel/cmd/lightmem-kernel/main.go",
+    "docs/loadout-budget.md",
+    "docs/api.md",
+    "docs/api.openapi.yaml"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/api.md",
+    "docs/api.openapi.yaml",
+    "docs/loadout-budget.md",
+    "kernel/cmd/lightmem-kernel/main.go",
+    "kernel/loadout.go",
+    "kernel/loadout_http.go",
+    "kernel/loadout_http_test.go",
+    "kernel/loadout_test.go",
+    "kernel/mcp_tools.go",
+    "kernel/mcp_tools_test.go",
+    "kernel/recall_budget.go",
+    "kernel/recall_budget_http.go",
+    "kernel/recall_budget_http_test.go",
+    "kernel/recall_budget_test.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3da440651de745a185176be4f4fa964e"
+}
