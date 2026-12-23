@@ -1,0 +1,36 @@
+{
+  "task": "T-1217",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1217",
+  "base": "main",
+  "head": "f625d4694019b1c1249c9a91a06cd8cedfead076",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T08:21:30+08:00",
+  "finished_at": "2026-12-23T08:27:28+08:00",
+  "duration_s": 358.1,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_acceptance_sim.py tests/test_auto.py",
+      "code": 0,
+      "tail": [
+        ".............                                                            [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1217 完成摘要\n- 新增 tests/test_acceptance_sim.py：合成数据最后 20 个连续交易日逐日执行 AUTO.daily_run（离线），断言每日 ok、撮合无 error、日报 20 份、末日重复运行幂等。\n- 断言台账 20 行且日期连续、权益有限正数、missed_detection n_missed==0。\n- 对账 reconcile_paper_vs_backtest：days==20，偏差有限且 max_abs_deviation<5%，列完整。\n- verify：tests/test_acceptance_sim.py tests/test_auto.py 全部通过。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_acceptance_sim.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_acceptance_sim.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "48a1b1caed0a493a807c0d3f8cf52315"
+}
