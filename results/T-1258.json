@@ -1,0 +1,42 @@
+{
+  "task": "T-1258",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1258",
+  "base": "main",
+  "head": "1082631c3ef934a4f86763efff64e3c4c0d915c7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T00:38:34+08:00",
+  "finished_at": "2026-12-24T00:53:48+08:00",
+  "duration_s": 914.7,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_parameter_scan_integration.py tests/test_research.py tests/test_research_filters.py tests/test_cli.py",
+      "code": 0,
+      "tail": [
+        "......................                                                   [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1258 研究流程与 CLI 接入参数扫描\n\n- `research/pipeline.py`：新增 `run_parameter_scan`（动态加载 _load_parameter_scan）与 `cmd_research_scan`：\n  - 调用 `research/parameter_scan.scan_parameter_grid` 批量评估参数网格（默认 `{\"top_k\":[5,10],\"rebalance_days\":[5,10]}`；支持 `--grid` JSON dict-of-lists / list-of-dicts；空网格/非法参数/样本不足/超 max_combos 抛明确 ValueError）；\n  - 取排序前 `top_n`（默认 5）组合，按既有预注册必需字段（hypothesis/factors/applicable_regime/invalidation_rule/metric_target）写入 `ResearchQueue`，`candidate_id=scan_{week}_{sha1(params)[:8]}`，`filter_params`=规范化参数 JSON，`factors` 含 params 与扫描指标；\n  - 遵守 `research.max_new_candidates_per_week` 周配额与 `research.daily_time_limit_min` 每日时长上限（超限写 `stopped_reason` 并跳过剩余候选）；未入选 top_n/配额满/重复/超时/预注册被拒均写入 `skipped[{params,reason}]`；\n  - 去重：按 `candidate_id` 与 `filter_params` 规范化 JSON 双匹配；重复运行幂等、不重复入队、不重复追加实验记录；`dry_run=True` 零持久化写入（不建 data/research、不写实验记录/报告、不触碰 aux 数据；既有库只读查询复用缓存或 read_only 连接）；\n  - 成功后写 `outputs/reports/scan_{YYYYMMDD}.csv/.md/.json` 并 `append_experiment_log` 追加 `docs/实验记录.md`；不修改在线策略/注册表、不触发真实交易。\n- `src/liang/cli.py`：`HANDLERS` 新增 `research.scan`；`research` 子解析器新增 `scan`（`--grid/--dry-run/--top-n/--start/--end/--max-combos/--offline`）；`resolve_action` 改为 `research.{action}`（run 保持原行为）；父帮助与子帮助可发现 scan。\n- `docs/向量化参数扫描.md`：补充 T-1258 流水线与 CLI 章节及实现/验收细节。\n- 新增 `tests/test_parameter_scan_integration.py`（7 用例）：端到端入队+预注册字段+实验记录+报告；周配额限制；重复运行幂等与去重；dry_run 零持久化写入（空库与既有库两种）；每日时长上限提前停止；错误传播；CLI `research scan --dry-run`（dict/list 网格、非法/缺失网格退出码 2）、既有 `research run --dry-run` 回归与帮助信息。\n- 验证：`scripts/verify.py tests/test_parameter_scan_integration.py` 7 passed；回归 `tests/test_research.py tests/test_cli.py tests/test_parameter_scan.py tests/test_parameter_scan_integration.py` 29 passed（EXIT=0）。",
+  "error": "",
+  "declared_paths": [
+    "research/pipeline.py",
+    "src/liang/cli.py",
+    "tests/test_parameter_scan_integration.py",
+    "docs/向量化参数扫描.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/向量化参数扫描.md",
+    "research/pipeline.py",
+    "src/liang/cli.py",
+    "tests/test_parameter_scan_integration.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5b238dabe4e94ff080ed939e9ed01488"
+}
