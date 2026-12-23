@@ -1,0 +1,40 @@
+{
+  "task": "T-1222",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1222",
+  "base": "main",
+  "head": "8e3003510da6d183c86c7e305ab61389995b1170",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T11:33:59+08:00",
+  "finished_at": "2026-12-23T11:41:56+08:00",
+  "duration_s": 477.4,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_research_filters.py tests/test_research.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1222 完成摘要\n- 扩展 `research/pipeline.py`：`generate_candidates` 支持通过 `cfg.research.enable_threshold_candidates` (默认 False) / `threshold_prob` 或参数生成带 `signal_mode=threshold_event`、`filter_params`（enter/exit/persistence_days/cooldown_days/max_new_per_day）的候选，保留全部预注册必需字段且可 JSON 序列化，hypothesis 写明滤波参数；队列新增并兼容迁移 `signal_mode`/`filter_params` 列；周度评估对 threshold_event 候选注入 signal_engine 配置走 T-1221 阈值回测路径，实验记录保留 signal_mode 与 filter_params。\n- 新增 `tests/test_research_filters.py`：验证候选生成字段/JSON/预注册/队列留痕、配置注入、周度阈值候选评估与实验日志记录。\n- 新增 `docs/滤波阈值触发机制.md`：滤波器与阈值触发配置示例、与梁文锋早期滤波+阈值触发机制对应、回测/模拟盘启用方式、合规边界。\n- verify: `scripts/verify.py tests/test_research_filters.py tests/test_research.py` 11 项通过；额外回归 `tests/test_auto.py` 13 项通过。",
+  "error": "",
+  "declared_paths": [
+    "research/pipeline.py",
+    "docs/滤波阈值触发机制.md",
+    "tests/test_research_filters.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/滤波阈值触发机制.md",
+    "research/pipeline.py",
+    "tests/test_research_filters.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "04830b9b0ae5417c9df5ece4e1706184"
+}
