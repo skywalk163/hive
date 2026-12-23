@@ -1,0 +1,40 @@
+{
+  "task": "T-1221",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1221",
+  "base": "main",
+  "head": "63e6755bbc5fbb01285693f1b18cc9ff408a126b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T11:00:26+08:00",
+  "finished_at": "2026-12-23T11:30:55+08:00",
+  "duration_s": 1829.3,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_threshold_trigger.py tests/test_backtest_engine.py tests/test_no_lookahead.py",
+      "code": 0,
+      "tail": [
+        "................                                                         [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1221 完成摘要\n- 新增 `src/liang/strategies/threshold.py`：`make_threshold_trigger_fn` 复用 filters 语义（增量状态机实现 Threshold/Persistence/Cooldown，默认链严格只用 <=d 数据），支持 enter/exit/min_score/cooldown/max_new_per_day，返回当日触发 code/side/score。\n- 修改 `src/liang/backtest/engine.py`：`BacktestEngine.run(..., trigger_fn=None)`；默认 None 完全向后兼容；threshold 模式每日收盘扫描事件，buy 生成 swing Target（受 max_weight/swing_total/每日上限约束），sell 生成 pending sell（threshold_exit）；沿用 T+1、涨跌停/停牌、成本、风控；支持 cfg signal_engine.mode=threshold_event 自动启用（run_backtest 无需改动）。\n- 新增 `tests/test_threshold_trigger.py`：覆盖阈值频率对比、max_new_per_day、min_score、最后一日信号不在当日成交、截断面板因果性、自动模式一致；`scripts/verify.py tests/test_threshold_trigger.py tests/test_backtest_engine.py tests/test_no_lookahead.py` 16 项全通过。\n- 未接实盘/券商 API，仅回测虚拟资金。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/strategies/threshold.py",
+    "src/liang/backtest/engine.py",
+    "tests/test_threshold_trigger.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/backtest/engine.py",
+    "src/liang/strategies/threshold.py",
+    "tests/test_threshold_trigger.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2648555f56c8442c978cf06273260a48"
+}
