@@ -1,0 +1,36 @@
+{
+  "task": "T-1218",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1218",
+  "base": "main",
+  "head": "e2d78f2847896b9735f76174934725320799a942",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T08:30:01+08:00",
+  "finished_at": "2026-12-23T08:43:41+08:00",
+  "duration_s": 820.5,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_acceptance_sim2.py tests/test_auto.py",
+      "code": 0,
+      "tail": [
+        "..............                                                           [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1218 完成摘要\n- 新增 tests/test_acceptance_sim2.py：合成数据上选 8 个不同 ISO 周的历史交易日，逐周无人值守调用 AUTO.weekly_run(n_candidates=2)。\n- 每周断言 ok、STAGES_WEEKLY 全 ok、周报 weekly_{ds}.md 存在、n_candidates==2，实验记录存在且非空；累计 ResearchQueue 16 候选、8 周各 2 个。\n- 同周重跑配额耗尽（n_candidates==0、stopped_reason 含“上限”、候选数不增）；最后月日期运行 AUTO.monthly_run 断言月报与 research_monthly 阶段 ok。\n- 依赖 T-1219 修复（auto 将 date 的 ts 作为 now 传入研究流水线），已在分支合并 main。\n- 单测本地通过；提交由 hive verify：tests/test_acceptance_sim2.py tests/test_auto.py。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_acceptance_sim2.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_acceptance_sim2.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c317628e465c40d495cae2b48661de62"
+}
