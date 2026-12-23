@@ -1,0 +1,40 @@
+{
+  "task": "T-1230",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1230",
+  "base": "main",
+  "head": "8a4abf6897a43b1e5dd8890e16283829c168ad2a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T13:05:35+08:00",
+  "finished_at": "2026-12-23T13:17:27+08:00",
+  "duration_s": 712.7,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_regime_gate.py tests/test_threshold_trigger.py tests/test_regime.py",
+      "code": 0,
+      "tail": [
+        "................                                                         [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1230 完成摘要（Regime 硬门控与阈值信号接线）\n\n- 新增 `src/liang/regime/gate.py`：`RegimeGate` 可插拔硬门控与 `apply_regime_gate(signals_or_events, regime_df, cfg)`；按 regime（trend，支持 `trend|vol_state|breadth` / `trend|vol_state` 复合键）给出不同 enter/exit 阈值（默认 bull enter=-0.003、bear enter=0.05、range=0.02，可由配置覆盖，并支持 vol_state/breadth 加性调整）；支持按 strategy_type/strategy_id/signal_source 的 `disable_rules` 禁用规则（中文原因）；`align_regime` 用 `merge_asof(backward)` 只用当日及以前已确认 regime，缺失/未知默认保守拒绝（可配 strictest/pass），无未来函数；兼容 signals DataFrame 与阈值事件 list/DataFrame 两类输入，输出可 JSON 序列化（allowed/rejected、reason、thresholds、reject_stage）。\n- 修改 `src/liang/strategies/threshold.py`（最小接线）：`make_threshold_trigger_fn` 新增可选 `gate/regime_df/strategy_type/strategy_id/signal_source`，默认 `gate=None` 且无 regime 配置时完全保持旧行为；支持显式 `RegimeGate` 或 cfg `signal_engine.regime_gate` 启用；被硬门控拒绝的候选事件不返回、不改变持仓状态机、不占 cooldown/max_new 名额；保留既有输出列 `[code, side, score]` 与全部旧测试兼容。\n- 新增 `tests/test_regime_gate.py`（6 条）：牛/熊不同阈值导致不同放行结果与 JSON 序列化、vol_state 调整与复合阈值、按策略类型/ID/信号来源禁用并带中文原因、缺失/未知 regime 保守处理（reject/strictest/空 regime）与不改未来 regime 不影响过去判决（无未来函数）、threshold 接线默认关闭行为不变及开启后拒绝事件不进结果且不污染状态机、与回测引擎串联验证。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_regime_gate.py tests/test_threshold_trigger.py tests/test_regime.py` → 16 passed（rc=0）。\n- 未联网、不接实盘，未改动卡面 paths 之外文件；遗留风险：无。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/regime/gate.py",
+    "src/liang/strategies/threshold.py",
+    "tests/test_regime_gate.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/strategies/threshold.py",
+    "src/liang/regime/gate.py",
+    "tests/test_regime_gate.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4aa353ae1ac343978065b53581ddfb5b"
+}
