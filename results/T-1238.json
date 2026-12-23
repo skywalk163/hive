@@ -1,0 +1,54 @@
+{
+  "task": "T-1238",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1238",
+  "base": "main",
+  "head": "9411ffc870e80133c037bcebedb509a1b8fe477a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T19:00:02+08:00",
+  "finished_at": "2026-12-23T19:03:13+08:00",
+  "duration_s": 191.0,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./... -count=1",
+      "code": 0,
+      "tail": [
+        "?   \tgithub.com/lightmem/kernel/cmd/lightmem-mcp\t[no test files]",
+        "ok  \tgithub.com/lightmem/kernel/cmd/oidc-stub\t2.115s",
+        "ok  \tgithub.com/lightmem/kernel/frontend\t5.681s",
+        "ok  \tgithub.com/lightmem/kernel/i18n\t0.009s",
+        "?   \tgithub.com/lightmem/kernel/proto\t[no test files]"
+      ]
+    }
+  ],
+  "summary": "# T-1238 总结（lightmem P2-B2：Skill 资产目录/证据链/状态机/持久审计）\n\n- 新增 `kernel/asset_governance.go`：治理记录（`asset_governance`）与只追加审计（`asset_audit`）新表、证据解析器（memory 走真实存储校验；missing/stale/deleted/unverified 显式状态；跨租户/无验证器不伪造 valid）、状态机（draft→reviewed→active→deprecated→archived；禁 draft→active 与 deprecated/archived 静默回 active，允许 archive→draft 重审）、审核/激活需 reviewer/admin/governance 角色且禁止作者自审、reason 必填、激活新版自动将旧 active 置 deprecated 并写 superseded 审计、可信度独立于权限、审计原因/详情脱敏（邮箱/手机号/密钥替换，永不写正文）、GDPR 清理保留 cleanup 墓碑。\n- 新增 `kernel/asset_catalog.go`：目录默认仅当前 active+可见范围+未过期+至少一条 valid 证据；历史/非 active 仅 admin/reviewer/governance/auditor 可查且不标为当前；证据链视图（active 读者可读，历史需治理/写权限）；治理召回先复用 T-1237 RankFusion 排序与权限/状态/触发过滤，再做证据过滤后应用 top_k；新增进程级治理计数与快照。\n- 新增 `kernel/asset_governance_http.go`：`/assets*` 路由显式 `EnableAssetGovernanceRoutes` 启用（默认关闭，routeHooks 零变化）；POST/GET `/assets`、`/assets/{id}`、versions、evidence、evidence/refresh、transition、trust、audit、cleanup、recall、metrics；沿用 token tenant 硬边界与 1MB/未知字段限制，伪造 tenant/owner 403。\n- 新增三个测试文件（`TestAssetGovernance*` / `TestGovernanceState*` / `TestEvidenceChain*`），覆盖权限状态矩阵、证据五态与跨租户反伪造、历史目录权限、项目/范围过滤、topK 前证据过滤、SQLite 文件重启持久化、审计脱敏与 GDPR 墓碑、HTTP 默认关闭与错误码。\n- 文档：新增 `docs/asset-governance.md`（数据字典、状态图、权限矩阵、证据语义、审计/GDPR、启用与回滚、未验证 PG 边界）；增量更新 `docs/api.openapi.yaml`（新增 /assets 路径与 T-1238 schemas），并顺带修复 T-1237 遗留的 YAML 结构问题（Skill schemas 原被追加到 `x-mcp-canvas-tools` 之后，现移入 `components.schemas`，x-mcp 段恢复到顶层末尾）。\n- 验证：FreeBSD 0.88（Go 1.25.14）实跑 `cd kernel && go test ./... -count=1` 全绿（kernel 122.900s，frontend/oidc-stub/i18n 等 ok）；`go vet ./...` 通过；PyYAML 解析 OpenAPI 通过（48 paths / 62 schemas）。\n- 遗留边界：PG 走同一套 SQL（`?`→`$n` 重写）但未连接 PostgreSQL 实机验证；默认证据解析器仅对 `kind=memory` 做真实校验，其他 kind 诚实标记 unverified，stale 依赖注入自定义 EvidenceResolver；当前 `main.go` 尚未接线治理路由（按卡面边界留给 T-1239）。",
+  "error": "",
+  "declared_paths": [
+    "kernel/asset_governance.go",
+    "kernel/asset_governance_test.go",
+    "kernel/asset_catalog.go",
+    "kernel/asset_catalog_test.go",
+    "kernel/asset_governance_http.go",
+    "kernel/asset_governance_http_test.go",
+    "docs/asset-governance.md",
+    "docs/api.openapi.yaml"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/api.openapi.yaml",
+    "docs/asset-governance.md",
+    "kernel/asset_catalog.go",
+    "kernel/asset_catalog_test.go",
+    "kernel/asset_governance.go",
+    "kernel/asset_governance_http.go",
+    "kernel/asset_governance_http_test.go",
+    "kernel/asset_governance_test.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e17163a9164d4994b64090c4b5d04105"
+}
