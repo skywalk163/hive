@@ -1,0 +1,40 @@
+{
+  "task": "T-1223",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1223",
+  "base": "main",
+  "head": "368da0eb5efcac1a65e3f7702e2c0faeeb175deb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T10:55:39+08:00",
+  "finished_at": "2026-12-23T10:59:06+08:00",
+  "duration_s": 207.1,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_alternative_data.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1223 完成摘要\n\n- 新增 `src/liang/data/alternative.py`：\n  - 统一长表 schema `ALT_COLS = [\"date\",\"available_date\",\"code\",\"feature\",\"value\",\"source\"]`，并导出 `normalize_alt`（6 位代码、日期归一、value 数值化、`source` 缺省填 provider name）。\n  - `AlternativeDataProvider(ABC)`：`name`/`schema`/`fetch` 抽象接口；`filter_point_in_time(df, asof)` 只保留 `available_date <= asof`（asof=None 不过滤，空表/缺列安全，缺失或非法 available_date 在 asof 过滤时保守丢弃）；`to_panel(df, feature=None)` 长表→ date×code 宽表，支持按 feature 过滤，多 feature 未指定时显式报错，空表返回空 DataFrame。\n  - `LocalAlternativeProvider`：递归读取 `<cfg_root>/data/alternative/<name>/` 下 `.csv/.parquet/.json`（含子目录、JSON records/列式/JSONL）；兼容中英文列名别名；按 start/end（date 闭区间）、codes（兼容 sh/sz/后缀写法）、asof 过滤；坏文件/缺目录返回空 schema，不造假数据。\n  - `ProviderRegistry`：`register/get/list/names`，重复注册抛 `ValueError`；支持 `@registry.register` / `@registry.register(\"name\")` 与显式 register；模块级 `REGISTRY` + `register_provider/get_provider/list_providers`。\n  - 预置占位 Provider：`NewsSentimentProvider`（news_sentiment）、`SatelliteImageryProvider`（satellite_imagery）、`LogisticsProvider`（logistics），声明各自 name/schema/features/说明，默认注册到 REGISTRY；未配置 source 时 `fetch` 抛清晰 `NotImplementedError`，不生成任何伪造数据。\n- 更新 `src/liang/data/__init__.py`：仅追加导出，不改既有函数。\n- 新增 `tests/test_alternative_data.py`（8 条）：CSV/Parquet/JSON 递归读取与 start/end/codes/asof 过滤、中英文别名与默认 source、坏文件/缺失目录空 schema、point-in-time 未来行排除、to_panel 维度与缺失安全、注册表注册/重复报错/get/list/装饰器、三个占位 Provider 抛 NotImplementedError。\n- 未引入新依赖、不联网、不造假真实数据。\n\n验证：在 macOS 本机用 py312 解释器执行等效命令\n`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_alternative_data.py` → 8 passed（rc=0）；\n回归 `tests/test_data.py tests/test_aux.py` → 14 passed, 1 skipped（live 用例按原设计 skip）。\n说明：卡面 verify 写的是 Windows venv 解释器路径（`G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe`），本机（macOS）不存在该盘符，故按同一 `scripts/verify.py` 入口替换为等价的本机解释器执行；T-1225 会移除该硬编码。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/data/alternative.py",
+    "src/liang/data/__init__.py",
+    "tests/test_alternative_data.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/data/__init__.py",
+    "src/liang/data/alternative.py",
+    "tests/test_alternative_data.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8dc26a723bcd4c4c8d2e1e182e3ba95d"
+}
