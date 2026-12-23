@@ -1,0 +1,38 @@
+{
+  "task": "T-1214",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1214",
+  "base": "main",
+  "head": "97ef353c463b5f790a1246f0520c548edf5fef6d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T07:55:05+08:00",
+  "finished_at": "2026-12-23T08:05:22+08:00",
+  "duration_s": 617.2,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_overlay.py tests/test_metrics.py",
+      "code": 0,
+      "tail": [
+        "..............                                                           [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1214 完成摘要\n\n## 做了什么\n- 修复 `portfolio/overlay.py::hold_period_distribution`：输入含 `side` 列时仅统计 `side == \"sell\"` 的已平仓交易，买入单不再计入持有期分布分母；空/仅买入返回带固定列空表；pnl 缺失按 0 处理。\n- `tests/test_overlay.py` 新增 `test_hold_period_distribution_excludes_buys`：验证卖出计数、pct 合计=1、pnl/pnl_share 与仅买入返回空表。\n\n## 改了哪些文件\n- src/liang/portfolio/overlay.py\n- tests/test_overlay.py\n\n## 跑了什么验证\n- `python scripts/verify.py tests/test_overlay.py tests/test_metrics.py`：13 passed。\n\n## 遗留\n- 无；真实持有期分布将随回测/模拟盘卖出单正确统计。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/portfolio/overlay.py",
+    "tests/test_overlay.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/portfolio/overlay.py",
+    "tests/test_overlay.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4bb616de81334bbc850abfc15dbeea4d"
+}
