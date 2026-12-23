@@ -1,0 +1,46 @@
+{
+  "task": "T-1252",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1252",
+  "base": "main",
+  "head": "3bd578476a6cedf2d0428fbd77bd42111a94a9c0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T07:25:22+08:00",
+  "finished_at": "2026-12-24T07:28:36+08:00",
+  "duration_s": 194.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_release_signoff.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 3.77s"
+      ]
+    }
+  ],
+  "summary": "# T-1252 总结：发布签核与收尾（四平台签名/公证、真实 LLM API 验收与发布文档更新）\n\n## 交付\n- 更新 `docs/native_release_notes.md`：新增 2026-12-24 四平台签核矩阵与机器可读 `NATIVE_RELEASE_SIGNOFF` JSON（四平台字节/sha256/状态、blocked/pending 原因）\n- 更新 `docs/独立EXE发布现状.md`：新增当前签核状态段（四平台 built 但 blocked、未签名/未公证/未发布、API pending）\n- 更新 `docs/native_release_checklist.md`：新增第 6 节 T-1252 签核记录（门禁实测、签名/公证/API 状态与阻断）\n- 新增 `tests/unit/test_native_release_signoff.py`：核对签核 JSON 与 Linux/Windows/macOS 构建文档的字节数/sha256 一致，防止把 blocked/pending 写成已发布或已签名，并扫描文档无真实密钥形态\n- 验证：`python -m pytest -q tests/unit/test_native_release_signoff.py` -> `4 passed`；关联回归 `test_native_release_notes.py / test_native_release_compat.py / test_native_platform_macos.py` -> `16 passed`\n\n## 四平台最终状态矩阵（2026-12-24）\n\n| 平台 | 产物 | 字节 | sha256 | 构建 | 签名/公证 | 冒烟/E2E | 发布状态 |\n| --- | --- | ---: | --- | --- | --- | --- | --- |\n| linux-x64 | lightharness-linux-x64 | 36090744 | e18bcc46db12e07883fb4b85b696b3d671e5fbbd164823aa58295edf65a60ced | built（FreeBSD Linux 兼容层） | SHA-256 已记录；GPG pending（未提供） | --help/--cli version pass；Web E2E blocked（RC=139） | blocked |\n| windows-x64 | lightharness-windows-x64.exe | 36946432 | e3a3f3a17c6a3f126d69bf3e98a2c369bed945156437bd49da0bd1c6ec963d8a | built（win10 x64 实机） | Authenticode blocked（无证书/signtool，未签名） | --help/--cli version pass；Web E2E blocked（0xC0000028） | blocked |\n| darwin-x64 | lightharness-darwin-x64 | 35906288 | 3a78127b84847320f6c3cfdd43a87a23c534090acb92c24bd3b1b1a38ad25dbb | built（macOS x64 实机） | codesign/notarytool/stapler blocked（0 valid identities，未签名/未公证） | --help/--cli version pass；Web E2E blocked（SIGBUS RC=-10） | blocked |\n| darwin-arm64 | lightharness-darwin-arm64 | 29102486 | 8cd548d2f8af42943113f2ef762b3d78541ac704a850de9683c7995fa027b788 | built（LLVM 15.0.7 交叉编译） | codesign/notarytool/stapler blocked（0 valid identities，未签名/未公证） | 架构/otool -L 已核对；运行验收 pending（待 arm64 实机） | blocked |\n\n## 未完成项及原因（如实登记，不伪造）\n- 签名/公证 blocked：本机 `security find-identity -v -p codesigning` 为 `0 valid identities found`，`codesign -dv` 显示未签名；无 Windows Authenticode 证书/signtool 与公证凭据；Linux 未提供 GPG 分离签名。\n- 真实 LLM API 验收 pending：本次签核环境 `DEEPSEEK_API_KEY` / `HARNESS_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `LIGHTHARNESS_API_KEY` 均未设置，无 `.env`；未用 mock/源码腿冒充真实 API。\n- 四平台 Web E2E blocked：原生产物在 `组装注册表` 阶段受当前目录名称遮蔽、原生生产挂载缺失/动态加载不可用、失效 try/jmp_buf 栈帧等运行时缺陷阻断（T-1253 跟踪修复）；macOS arm64 另待实机运行。\n- Linux 产物在 FreeBSD Linux 兼容层构建，尚未在独立 Linux 内核上实机复跑。\n- 发布前门禁实测：`python scripts/build_native_release.py --check --json` -> `ok=true`；`python scripts/ci/check_log_redaction.py --self-test` -> `OK`。\n- 结论：四平台产物 built，但**未签名、未公证、未验证 E2E、未发布**；仅修改 T-1252 允许路径（三份文档 + 新增测试）。",
+  "error": "",
+  "declared_paths": [
+    "docs/native_release_notes.md",
+    "docs/独立EXE发布现状.md",
+    "docs/native_release_checklist.md",
+    "tests/unit/test_native_release_signoff.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_release_checklist.md",
+    "docs/native_release_notes.md",
+    "docs/独立EXE发布现状.md",
+    "tests/unit/test_native_release_signoff.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "dba3051b9cab4f34bbb4803ae2e43b9e"
+}
