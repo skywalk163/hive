@@ -1,0 +1,42 @@
+{
+  "task": "T-1250",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1250",
+  "base": "main",
+  "head": "dba46c74877b338c24614586530d64d3b452f7c6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T21:32:18+08:00",
+  "finished_at": "2026-12-23T22:30:57+08:00",
+  "duration_s": 3519.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_platform_windows.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....x.x                                                                  [100%]",
+        "5 passed, 2 xfailed in 35.46s"
+      ]
+    }
+  ],
+  "summary": "# T-1250 summary\n\n- 做实机构建（win10 19045 x64 + clang 22.1.8 + light gitea/main 1716e1f07）：`python scripts/build_native_release.py --build --platform windows-x64 --out-dir G:\\t\\lh_release_win`，退出码 0，耗时 354.84s，产出 `lightharness-windows-x64.exe`。\n- 产物：36946432 字节，sha256 `e3a3f3a17c6a3f126d69bf3e98a2c369bed945156437bd49da0bd1c6ec963d8a`；manifest 一致；PE 仅导入 WS2_32/Secur32/CRYPT32/SHELL32/KERNEL32（无 python DLL）；`.env` 未打包。\n- 冒烟通过：`--help` 退出码 0；`--cli HARNESS_CMD=version` 退出码 0（输出 0.1.5-lh）；干净环境可运行。\n- 冒烟未通过（如实登记，不伪报）：Web 模式/`/api/health`/webui 200/mock 流式对话被原生运行时缺陷阻断——`组装注册表 → 注册全部核心工具 → 注册收口工具` 抛 `NotImplementedError: 变量持有 dict 类型的值，不能作为函数调用（需要函数/段）`，原生 EXE 在能力清单后 ~2.7s 以 0xC0000028 退出；健康检查/对话输出摘要未能取得。最小复现（160B `.light`：导入总入口 + 调 组装注册表）与原始输出见 docs/native_build_windows.md §4/§5.1；同参数源码腿正常起服务于 39s，确认是原生腿专属。\n- 次要缺陷登记：未设 `HARNESS_ARTIFACT_DIR` 时 Windows 上 `artifact_dir` 被解析成 cwd 父目录（`获取脚本路径` 读不到 /proc/self/exe 且 `_` 为空，回落 cwd）；文档 §5.2 有复现/规避/治本建议。\n- 改动文件（均在允许 paths 内）：`tests/unit/test_native_platform_windows.py`（7 用例：真构建、PE 导入、--help、--cli version、产物目录缺陷 xfail、Web E2E xfail-可自愈、文档要素）、`docs/native_build_windows.md`。\n- 验证：`python -m pytest -q tests/unit/test_native_platform_windows.py` → **5 passed, 2 xfailed**（2 个 xfail 即上述两缺陷，修复后 E2E 断言自动生效）。\n- 下一张卡：另开 light 编译器/原生腿缺陷修复 5.1（多模块合并闭包后 `注册收口工具` 调用名冲突）；修复后重跑本门禁完成 health/webui/mock E2E 收尾。",
+  "error": "",
+  "declared_paths": [
+    "tests/unit/test_native_platform_windows.py",
+    "docs/native_build_windows.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_build_windows.md",
+    "tests/unit/test_native_platform_windows.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "48cc0c26527049f2b1918dd820d49846"
+}
