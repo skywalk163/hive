@@ -1,0 +1,41 @@
+{
+  "task": "T-1241",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1241",
+  "base": "main",
+  "head": "a14fbc7c2578014ff119a214ffb8503aabb82723",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T00:26:02+08:00",
+  "finished_at": "2026-12-24T00:32:29+08:00",
+  "duration_s": 387.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_plugin_probe.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]",
+        "11 passed in 5.92s"
+      ]
+    }
+  ],
+  "summary": "# T-1241 summary — lightmem P4 条件试点（异步提炼 / 混合检索）\n\n## 判决\n\n**`defer`（暂缓）**：准入证据未满足，未实现任何异步插件、常驻 worker 或外部/独立混合检索索引；属评估/探索交付。\n\n## 改动（仅卡面允许的 3 个文件，全部新增）\n\n- `scripts/probe_lightmem_plugins.py`：stdlib-only 离线只读探针；读取 T-1240 真实实测证据，在 `--out` 隔离临时目录运行确定性故障注入与固定多语言小样本检索对照，输出 `probe_result.json`。\n- `tests/test_lightmem_plugin_probe.py`：11 条用例，隔离目录调用探针并核对判决有据、证据保留、幂等键、零默认变更、报告一致性与反证（缺证据 fail-closed、伪造准入仍不自动 continue）。\n- `docs/plans/lightmem-upgrade-20261223-async-hybrid.md`：实测/证据评估报告，严格区分「已实测数字 / 源码已有能力 / 尚未测假设」，给出 `defer` 依据、失败模式、规模条件与零默认变更声明。\n\n## 实测依据\n\n- T-1240 真实 `lightmem-kernel` 45 请求中 200 召回端点 7 条：p50 2.485 ms / **p95 3.185 ms** / max 3.357 ms（阈值 > 100 ms）；`labeled_recall_gap=null`；无生产规模统计 → 准入 3/3 未满足。\n- 异步 stub 5 类故障（进程重启/任务取消/重试/重复投递/并发更新）：基线与候选均 5/5 状态正确、恢复率 1.0、原文 sha256 逐字节一致、零 Skill 自动激活；但候选最差尾延迟 **26.6 ms** > 基线 **2.4 ms**，且新增积压 1 与 worker 进程 1 → 无收益。\n- 混合检索 12 语料 / 8 查询固定探针标注：既有八路 RRF 代理 recall@3 = 0.875、MRR = 1.0；独立 lexical BM25 + dense trigram 候选 recall@3 = 0.875（Δ **0.0** < 0.10）、recall@5 = 0.9375、MRR = 1.0，需额外索引 30,534 B、第三方依赖 0 → 无可信收益。\n- 源码 5 项既有能力只读核对全部为真：`kernel/consolidate.go`（5 分钟整合）、`kernel/scheduler.go`（窗口/预算/单飞/退避，默认关）、`kernel/rank_fusion.go`（八路 RRF + BM25 公式 keyword 候选重排）、`kernel/sqlite_vector.go`（SQLite BLOB + Go 余弦，拒绝 sqlite-vec）、`kernel/embedder_tfidf.go`（确定性 char n-gram TF-IDF）。\n\n## 验证\n\n- `python -m pytest -q tests/test_lightmem_plugin_probe.py` → **11 passed**。\n- `python scripts/probe_lightmem_plugins.py --out <tmp>` → verdict=defer，产物全在临时目录。\n\n## 风险 / 未测 / 零默认变更\n\n- stub 与混合代理是离线确定性实验，不代表生产内核异步或外部索引性能；探针标签为合成标注，非生产人工召回缺口。\n- 未测：生产规模（≥1000 记忆）、真实在线召回延迟分布、人工标注召回缺口、精确 token 降幅、真实 LLM 与 dense embedding 模型、PG/Qdrant 真机。\n- 未改 `kernel/`、`go.mod/go.sum`、profiles、部署或凭据；无外部服务与新增运行依赖；全部实验产物落隔离临时目录，删除 3 个新增文件即可回滚。\n- 已有协调说明：已清理 store 中残留的 lightharness-fb98 租约并在卡内留言，避免与 deepseek-harness 重复写入。",
+  "error": "",
+  "declared_paths": [
+    "scripts/probe_lightmem_plugins.py",
+    "tests/test_lightmem_plugin_probe.py",
+    "docs/plans/lightmem-upgrade-20261223-async-hybrid.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/plans/lightmem-upgrade-20261223-async-hybrid.md",
+    "scripts/probe_lightmem_plugins.py",
+    "tests/test_lightmem_plugin_probe.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e169452b359f44c7a941479937839bde"
+}
