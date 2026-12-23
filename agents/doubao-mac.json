@@ -25,7 +25,8 @@
     "hive": "/Users/skywalk/dswork/hive",
     "hiveteam": "/Users/skywalk/dswork/hiveteam",
     "beacon": "/Users/skywalk/dswork/beacon",
-    "liang": "/Users/skywalk/dswork/liang"
+    "liang": "/Users/skywalk/dswork/liang",
+    "lightmem": "/Users/skywalk/dswork/lightmem"
   },
   "launch": "",
   "worktrees": "/Users/skywalk/.hive/wt/doubao-mac",
