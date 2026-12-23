@@ -1,0 +1,41 @@
+{
+  "task": "T-1245",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1245",
+  "base": "main",
+  "head": "9b3e81485dd92f730eccce383b495394caf364fa",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T20:14:47+08:00",
+  "finished_at": "2026-12-23T20:39:21+08:00",
+  "duration_s": 1474.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_event_loop_core.py",
+      "code": 0,
+      "tail": [
+        "........x                                                                [100%]",
+        "8 passed, 1 xfailed in 41.19s"
+      ]
+    }
+  ],
+  "summary": "T-1245 完成（批 B1 真原生化）：事件循环 + 并发 去掉全部 Python 生态依赖，双腿同源可编译可运行。\n\n改动：\n- stdlib/事件循环.light：移除 heapq/queue/selectors/sys/time/errno 导入；定时器改纯光明有序列表（到期时刻存整数毫秒，规避原生 list.insert 浮点精度口径差；同刻按句柄稳定序），待执行队列改纯光明列表+socketpair 唤醒；fd 复用走 选择器 门面对象方法，掩码聚合用纯列表（规避 SelectorKey.data 当 dict key 被字符串化）；错误日志走 写入错误；回调异常隔离、取消定时器幂等、关闭语义保持；无参回调直接调用（规避原生动态零参经中转失效/崩溃）。\n- stdlib/并发.light：移除 asyncio/time 导入；异步信号量改全局表句柄+协程让出轮询（跨协程状态不靠实参容器拷贝）；速率限制用 单调时钟；任务池/有界队列保留导出契约；超时运行/先到先得改全局槽表竞速（超时抛 超时错误）；移除 async 内 `最终:` 跨 await 释放（原生口径差），改为显式双路径归还令牌；全或无等待不再依赖 task.cancel()/done()（原生无此方法），文件头诚实登记协作式取消边界。\n- tests/unit/test_native_event_loop_core.py：源码无 Python 生态导入断言；两模块真编译；原生真跑覆盖定时器到期顺序/取消幂等/socketpair 读+写同挂先读后写/关闭后返回假、信号量上限/多余释放值错误/任务池结果/超时错误/快任务；Gate0 历史回环测试标 xfail（light origin/main 下 main 同测复现的基线读取失败，与本卡无关）。\n\n验证：\n- 原生：`LIGHT_MERGE=<light main> pytest tests/unit/test_native_event_loop_core.py` → 8 passed, 1 xfailed。\n- Python 腿：把两文件临时替入 light stdlib 跑 examples/test_事件循环.light 全部 9 组断言通过；并发 c1/c4/c10 通过（任务池/超时/信号量）。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/事件循环.light",
+    "stdlib/并发.light",
+    "tests/unit/test_native_event_loop_core.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/事件循环.light",
+    "stdlib/并发.light",
+    "tests/unit/test_native_event_loop_core.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f4adec06f0bf4e62a1a3b832639151fc"
+}
