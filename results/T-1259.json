@@ -1,0 +1,48 @@
+{
+  "task": "T-1259",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1259",
+  "base": "main",
+  "head": "7afa67ef2f76a70799b489ff9a8e06b9ac955952",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T02:17:02+08:00",
+  "finished_at": "2026-12-24T02:19:46+08:00",
+  "duration_s": 164.6,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_meta_label_integration.py tests/test_meta_label.py tests/test_signal_filters.py tests/test_auto.py tests/test_regime_gate.py",
+      "code": 0,
+      "tail": [
+        "tests/test_auto.py::test_weekly_run_uses_requested_date_for_quota_week",
+        "  G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1259\\src\\liang\\strategies\\baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1259 元标签信号滤波接入盘后信号与自动闭环\n\n- 新增 `src/liang/paper/meta_filter.py`：`get_meta_cfg` 读取 `signal_engine.meta_label`（默认关闭、校验阈值/窗口等配置）；`build_meta_feature_panel` 构造因果特征面板（score/vol_20/liquidity_20/side + regime/trend/vol_state/breadth，仅截断至预测日、近 history_days 窗口）；`filter_signals`/`filter_signal_frame` 复用 `model/meta_label.walk_forward_meta_label` 做严格 walk-forward 打分，`veto_gate=True` 下仅过滤买入、卖出/持有原样保留，概率缺失/样本不足/异常时安全降级并写中文原因，不伪造概率；输出每行 `p_execute/execute/filter_reason/meta_action/retrain_date` 及 JSON 友好摘要。\n- 最小修改 `src/liang/paper/signals.py`：`generate_signal` 增加可选 `meta_state`，启用时末尾过滤并记录摘要，关闭时输出与原先逐列一致（`SIGNAL_COLS` 兼容）。\n- 最小修改 `src/liang/auto.py`：`daily_run` 初始化/记录 `out[\"meta_filter\"]`，阶段 6 传入 `meta_state`，降级时加 `META_FILTER_DEGRADED` marker 与告警但不阻断其余闭环；信号阶段异常路径也记录摘要/标记；日报新增「## 元标签信号滤波」章节。\n- 新增 `docs/元标签信号滤波接入.md` 与 `tests/test_meta_label_integration.py`（12 个用例：特征面板因果/列/窗口、空/非法输入、有效与反向信号概率差异、阈值过滤与卖出/持有保留、未来扰动无泄漏、样本不足/无标签/配置异常降级不造假概率、默认关闭兼容、`auto.daily_run` 启用摘要与日报、degrade marker/告警不阻断、未启用不输出章节）。\n- 适配 pandas 新版 `stack(dropna=False)` 报错：改为显式 `MultiIndex.from_product` 后 `reindex`，并修正 close 掩码列名与缺失值布尔处理。\n- verify：`scripts/verify.py tests/test_meta_label_integration.py tests/test_meta_label.py tests/test_signal_filters.py tests/test_auto.py tests/test_regime_gate.py` 全通过（45 passed）。\n- 风险/遗留：合入 gitea/main（651afb0，含 T-1255 PIT 股票池 + T-1256 风控）时在 `signals.py`/`auto.py` 产生冲突，已人工合并：保留 T-1255 的 PIT 股票池/`_with_pit`/`pit_universe` 字段与降级说明，同时保留本卡元标签 `_meta_update_state`、`meta_state` 与 `meta_filter` 摘要/日报，空信号返回同时带 `pit_universe` attrs 与元标签摘要；合并后 verify 45 passed，另回归 `tests/test_pit_integration.py`。\n- 环境备注：hive 协调仓 `G:\\dswork\\duan-light-merge\\hive` 的 scoped fetch 清理 refs 在 G 盘极慢且与其他进程抢锁（残留 index.lock/packed-refs.lock），本次用 `HIVE_FETCH_ALL=1` 跳过清理完成 take。\n- 纯虚拟研究辅助：不联网、不接实盘、不生成真实委托。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/paper/meta_filter.py",
+    "src/liang/paper/signals.py",
+    "src/liang/auto.py",
+    "tests/test_meta_label_integration.py",
+    "docs/元标签信号滤波接入.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/元标签信号滤波接入.md",
+    "src/liang/auto.py",
+    "src/liang/paper/meta_filter.py",
+    "src/liang/paper/signals.py",
+    "tests/test_meta_label_integration.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7accf8548ba84f58b16448648bbade4d"
+}
