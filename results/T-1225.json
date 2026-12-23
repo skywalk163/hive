@@ -1,0 +1,46 @@
+{
+  "task": "T-1225",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1225",
+  "base": "main",
+  "head": "2a352e61feb8bf243dda156452d27ae798e33a3d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T11:14:28+08:00",
+  "finished_at": "2026-12-23T11:20:57+08:00",
+  "duration_s": 389.5,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_platform_paths.py tests/test_e2e.py",
+      "code": 0,
+      "tail": [
+        "..........                                                               [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1225 完成摘要\n\n- `scripts/verify.py`：移除本机硬编码 `G:\\...` 路径；新增 `resolve_short_tmp()`，按 `LIANG_TMP` > `LIANG_SHORT_TMP` > 系统短目录解析（Windows 优先已有的短目录如 `C:\\t` / `%TEMP%` 中较短者或 `tempfile.gettempdir()`；非 Windows 用 `/tmp` 或 `tempfile.gettempdir()`）；`PYTHONPATH` 用 `ROOT/src`（ROOT = `Path(__file__).resolve().parents[1]`，与 cwd 无关）；pytest `cache_dir` 与 `basetemp` 均落在解析出的短临时目录下；原 CLI 用法 `python scripts/verify.py tests/...` 不变。\n- `conftest.py`：同样移除硬编码路径，新增 `resolve_short_tmp()`（环境变量/系统短目录同优先级）并设置 TMP/TEMP；`src` 路径与 `LIANG_HOME` 逻辑保持不变。\n- `tests/test_e2e.py`：新增 `_resolve_short_tmp()` 最小便携解析函数，`run_cli` 的 TMP/TEMP 改用该目录；原有全部断言与测试行为不变。\n- `README.md`：安装与快速开始改为 `git clone <repo-url> liang` + `cd liang` 相对写法，安装/运行命令同时给出 Windows PowerShell 与 macOS/Linux POSIX 示例；说明 `--home` / `LIANG_HOME` 重定向根目录、`LIANG_TMP` / `LIANG_SHORT_TMP` 短临时目录；保留全部原有约束与合规声明（纯虚拟资金、不接实盘、不荐股等）及文档索引。\n- 新增 `docs/跨平台与扩展接口.md`：说明跨平台路径/临时目录约定与可移植运行方式；概述另类数据 `AlternativeDataProvider`/`ALT_COLS`/point-in-time/`LocalAlternativeProvider`/注册表/占位 Provider，以及模型扩展 `ScoreModel`/`ModelRegistry`/`LGBMModelAdapter`/`SequenceModelAdapter`/`RLPolicyAdapter`/`EnvProtocol` 用法与可选依赖边界；强调纯虚拟资金研究、不接实盘。\n- 新增 `tests/test_platform_paths.py`：扫描 README.md、scripts/verify.py、conftest.py、tests/test_e2e.py、docs/跨平台与扩展接口.md，断言不含 `G:\\dswork`、`G:/dswork`、`C:\\Users\\`、`/Users/`、`duan-light-merge` 等本机路径；验证 verify.py 的 ROOT 解析与 LIANG_TMP/LIANG_SHORT_TMP 优先级、任意 cwd 下 `--version` 轻量调用成功且不生成硬编码盘符目录；并核对 README/文档覆盖跨平台与扩展接口要点。\n\n验证：用本机 py312 解释器执行卡面同一入口\n`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_platform_paths.py tests/test_e2e.py` → 10 passed（rc=0，约 150s）。修复后 `scripts/verify.py` 在 POSIX 上不再产生 `G:` 目录，短临时目录与 cache 均落在 `/tmp`（或 `LIANG_TMP` 指定目录）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/verify.py",
+    "conftest.py",
+    "tests/test_e2e.py",
+    "README.md",
+    "docs/跨平台与扩展接口.md",
+    "tests/test_platform_paths.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "README.md",
+    "conftest.py",
+    "scripts/verify.py",
+    "tests/test_e2e.py",
+    "docs/跨平台与扩展接口.md",
+    "tests/test_platform_paths.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c33bceea494144e1bef5d6c5eb2a2c8f"
+}
