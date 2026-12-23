@@ -1,0 +1,46 @@
+{
+  "task": "T-1242",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1242",
+  "base": "main",
+  "head": "eb6420b733baedd51adef74f1debd514f381138f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T19:17:32+08:00",
+  "finished_at": "2026-12-23T19:40:03+08:00",
+  "duration_s": 1351.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_entry_closure_builtins.py",
+      "code": 0,
+      "tail": [
+        "8.50s call     tests/unit/test_native_entry_closure_builtins.py::test_callable_param_shadows_text_builtin",
+        "0.01s call     tests/unit/test_native_entry_closure_builtins.py::test_structure_builtins_and_ir_numbering",
+        "",
+        "(10 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "5 passed in 39.92s"
+      ]
+    }
+  ],
+  "summary": "T-1242 完成：补齐原生入口闭包三类内建/语义缺口并修 LLVM IR 编号。\n\n改动：\n- src/llvm/codegen_typed.py：`_gen_typed_function_call` 在 builtin 分发前判 `_is_var_callee`（局部/形参/全局遮蔽同名内建，修复 `解析节文本(文本,…)` 被 `文本=str` 劫持）；新增 `写入输出/write_output`→dv_print、`读取N字节/read_n_bytes`→dv_read_n_bytes；`new_register` 从 %0 连续编号；声明 @llvm.stacksave/@llvm.stackrestore；对 `_globals` 变量声明跳过 alloca_local，消除编号断档。\n- src/llvm/runtime_typed.c：新增 dv_read_n_bytes（stdin 最多读 n 字节，EOF 截断）。\n- tests/unit/test_native_entry_closure_builtins.py：结构门禁 + 4 个原生真编译真跑与源码腿对拍（文本别名、可调用形参遮蔽、读取行+读取N字节+写入输出、EOF）。\n- docs/原生腿能力边界.md：新增 §21 记录。\n\n验证：\n- `python -m pytest -q tests/unit/test_native_entry_closure_builtins.py` → 5 passed（macOS x64，Apple clang 14 测试内 wrapper 加 -mllvm -opaque-pointers）。\n- 回归（LIGHT_CLANG wrapper）：test_native_readline_builtin / test_native_lowlevel_open_and_global_call / test_native_undefined_segment_lookup 22 passed，1 failed 为旧断言：lightharness 兄弟仓 main 已补 `原子替换` 导致 `路径护栏.light` 变为 OK（非本次改动回归）。\n- 说明：`文本` 别名与 `读取行` 在当前 light main 已有（此前本地 light-merge 旧检出误导）；本卡补的是遮蔽语义、读取N字节/写入输出与 IR 编号（LLVM14 所需）。T-1243 将把 clang<15 自动加 `-mllvm -opaque-pointers` 收进 compiler.py。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_entry_closure_builtins.py",
+    "docs/原生腿能力边界.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/原生腿能力边界.md",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_entry_closure_builtins.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "61dbae0c2eae4bf397a69bf0a8ba84ca"
+}
