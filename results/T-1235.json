@@ -1,0 +1,60 @@
+{
+  "task": "T-1235",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1235",
+  "base": "main",
+  "head": "c1b9c61e6def9cd8583eb4fe3205f3e843e1683c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T17:38:44+08:00",
+  "finished_at": "2026-12-23T17:52:28+08:00",
+  "duration_s": 825.0,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./... -count=1",
+      "code": 0,
+      "tail": [
+        "?   \tgithub.com/lightmem/kernel/cmd/lightmem-mcp\t[no test files]",
+        "ok  \tgithub.com/lightmem/kernel/cmd/oidc-stub\t6.633s",
+        "ok  \tgithub.com/lightmem/kernel/frontend\t7.010s",
+        "ok  \tgithub.com/lightmem/kernel/i18n\t2.128s",
+        "?   \tgithub.com/lightmem/kernel/proto\t[no test files]"
+      ]
+    }
+  ],
+  "summary": "# T-1235 实现摘要：可选持久任务画布\n\n## 交付内容\n\n- `kernel/task_canvas.go`：服务入口与持久化/权限契约（`TaskCanvasService`）\n  - 身份只取认证上下文：`CanvasActorFromContext` 要求 `tenant_id` + `user_id/agent_id`，不读取 body 的 tenant/user；节点 scope 由服务端从任务派生。\n  - SQLite additive schema：复用既有 `*sql.DB`，新增 `task_canvas_tasks`、`task_canvas_nodes`、`task_canvas_refs` 三表与索引（全部 `CREATE ... IF NOT EXISTS`），不新建 DB/不改旧表。\n  - tenant/owner 隔离：所有查询带 `tenant_id`；`private` 仅 owner；`tenant/shared_user/cross_tenant/public` 只在同 tenant 放宽读、写/删仍 owner；跨租户一律 404 `task_not_found`（不泄漏存在性）；不同租户可复用同 task_id/node_id。\n  - 复用 T-1234 `OpenCanvas/AddNode/UpdateNodeStatus/AddRef/BuildView` 做 DAG/摘要/详情校验：拒绝 duplicate_node、unknown_parent、unknown_dependency、self_reference、cycle_detected（含持久化快照环）、invalid_status、invalid_ref、dangling_ref；只返回结构化错误码。\n  - 摘要/原文字段分离：summary view 不返回 detail/原文；detail 必须且只能指定一个 node_id；ref 读取必须已绑定该 task+node 并记录长度/digest，缺失=`ref_missing`、篡改/长度不符=`ref_corrupted`，返回 nil 结果而不返回空串/摘要冒充；默认 64KiB、硬上限 1MiB，可截断并标记。\n  - 版本/并发：节点与任务 version 递增 + updated_at；状态更新支持 expected_version 乐观并发；服务互斥锁 + SQL 事务串行化同 node/task 写操作。\n  - 生命周期：`DeleteTask` 事务级联删除 task refs→nodes→task（无孤儿节点），按全局 ref 引用计数决定保留/删除 RefStore 文件；`CleanupExpired` 只清理 actor 自己 tenant+owner 到期任务；任务完成/取消/删除不写入 memories/L0–L3。\n  - 后端边界：sqlite 支持；Qdrant 与未暴露 DB 的 pgvector 返回明确 `backend_unsupported`（不静默空操作）。\n- `kernel/task_canvas_http.go`：HTTP 接缝（默认关闭）\n  - 路由：`POST /task-canvas/tasks`、`GET/DELETE /task-canvas/tasks/{task_id}`、`GET /task-canvas/tasks/{task_id}/view`、`POST /task-canvas/tasks/{task_id}/nodes`、`GET /task-canvas/tasks/{task_id}/nodes/{node_id}`、`PATCH .../status`、`POST .../refs`、`GET .../ref?ref=&max_bytes=`、`POST /task-canvas/cleanup`。\n  - 通过 T0 `RegisterRoutes` 自注册（未改 router.go）；`EnableTaskCanvas` 显式调用时才追加 hook；每个 handler 走认证上下文、10–15s 请求超时、body 1MiB 限制；错误响应含 `code/error/message`，HTTP 状态按错误码映射。\n- `kernel/task_canvas_pg.go`：独立 additive PG schema 文本 `TaskCanvasPGSchemaSQL` + `$n` 占位符重绑定 + `NewTaskCanvasPGService(ctx, *sql.DB, ...)` 显式入口；不修改旧 SQL。\n- `kernel/cmd/lightmem-kernel/main.go`：新增 `-task-canvas` flag / `LIMS_TASK_CANVAS=1`（默认关）；开启时复用现有 SQLite DB 建服务、用 `storage.archive.path` 建 LocalRefStore 并 `EnableTaskCanvas`，启动失败 fail-fast。\n- 测试：\n  - `kernel/task_canvas_test.go`：重启持久恢复、tenant/owner/猜 id/猜 ref、DAG/环校验、并发乐观锁与并发 append ref、删除/共享 ref 计数/过期清理、损坏/丢失原文、unsupported 后端、默认关零回归。\n  - `kernel/task_canvas_http_test.go`：真实 `AuthMiddleware`+`RequireIdentity`+Bearer token 全链路；body 伪造 tenant/user 被忽略；跨租户/越权/猜 ref；摘要/详情/ref 截断；缺失原文 HTTP 错误不含 content；删除与 cleanup。\n  - `kernel/task_canvas_pg_test.go`：PG schema additive 文本校验、占位符重绑；`TestTaskCanvasPGLive` 仅 `LIMS_TASK_CANVAS_PG_DSN` 设置时运行（本轮 Skip）。\n- 文档/配置：\n  - `docs/task-canvas.md`：启动开关、存储路径、路由清单、权限语义、错误码、schema、重启/并发/删除/清理、迁移/回滚、PG/Qdrant 边界、测试与未覆盖项。\n  - `docs/api.openapi.yaml`：新增 10 条 `/task-canvas/*` 路径、bearerAuth securityScheme 与 TaskCanvas* schemas（已用 PyYAML 解析校验）。\n  - `profiles/lims-solo.profile.yaml`：features 下补充默认关的 opt-in 开关说明（注释）；`profiles/lims.profile.schema.json`：features 新增 `task_canvas` boolean（default false，JSON 已校验）。\n\n## 实际启动与默认关\n\n- 默认（不传开关）：`main.go` 不调用 `EnableTaskCanvas`；`routeHooks` 保持原长度；`srv.Handler()` 访问 `/task-canvas/tasks/x` 返回 404。由 `TestTaskCanvasLegacySwitchOffZeroChange` 实测。\n- 启用：`lightmem-kernel -profile profiles/lims-solo.profile.yaml -task-canvas` 或 `LIMS_TASK_CANVAS=1`。\n  - SQLite 表建在 `storage.sqlite.path`（默认 `./data/lims.sqlite`），首次创建时执行 `CREATE ... IF NOT EXISTS` 三表三索引。\n  - 原文走 `storage.archive.path` 的 LocalRefStore；未配置 archive 时纯元数据操作可用，带 ref 的操作返回 `ref_store_unavailable`。\n  - 回滚：去掉开关重启（旧流程零变化）；必要时先 API 删除任务再手工 DROP 三张 `task_canvas_*` 表。\n- 调用示例见 `docs/task-canvas.md` §2 与 `docs/api.openapi.yaml`。\n\n## 实测证据（本机 macOS，Go 1.25.14）\n\n1. 新增测试精确运行：\n   `cd kernel && go test -run 'TestTaskCanvas' ./... -count=1` → 全部通过（kernel 包约 2.9s）。\n2. race：\n   `cd kernel && go test -race -run 'TestTaskCanvas' ./... -count=1` → 通过（kernel 4.441s；并发 status 更新 1 成功 + 7 个 version_conflict；并发 append ref 无丢更新）。\n3. 卡面 verify：\n   `cd kernel && go test ./... -count=1` → 全绿：kernel 13.090s、cmd/oidc-stub 8.136s、frontend 5.315s、i18n 3.365s；其余无测试包。\n4. 文件范围：`git status --short` 仅包含卡面允许的 11 个文件（4 改 + docs/task-canvas.md 与 6 个新增 Go 文件）；未改 `router.go`、`auth.go`、`refstore.go`、`model.go`、`context_pack.go`、旧 SQL、`go.mod`/`go.sum`。\n\n## 未覆盖 / 未测（如实声明）\n\n- 真实 PostgreSQL 未跑：仅验证 `TaskCanvasPGSchemaSQL` additive 文本与 `$n` 重绑定；`TestTaskCanvasPGLive` 在无 `LIMS_TASK_CANVAS_PG_DSN` 时明确 Skip，不报真机 PASS。现有 `pgBackend` 未暴露 `DB()`，经 `NewTaskCanvasService(pgvector)` 明确返回 `backend_unsupported`。\n- Qdrant 不支持：`NewTaskCanvasService` 明确返回 `backend_unsupported`（`TestTaskCanvasBackendUnsupportedAndNilRefStore` 覆盖）。\n- 未做前端、Memory Hub、LLM 总结器、常驻提炼服务、异步队列、skill/资产治理、召回预算/Loadout、普通 recall 排序/温度扫描改动；未新增第三方 Go 依赖。\n- T-1235 不做真实 MCP 工具面与 LLM payload 对照（留给依赖本卡的 T-1236）。",
+  "error": "",
+  "declared_paths": [
+    "kernel/task_canvas.go",
+    "kernel/task_canvas_test.go",
+    "kernel/task_canvas_pg.go",
+    "kernel/task_canvas_pg_test.go",
+    "kernel/task_canvas_http.go",
+    "kernel/task_canvas_http_test.go",
+    "kernel/cmd/lightmem-kernel/main.go",
+    "docs/task-canvas.md",
+    "docs/api.openapi.yaml",
+    "profiles/lims-solo.profile.yaml",
+    "profiles/lims.profile.schema.json"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/api.openapi.yaml",
+    "kernel/cmd/lightmem-kernel/main.go",
+    "profiles/lims-solo.profile.yaml",
+    "profiles/lims.profile.schema.json",
+    "docs/task-canvas.md",
+    "kernel/task_canvas.go",
+    "kernel/task_canvas_http.go",
+    "kernel/task_canvas_http_test.go",
+    "kernel/task_canvas_pg.go",
+    "kernel/task_canvas_pg_test.go",
+    "kernel/task_canvas_test.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3a94efcd716b462b98a2e92d890b7981"
+}
