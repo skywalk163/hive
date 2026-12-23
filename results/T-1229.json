@@ -1,0 +1,38 @@
+{
+  "task": "T-1229",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1229",
+  "base": "main",
+  "head": "594589cf83bd2f7b9a786f900e9edc8bd3849056",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T12:57:30+08:00",
+  "finished_at": "2026-12-23T13:05:02+08:00",
+  "duration_s": 452.0,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_meta_label.py tests/test_model.py",
+      "code": 0,
+      "tail": [
+        "..............                                                           [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1229 完成摘要（元标签 Meta-Labeling 信号滤波器）\n\n- 新增 `src/liang/model/meta_label.py`：实现二级二分类器 `MetaLabelClassifier`（LightGBM 懒加载，默认轻量确定性参数，单类别返回经验基率、空样本不拟合）、`build_meta_labels`（标签=一级信号方向在未来 h 日是否取得 `direction * ret > min_return` 的正收益/正超额；支持 label 列、return 列、label 回调、daily 计算 h 日横截面超额收益，方向支持 side 列或 score 符号）、`walk_forward_meta_label`（严格 walk-forward：重训日 R 训练集只用 `date <= R - h` 的已实现标签；z-score 与 regime 独热词表只在训练集 fit；每次预测后续 step 日；支持 regime 列/回调与额外特征；返回 `p_execute / execute / meta_action / filter_reason / retrain_date`）、`apply_meta_filter`（概率阈值执行/否决、veto gate 语义、概率缺失安全处理，不新建信号）、`MetaLabelConfig` 配置与别名。\n- 样本不足/无标签来源时安全降级：不抛异常、不造假概率（p_execute=NaN、execute=False、中文原因），空输入返回空 schema。\n- 未修改 `model/lgbm.py` 等既有文件，未引入新依赖，不联网、不接实盘。\n- 新增 `tests/test_meta_label.py`（8 条）：概率落在 [0,1] 与阈值过滤、veto gate/signal 列语义、样本不足安全返回、未来数据扰动不影响过去预测（无未来函数）、与 lgbm `[date, code, score]` DataFrame 对接、daily/label_callback/regime_fn 标签来源、标签方向与缺失处理、分类器单类别/空样本、配置别名。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_meta_label.py tests/test_model.py` → 14 passed（rc=0）。\n- 遗留风险：无；元标签质量取决于一级信号与特征本身，本卡只提供通用滤波框架。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/model/meta_label.py",
+    "tests/test_meta_label.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/model/meta_label.py",
+    "tests/test_meta_label.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "07058ebd142743eb8fc9defe2458e50a"
+}
