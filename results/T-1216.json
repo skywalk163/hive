@@ -1,0 +1,44 @@
+{
+  "task": "T-1216",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1216",
+  "base": "main",
+  "head": "89937e4501a43d70ad1198e8cf08f47256debfd4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T08:14:33+08:00",
+  "finished_at": "2026-12-23T08:17:53+08:00",
+  "duration_s": 200.0,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_data.py tests/test_factors.py tests/test_no_lookahead.py",
+      "code": 0,
+      "tail": [
+        ".......s...............                                                  [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1216 完成摘要\n- 新增 `store.apply_adj_prices`：OHLC/pre_close 乘 adj_factor，量额换手不变，adj_factor 归 1 幂等。\n- 回测 `BacktestEngine.__init__`、因子 `expr.to_panel`、模拟撮合 `broker_sim.run_paper` 统一调用。\n- 新增单测验证价格缩放、量额不变、幂等、to_panel 使用复权价。\n- verify：`tests/test_data.py tests/test_factors.py tests/test_no_lookahead.py` 全部通过（1 skip 为 live smoke）。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/data/store.py",
+    "src/liang/backtest/engine.py",
+    "src/liang/factors/expr.py",
+    "src/liang/paper/broker_sim.py",
+    "tests/test_data.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/backtest/engine.py",
+    "src/liang/data/store.py",
+    "src/liang/factors/expr.py",
+    "src/liang/paper/broker_sim.py",
+    "tests/test_data.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e82aac291849440ea5395a0efbfc6296"
+}
