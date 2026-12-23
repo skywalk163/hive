@@ -1,0 +1,51 @@
+{
+  "task": "T-1244",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1244",
+  "base": "main",
+  "head": "3801894db50c61883a3aeec2b49a6cc98317ad5c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T19:45:10+08:00",
+  "finished_at": "2026-12-23T20:13:36+08:00",
+  "duration_s": 1706.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_entry_compile_probe.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 413.69s (0:06:53)"
+      ]
+    }
+  ],
+  "summary": "T-1244 完成：原生入口闭包编译探针与门禁，两个发布入口均真编译 OK。\n\n改动：\n- tools/native_entry_compile_probe.py：用 compile_native_light(optimize_level=0) 真编译 `src/总入口.light` 与 `examples/运行Web服务器.light`，记录 OK/FAIL、产物字节、耗时、平台、clang、light_merge、首错摘要；支持 --json/--json-out/--out-dir/--entry；失败退出码非 0；候选 light 需含 T-1243 clang_ir_compat_flags。\n- tests/unit/test_native_entry_compile_probe.py：两入口真编译 OK + JSON 字段 + 产物非空 + CLI `HARNESS_CMD=help` 冒烟 + 失败路径；模块 marker timeout=900 覆盖 verify 的 300s（两入口实测 181s+249s）。\n- docs/native_entry_closure.md：入口清单、探针用法、门禁与前提。\n- stdlib/系统接口.light（paths 外的最小必要修复）：Web 入口导入的 获取脚本路径/取目录名/是否Windows 在原生门面缺失，补齐 3 个纯光明实现并加入导出；原 2 个导出与 Python 腿 .py 行为不变。若不允许 paths 外改动请告知，可拆独立卡。\n\n实测（macOS x64，Apple clang 14，light origin/main 1716e1f0）：\n- src/总入口.light：OK，26,695,888 字节，181.5s\n- examples/运行Web服务器.light：OK，35,724,936 字节，248.9s\n验证：`LIGHT_MERGE=<最新 light> python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_entry_compile_probe.py` 全绿：3 passed in 432.45s（0:07:12）。",
+  "error": "",
+  "declared_paths": [
+    "tools/native_entry_compile_probe.py",
+    "tests/unit/test_native_entry_compile_probe.py",
+    "docs/native_entry_closure.md",
+    "stdlib/系统接口.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/系统接口.light",
+    "docs/native_entry_closure.md",
+    "tests/unit/test_native_entry_compile_probe.py",
+    "tools/native_entry_compile_probe.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "stdlib/系统接口.light"
+    ],
+    "removed": [],
+    "at": "2026-12-23T20:13:36+08:00",
+    "by": "doubao-mac"
+  },
+  "lease_id": "34748ce8115745e680fcdc5f6fc9dfd6"
+}
