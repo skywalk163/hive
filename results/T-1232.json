@@ -1,0 +1,41 @@
+{
+  "task": "T-1232",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1232",
+  "base": "main",
+  "head": "f6e9707636e6168b5cdee4bc56ea166e9744e7be",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T13:22:25+08:00",
+  "finished_at": "2026-12-23T13:28:45+08:00",
+  "duration_s": 380.8,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_research_agent_tools.py tests/test_research.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1232 研究流水线 Agent/MCP 工具接口\n\n- 新增 `research/agent_tools.py`：将研究队列、实验记录、回测评审判决、候选生成与周度研究流程封装为 JSON 可序列化工具，注册表提供 8 个工具及 JSON Schema。\n- 只读能力：`list_tools`、`research_query_candidates`、`research_query_experiment_log`、`research_get_verdict`、`research_generate_candidates`、`research_get_compliance`；队列不存在时不创建文件/目录。\n- 受控写入：`research_pre_register` 与 `research_run_weekly` 默认 `dry_run=true`，真实写入须显式 `dry_run=false` 且 `confirm_write=true` / `confirm_run=true`；低配额限制候选数量，写入研究队列并追加 `docs/实验记录.md` 留痕。\n- 参数校验与结构化错误（`invalid_param`、`confirm_required`、`duplicate_candidate`、`quota_exceeded`、`forbidden_tool` 等）；禁止真钱/实盘/券商/程序化高频及删改生产账本类工具。\n- 提供最小 MCP 兼容 stdio JSON-RPC（`initialize`、`tools/list`、`tools/call`、`ping`）以及 CLI `--list-tools` / `--call` 与 Python 导入接口。\n- 新增 `tests/test_research_agent_tools.py` 覆盖工具清单、只读查询、判决读取、dry-run 与受控写入留痕、非法参数/禁用工具/不联网、默认不触碰生产数据、MCP stdio 与 CLI。\n- 新增 `docs/Agentic研究接口.md`：工具清单、调用示例、stdio JSON 协议、dry-run/配额/审计保护与合规边界。\n- 验证命令：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_research_agent_tools.py tests/test_research.py` → 15 passed（EXIT=0）。",
+  "error": "",
+  "declared_paths": [
+    "research/agent_tools.py",
+    "research/pipeline.py",
+    "docs/Agentic研究接口.md",
+    "tests/test_research_agent_tools.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/Agentic研究接口.md",
+    "research/agent_tools.py",
+    "tests/test_research_agent_tools.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f14fabc3c035483480205fb75867e088"
+}
