@@ -1,0 +1,38 @@
+{
+  "task": "T-1220",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1220",
+  "base": "main",
+  "head": "bd598af42f229ce5c49c1310f7c86c18ac5b16bd",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T10:53:30+08:00",
+  "finished_at": "2026-12-23T10:57:24+08:00",
+  "duration_s": 234.7,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_signal_filters.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1220 完成摘要\n- 新增 `src/liang/strategies/filters.py`：统一事件表 `date,code,side,score,passed,reason`；`ThresholdFilter` 滞回阈值（enter/exit，不重复触发）；`PersistenceFilter` 连续 N 日确认；`CooldownFilter` 同 code 同方向冷却；`FilterChain`/`FilterChain.from_cfg`/`make_event_frame` 严格因果。\n- 新增 `tests/test_signal_filters.py`：阈值上下穿、连续确认、冷却、链式配置、空/NaN、截断面板因果性，全部通过 `scripts/verify.py tests/test_signal_filters.py`。\n- 未触碰任务卡 paths 外文件，未新增依赖，未接实盘。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/strategies/filters.py",
+    "tests/test_signal_filters.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/strategies/filters.py",
+    "tests/test_signal_filters.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e95f771d0ae54c1c8c43ebf135b3c546"
+}
