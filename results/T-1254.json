@@ -1,0 +1,44 @@
+{
+  "task": "T-1254",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1254",
+  "base": "main",
+  "head": "3fe346ad631e7c96e7129d90757ae49f8c62bfed",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T00:16:09+08:00",
+  "finished_at": "2026-12-24T00:22:58+08:00",
+  "duration_s": 409.9,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_pit_universe.py tests/test_aux.py tests/test_no_lookahead.py tests/test_data.py",
+      "code": 0,
+      "tail": [
+        "........................s.                                               [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1254 完成摘要（PIT 历史成分股快照与幸存者偏差审计）\n\n## 交付\n- 新增 `src/liang/data/pit.py`：\n  - 快照规范化 `normalize_snapshots`（列统一 `date,index_code,code`，code 补零 6 位、date 归一 Timestamp、去重排序，空/坏数据安全）与幂等读写 `read_snapshots` / `snapshot_dates` / `write_snapshots(mode=\"upsert\"|\"replace\")`：默认 upsert 按 `(date,index_code)` 追加/替换，不删除已有历史快照，`replace` 仅用于 `force` 重建。\n  - 严格 PIT 查询 `query_constituents` / `constituents_asof` / `universe_asof`：只用 `snapshot_date <= 目标日` 的最近一期快照（多指数各自 as-of 后并集）；目标日早于首个快照返回空 + `status=before_first_snapshot` + warning（`warnings.warn` 显式告警），不回退未来/最新快照；`strict=False` 仅兼容旧调用且显式标注回退含未来信息。\n  - 快照变更统计 `snapshot_changes` / `snapshot_change_history`：新增/剔除/保留名单、只数与换手率；缺快照返回 `insufficient_snapshots`+warning。\n  - 幸存者偏差审计 `survivorship_bias_audit`（别名 `audit_survivorship_bias`）与 `render_audit_markdown`：逐快照日对比 PIT 池 vs 最新固定池的名单差异（only_pit/only_fixed/overlap_ratio）、前瞻 `lookback` 日等权收益与覆盖率；单快照/无快照/无日线明确 warning 不编结论；结果可 JSON 序列化。\n- 最小修改 `src/liang/data/auxdata.py`：\n  - `sync_constituents(offline=True)` 基于本地日线交易轴生成 3 期确定性快照历史（起点/中间/最新；最新覆盖全样本，更早期确定性轮换并漏掉部分「后来者」，source=synthetic，不把最新期冒充历史）；联网抓取写真实抓取日期并按 upsert 追加不覆盖历史；抓取失败保留已有历史，无历史才回退合成。\n  - `constituents_asof` 委托 `pit.constituents_asof`（严格 as-of，默认不回填未来/最新）；`compute_pool_flags` 按目标日 PIT 快照得到核心池；`ensure_aux` 保留多期快照。\n- 最小修改 `src/liang/data/sync.py`：`--core-only` 只按最新一期快照过滤当前核心池；aux 构建后打印成分快照期数与日期范围。\n- 新增 `tests/test_pit_universe.py`（8 个用例）：规范化/upsert 幂等/保留历史；严格 as-of、未来快照排除、首快照前空+warning、非严格回退标注；universe_asof 与变更统计；离线 3 期快照与不同日期核心池；审计检出差异且可 JSON 序列化；单快照明确 warning 不伪造；空/坏数据安全。\n- 新增 `docs/PIT与幸存者偏差.md`：schema、严格 as-of 语义、离线合成与真实历史来源边界、变更统计、审计指标与边界、用法、已知局限与后续接入。\n\n## 验证\n- 本项目验收等价命令（Windows 卡面路径在本机 macOS 的等价解释器 `/Users/skywalk/py312/bin/python`）：\n  `python scripts/verify.py tests/test_pit_universe.py tests/test_aux.py tests/test_no_lookahead.py tests/test_data.py`\n  → 25 passed, 1 skipped（skip 为需 LIANG_LIVE=1 的联网用例）。\n- 附加回归：`python scripts/verify.py tests/test_quality.py` → 5 passed。\n\n## 说明 / 遗留\n- 未改既有 `tests/test_aux.py` / `tests/test_no_lookahead.py` / `tests/test_data.py`，原有断言全兼容（最新一期快照覆盖全样本，历史期轮换）。\n- 离线合成仅验证 PIT 语义与差异可检出，不代表真实指数历史成分；真实历史各期快照待外部数据按真实生效日通过 `pit.write_snapshots` 补齐。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/data/pit.py",
+    "src/liang/data/auxdata.py",
+    "src/liang/data/sync.py",
+    "tests/test_pit_universe.py",
+    "docs/PIT与幸存者偏差.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/data/auxdata.py",
+    "src/liang/data/sync.py",
+    "docs/PIT与幸存者偏差.md",
+    "src/liang/data/pit.py",
+    "tests/test_pit_universe.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "81b087370375497cadbd16e7620945cf"
+}
