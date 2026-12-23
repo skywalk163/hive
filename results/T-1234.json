@@ -1,0 +1,42 @@
+{
+  "task": "T-1234",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1234",
+  "base": "main",
+  "head": "fefeab50af84149e492fdcaa6d7577d8bc92a8d7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T17:25:15+08:00",
+  "finished_at": "2026-12-23T17:37:37+08:00",
+  "duration_s": 743.0,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./... -count=1",
+      "code": 0,
+      "tail": [
+        "?   \tgithub.com/lightmem/kernel/cmd/lightmem-mcp\t[no test files]",
+        "ok  \tgithub.com/lightmem/kernel/cmd/oidc-stub\t4.019s",
+        "ok  \tgithub.com/lightmem/kernel/frontend\t4.102s",
+        "ok  \tgithub.com/lightmem/kernel/i18n\t2.737s",
+        "?   \tgithub.com/lightmem/kernel/proto\t[no test files]"
+      ]
+    }
+  ],
+  "summary": "# T-1234 交付摘要：lightmem P1-A1 上下文卸载参考 + 任务画布 DAG/安全摘要/按需展开\n\n## 改动文件\n\n- `kernel/context_pack.go`（新增）：纯策略/视图参考，不依赖数据库/HTTP/LLM/第三方库，无全局共享可变状态。\n- `kernel/context_pack_test.go`（新增）：新增 9 个测试（`TestOffload*`、`TestCanvasModel*`、`TestContextPack*`），覆盖完整链路与反证。\n- 未改 `kernel/model.go`、`storage.go`、既有 SQL 迁移、`go.mod/go.sum`、既有测试；未启动 worker/新服务。\n\n## 实现要点\n\n- **工具输出卸载**：`OffloadToolOutput(ctx, store, outputID, scope, raw, summaryBudget)` 把完整原文交给调用方传入的 `RefStore.Put`，返回 `OffloadResult{Ref, Digest, Summary, SummaryTruncated, TotalRunes, TotalBytes, Scope, ErrorCode}`。摘要按 UTF-8 rune 安全截断（不切碎多字节字符、带 `…` 与真实总长度）；空内容 / 空 store / Put 失败 / 非法 output_id 返回机器可读 `ContextErrorCode`（`empty_output` / `store_missing` / `ref_put_failed` / `invalid_output_id`）且不伪造 ref，空内容不调用 Put。\n- **有界预览**：`BuildContextPreview(result, budgetRunes)` / `result.Preview(budget)` 只接收 `OffloadResult`（不收原始正文），输出 `ContextPreview` 带 `truncated`、`truncated_reason=budget_exceeded`、`omitted_runes` 与 ref 索引；原文不进入预览。\n- **任务画布**：`NewCanvas`/`OpenCanvas`（按 task_id 打开、从快照安全重建），`AddNode`/`UpdateNodeStatus`/`AddRef`/`SetDependsOn`/`Node`/`Snapshot`。节点含稳定 `node_id`、`parent_id`、`depends_on`、`status`、`summary`、`detail`、`refs`（仅索引）、`scope`、`version`；拒绝重复 `node_id`、未知父/依赖、自引用（父/依赖）、环路（依赖环/父子环）；状态更新与 ref 追加递增 version；`Snapshot` 为拓扑稳定排序（依赖在前、同层按 id 字典序）。\n- **紧凑视图**：`BuildView(CanvasViewOptions{Expand: summary|detail, ...})`。\n  - `summary`（默认）：只返回节点 id/状态/有界摘要/依赖/refs 计数与 capped 索引/scope/version，绝不返回 `detail`，输出确定性。\n  - `detail`：必须且只能指定一个 `NodeID`；只返回该节点详情，不泄漏兄弟节点详情；其余节点仍仅有摘要；`MaxNodes`/`MaxSummaryChars`/`MaxRefsPerNode`/`MaxDetailChars` 均为硬上限，超限时 `Truncated=true` 且 `TruncationReasons` 给出 `max_nodes_budget`/`summary_budget`/`refs_budget`/`detail_budget`。\n- **作用域元数据**：`ContextScope{TenantID, UserID, AgentID, ProjectID, Visibility}` 随工具结果/节点/视图原样输出；空 scope 不会被序列化成 `public` 或默认放行；节点空 scope 继承画布 scope（仅元数据，权限校验留给后续卡的可信身份层）。\n- **Mermaid**：`Canvas.Mermaid()` 输出确定性 `flowchart LR`，节点使用安全别名 `n0/n1/...`，标签中的 `\"` 转义为 `#quot;`、换行/制表符折叠为空格；边为 `ParentID`/`DependsOn` 去重排序结果，不含未转义引号/换行伪语法。\n- **恢复链路**：节点快照可 JSON 持久化后经 `OpenCanvas` 重建，`RefStore`（`LocalRefStore` 指向同一目录，模拟关闭重开）按 ref 取回逐字节原文。\n\n## 实测命令与结果\n\n```\n# 环境：macOS x86_64 (darwin/amd64)，Go 1.25.14\ncd /Users/skywalk/.hive/wt/doubao-mac/T-1234/kernel\ngo test ./... -count=1\n# ok  github.com/lightmem/kernel  12.237s\n# ok  github.com/lightmem/kernel/cmd/oidc-stub  5.395s\n# ok  github.com/lightmem/kernel/frontend  4.339s\n# ok  github.com/lightmem/kernel/i18n  2.582s\n```\n\n```\ngo test -v -run TestContextPackPayloadMeasurement -count=1 .\n# MEASURE go=go1.25.14 orig_runes=14530 orig_bytes=19330 summary_runes=590 summary_bytes=612 detail_runes=1217 detail_bytes=1967 elapsed_ms=0.987\n```\n\n**实现级 payload 参考测量**（两次长工具输出 → 卸载 → 画布 summary/detail JSON，`json.Marshal` 实际字节）：\n\n| 视图 | 字符数(rune) | UTF-8 字节 | 相对原文(字节) |\n|---|---:|---:|---:|\n| 原始工具全文（两次拼接） | 14530 | 19330 | 100% |\n| 画布 summary 视图 JSON | 590 | 612 | 3.17%（约 31.6× 缩小，压缩 96.8%） |\n| 画布 + 仅展开 analyze 节点 detail JSON | 1217 | 1967 | 10.18%（约 9.8× 缩小） |\n\n耗时约 0.987 ms（测试内计时，含两次本地磁盘 Put + 建图 + 两次 BuildView + JSON）。**口径声明**：这是实现级 payload 参考测量，不是端到端 Token 节省或任务成功率证据；未接 LLM/真实 tokenizer，字符数与 UTF-8 字节数分开报告，不冒充 token 数。\n\n## 风险与未测项\n\n- 本卡仅交付纯策略参考与单测；持久化表/HTTP 路由/租户与 ref 权限/清理在 T-1235 接入，MCP 工具面在 T-1236 接入。本卡测试中的“关闭重开”是节点快照 JSON 重建 + 同一目录的新 `LocalRefStore` 实例，不代表已实现持久化画布存储。\n- 未运行 race 检测；未在 Windows 跑 Go（Windows 不能把“未运行 Go”当 PASS）。\n- 摘要策略是确定性的前缀截断（rune 安全），不调用 LLM；摘要前缀可能含工具输出开头文本，故模型侧只应视其为有界数据（不可信内容不当作指令），原文只能由有权限的调用方按 ref 取回。",
+  "error": "",
+  "declared_paths": [
+    "kernel/context_pack.go",
+    "kernel/context_pack_test.go"
+  ],
+  "skills": [],
+  "changed_files": [
+    "kernel/context_pack.go",
+    "kernel/context_pack_test.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b928c07299424f38ba2e60603f0ad3ba"
+}
