@@ -1,0 +1,38 @@
+{
+  "task": "T-1226",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1226",
+  "base": "main",
+  "head": "ecf393bf53a45b5714f563211e0c868059e01ce9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T12:57:34+08:00",
+  "finished_at": "2026-12-23T13:03:18+08:00",
+  "duration_s": 344.8,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_forward_verdict.py tests/test_paper.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1226 总结\n\n- 新增 `src/liang/paper/verdict.py`：前向纸面测试统计判决器（`evaluate_forward_verdict`、`verdict_params`、`max_drawdown`、`format_verdict_markdown`）。\n- 实现了滚动夏普分布与均值置信区间、样本不足保护、回测预期解析（显式/dict/回测净值/收益序列/默认）、最大回撤容忍度与 ok/watch/review/downgrade 判决及中文原因，支持 as_of 截断且严格无未来函数。\n- 新增 `tests/test_forward_verdict.py` 覆盖样本不足、正常轨迹、夏普差距待复核/降级、回撤超限、回测序列推导预期、as_of 无未来函数、参数配置与 JSON 可序列化。\n- 验证：`tests/test_forward_verdict.py tests/test_paper.py` 15 passed。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/paper/verdict.py",
+    "tests/test_forward_verdict.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/paper/verdict.py",
+    "tests/test_forward_verdict.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5f7fbc54918b4e428bfe1e51bf4a491d"
+}
