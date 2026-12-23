@@ -1,0 +1,56 @@
+{
+  "task": "T-1236",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1236",
+  "base": "main",
+  "head": "d7b458d1c98e40c163caa4bb4524973eebac2020",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-23T17:53:44+08:00",
+  "finished_at": "2026-12-23T18:01:04+08:00",
+  "duration_s": 440.7,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./... -count=1",
+      "code": 0,
+      "tail": [
+        "?   \tgithub.com/lightmem/kernel/cmd/lightmem-mcp\t[no test files]",
+        "ok  \tgithub.com/lightmem/kernel/cmd/oidc-stub\t5.131s",
+        "ok  \tgithub.com/lightmem/kernel/frontend\t5.147s",
+        "ok  \tgithub.com/lightmem/kernel/i18n\t3.421s",
+        "?   \tgithub.com/lightmem/kernel/proto\t[no test files]"
+      ]
+    }
+  ],
+  "summary": "# T-1236 summary\n\n- 做了什么：在既有 MCP 薄适配层（`mcpRESTClient` 调 loopback REST，不直接导入业务函数）新增 6 个画布工具，打通“创建任务→加节点/推进状态→摘要→指定 node_id 展开→按 ref 取原文→重启恢复”闭环；既有 13 个工具参数与默认返回不变，注册表共 19 个工具。\n- 改动文件：`kernel/mcp_tools_canvas.go`（新增 6 工具定义/schema/确定性紧凑 JSON 输出）、`kernel/mcp_canvas_test.go`（新增发现/端到端/重启恢复/payload 对照测试）、`kernel/mcp.go`（仅注册 6 工具并更新工具数注释）、`kernel/mcp_test.go`（工具数 13→19 与预期清单）、`docs/api.md`、`docs/api.openapi.yaml`（新增 x-mcp-canvas-tools 说明）、`AGENTS.md`、`README.md`。\n- 默认开关与示例：画布 REST 默认关，kernel 需 `-task-canvas` 或 `LIMS_TASK_CANVAS=1` 开启；未开启时 MCP 调用以 `isError:true` 工具错误返回，不影响旧 13 工具。调用示例：`lightmem_canvas_create{task_id,visibility}` → `lightmem_canvas_node_add{task_id,node_id,summary,detail,status,depends_on,refs}` → `lightmem_canvas_node_update{task_id,node_id,status|ref,expected_version}` → `lightmem_canvas_summary{task_id,max_nodes,max_summary_chars,max_refs_per_node}` → `lightmem_canvas_node{task_id,node_id,max_detail_chars}` → `lightmem_canvas_ref{task_id,node_id,ref,max_bytes}`。摘要只输出节点短字段+refs 计数/索引；detail 只允许一个 node_id；ref 只读已绑定到该 task+node 的受权对象（默认 64KiB、硬上限 1MiB，超限 `truncated` 提示）；schema 不含 tenant/user/path/url，身份只取服务端上下文。\n- 边界与安全：写操作全部走 T-1235 `/task-canvas/*` 的租户/owner/写权限与校验；跨租户/越权/猜 id/猜 ref 返回不泄漏存在性的工具错误；悬空 ref、缺失/损坏原文、version_conflict、status 与 ref 同时传均有明确错误；节点/ref 内容按不可信数据返回，测试确认摘要文本不含原文完整 body。\n- 实跑验证：`cd kernel && go test ./... -count=1` 全绿（kernel 11.367s，其余包通过）；`go test -race -run 'TestMCPCanvas|TestCanvas' . -count=1` 通过（5.182s）；`go test -run 'TestMCPCanvas|TestCanvas' -v` 通过。未创建 `tests/test_context_pack.py`，不虚报 pytest。\n- Payload 对照（同任务/同原文，离线 httptest；`tokenizer=none (chars/bytes only)`，未用 tokenizer 故不报精确 token）：原文 5640 runes / 11640 UTF-8 bytes；`lightmem_canvas_summary` 322 runes / 358 bytes（占原文字节 3.08%）；`lightmem_canvas_node` 单节点详情 293 runes / 383 bytes（3.29%）；`lightmem_canvas_ref` 完整原文 5941 runes / 11941 bytes（102.59%，JSON 包装/转义所致）。\n- 恢复与完成证据：`TestCanvasE2ERestartRecovery` 在关闭 REST+DB 后以同 SQLite/archive 重开，摘要文本与重启前逐字节一致，detail/ref 原文完整恢复、跨租户仍被拒、重启后可继续加节点；`TestCanvasPayloadComparison` 校验 ref content 与原文及 sha256 完全一致、summaryBytes*5<rawBytes、detailBytes*2<rawBytes，并把节点置 done 证明任务完成；额外调用数 3（summary+node+ref），本机延迟约 2.6ms/1.6ms/4.2ms。\n- 限制与遗留风险：真实 LLM 客户端端到端成功率与 token 用量未测（无真实 LLM 条件，不冒称）；真实 PostgreSQL 画布后端沿用 T-1235 的未测边界；ref 字节截断不保证 UTF-8 边界（沿用 T-1235 实现，本卡 paths 不含 task_canvas.go，未修改）。",
+  "error": "",
+  "declared_paths": [
+    "kernel/mcp_tools_canvas.go",
+    "kernel/mcp_canvas_test.go",
+    "kernel/mcp.go",
+    "kernel/mcp_test.go",
+    "kernel/mcp_tools_test.go",
+    "docs/api.md",
+    "docs/api.openapi.yaml",
+    "AGENTS.md",
+    "README.md",
+    "tests/test_context_pack.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "AGENTS.md",
+    "README.md",
+    "docs/api.md",
+    "docs/api.openapi.yaml",
+    "kernel/mcp.go",
+    "kernel/mcp_test.go",
+    "kernel/mcp_canvas_test.go",
+    "kernel/mcp_tools_canvas.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7f43cec6a85f4299b50fd2d277537ac3"
+}
