@@ -1,0 +1,53 @@
+{
+  "task": "T-1261",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1261",
+  "base": "main",
+  "head": "67338df3c160f896d83522d56e32bfbd5eab4461",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T12:20:57+08:00",
+  "finished_at": "2026-12-24T12:38:51+08:00",
+  "duration_s": 1074.8,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-upgrade/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade\t0.379s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade/internal/upgrade\t23.044s"
+      ]
+    }
+  ],
+  "summary": "# T-1261 升级契约、状态机、manifest/锁/报告与失败回滚骨架\n\n## 做了什么\n\n- 新增独立 Go 命令 `kernel/cmd/lightmem-upgrade/`（`main.go` + `cli.go`）：\n  - 子命令 `plan` / `apply` / `rollback <operation_id>` 与 `--help`；参数：`--source`、`--ref`、`--root`、`--profile`、`--enable`、`--backup-dir`、`--dry-run`、`--operation-id`。\n  - stdout 输出单个结构化 JSON 报告（`Report`），stderr 输出脱敏进度日志；退出码：0 成功 / 2 用法 / 3 改动前被拒 / 5 安装前失败 / 10 自动回滚成功 / 11 回滚失败。\n  - `plan`（及 `apply --dry-run`）严格只读：不建目录、不拿锁、不写文件。\n- 新增可测内部包 `kernel/cmd/lightmem-upgrade/internal/upgrade/`：\n  - `model.go`：版本化 `Manifest`（manifest_version=1）、`StateDigest`、`PhaseRecord`、`ChangeSet`、`BackupEntry`、`Verification`、`RollbackInfo`、`CapDelta`、`Report`、退出码/状态/阶段常量、`--enable` 白名单校验（仅 `task-canvas`、`loadout-budget`）、`NewOperationID`（`op-YYYYMMDDTHHMMSSZ-xxxxxx`，正则校验防路径穿越）。\n  - `state.go`：`Tracker` 阶段状态机（固定顺序 preflight→plan→backup→build→install→restart→verify；失败后只能记 rollback；`SetRollback` 支持失败重试就地替换）；`ValidatePhaseSequence`、`VerifyApplySuccess`、`VerifyNoop` 拒绝「未完成中间态标成功」（succeeded 必须有 verify ok + verification.ok + new.binary_sha256；noop 必须 install/restart/verify 全部 skipped）。\n  - `manifest.go`：严格解析（`DisallowUnknownFields` + 版本/ID 匹配/路径安全/校验和格式/`rollback.data_restored=false` 等不变量）；`WriteFileAtomic`（同目录临时文件+fsync+rename+目录 fsync）；操作目录 0700、文件 0600。\n  - `lock.go`（unix）使用 `flock(LOCK_EX|LOCK_NB)` 排他锁 + 持有者信息（pid/op/started_at），进程崩溃自动释放；非 POSIX 平台 fail-closed。\n  - `redact.go`：规则脱敏（JSON secret 字段、Authorization/Bearer、`key=value` 口令/令牌、游离 `t-` token）+ 运行期登记的真实口令精确替换；`RedactingWriter` / `RedactingLogger`；阶段 Error/Detail 落盘前同样脱敏。\n  - `engine.go`：plan/apply/rollback 编排骨架（全部真实副作用经 `Ports` 接口注入）：plan 只读；apply 备份→构建→变更集→(no-op 跳过 install/restart/verify)→原子安装→重启→验证；安装开始后任一失败自动回滚（只恢复程序/配置，不恢复数据；`RollbackInfo.DataRestored` 恒 false）；显式 rollback 校验 manifest 完整性/状态/备份校验和后才动服务，重复 rollback 幂等 noop，回滚失败可重试。\n  - `skeleton.go`：T-1261 的默认端口骨架——最小只读识别 + plan 动作文案 + `ErrNotImplemented` 占位 + `osAdminChecker`（apply/rollback 需要 root，无测试后门）。\n  - 回滚端口特意**不提供**数据恢复接口（`Backuper` 只有 Backup/VerifyBackup）。\n- 单元测试（`cli_test.go`、`engine_test.go`、`manifest_test.go`、`state_lock_redact_test.go`）覆盖：plan 无副作用、成功/失败状态迁移、no-op 跳过重启、幂等重复 apply、并发锁、损坏/未知 manifest 拒绝、备份校验和失配拒绝恢复、回滚只恢复程序与配置、失败自动回滚成功/失败退出码、敏感值不入报告/manifest/日志、未知能力拒绝、dry-run。\n\n## 验证\n\n- 在 0.88 (FreeBSD 15.1, go1.25.14) 上以 skywalk 运行：\n  - `cd kernel && go vet ./cmd/lightmem-upgrade/...` → 通过\n  - `cd kernel && go test ./cmd/lightmem-upgrade/... -count=1` → `ok github.com/lightmem/kernel/cmd/lightmem-upgrade`、`ok github.com/lightmem/kernel/cmd/lightmem-upgrade/internal/upgrade`\n- Windows 未跑 Go（仅编辑与推送）：本卡 verify_requires=posix，所有 Go 证据来自 0.88 FreeBSD。\n\n## 没做 / 风险\n\n- 本卡只落骨架：真实部署识别、PG/SQLite 备份与隔离恢复演练（T-1262）、真实构建与原子安装（T-1263）、rc.d/MCP 接线（T-1264）、真实重启/验证编排接线（T-1265）尚未实现；默认端口在 backup/build/... 会返回 `ErrNotImplemented`（fail-closed，不会假装成功）。\n- `apply`/`rollback` 默认要求 root（`osAdminChecker`）；测试通过注入端口覆盖权限分支，生产二进制没有跳过校验的开关。\n- 未改 profile 文件、未新增任何数据恢复路径。",
+  "error": "",
+  "declared_paths": [
+    "kernel/cmd/lightmem-upgrade/"
+  ],
+  "skills": [],
+  "changed_files": [
+    "kernel/cmd/lightmem-upgrade/cli.go",
+    "kernel/cmd/lightmem-upgrade/cli_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/engine.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/engine_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/fakes_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/fsutil.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/lock_other.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/lock_unix.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/manifest.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/manifest_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/model.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/ports.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/redact.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/skeleton.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/state.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/state_lock_redact_test.go",
+    "kernel/cmd/lightmem-upgrade/main.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d881e42e72184a2197558d62d6f32b5f"
+}
