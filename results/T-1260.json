@@ -1,0 +1,71 @@
+{
+  "task": "T-1260",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1260",
+  "base": "main",
+  "head": "53681cf2a55f9add10eafa104b6511bccdeacb6e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T09:25:58+08:00",
+  "finished_at": "2026-12-24T10:40:30+08:00",
+  "duration_s": 4472.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_release_signoff.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 11.45s"
+      ]
+    },
+    {
+      "cmd": "python scripts/build_native_release.py --check --json",
+      "code": 0,
+      "tail": [
+        "      \"sessions\",",
+        "      \"data\"",
+        "    ]",
+        "  }",
+        "}"
+      ]
+    }
+  ],
+  "summary": "# T-1260 提交说明（2026-12-24）\n\n- 换机重做发布门禁复测：Windows x64 新构建 `lightharness-windows-x64.exe`（37058560 B，sha256 `e5dc9296...60350`），`--help`/`--cli version` 通过；`HARNESS_WEB_MOCK=1` Web E2E 三轮全通（health/webui/mock 流式含 `[DONE]`/非流式/自然退出 RC=0），关键前提是保留 `OS=Windows_NT`（已固化到 `_clean_env` 与文档）。\n- Linux x64 在 192.168.0.88 构建 `lightharness-linux-x64`（36197832 B，sha256 `a50da3fcc9f09328dfaef9a1d0c3ebefe75cf6815939a6ab8b88063d357a5fc6`），并在云主机真实 Linux 6.6.95 与 FreeBSD Linux 兼容层复测：`--help`/`--cli version`、`/proc/self/exe` artifact_dir 通过；Web 端口文件可写出且部分轮次端点 200，但写出端口文件后约 0.07s（无请求时）或首批请求后 SIGSEGV RC=-11，未自然退出；根因疑在 `stdlib/选择器.light::新建选择器/探测就绪` 的原生 selectors Linux 路径，超出本卡 paths，未修，Linux Web E2E 继续 blocked。\n- 修改：`scripts/build_native_release.py`（同时清理带/不带 .exe 主名的 .ll/.o 中间件）、`tests/unit/test_native_platform_windows.py`（保留 OS、残留断言、真实 mock E2E）、`docs/native_build_windows.md`、`docs/native_build_linux.md`、`docs/native_release_notes.md`、`docs/独立EXE发布现状.md`、`docs/native_release_checklist.md`、`docs/发布门禁E2E.md`、`tests/unit/test_native_release_signoff.py`、`tests/unit/test_native_platform_linux.py`。\n- 验证：`python -m pytest -q tests/unit/test_native_release_signoff.py` 4 passed；`python -m pytest -q tests/unit/test_native_platform_windows.py -k doc_records` 1 passed；`python scripts/build_native_release.py --check --json` -> `ok=true`；`python scripts/ci/check_log_redaction.py --self-test` -> `OK`。\n- 发布状态：四平台均 built 但 release=blocked、未签名/未公证/未发布、真实 LLM API pending；macOS x64 依 T-1253 记录 Web mock E2E 通过，darwin-arm64 待实机（不作本卡硬前置，不伪造）。\n- 遗留/卡住位置：Linux 原生 selectors 崩溃（需改 `stdlib/选择器.light`/`stdlib/HTTP服务端.light`/原生运行时，另开任务）；Windows 已知缺陷 5.2 `artifact_dir` 缺省解析父目录、5.3 `sessions/web_*.jsonl` 0 字节、5.4 启动 ~10-11s 延迟，均超出本卡允许路径，未修并已登记文档；未伪造签名、公证、真实 LLM API 或已发布状态。",
+  "error": "",
+  "declared_paths": [
+    "docs/native_release_notes.md",
+    "docs/独立EXE发布现状.md",
+    "docs/native_release_checklist.md",
+    "docs/native_build_linux.md",
+    "docs/native_build_windows.md",
+    "docs/native_build_macos.md",
+    "docs/发布门禁E2E.md",
+    "tests/unit/test_native_release_signoff.py",
+    "tests/unit/test_native_platform_linux.py",
+    "tests/unit/test_native_platform_windows.py",
+    "tests/unit/test_native_platform_macos.py",
+    "scripts/build_native_release.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_build_linux.md",
+    "docs/native_build_windows.md",
+    "docs/native_release_checklist.md",
+    "docs/native_release_notes.md",
+    "docs/发布门禁E2E.md",
+    "docs/独立EXE发布现状.md",
+    "scripts/build_native_release.py",
+    "tests/unit/test_native_platform_linux.py",
+    "tests/unit/test_native_platform_windows.py",
+    "tests/unit/test_native_release_signoff.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2794c02c6a89443eafefad08f445ccfd"
+}
