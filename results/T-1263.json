@@ -1,0 +1,47 @@
+{
+  "task": "T-1263",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1263",
+  "base": "main",
+  "head": "2ae4f0ac3ce2f577d1db0b0c9a8abf56126a3313",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T13:28:16+08:00",
+  "finished_at": "2026-12-24T13:53:46+08:00",
+  "duration_s": 1530.3,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-upgrade/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade\t0.811s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade/internal/upgrade\t202.711s"
+      ]
+    }
+  ],
+  "summary": "# T-1263 summary — 安全构建、版本注入与原子安装/回退\n\n## 做了什么\n- **安全构建器**（`internal/upgrade/builder.go`，`NewRealBuilder()`）：\n  - `--ref`（缺省 `HEAD`）用 `git rev-parse --verify --quiet <ref>^{commit}` 解析为明确 40 位 commit；未知/含糊/非 commit ref 拒绝；`git cat-file -e <commit>:kernel/go.mod` 拒绝不含 kernel module 的提交；非 git 工作树拒绝。\n  - 用 `git archive --format=tar <commit> kernel` 导出到 `<op>/source/` 隔离快照构建（`defer RemoveAll`），**不 reset/clean/checkout 用户工作树**，源码脏/未跟踪文件保持原样、HEAD 不变。\n  - 工具链：默认 `go`，可用 `LIGHTMEM_UPGRADE_GO` 或 `realBuilder.GoExe` 覆盖；`go version` 必须为 Go 1.25，否则拒绝；强制 `GOTOOLCHAIN=local`、`GO111MODULE=on`（不自动下载工具链），依赖缺失时构建失败并给出可操作提示，不回退未知源码。\n  - 构建 `./cmd/lightmem-kernel`：`go build -trimpath -ldflags \"-X github.com/lightmem/kernel.BuildVersion=<commit>\" -o <op>/staging/lightmem-kernel`；仅在 `BuildRequest.BuildMCP`（engine 在 MCP 已安装时置位）时构建 `./cmd/lightmem-mcp`。\n  - 暂存产物校验：非空、chmod 0755、解析 ELF 头校验 64 位小端 + `e_machine` 匹配宿主 GOARCH（不依赖外部 `file` 命令）、sha256；失败清理无效产物。`BuildResult{SourceCommit, Toolchain, Kernel, MCP}`，`StagedBinary.Version=<完整 commit>`。\n- **变更集**（`internal/upgrade/changes.go`，`realChangePlanner{}`）：\n  - 只把 sha256 真正变化的文件纳入变更；无变化 → `NoChanges=true`（引擎跳过安装/重启/验证直接 noop 成功）、`ServicesToRestart` 空。\n  - MCP 默认安全策略：仅在「已安装 + 当前运行 + 二进制 sha 变化」时纳入并在 `ServicesToRestart` 追加 `lightmem_mcp`；已安装但未运行则如实跳过并在 `Detail` 说明。\n  - `New StateDigest` 更新 Version/BinarySHA256/BinarySize/BinaryMode/Abilities（排序），保留 DataIdentity/Listen/Backend/Profile/RcScript/RcConfManaged 摘要；重新校验暂存产物 sha/arch/version，不一致拒绝。\n- **原子安装与回退**（`internal/upgrade/install.go`，`NewRealInstaller()`）：\n  - `Install`：前置校验全部通过才开始写——暂存产物 sha256/ELF 架构/非空、当前文件 sha 必须等于记录的 `OldSHA256`（否则拒绝覆盖，防重复/并发覆盖）、`install_state.json` 已存在 `installing/installed` 则拒绝重复安装；保留旧文件原权限/属主（0750 → 0750 等，不可执行权限的二进制补可执行位）；同目录临时文件 → 写入 → chmod → chown → fsync 文件 → rename → fsync 目录；每个文件写完后回验 sha256/mode 并原子更新 `<op>/install_state.json`（installing → installed / failed，含 completed 列表与错误）；失败保留可审计状态，绝不标成功；只支持 `kind=binary`，其它 kind（rc.conf/rc.d/config）fail-closed 拒绝（留给 T-1264）。\n  - `CheckRestore`（只读）：校验 `VerifyBackupResult`（备份完整性/恢复演练记录）、变更路径到备份快照映射（kernel.old / mcp.old / profile.yaml / rc.conf / rc.conf.local / rc.d/<svc> / agent-tokens.json）、备份 sha 与记录 OldSHA256 一致、当前文件 sha 为旧或新（缺失按可恢复处理；第三方改写则拒绝并提示人工介入）。\n  - `Restore`：只从备份快照恢复程序/配置，按快照记录的 mode/owner 原子写回；当前已是旧 sha 则跳过（幂等）；第三方改写/快照篡改/记录不符均拒绝；更新 `install_state.json` 为 restored；绝不触碰数据库/归档/token 之外的无关文件（不恢复任何数据）。\n  - 旧二进制/配置的可回退版本化快照由 backup 目录（`<backup>/<opid>/files/...`）承担。\n- **引擎/骨架接线**：`engine.go` 的 `BuildRequest` 设置 `BuildMCP: t.MCP != nil && t.MCP.Installed`；`skeleton.go` 的 `DefaultPorts()` 接入 `Build=NewRealBuilder()`、`Changes=realChangePlanner{}`、`Install=NewRealInstaller()`（Service/Verify 仍为 stub）。\n- **预检安全策略**：`preflight.go` 新增 `service_running` 检查——默认只升级「已安装且已运行」的 kernel，停止的部署在改动前拒绝（plan 仍只读可用）。\n- **测试**：新增 `builder_test.go`（假 go 工具链脚本 + 真实 git 临时仓库：隔离快照不改脏工作树/HEAD 不变、版本注入与 `GOTOOLCHAIN=local`、短 ref 解析、未知/非 commit ref、非 git、无 kernel module、缺工具链、非 1.25 版本、构建失败、无产物、错架构、非 ELF、MCP 按需构建、ELF/版本解析单测）；`install_test.go`（变更集改动/noop、MCP 运行/停止/未变边界、暂存产物篡改/错架构/缺版本拒绝、原子安装保留 0750 权限与属主、install_state 落盘/无临时残留、重复安装拒绝、当前状态被并发修改拒绝、失败注入 rename/fsync 文件/BeforeRename/fsync 目录后 rename/只读目录、失败后 CheckRestore+Restore 恢复、成功安装后显式回滚恢复旧字节+旧权限、重复 Restore 幂等、手写 rc.conf/profile 变更恢复且 token/sqlite 不变、无备份/无变更集/无映射/备份篡改/第三方改写拒绝、丢失文件重建、记录旧 sha 与快照不符拒绝）；`preflight_test.go` 增加 `service_running` 用例并让成功用例用存活 pid fixture。\n\n## 验证\n- `cd /home/skywalk/.hive/wt/T-1263/kernel && go vet ./cmd/lightmem-upgrade/...` 通过；`go test ./cmd/lightmem-upgrade/... -count=1`：`cmd/lightmem-upgrade ok 2.2s`，`internal/upgrade ok 183.1s`；`git diff --check` 通过。\n\n## 没做与风险\n- 真实 `apply` 仍未闭环：Service/Verify 仍是 fail-closed stub（T-1265）；`--enable` 白名单到 rc.conf/rc.d 的受控写入与 MCP 鉴权保留未实现（T-1264，安装器当前拒绝非 binary 变更）。\n- 未在 0.88 真机执行构建/安装/回滚（T-1267 验收；测试全部在临时目录 + 假工具链进行，不替换真实服务二进制）。\n- 构建要求运行用户（生产 root / 测试 skywalk）自身能访问 Go 1.25 与 module cache；未做 sudo 切换用户，避免丢失服务用户 GOPATH。MCP 仅构建二进制，无独立版本注入符号（MCP 主程序当前不含 BuildVersion）。",
+  "error": "",
+  "declared_paths": [
+    "kernel/cmd/lightmem-upgrade/"
+  ],
+  "skills": [],
+  "changed_files": [
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/engine.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/preflight.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/preflight_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/skeleton.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/sysinfo_other.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/sysinfo_unix.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/builder.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/builder_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/changes.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/install.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/install_test.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "152ba19648424cd398c006d452b8092c"
+}
