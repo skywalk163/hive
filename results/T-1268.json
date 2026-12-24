@@ -1,0 +1,53 @@
+{
+  "task": "T-1268",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1268",
+  "base": "main",
+  "head": "6f4777a5f41cdce831356e7f3f095798d751dcb6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T16:51:23+08:00",
+  "finished_at": "2026-12-24T16:51:56+08:00",
+  "duration_s": 33.5,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-gateway/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/check\t2.363s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/config\t0.605s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/control\t2.902s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/proxy\t2.305s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/state\t2.102s"
+      ]
+    }
+  ],
+  "summary": "# T-1268 交付总结\n\n## 交付内容\n\n新增独立可选网关 `kernel/cmd/lightmem-gateway/`（Go 标准库实现，复用现有 kernel module，无新增第三方依赖），默认不部署、不接管端口，启动强制显式未接管模式：\n\n- `internal/config`：upstream 固定本机回环 allowlist（`127.0.0.1`/`::1`/`localhost` 的 `host:port`，拒绝 scheme/path/userinfo/非回环/0 端口/同槽）；控制面监听强制仅回环；控制 token 文件要求 0600 且长度≥16。\n- `internal/proxy`：最小透明代理（`httputil.ReverseProxy`），保留方法/路径/query/Authorization/X-Lightmem-* 头、上游状态码/响应头/正文；禁自动重定向；`FlushInterval=-1` 保流式；每槽独立 Transport + 回环拨号二次校验；未接管返回 503 `gateway_not_taken_over` 且不触达上游；错误日志不带 token/头/正文；`DrainSlot` 提供有界在途排空（超时返回 ErrDrainTimeout，不 kill、不重放）。\n- `internal/state`：version=1 状态（taken_over/active_slot/generation/phase/双槽版本健康与写模式/rollback_point/draining/last_error/操作历史）；同机 `flock` 单写者锁；`state-dir` 0700、state.json 0600 临时文件+fsync+rename 原子落盘；generation 校验与操作 ID 去重；拒绝损坏/未知字段/非法状态。\n- `internal/check`：只读 GET `/healthz` `/livez` `/readyz` 预检，禁重定向、非回环拒绝、2s 预算、响应体限长，解析 version/write_mode/background_tasks/data_identity。\n- `internal/control`：控制面鉴权（常量时间 token）、拒绝 Origin、严格 JSON、显式 `X-Lightmem-Operation-Id` 与 `X-Lightmem-Generation`；实现 status / precheck / switch dry-run / rollback（未接管 no-op）；switch 与 takeover 固定 501 `E_SWITCH_NOT_IMPLEMENTED_B1` / `E_TAKEOVER_NOT_IMPLEMENTED_B1`，不改流量。\n- `main.go`：`lightmem-gateway serve` CLI；控制面绑定后二次校验 loopback；SIGTERM/SIGINT 优雅退出并排空。\n- `docs/plans/lightmem-bluegreen-20261224.md`：设计、代理/控制面/状态契约、非目标、B2/B3 上生产门槛（单写者后台所有权、PG 数据兼容、切流判据）、首次接管受控步骤草案与内部端口规划、测试方法、未测边界。\n\n## 实际验证\n\n环境：macOS（amd64），Go 1.25.14（`~/.local/bin/go`），Python 3.14（未用 Python 测试）。\n\n关键命令（提交时 PATH 需包含 ~/.local/bin，否则 hive verify 报 go: command not found）：\n- `cd kernel && go test ./cmd/lightmem-gateway/... -count=1`\n- 结果：6 个包全部 `ok`（main/check/config/control/proxy/state），含真实子进程启动、未接管 503、鉴权/预检/501、优雅退出。\n- `git diff --check` 通过；提交仅本卡路径（`kernel/cmd/lightmem-gateway/`、`docs/plans/lightmem-bluegreen-20261224.md`）。\n\n覆盖：假 upstream、临时端口/临时状态根、未接管/鉴权/错误 generation/并发 mutation、禁重定向、keep-alive/流式代理边界、失败预检记录、dry-run 不可切、排空等待在途与超时不杀请求、切槽后新请求走新槽。\n\n## 遗留风险 / 未测边界\n\n- 未在 0.88 FreeBSD 真机运行，未验证真实 PG Family 双实例；B2/B3/后续验收卡负责。\n- B1 未实现真实切流、首次接管、候选只读/不启后台、单写者后台所有权强制与 PG 兼容门槛实现；不宣称已完成热替换或可生产零中断。\n- 网关/MCP 自身二进制升级不纳入零中断承诺。\n- macOS 真跑为证；FreeBSD 构建/运行由后续 POSIX 真机验收补齐。",
+  "error": "",
+  "declared_paths": [
+    "kernel/cmd/lightmem-gateway/",
+    "docs/plans/lightmem-bluegreen-20261224.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/plans/lightmem-bluegreen-20261224.md",
+    "kernel/cmd/lightmem-gateway/internal/check/check.go",
+    "kernel/cmd/lightmem-gateway/internal/check/check_test.go",
+    "kernel/cmd/lightmem-gateway/internal/config/config.go",
+    "kernel/cmd/lightmem-gateway/internal/config/config_test.go",
+    "kernel/cmd/lightmem-gateway/internal/control/control.go",
+    "kernel/cmd/lightmem-gateway/internal/control/control_test.go",
+    "kernel/cmd/lightmem-gateway/internal/proxy/proxy.go",
+    "kernel/cmd/lightmem-gateway/internal/proxy/proxy_test.go",
+    "kernel/cmd/lightmem-gateway/internal/state/state.go",
+    "kernel/cmd/lightmem-gateway/internal/state/state_test.go",
+    "kernel/cmd/lightmem-gateway/main.go",
+    "kernel/cmd/lightmem-gateway/main_test.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "88d3158b11e747a792ae8c9de54f69c0"
+}
