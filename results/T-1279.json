@@ -1,0 +1,45 @@
+{
+  "task": "T-1279",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1279",
+  "base": "main",
+  "head": "2d3ab35c0b67237cf6f760f62b9a1d0994247de0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T17:22:22+08:00",
+  "finished_at": "2026-12-24T17:40:51+08:00",
+  "duration_s": 1109.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_try_return_unwind.py",
+      "code": 0,
+      "tail": [
+        "0.01s teardown tests/unit/test_native_try_return_unwind.py::test_try_depth_overflow_is_diagnostic_not_sigsegv",
+        "0.01s setup    tests/unit/test_native_try_return_unwind.py::test_minimal_repro_try_return_no_leak",
+        "",
+        "(6 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "7 passed in 51.76s"
+      ]
+    }
+  ],
+  "summary": "# T-1279 完成摘要\n\n## 改了什么\n\n- `src/llvm/codegen_typed.py`\n  - 新增词法活跃 try/with 帧栈 `_try_frames`（进入 try/with 时压入当时的循环嵌套深度）；\n    `_gen_typed_try` / `_gen_typed_with` 生成体内前压栈、体内生成完弹栈。\n  - `返回` 全部出口（同步段落、类方法/段结果指针、协程完成、生成器结束）在 `ret` 前\n    调用 `_emit_active_try_pops(_active_try_count())`，逐层 `dv_try_pop()` 弹净当前活跃帧。\n  - 新增 `_gen_typed_break` / `_gen_typed_continue`（替换 `super()._gen_break/continue`）：\n    跳出/继续最内层循环前按 `_loop_exit_try_count()` 弹出该循环体内被跨出的 try/with 帧，\n    循环外的 try 保持不动；`_ends_with_terminator` 的循环外 skip 语义不变。\n  - 溢出加固：`dv_try_push()` 返回值判空（`icmp eq ptr %ptr, null`），NULL 时跳\n    `try_overflow` / `with_overflow` 出口，用既有运行时符号 `dv_str` + `dv_write_error`\n    + `dv_exit(i32 1)` 写 stderr 诊断后安全 exit(1)，绝不生成 `setjmp(NULL)`。\n    不新增运行时符号（避免改动不在 paths 内的 `docs/原生腿能力清单.json`）。\n  - try/with 的正常出口与 catch/finally 既有行为保持不变；`MAX_TRY_DEPTH=16` 保留未调大。\n- `tests/unit/test_native_try_return_unwind.py`（新增，真编译 + 真运行，缺 clang 时 skip）\n  - 覆盖：最小复现 20 次 `尝试` 内 `返回`、嵌套 try 返回、抛错被捕获后再返回、\n    `尝试-否则-最终` 组合、`跳出`/`继续` 跨 try、类方法返回、协程段落返回、\n    20 层嵌套触顶溢出的可诊断退出；附结构守门 + LF 行尾校验。\n- `docs/原生腿能力边界.md`：追加 §21，登记根因、修法、`MAX_TRY_DEPTH=16` 口径与回归。\n\n未修改 lightharness 仓；`src/llvm/runtime_typed.c` 无需改动（溢出加固走 codegen 判空出口）。\n\n## 验证结果\n\n- 最小复现（任务卡原文）：修复前 Linux rc=139（本机 Windows rc=-1073741819 / 0xC0000005，\n  空指针解引用）；修复后 **rc=0，输出 `OK`**。\n- 溢出探针（深递归 20 层触顶）：rc=1，stderr 输出\n  `[light] 运行时错误: try 嵌套深度超过上限 MAX_TRY_DEPTH=16，已安全终止`，无崩溃。\n- `python -m pytest -q tests/unit/test_native_try_return_unwind.py` → **7 passed**。\n- 回归：`tests/unit/test_try_catch.py`、`tests/test_llvm_exception.py`、\n  `tests/unit/test_native_leg_capability.py`、`tests/unit/test_with.py` → **44 passed**。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_try_return_unwind.py",
+    "docs/原生腿能力边界.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/原生腿能力边界.md",
+    "src/llvm/codegen_typed.py",
+    "tests/unit/test_native_try_return_unwind.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7bf78f7de35940928980502bb18f75d4"
+}
