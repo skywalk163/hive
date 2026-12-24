@@ -1,0 +1,73 @@
+{
+  "task": "T-1269",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1269",
+  "base": "main",
+  "head": "d1171773277fd508fe5ab1012feb6f7ea6fc1914",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T16:53:18+08:00",
+  "finished_at": "2026-12-24T17:05:44+08:00",
+  "duration_s": 746.8,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-gateway/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/compat\t2.712s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/config\t1.318s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/control\t2.263s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/proxy\t2.332s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/state\t2.166s"
+      ]
+    },
+    {
+      "cmd": "cd kernel && go test ./... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/oidc-stub\t5.558s",
+        "ok  \tgithub.com/lightmem/kernel/frontend\t5.786s",
+        "ok  \tgithub.com/lightmem/kernel/i18n\t2.689s",
+        "ok  \tgithub.com/lightmem/kernel/jepaplugin\t1.534s",
+        "?   \tgithub.com/lightmem/kernel/proto\t[no test files]"
+      ]
+    }
+  ],
+  "summary": "# T-1269 交付总结：B2 单写者所有权与 PG 数据兼容门槛\n\n## 结论\n\n已完成蓝绿热替换第二层 B2：候选实例严格只读/不启后台任务、同机单写者 `flock` 租约、受控 `SIGUSR2` 交接顺序、PG schema/数据格式兼容与回退门槛、网关预检对 B2 健康字段的收紧，以及相应单元/真实子进程集成测试。默认单进程路径（未传 `-writer-role`）保持不变。\n\n## 修改文件\n\n主要（网关）：\n- `docs/plans/lightmem-bluegreen-20261224.md`：新增 §9，记录角色/租约协议、health 字段、只读白名单、SIGUSR2 交接顺序、PG 兼容门槛、测试证据与未测边界。\n- `kernel/cmd/lightmem-gateway/internal/compat/compat.go`、`compat_test.go`：新增 PG 兼容门槛包（`Snapshot`、`DigestSchema`/`SchemaDiff`、`Policy`、`Evaluate`、`Decision`）。\n- `kernel/cmd/lightmem-gateway/internal/check/check.go`：探测并解析 `writer_role`、`writer_lease_held`。\n- `kernel/cmd/lightmem-gateway/internal/state/state.go`：`Health` 增加 `writer_role`、`writer_lease_held`。\n- `kernel/cmd/lightmem-gateway/internal/control/control.go`：precheck 记录新字段；switch dry-run 收紧为必须 `write_mode==\"read_only\"`、`background_tasks==\"disabled\"`、`writer_lease_held==false`、`data_identity` 非空；缺失字段同样拒绝。\n- `kernel/cmd/lightmem-gateway/internal/control/control_test.go`：新增非只读/启后台/持 lease/缺 data_identity/旧内核缺字段五类拒绝测试。\n\n最小接线（kernel，卡面允许的单写者必需实现）：\n- `kernel/cmd/lightmem-kernel/ownership/lease.go`、`lease_test.go`：`TryAcquire`（`flock(LOCK_EX|LOCK_NB)` + 0600 元数据）、`Release`、`Inspect`、`ErrHeld`；测试覆盖 16 并发仅 1 胜出、进程退出后内核自动释放锁。\n- `kernel/cmd/lightmem-kernel/writer_mode.go`、`writer_mode_test.go`：`writerGate` 只读闸门（GET/HEAD/OPTIONS + 只读 POST 白名单，其余 503 `E_READ_ONLY`）、`/healthz` 装饰器（`write_mode`/`background_tasks`/`writer_role`/`writer_lease_held`/`data_identity`）、`backgroundRunner`（一代后台循环启停/重启）、`writerSupervisor`（active 抢 lease 失败拒绝启动；candidate 严格只读永不抢 lease、不启后台；standby 轮询 lease 后晋升；`Quiesce` 先只读/停后台/释放 lease）。\n- `kernel/cmd/lightmem-kernel/writer_integration_test.go`：真实 kernel 子进程（临时 SQLite profile、临时端口）验证候选只读且无 `last_consolidate`、只读 POST recall 可通、写返回 503、第二个 active 启动失败（单写者反证）、standby 在 lease 释放前只读、向 active 发 `SIGUSR2` 后老实例只读并释放 lease、standby 晋升可写且能读旧记忆、SIGTERM 优雅退出。\n- `kernel/cmd/lightmem-kernel/main.go`：新增 `-writer-role`（空=legacy；active/standby/candidate）与 `-writer-lease-file`；writer 模式所有会写库的后台循环（consolidate、access-flush、maintenance/lifecycle 引擎集含 drift/flush）统一由 `startBackground` 经 supervisor 仅在持有 lease 时启动；`/healthz` 仅在 writer 模式包装；中间件链追加写闸门；信号处理新增 `SIGUSR2`=quiesce，SIGTERM/SIGINT 优雅退出并 shutdown supervisor；legacy 路径不变。\n\n测试可移植性修复（非生产代码，为使卡面全量 `go test ./...` 在 macOS 通过）：\n- `kernel/cmd/lightmem-upgrade/internal/upgrade/builder_test.go`：比较 `pwd` 日志前对临时目录做 `EvalSymlinks`，兼容 macOS `/var -> /private/var`。\n- `kernel/cmd/lightmem-upgrade/internal/upgrade/pgclient_test.go`：fake `psql` 脚本改用 `printf` 输出 PGPASSFILE 内容与错误，避免 `/bin/sh` 的 `echo` 吞噬 libpq 转义反斜杠；不改变生产实现与测试断言。\n\n## 单写者强制机制与反证\n\n- 强制机制不是文档约定：`active` 启动必须 `TryAcquire`，锁被占用即 fatal 退出；`candidate` 代码路径不调用 `TryAcquire`、不调用 `startBackground`；写闸门在鉴权后直接以 503 `E_READ_ONLY` 拒绝非白名单写；`standby` 在 lease 释放前保持只读且无后台，释放后获取 lease 才启动后台并转 `standby_promoted`。\n- 后台任务范围：consolidate worker、access-flush 定时器、maintenance/lifecycle 调度器（含 drift/flush 等实际引擎）全部收口到 `backgroundRunner`，只有 writer 模式持有 lease 时才启动；quiesce 先 gate 只读 → 停后台并等待 → 释放 lease，HTTP 保持存活供排空。\n- 反证测试：两个 active 竞争仅一个成功（真实子进程 + 单元并发）；候选只读时 `LIMS_CONSOLIDATE_INTERVAL=100ms` 也绝不产生 `last_consolidate`；SIGUSR2 后旧实例写请求被拒且 lease 释放、新实例唯一接管。\n\n## PG 数据兼容门槛与拒绝规则\n\n`compat.Evaluate` 强制：双槽必须为同变体 PostgreSQL Family（pgvector / pgvector+shard），SQLite/Solo/Qdrant 拒绝 `E_BACKEND_NOT_SUPPORTED`；`requires_migration`/pending migration 拒绝 `E_MIGRATION_PENDING`；applied migrations 集合不一致拒绝 `E_MIGRATION_STATE_MISMATCH`；schema digest 缺失或不一致拒绝 `E_SCHEMA_DIGEST_MISMATCH`；data format version 不一致拒绝 `E_DATA_FORMAT_INCOMPATIBLE`；`rollback_safe=false` 拒绝 `E_ROLLBACK_UNSAFE`；内核版本不在白名单拒绝 `E_KERNEL_VERSION_NOT_ALLOWED`。任何拒绝都返回 `fallback=first_layer_maintenance_window`，不自动迁移。`DigestSchema` 对列定义做大小写/空白折叠与顺序无关规范化后 SHA-256，测试覆盖确定性、列顺序无关、类型变化敏感。真实 PG 元数据读取留待后续验收卡接入。\n\n## 验证结果\n\n- `cd kernel && go test ./cmd/lightmem-gateway/... -count=1`：全绿（main/check/compat/config/control/proxy/state 7 个包）。\n- `cd kernel && go test ./... -count=1`：全绿（含 kernel 根、gateway 全部、lightmem-kernel + ownership、lightmem-upgrade + internal/upgrade、oidc-stub、frontend、i18n、jepaplugin）。\n- `git diff --check`：通过。\n- 提交 commit：`d1171773277fd508fe5ab1012feb6f7ea6fc1914`。\n\n## 默认模式回归\n\n- `-writer-role` 缺省为空：不创建 supervisor、不插入写闸门中间件、不包装 `/healthz`（旧字段集合逐位一致）、按原路径启动 consolidate/access-flush/maintenance、原 SIGTERM/SIGINT 排水路径不变；全量既有测试通过。\n- 原有第一层 `lightmem-upgrade` 生产代码未改动，仅修复两处测试脚本/路径在 macOS 的兼容性。\n\n## 未测边界与限制\n\n- 未在真实 PostgreSQL Family 双实例、0.88 FreeBSD 真机验证；当前 lease 为同机 `flock`，跨机部署不在本层零中断承诺内。\n- 真实 PG 连接池/复制延迟/读写会话隔离与真实 schema 元数据采集未测（compat 为纯 Go 规则与 digest 测试，后续真机卡接入快照来源）。\n- `candidate` 模式拒绝 `/mcp` POST（未做 JSON-RPC 级只读拆分）。\n- 网关/MCP 自身二进制升级仍不纳入零中断承诺；首次接管仍需维护窗口；Solo SQLite 不承诺严格零中断。",
+  "error": "",
+  "declared_paths": [
+    "kernel/cmd/lightmem-gateway/",
+    "kernel/cmd/lightmem-kernel/",
+    "docs/plans/lightmem-bluegreen-20261224.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/plans/lightmem-bluegreen-20261224.md",
+    "kernel/cmd/lightmem-gateway/internal/check/check.go",
+    "kernel/cmd/lightmem-gateway/internal/compat/compat.go",
+    "kernel/cmd/lightmem-gateway/internal/compat/compat_test.go",
+    "kernel/cmd/lightmem-gateway/internal/control/control.go",
+    "kernel/cmd/lightmem-gateway/internal/control/control_test.go",
+    "kernel/cmd/lightmem-gateway/internal/state/state.go",
+    "kernel/cmd/lightmem-kernel/main.go",
+    "kernel/cmd/lightmem-kernel/ownership/lease.go",
+    "kernel/cmd/lightmem-kernel/ownership/lease_test.go",
+    "kernel/cmd/lightmem-kernel/writer_integration_test.go",
+    "kernel/cmd/lightmem-kernel/writer_mode.go",
+    "kernel/cmd/lightmem-kernel/writer_mode_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/builder_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/pgclient_test.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/builder_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/pgclient_test.go"
+  ],
+  "outside_allow_used": [
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/builder_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/pgclient_test.go"
+  ],
+  "lease_id": "b14448bd1cfb4dbe96fbdbf4890147b1"
+}
