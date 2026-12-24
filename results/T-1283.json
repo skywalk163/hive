@@ -1,0 +1,40 @@
+{
+  "task": "T-1283",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1283",
+  "base": "main",
+  "head": "638f1bccc84f13f1dec61d905e98d28bfc4bfdd3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-25T00:15:00+08:00",
+  "finished_at": "2026-12-25T00:18:37+08:00",
+  "duration_s": 217.5,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_real_acceptance.py tests/test_cli.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1283 真实数据验收脚本与报告生成\n\n- `scripts/real_acceptance.py`（新增，编排/证据收集器，不改回测引擎）：\n  - `check_provenance(home, min_stocks=300, min_days=500, allow_synthetic=False)`：只读体检——日线覆盖（行数/股票数/交易日数/起止）+ 成分快照覆盖与来源（优先 `pit.snapshot_sources` 逐期来源表，兼容旧 `index_constituents_meta` 并标 `meta_fallback`）；默认对 synthetic/unknown 来源、快照期数<2、股票数/交易日数不足拒绝并输出 `REAL_DATA_REQUIRED`。\n  - `build_command_plan(...)`：生成命令计划（`data_pit_audit` → `backtest --strategy s1/s2/lgbm --offline` → `full_tests` 建议步骤 → `docs_backfill` 人工步骤）；lgbm 缺 lightgbm 依赖且无已保存预测、或交易日不足以训练时标 `skipped`+原因；`--quick` 可插入 `train --quick --offline`。\n  - `run_acceptance(...)`：`--dry-run` 只输出结构化 JSON（provenance/覆盖/warnings/计划）与 Markdown 清单；非 dry-run 按计划顺序执行（runner 可注入），捕获每步退出码/耗时/日志到 `out-dir/logs/<id>.log`，任一核心步骤失败继续收集但最终退出码 1；指标仅从 stdout 解析，解析不到写 unknown，不伪造；报告写入 `outputs/reports/real_acceptance_<timestamp>.json/.md`，不覆盖 `docs/总验收报告.md`。\n  - CLI 参数：`--home --start --end --quick --dry-run --out-dir --min-stocks --min-days --allow-synthetic --audit-json`；退出码 0/1/2（2=REAL_DATA_REQUIRED）。\n- `tests/test_real_acceptance.py`（新增 5 用例）：synthetic 未授权被拒并含 REAL_DATA_REQUIRED（含 CLI 入口）；“akshare 标记”2 期快照小夹具 dry-run 产出 JSON/MD 且不覆盖总验收报告；阈值不足与 allow-synthetic 预览标记；mock runner 验证执行顺序/失败继续/日志/退出码/指标解析；unknown 指标不伪造。\n- `docs/真实数据验收.md`（新增）：真实/合成判定标准与默认阈值、CLI 用法、命令计划、输出文件结构、dry-run 与执行区别、合成数据不能作真实验收结论的原因、T-1282 导入后的推荐执行顺序、与总验收报告的边界。\n\n验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_real_acceptance.py tests/test_cli.py` → 9 passed。\n\n说明：本机无真实历史成分/全市场真实日线，未执行真实数据验收（脚本设计上也不接受 synthetic 作为真实验收）；验收需在导入真实 PIT 快照并同步真实日线后按文档第 7 节执行。",
+  "error": "",
+  "declared_paths": [
+    "scripts/real_acceptance.py",
+    "tests/test_real_acceptance.py",
+    "docs/真实数据验收.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/真实数据验收.md",
+    "scripts/real_acceptance.py",
+    "tests/test_real_acceptance.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "19cf7ecf7b9d4814bb1120f38e199445"
+}
