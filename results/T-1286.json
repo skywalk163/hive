@@ -1,0 +1,46 @@
+{
+  "task": "T-1286",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1286",
+  "base": "main",
+  "head": "d26fcbd6c90e15d20cbcaf82304872b5aafbc840",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-25T00:42:42+08:00",
+  "finished_at": "2026-12-25T00:48:32+08:00",
+  "duration_s": 350.2,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_auto_promotion.py tests/test_registry.py tests/test_research.py tests/test_auto.py tests/test_strategy_scoring.py",
+      "code": 0,
+      "tail": [
+        "tests/test_auto.py: 7 warnings",
+        "  /Users/skywalk/.hive/wt/doubao-mac/T-1286/src/liang/strategies/baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1286 paper到online自动晋级与观察期核验\n\n- `lifecycle.py`：新增 `evaluate_paper_promotions(cfg, reg, daily=None, now=None, dry_run=False, windows=None, stress_fn=None, min_days=None)` 与 `PROMOTION_COLS`；默认开关 `auto_promote_paper=true`。\n- 观察期：按策略事件最近一次进入 paper 的日期（含）到目标日的**交易日数**计数（无事件/无日线为 None 并写原因）；压力复用 `portfolio.stress.stress_test`，支持 cfg `stress_windows`/`stress_fn`/`stress_mdd_limit`/`stress_min_days` 注入，未覆盖任何区间或未全部通过均不通过；相关性为候选与各在线策略 spec 得分的逐日截面相关均值取最大，无在线策略冷启动按 0.0 通过并留痕，数据不足为 None 不通过；缺/降级 spec 不强行晋级。\n- 通过者（非 dry-run）调用 `transition(..., actor=\"auto\")` 写事件与权重；dry-run 只返回 would_promote 不改状态/事件；异常单策略隔离；排序/上限/dry-run 名额模拟。\n- `research/pipeline.py`：`run_monthly` 在 backtest_pass→paper 后调用并透传 dry_run，返回新增 `paper_promoted`、`paper_rows`，原有 month/quota_before/promoted/rows/pending 契约不变。\n- 新增 `tests/test_auto_promotion.py`（10 条）：观察期不足/缺事件、冷启动达标晋级写事件权重、默认 stress_test 注入窗口、压力未覆盖/失败/异常、相关性过高/数据不足、在线数上限、缺/降级 spec、dry-run 与开关关闭、单策略异常隔离、run_monthly 集成与旧字段保留。\n- 新增 `docs/策略晋级与上线.md`：交易日口径、压力/相关性算法与数据不足处理、冷启动规则、dry-run/幂等、事件审计、上线后被 T-1285 消费路径、已知局限。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_auto_promotion.py tests/test_registry.py tests/test_research.py tests/test_auto.py tests/test_strategy_scoring.py` → 44 passed, 1 skipped。\n- 遗留风险：相关性用 spec 得分截面相关近似；压力默认窗口依赖历史数据覆盖；未检查 paper 纸面账户实际运行/持仓。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/strategies/lifecycle.py",
+    "research/pipeline.py",
+    "tests/test_auto_promotion.py",
+    "docs/策略晋级与上线.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "research/pipeline.py",
+    "src/liang/strategies/lifecycle.py",
+    "docs/策略晋级与上线.md",
+    "tests/test_auto_promotion.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "aabfbc666315428488d1e2fac6411f5f"
+}
