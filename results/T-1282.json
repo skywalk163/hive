@@ -1,0 +1,46 @@
+{
+  "task": "T-1282",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1282",
+  "base": "main",
+  "head": "4b1476ec3050a20bf4f95789dd0d4161753d2f3f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-25T00:04:10+08:00",
+  "finished_at": "2026-12-25T00:13:35+08:00",
+  "duration_s": 566.0,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_pit_real_import.py tests/test_pit_universe.py tests/test_aux.py tests/test_data.py tests/test_cli.py",
+      "code": 0,
+      "tail": [
+        "...........................s.....                                        [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1282 真实 PIT 成分快照导入、来源追踪与在线补齐\n\n- `src/liang/data/pit.py`：\n  - 新增逐期来源表 `index_constituents_sources`（`date,index_code,source,updated,n_codes`）与 `read_snapshot_sources`；兼容读取旧 `index_constituents_meta`（`_legacy_meta` / `_source_map`）。\n  - 新增 `is_synthetic_source` / `is_real_source`、`snapshot_sources(cfg)`（只读汇总每期 source、synthetic/real 标记、by_source、meta_fallback、warnings，可 JSON 序列化）。\n  - 新增 `import_snapshots(cfg, path, source=\"manual\")`：读取本地 CSV/Parquet（必须含 `date,index_code,code`），日期去时区归一日、code 补零/归一、index_code 补零，按 `(date,index_code)` upsert 幂等并保留其它期；空文件/缺列/无有效行/文件不存在/不支持格式抛明确 `ValueError`；返回可 JSON 序列化摘要（行数、日期、指数、来源、is synthetic/real 等）。\n  - `write_snapshots` 增加来源记账与保护：synthetic/unknown 写入不得覆盖同 `(date,index_code)` 的真实来源快照（upsert 跳过冲突期、replace 保留真实期只重建合成期）；真实快照仅可由真实来源写入或 `force=True` 替换；`index_constituents_meta` 兼容写入（单一来源写来源、混合写 `mixed`）。\n- `src/liang/data/auxdata.py`：\n  - `sync_constituents(offline=False)` 不再因已有合成历史 early-return：总是尝试抓当前真实成分，成功按当日 upsert 追加 `source=\"akshare\"` 并保留全部历史；失败保留既有快照，无快照时才回退合成。\n  - `offline=True`：无快照生成合成多期；已有快照非 force 保持不动；force 重建时也不覆盖真实日期。\n- `src/liang/data/sync.py` + `src/liang/cli.py`：\n  - 新增 CLI `liang data pit-import --file PATH [--source manual]`（handler `cmd_data_pit_import`，打印导入摘要，文件错误返回 1）；`data --help` 正常显示。\n  - `data sync --core-only` 改为按最新一期快照的来源（`pit.snapshot_sources`）判断是否真实 akshare，避免混合来源下 meta=mixed 误判。\n- `tests/test_pit_real_import.py`：8 个用例覆盖 CSV/Parquet 导入、归一/幂等/保留其它期与其它指数、来源记账、各类错误、真实快照保护（upsert/replace）、在线抓取成功追加 akshare 与失败保留、离线 force 不覆盖真实期、CLI handler/parser。\n- `docs/PIT与幸存者偏差.md`：新增第 10 节「真实历史成分快照导入（T-1282）」，写明文件格式、CLI/Python 用法、来源语义、真实/合成保护边界与已知局限。\n\n验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_pit_real_import.py tests/test_pit_universe.py tests/test_aux.py tests/test_data.py tests/test_cli.py` → 32 passed, 1 skipped（本机 py312；卡面为 Windows 路径，等价本地执行）。\n\n遗留/边界：本卡不联网抓历史，只做导入与在线增量补齐；不校验导入数据的外部真实性（由 source 如实标注）；旧数据无来源表时回退 meta 标注 `meta_fallback`；同一期导入按整期替换（需保证是完整名单）。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/data/pit.py",
+    "src/liang/data/auxdata.py",
+    "src/liang/data/sync.py",
+    "src/liang/cli.py",
+    "tests/test_pit_real_import.py",
+    "docs/PIT与幸存者偏差.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/PIT与幸存者偏差.md",
+    "src/liang/cli.py",
+    "src/liang/data/auxdata.py",
+    "src/liang/data/pit.py",
+    "src/liang/data/sync.py",
+    "tests/test_pit_real_import.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "32a2eb46f07649ea86706b0591e8fd09"
+}
