@@ -1,0 +1,57 @@
+{
+  "task": "T-1265",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1265",
+  "base": "main",
+  "head": "ce6426f30b346277df06add2cf60be901008b730",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T14:20:39+08:00",
+  "finished_at": "2026-12-24T14:47:59+08:00",
+  "duration_s": 1640.0,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-upgrade/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade\t1.868s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade/internal/upgrade\t167.917s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_upgrade_recovery.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 21.90s"
+      ]
+    }
+  ],
+  "summary": "# T-1265：重启编排、版本/鉴权/哨兵验证与自动回滚闭环\n\n## 做了什么\n- 新增 RealService（service.go/service_unix.go/service_other.go，默认装配进 DefaultPorts）：按 rc.d 语义调用 `service <name> stop|start`；Stop 先 TERM supervisor 再轮询确认旧 pid 退出且监听端口释放，Start 轮询确认新 pid 存活且端口就绪；带超时、失败原样返回、不使用 kill -9 / `|| true`；Running 读 kernel/MCP pidfile 并用 kill(pid,0) 探测；拒绝未知服务。MCPTarget 增加 pidfile 字段（detect 从 lightmem_mcp_pidfile 记录，缺省 /var/run/lightmem/lightmem-mcp.pid）。\n- 新增 RealVerifier（verify.go，默认装配）：kernel `/livez`、`/readyz`、`/healthz`（status=ok + 注入 version 必须等于期望 commit；回滚到无注入版本旧二进制时用安装文件 sha256 兜底）；数据身份检查（ExpectDataIdentity 与 target digest 一致 + healthz.backend 一致）；鉴权三连（无凭据 401、错 token 401、有效 token 200；无 token 配置/文件缺失 fail-closed）；只读既有数据 `/metrics/kinds`（不读正文）；临时哨兵 `/tools/memory/save`→`/search` 读回→`/api/v1/gdpr/forget` 硬删除并复查消失（失败给出 manual cleanup memory_id）；MCP 仅在纳入本次重启服务列表时校验 `/healthz`（含 upstream_status）与 `/readyz`（探上游内核），不以自身 200 代替；检查 detail 不输出 token/正文。\n- engine.go：重启/回滚先逆序停止（MCP 先于 kernel）、后正序启动（kernel 先于 MCP）；VerifyRequest 传入 OperationID、ExpectBinarySHA256；自动回滚与显式 rollback 均只恢复程序/配置并重启验证，DataRestored 恒 false；失败退出码沿用 10（仅回滚成功）/11（回滚失败）。\n- 测试：新增 recovery_test.go（RealService 启停/排序/pid 端口等待/超时/命令失败/未知服务/pidfile 边界；RealVerifier 成功清理哨兵与脱敏、版本/二进制 sha/readyz/鉴权/只读数据/哨兵读回与清理失败/数据身份漂移/MCP 纳入与上游失败；Engine 多服务重启与回滚顺序）；新增 tests/test_lightmem_upgrade_recovery.py（静态契约 + 定向 Go 行为测试真跑）。\n\n## 验证\n- 0.88 FreeBSD 15.1 worktree：`go vet ./cmd/lightmem-upgrade/...` OK；全量 `go test ./cmd/lightmem-upgrade/... -count=1` 全绿（cmd 1.0s，internal/upgrade 229.8s）；`git diff --check` 通过。\n- `python3 -m pytest -q tests/test_lightmem_upgrade_recovery.py`：**8 passed**（含定向 Go 行为测试 RealService/RealVerifier/Engine 排序全 PASS）；未在 Windows 宣称 Go 通过。\n- 改动仅限本卡路径；未触碰真实 0.88 服务/凭据/数据库。\n\n## 没做与风险\n- 未在 0.88 真机执行真实升级/回滚（属 T-1267）；真机验证会在 0.88 实际写入并 GDPR 删除一个临时哨兵，需要 token 具备写权限。\n- 鉴权门禁 fail-closed：若部署未配置 agent tokens 文件，验证会判定失败并回滚（当前 0.88 有 13 个 token 条目）。\n- MCP 验证仅覆盖健康/就绪与上游状态，未做完整 MCP JSON-RPC 工具调用（后续蓝绿/真机按需补充）。",
+  "error": "",
+  "declared_paths": [
+    "kernel/cmd/lightmem-upgrade/",
+    "tests/test_lightmem_upgrade_recovery.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/detect.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/engine.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/fakes_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/model.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/ports.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/skeleton.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/recovery_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/service.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/service_other.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/service_unix.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/verify.go",
+    "tests/test_lightmem_upgrade_recovery.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ddcb13f74d9648079672d45a0566a0f0"
+}
