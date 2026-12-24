@@ -1,0 +1,39 @@
+{
+  "task": "T-1276",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1276",
+  "base": "main",
+  "head": "0e55dc638fe265f14e854a9ef98504be17579f75",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T15:11:59+08:00",
+  "finished_at": "2026-12-24T15:23:05+08:00",
+  "duration_s": 666.4,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-upgrade/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade\t0.376s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade/internal/upgrade\t143.432s"
+      ]
+    }
+  ],
+  "summary": "T-1276 完成：修复 PG 备份哨兵摘要查询引用不存在的 memories.data 列（T-1267 0.88 真机 `apply` 退出码 5 发现，生产未改动）。\n\n- 根因：`backup_pg.go` 的基线/scratch 恢复演练哨兵 SQL 用 `memory_id || ':' || data::text`，但真实 PG `memories` 表内容列是 `fact`（无 `data`），导致 `psql` 报 `column \"data\" does not exist`；原 fakePG 对任意 `string_agg` 查询均放行，测试漏网。\n- 修改 `backup_pg.go`：哨兵查询改为同一真实列表达式 `md5(coalesce(string_agg(memory_id || ':' || coalesce(fact, ''), '|' ORDER BY memory_id), ''))`，live 与 scratch 共用，仍只返回摘要不打印正文。\n- 修改 `backup_test.go`：fakePG 的 `string_agg` 分支加回归守卫（SQL 必须含 `fact` 且不含 `data`，否则返回错误），现有 PG 成功/失败用例全部走新查询。\n- 验证：`go test ./cmd/lightmem-upgrade/internal/upgrade -run TestRealBackupPG -count=1 -v` PASS（18.15s）；`git diff --check` OK，status 仅允许的两个文件；全量 `go test ./cmd/lightmem-upgrade/... -count=1` PASS（cmd 1.254s、internal/upgrade 150.341s）。\n- 边界：未连接/修改真实生产库、未改 schema、未扩文件域；T-1267 将重建升级器并在 0.88 真机复验。",
+  "error": "",
+  "declared_paths": [
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup_pg.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup_test.go"
+  ],
+  "skills": [],
+  "changed_files": [
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup_pg.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup_test.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f4d71d3d80e4487c9f2c0ecce1dc2dae"
+}
