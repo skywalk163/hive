@@ -1,0 +1,44 @@
+{
+  "task": "T-1287",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1287",
+  "base": "main",
+  "head": "179c05fa249b0239548dc5e1b667a013b964bc4d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-25T00:49:36+08:00",
+  "finished_at": "2026-12-25T00:54:18+08:00",
+  "duration_s": 282.4,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_research_bootstrap.py tests/test_strategy_scoring.py tests/test_auto_promotion.py tests/test_research.py",
+      "code": 0,
+      "tail": [
+        "tests/test_research.py::test_run_weekly_full_cycle_budget_and_log",
+        "  /Users/skywalk/.hive/wt/doubao-mac/T-1287/src/liang/strategies/baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1287 研究到上线端到端演练与真实数据启动脚本\n\n- 新增 `scripts/research_bootstrap.py`：把数据与 PIT 体检 → 周度研究 `run_weekly(offline=True)` → 月度评审 `run_monthly`（含 T-1286 paper→online 自动晋级）→ 收盘闭环绕回只读核验（online / `target_weights` 是否 fallback / `scoring` 是否路由）→ JSON+MD 证据报告串为 5 阶段入口（`data_pit_check / research_weekly / monthly_review / close_loop_check / report_output`）。\n- CLI：`--dry-run` 默认只读预览（不写 queue/registry/日志/报告，允许 synthetic 并标 `synthetic_preview`，`--write-report` 才写 out-dir）；`--execute` 默认要求真实数据，synthetic-only 拒绝并输出 `REAL_DATA_REQUIRED`（退出码 2）；`--allow-synthetic` 仅演示/测试；支持 `--seed / --max-candidates / --now / --out-dir / --timestamp / --require-real`。\n- 不伪造产出：任一步 0 产出如实写 0 与原因；任一步异常被捕获、后续阶段 skipped、退出码 1，仍写证据报告；全程不联网、不下单、不改台账，报告默认 `outputs/reports/research_bootstrap_<ts>.json/.md`。\n- 新增 `tests/test_research_bootstrap.py`（6 条，全离线 tmp_path）：synthetic execute 拒绝且含 REAL_DATA_REQUIRED、dry-run 计划/零写入/可选 out-dir 报告、mock weekly→monthly 调用顺序与 promoted/paper_promoted 入报告、步骤失败捕获并非 0、online 策略绕回 `fallback_s1=False` 且 `ONLINE_ROUTED`、CLI 退出码。\n- 新增 `docs/研究到上线演练.md`：真实数据前置条件、dry-run→execute 推荐命令、报告解读、样本不足为何无法立即晋级 online、回填总验收报告字段表、已知局限与红线。\n- 修改文件仅限允许三路径：`scripts/research_bootstrap.py`、`tests/test_research_bootstrap.py`、`docs/研究到上线演练.md`。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_research_bootstrap.py tests/test_strategy_scoring.py tests/test_auto_promotion.py tests/test_research.py` → 31 passed（含本卡 6 条），另有既有 PIT 降级 UserWarning。\n- 遗留风险：真实数据端到端结果需按文档在真实数据 `--home` 上运行留证；paper 观察期需 ≥20 交易日与压力覆盖后才能看到 `paper→online`。",
+  "error": "",
+  "declared_paths": [
+    "scripts/research_bootstrap.py",
+    "tests/test_research_bootstrap.py",
+    "docs/研究到上线演练.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/研究到上线演练.md",
+    "scripts/research_bootstrap.py",
+    "tests/test_research_bootstrap.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "39cb769bdb4c41c7acb950a1b32ba73d"
+}
