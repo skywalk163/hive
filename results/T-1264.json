@@ -1,0 +1,59 @@
+{
+  "task": "T-1264",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1264",
+  "base": "main",
+  "head": "e5aa3c3166e86b11aace2e14cd5e1142b4edd562",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T13:56:48+08:00",
+  "finished_at": "2026-12-24T14:17:09+08:00",
+  "duration_s": 1221.3,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-upgrade/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade\t1.850s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade/internal/upgrade\t210.780s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_upgrade_rc.py",
+      "code": 0,
+      "tail": [
+        "........................                                                 [100%]",
+        "24 passed in 9.67s"
+      ]
+    }
+  ],
+  "summary": "# T-1264：rc.d 能力开关、MCP 鉴权不回退与 --enable 应用\n\n## 做了什么\n- kernel rc.d（integrations/lims-088-rc.d/lightmem）：新增可选 rc.conf 键 `lightmem_task_canvas` / `lightmem_loadout_budget`（默认 NO），经 `lightmem_truthy` 校验后仅以固定参数 `-task-canvas` / `-loadout-budget` 追加到 kernel 启动命令行；无 token 与有 tokens 两条 daemon 分支均生效，不做任意拼接/eval（既有 HOME 推导的 `eval echo` 保留不变）。\n- MCP rc.d（lightmem_mcp）：`require_auth` 增加大小写不敏感 TRUE 识别；无 token 分支也保留 `LIMS_REQUIRE_AUTH`，即 YES 且未传 token 时 fail-closed，不再静默降级为开放。\n- install_lims_mcp_rc_d.sh：`--require-auth` 改为「仅显式传入才写 sysrc」，未传时保留现有 `lightmem_mcp_require_auth`，不再每次安装无条件写 NO 覆盖既有 YES；VERSION 记录有效值。\n- Go 升级器（kernel/cmd/lightmem-upgrade/internal/upgrade）：新增 rcapply.go（能力白名单、rc.conf 最小改动保留其它行/注释/行尾、rc.conf.local 显式 NO 时 fail-closed）；changes.go 在 `--enable` 时把 rc.conf 纳入变更集并触发 kernel 重启；install.go 支持 rc.conf 原子替换（0640 等权限与属主保留、暂存 rc.conf.next 清理、损坏/篡改/陈旧拒绝），失败不破坏现有二进制与配置，Restore/CheckRestore 可还原 rc.conf。\n- 新增 tests/test_lightmem_upgrade_rc.py（24 用例：静态契约、sh -n、fake daemon 行为测试：默认无能力 flag、白名单映射与顺序、注入拒绝、tokens 分支、MCP require_auth×tokens 四组合、安装脚本不覆盖现有鉴权、platform.sh 冻结接口行为）。\n\n## 验证\n- 0.88 FreeBSD 15.1 worktree：`go vet ./cmd/lightmem-upgrade/...` OK；全量 `go test ./cmd/lightmem-upgrade/... -count=1` 全绿（cmd 1.8s，internal/upgrade 201.4s，含新增 rcapply/plan/install 用例）。\n- `python3 -m pytest -q tests/test_lightmem_upgrade_rc.py`：**24 passed**（POSIX sh 实际执行 rc.d 启动函数与 fake daemon/installer 行为）；`git diff --check` 通过。\n- 改动仅限本卡允许路径，未改业务内核/MCP Go 源码、未触碰 0.88 真实服务与凭据。\n\n## 没做与风险\n- 未在 0.88 真实 rc.d 服务上实际重启/升级（真机验收属 T-1267）；未改 deploy/platform.sh 冻结接口。\n- install_lims_rc_d.sh 行为无需改动（本就不写能力键），因此未改文件；能力开关通过升级器 `--enable` 或手工 sysrc 配置，升级器对 rc.conf.local 显式禁用 fail-closed。\n- 行为测试用 fake daemon 记录参数，不覆盖 daemon(8) 自身监督语义（rc.d 原框架未改）。",
+  "error": "",
+  "declared_paths": [
+    "integrations/lims-088-rc.d/lightmem",
+    "integrations/lims-088-rc.d/lightmem_mcp",
+    "integrations/lims-088-rc.d/install_lims_rc_d.sh",
+    "integrations/lims-088-rc.d/install_lims_mcp_rc_d.sh",
+    "deploy/platform.sh",
+    "tests/test_lightmem_upgrade_rc.py",
+    "kernel/cmd/lightmem-upgrade/"
+  ],
+  "skills": [],
+  "changed_files": [
+    "integrations/lims-088-rc.d/install_lims_mcp_rc_d.sh",
+    "integrations/lims-088-rc.d/lightmem",
+    "integrations/lims-088-rc.d/lightmem_mcp",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/changes.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/install.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/install_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/rcapply.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/rcapply_test.go",
+    "tests/test_lightmem_upgrade_rc.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ad101c9c86f64c28979538345ba62496"
+}
