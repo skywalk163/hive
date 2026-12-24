@@ -1,0 +1,46 @@
+{
+  "task": "T-1284",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1284",
+  "base": "main",
+  "head": "61bd66dca29ebadad4ca342198353c62c16c90ff",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-25T00:19:48+08:00",
+  "finished_at": "2026-12-25T00:33:55+08:00",
+  "duration_s": 847.2,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_real_data_audit.py tests/test_auto.py tests/test_pit_integration.py",
+      "code": 0,
+      "tail": [
+        "tests/test_auto.py::test_weekly_run_uses_requested_date_for_quota_week",
+        "  /Users/skywalk/.hive/wt/doubao-mac/T-1284/src/liang/strategies/baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1284 真实数据覆盖与PIT可用性审计接入自动报告\n\n- 新增 `src/liang/data/real_audit.py`：`audit_real_data(cfg, start=None, end=None)`（纯本地只读、不建目录、异常/空数据安全、JSON 可序列化）与 `render_audit_markdown(report)`。\n- 返回含 `daily`（行数/股票数/交易日/首末日期）、`snapshots`（期数/日期/by_index_latest/sources，逐期来源表优先、缺失回退 meta 并标记）、`coverage`（as-of 覆盖天数与比例、早于首个快照天数、最新快照与日线池交集/仅日线/仅快照、分指数覆盖）、`flags`、结构化 `warnings`（PIT_NO_DAILY/PIT_NO_SNAPSHOTS/PIT_SYNTHETIC_ONLY/PIT_HISTORY_SHORT/PIT_BEFORE_FIRST_SNAPSHOT/PIT_SNAPSHOT_COVERS_LITTLE/PIT_META_SOURCE_FALLBACK/PIT_MIXED_SOURCES 等）与 `conclusion`；缺失写“无法判断”。\n- `src/liang/auto.py`：daily/weekly/monthly 返回新增 `real_data_audit`；日报在 `## PIT 股票池` 后追加 `## 真实数据覆盖审计`，周报/月报追加同名小节；审计异常捕获降级为一行 `PIT_AUDIT_ERROR` warning；dry-run 返回 `skipped_dry_run` 且不读审计/不写文件；STAGES_* 与 stage note 契约不变。\n- 新增 `tests/test_real_data_audit.py`（6 条）：空数据/无快照只读且不崩溃、synthetic-only、多期真实来源覆盖与池交集、meta 回退+短历史+低覆盖、daily 报告章节、周报/月报章节与异常降级。\n- 新增 `docs/数据覆盖审计.md`：字段含义、flags/warnings 口径与阈值、报告位置、与 T-1283 验收脚本分工边界、已知局限。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_real_data_audit.py tests/test_auto.py tests/test_pit_integration.py` → 27 passed, 1 skipped。\n- 遗留风险：审计不核验来源真实性（依赖来源标签）、只对比最新快照与日线池、阈值固定；每次运行扫描日线分区，高频调用需后续缓存。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/data/real_audit.py",
+    "src/liang/auto.py",
+    "tests/test_real_data_audit.py",
+    "docs/数据覆盖审计.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/auto.py",
+    "docs/数据覆盖审计.md",
+    "src/liang/data/real_audit.py",
+    "tests/test_real_data_audit.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a51609aa2c2044999a195686d73ecacd"
+}
