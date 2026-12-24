@@ -1,0 +1,39 @@
+{
+  "task": "T-1267",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1267",
+  "base": "main",
+  "head": "46a28ca397cf60e2b58ae308713d2a7f80bd8253",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T15:07:44+08:00",
+  "finished_at": "2026-12-24T16:33:23+08:00",
+  "duration_s": 5139.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_upgrade_family.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 17.70s"
+      ]
+    }
+  ],
+  "summary": "# T-1267 总结\n\n- 在 0.88（FreeBSD 15.1-RELEASE-p1 amd64，Go 1.25.14）完成 lightmem 第一层安全升级真机验收：先只读记录基线、PG 数据身份 `pg:10.0.10.10:5432/lims_dsh`、13 token、旧内核 `0cea65fd...`、`/metrics/kinds` 5 类计数，并执行只读 `plan`。\n- 三次升级在 install 前被拒（均 `exit_code=5`，生产未改动）：`op-20261224t070810z-f17f58` PG 哨兵 SQL 用了不存在的 `data` 列（T-1276 `0e55dc6`）；`op-20261224t072553z-016548` root git `dubious ownership`（T-1277 `d6445f2`）；`op-20261224t074200z-406a62` root GOMODCACHE 为空导致下载超时（T-1278 `99f3c6b`）。三张修复卡均已合入 main。\n- 统一命令成功升级：`op-20261224t080701z-0d50f3`，main `99f3c6b` 构建（内核 sha `56574ae8...`、MCP sha `92b7f8ad...`），`exit_code=0`、`status=succeeded`、7 阶段全 ok、16 项验证全 true；备份 8 项（含 0600 `agent-tokens.json`、`data/pg_dump.fc` 186067 字节）及 PG 隔离 scratch 恢复演练 `tables=1 memories=500 sentinel=match`；MinIO 远端归档 `BLOCKED` 如实记录。\n- 升级后实测：`/livez` `/readyz` `/healthz` 均 200 且 `healthz.version=99f3c6b77b2a861b34e22c28305e49a3642998c3`；无/错 token 401、有效 200；哨兵 `POST /tools/memory/save`→`/search`→`POST /api/v1/gdpr/forget` 完成并清理；`/metrics/kinds` 与基线一致；MCP `/healthz` `/readyz` 200 且 `upstream_status=ok`。\n- 回滚演练：先 `apply --ref ce6426f` 成功（`op-20261224t081331z-e46cdf`，仅内核变化），再 `rollback op-20261224t081331z-e46cdf`，`exit_code=0`、`status=rolled_back`、`restored=true`、`verified=true`、`data_restored=false`、14 项回滚检查全 true；最终生产回到 `99f3c6b`（内核 sha `56574ae8...`、MCP sha `92b7f8ad...`），服务与鉴权正常、数据库未被覆盖。\n- 修改文件（仅允许的两路径）：`tests/test_lightmem_upgrade_family.py`（新增 9 个真机/文档/夹具守卫用例，缺 0.88/权限显式 skip）、`docs/plans/lightmem-safe-upgrade-results.md`（区分真机已测/单元隔离/未测失败并给出 GO/NO-GO）。\n- 验证：`python3.12 -m pytest -q -p no:cacheprovider tests/test_lightmem_upgrade_family.py` → 9 passed（17.29s）；升级系列既有 6 个 pytest 文件 → 81 passed（90.00s）；`go test ./cmd/lightmem-upgrade/... -count=1` → 2 包 ok。\n- 结论：第一层有条件 GO；第二层蓝绿/零停机 NO-GO（尚未实现，不宣称蓝绿或零停机）。\n- 残留风险：MinIO 远程归档备份未实现；旧 `0cea65fd` 二进制无 `/livez` `/readyz` 鉴权豁免，首次升级若健康失败自动回滚到该旧版会导致回滚验证 401 并可能 `exit 11` 需人工介入；Linux systemd 未真机验收；数据库恢复/schema 迁移未测；MCP 仅验证健康/就绪/上游；无预编译包；失败/历史操作目录不自动清理。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_lightmem_upgrade_family.py",
+    "docs/plans/lightmem-safe-upgrade-results.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/plans/lightmem-safe-upgrade-results.md",
+    "tests/test_lightmem_upgrade_family.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2380e4fb138043038e686447c5cc6f33"
+}
