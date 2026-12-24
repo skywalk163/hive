@@ -1,0 +1,81 @@
+{
+  "task": "T-1275",
+  "agent": "workbuddy-win11",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1275",
+  "base": "main",
+  "head": "840af8f71ccc7a49a13cdb4de06105736fdfb490",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T12:33:34+08:00",
+  "finished_at": "2026-12-24T18:19:28+08:00",
+  "duration_s": 20754.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_platform_windows.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 184.22s (0:03:04)"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_release_signoff.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 11.09s"
+      ]
+    },
+    {
+      "cmd": "python scripts/build_native_release.py --check --json",
+      "code": 0,
+      "tail": [
+        "      \"sessions\",",
+        "      \"data\"",
+        "    ]",
+        "  }",
+        "}"
+      ]
+    }
+  ],
+  "summary": "# T-1275 完成摘要（Windows x64 原生独立产物三项缺陷修复）\n\n## 构建机 / 工具链\n- 机器：`DESKTOP-IC6RTQ4`（Windows 11 10.0.26200 x64 实机），Python 3.13.14（构建驱动）；`TMP/TEMP=C:\\t`。\n- 编译器：`LIGHT_MERGE=C:\\dswork\\light`；本机无 Windows SDK/MSVC 头库（缺 `stdio.h`），用 PyPI `ziglang 0.14.1` wheel 解压于 `C:\\t` 自带 mingw-w64 头库，`LIGHT_CLANG=C:\\t\\zig-clang.bat`（`C:\\t\\zig_clang_wrapper.py`）转发 clang 22.1.8（`-target x86_64-windows-gnu`）。\n- 构建命令：`TMP=C:/t TEMP=C:/t LIGHT_MERGE=C:/dswork/light LIGHT_CLANG=C:/t/zig-clang.bat python scripts/build_native_release.py --build --platform windows-x64 --out-dir C:/t/lh_release_1275_final3 --json`\n  → `rc=0`，`build_time_seconds=351.34`，`built_at=2026-12-24T07:39:51Z`，`entry=examples/运行Web服务器.light`，`backend=light-native`，`optimize_level=0`。\n\n## 最终产物\n- `C:\\t\\lh_release_1275_final3\\lightharness-windows-x64.exe`\n  - bytes **37518848**，sha256 **55c2a2f0dc45fc3622511b95c15c445d060054898a0b90018bd0a90340d90c27**\n  - 同目录 `native-release-manifest.json`（`lightharness-native-release/1`，bytes/sha256 与实测一致）；`secrets_bundled=false`，产物目录无 `.env`；中间构建 final2=37516800 B/`33e8f769...`（已在文档注记）。\n\n## 三项缺陷修复前后实测证据\n1. **5.2 artifact_dir 父目录**：修复前 T-1260 `--cli` 得 `artifact_dir=G:/t/lh_release_1260`（产物目录 `win` 的父目录）。修复后 `test_exe_artifact_dir_without_env`：复制 EXE+webui 到独立目录 `artifact_probe`，env 删除 `HARNESS_ARTIFACT_DIR/HARNESS_PROJECT_ROOT/OS/_`，`--cli` 输出 `artifact_dir=<artifact_probe>`、`static_assets.webui=true`（pytest 通过）。\n   - 修复：`stdlib/系统接口.light` 的 `是否Windows()` 增加 cwd 盘符/UNC 兜底，不唯一依赖 `OS`；`获取脚本路径()` Windows 用 `取Windows可执行路径()`（PowerShell `Get-Process -Id <pid>` 读主模块路径，UTF-8/BOM 临时文件 + `cmd /c`），不调用 POSIX `ps`、不依赖 `_`；`src/总入口.light::解析产物目录()` 仅在 `.light` 源码入口且脚本目录名为 `src` 时上抬一层。\n2. **5.4 启动 10~11s 延迟 + stderr 噪声**：修复前每次 `--cli` 约 10~11s 且 stderr 打印 `The system cannot find the path specified.`。修复后新产物连续 10 次 `--cli` 启动 1.19~2.41s、stderr 0 字节；门禁断言无该噪声且 `--cli < 5s`（pytest 通过）。\n3. **5.3 会话 0 字节与索引空**：修复前 E2E 后 `_index.json={\"会话\":[]}`、`web_*.jsonl` 0 B。修复后 `test_exe_web_e2e_health_webui_mock_chat` 3 轮全过，独立临时目录落盘实测（每轮）：\n   - `sessions/_index.json` 191 B：`{\"会话\":[{\"id\":\"web_1.79811e+09\",...,\"消息数\":2,\"最后更新\":\"2026-12-24T18:1x:xx\"}]}`；\n   - `sessions/web_1.79811e+09.jsonl` 252 B：含 user（\"你好 T-1275 原生 EXE 第 N 轮\"）与 assistant（`NATIVE-MOCK-OK-1275`）两条消息。\n   - 修复：`src/会话存储.light` 原生腿以 `_index.json` 为单一真源，新增 `取索引()/写元数据()/存储文件存在()`，登记/追加/更新/删除均在本地字典重建列表后原子写回，避免原生值语义深拷贝丢追加与嵌套键赋值堆损坏；`src/web服务器.light` 原生 mock 落库异常改为打印（不含密钥）不再静默吞掉，登记幂等，原生腿 `取队列闸门` 不起唤醒线程。\n   - **try 栈泄漏根因（0xC0000005/0xC0000028 类崩溃/间歇不稳）**：`runtime_typed.c` 的 `__dv_try_level` 在 `尝试:` 体内 `返回` 时漏发 `dv_try_pop`（实测 `dv_try_push` 层数 5→16 后返回 NULL，`__intrinsic_setjmpex(NULL,...)` 访问违例 0xC0000005）。允许路径内已把 `会话存储.保存索引替换`、`系统接口.路径存在/取Windows可执行路径` 改为「结果变量 + 块外返回」，消除会话读写主链泄漏；`会话存储.light` 静态扫描 try 内返回为 0。\n\n## 改动文件（均在卡允许路径）\n`stdlib/系统接口.light`、`src/总入口.light`、`src/会话存储.light`、`src/web服务器.light`、`tests/unit/test_native_platform_windows.py`（新断言：artifact_dir 无 OS/最小环境、启动<5s 无 ps 噪声、3 轮 E2E 会话 jsonl/索引内容；子进程输出改日志文件避免未读管道；lifetime=25/就绪上限75s 并带失败步骤/rc 诊断；只对 rc=0 自然退出且无会话落盘的启动期未就绪做有限重试并 warnings.warn）、`docs/native_build_windows.md`、`docs/native_release_notes.md`、`docs/独立EXE发布现状.md`、`docs/native_release_checklist.md`。未改 worktree 外源码（`C:/t` 仅辅助脚本/调试产物）。\n\n## 验证输出\n- `python -m pytest -q -o addopts=\"\" tests/unit/test_native_platform_windows.py tests/unit/test_native_release_signoff.py` → **11 passed, 1 warning in 157.48s**（含 3 轮 E2E 全部通过，无重试告警；仅仓库既有 `Unknown pytest.mark.xdist_group` 警告；共享缓存 `%TEMP%\\lh_win_t1250_cache\\rel_c6ce70e85ed5d84b0664` 已预置本最终产物）。\n- `python scripts/build_native_release.py --check --json` → `ok=true`，`missing=[]`，`env_file_present=false`（rc=0）。\n- 说明：本机 Python 环境未装 pytest-xdist，直接跑卡面命令会因 `pytest.ini` 默认 `-n 4 --dist loadgroup` 报未识别参数，故本地用 `-o addopts=\"\"` 串行验证（未改 `pytest.ini`，非允许路径）。\n- Python 腿会话存储回归 45 项（前序会话已跑）；本次改动仅涉 `stdlib/系统接口.py` 未改。\n\n## 遗留风险\n- 允许路径之外的 stdlib 仍有 `尝试:` 块内 `直接 返回` 泄漏 try 栈：`HTTP服务端.异步接受`（每次 accept）、`事件循环.选择就绪`、`内置核心转换.转整数/转浮点`、`文件系统.文件存在`、`JSON.验证JSON` 等，长驻 Web/多请求仍可能触顶 0xC0000005；`src/总入口.light`、`src/web服务器.light` 也仍有若干 try 内返回未全部改写。需后续在 light 编译器/运行时或允许改这些 stdlib 的任务根治。\n- 原生运行时启动期偶发未就绪：`port.txt` 已写出、进程到寿命按 RC=0 自然退出，但事件循环未在寿命内开始 accept（无会话落盘、非崩溃），与上述运行时/调度问题同域，根因不在允许路径；门禁只对该形态做有限重试并告警记录，非零退出码/断言/落盘错误不重试。\n- 发布仍 **blocked**：未签名/未公证、无真实 LLM API 验收（仅 `HARNESS_WEB_MOCK=1` mock）；未伪报签名或发布 ready。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/系统接口.light",
+    "stdlib/系统接口.py",
+    "src/总入口.light",
+    "src/会话存储.light",
+    "src/会话持久化JSONL.light",
+    "src/web服务器.light",
+    "tests/unit/test_native_platform_windows.py",
+    "tests/unit/test_native_release_signoff.py",
+    "docs/native_build_windows.md",
+    "docs/native_release_notes.md",
+    "docs/独立EXE发布现状.md",
+    "docs/native_release_checklist.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_build_windows.md",
+    "docs/native_release_checklist.md",
+    "docs/native_release_notes.md",
+    "docs/独立EXE发布现状.md",
+    "src/web服务器.light",
+    "src/会话存储.light",
+    "src/总入口.light",
+    "stdlib/系统接口.light",
+    "tests/unit/test_native_platform_windows.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a84e4b06882748e5a49f544665f9565f"
+}
