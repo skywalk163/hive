@@ -1,0 +1,39 @@
+{
+  "task": "T-1277",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1277",
+  "base": "main",
+  "head": "d6445f259140b8a0a2af90ae39ce75fec0d9910b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T15:27:45+08:00",
+  "finished_at": "2026-12-24T15:39:00+08:00",
+  "duration_s": 675.3,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-upgrade/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade\t0.248s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade/internal/upgrade\t155.361s"
+      ]
+    }
+  ],
+  "summary": "T-1277 完成：修复隔离构建 git 调用在 root 运行、source 属普通用户时触发 dubious ownership（T-1267 0.88 真机 `apply` 退出码 5 发现，生产未改动）。\n\n- 根因：`apply` 必须以 root 运行，而 `--source /home/skywalk/dswork/lightmem` 属 `skywalk`；`builder.go` 的 `git -C <source> rev-parse/cat-file/archive` 未设置 `safe.directory`，git 拒绝并报 `detected dubious ownership in repository`。\n- 修改 `builder.go`：新增 `gitSourceArgs`，为所有针对 source 的 git 调用统一在 `-C <source>` 之前附加 `-c safe.directory=<filepath.Abs(source)>`（`rev-parse --is-inside-work-tree`、`rev-parse --verify`、`cat-file -e`、`git archive`）；独立 argv 传参，不放宽为 `*`，不改全局/用户 git 配置。\n- 修改 `builder_test.go`：新增 `TestRealBuilderGitCallsPassSafeDirectory`，用记录 argv 的 git 包装脚本跑真实 `Build`，断言 >=4 次 git 调用均以 `-c safe.directory=<abs source> -C ` 开头、含 `archive --format=tar <commit> kernel`、无 `config` 改动且无 `safe.directory=*`。\n- 验证：`go test ./cmd/lightmem-upgrade/internal/upgrade -run TestRealBuilder -count=1 -v` PASS（32.982s）；`git diff --check` OK，status 仅允许的两个文件；全量 `go test ./cmd/lightmem-upgrade/... -count=1` PASS（cmd 1.270s、internal/upgrade 160.254s）。\n- 边界：未改全局 git 配置、未改其它文件/生产库；T-1267 将重建升级器后在 0.88 真机复验。",
+  "error": "",
+  "declared_paths": [
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/builder.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/builder_test.go"
+  ],
+  "skills": [],
+  "changed_files": [
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/builder.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/builder_test.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a0cd73fbc1e3473b942179156083afa8"
+}
