@@ -1,0 +1,75 @@
+{
+  "task": "T-1270",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1270",
+  "base": "main",
+  "head": "8676bdd6dfe0b7dae2309f3a6eee93423d09be75",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T17:06:50+08:00",
+  "finished_at": "2026-12-24T17:35:18+08:00",
+  "duration_s": 1708.1,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-gateway/... ./cmd/lightmem-upgrade/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/proxy\t2.757s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/state\t2.428s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/switchover\t2.698s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade\t0.731s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade/internal/upgrade\t17.294s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_hot_upgrade.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 27.72s"
+      ]
+    }
+  ],
+  "summary": "# T-1270 交付总结：第二层 B3 蓝绿切流、在途排空、失败回滚与可选一键升级接线\n\n- 任务：T-1270（depends_on T-1269）\n- 提交：`8676bdd hive(T-1270): B3 蓝绿切流、排空与回滚闭环`（分支 `task/T-1270`，base `main`）\n- 范围：`kernel/cmd/lightmem-gateway/`、`kernel/cmd/lightmem-upgrade/`、`tests/test_lightmem_hot_upgrade.py`；另按卡面 `allow_outside_paths` 更新 `docs/plans/lightmem-bluegreen-20261224.md` §10（原因：设计文档需补齐 B3 实现契约与实测证据，原卡面 paths 漏列）。未改旧 SQL/schema、默认监听、生产配置/凭据、第三方依赖；未提前宣称 0.88/真实 PG 通过。\n\n## 验收命令与实测结果（macOS，Go 1.25 wrapper，Python 3.12/pytest 8.3.5）\n\n1. `cd kernel && go test ./cmd/lightmem-gateway/... ./cmd/lightmem-upgrade/... -count=1` → 全通过（gateway、check、compat、config、control、proxy、state、switchover、upgrade、upgrade/internal 全部 ok）。\n2. `python -m pytest -q tests/test_lightmem_hot_upgrade.py` → **9 passed in 30.34s**（真实构建 gateway + 两份不同 BuildVersion 的 lightmem-kernel；临时端口、临时 SQLite profile；不触碰生产数据/配置）。\n3. 全量回归 `cd kernel && go test ./... -count=1` → 全通过（kernel、ownership、gateway/upgrade 全套与既有包全部 ok）。\n4. `git diff --check` → OK；工作树提交后干净。\n\n## 实现要点\n\n### 1. 网关切换编排与校验（`lightmem-gateway`）\n- 新增 `internal/switchover`：\n  - `validator.go`：`/livez`、`/readyz`、`/healthz`、版本精确匹配、候选 `standby_read_only`/只读/无后台/无 lease、旧 active writer 所有权、同 `data_identity`、候选未鉴权 `/search` 必须 401/403、带 probe token `/search` 必须 200、旧记忆 ID 在候选全部可读（可选 `RequireOldMemory`）；缺 probe 配置 fail-closed `probe_not_configured`。HTTP probe 2s 超时、不跟随 3xx。\n  - `process_unix.go` / `process_other.go`：`QuiescePIDFile` 发 SIGUSR2；`StopPIDFile` 发 SIGTERM 并等待退出（`ps -o stat=` 排除 zombie），超时不 SIGKILL，不以 kill 当 drain。\n- `state.go`：增加 `PhaseSwitched`、`DrainState.InflightAtStart/DurationMS`、`SwitchCheck`/`SwitchEvidence`（kind/op/from/to/version/data_identity/时间/耗时/drain/old_stopped/rolled_back/checks/post_checks/warnings/error）与 `state.LastSwitch`，Clone 深拷贝。\n- `control/switch_b3.go` + 路由改造：\n  - `POST /control/v1/takeover`：仅未接管时可用，要求 `confirm_maintenance_window=true` + expected_version；`ValidateTakeover` 通过才 `Router.SetActive(true, slot)`；预检失败 `409 E_TAKEOVER_PRECHECK_FAILED` 不改流量并写证据；已接管 `409 E_ALREADY_TAKEN_OVER`。\n  - `POST /control/v1/switch`：expected_version 必须（body 或网关默认）、已 takeover、目标非当前槽、generation/opID 严格校验；**Precheck 失败 `409 E_PRECHECK_FAILED` 不切流、旧 active 不动**；Precheck 通过后 SIGUSR2 quiesce 旧 active、轮询 `ValidatePostHandoff`（候选取 lease 晋升、旧只读/停后台/无 lease），失败 `503 E_SWITCH_HANDOFF_FAILED` 保留旧 active；成功后 `Router.SetActive(new)`、持久化 draining/rollback_point、`DrainSlot` 有界等待慢/chunked/keep-alive 在途；drain 超时 `504 E_DRAIN_TIMEOUT`（其他 `500 E_DRAIN_FAILED`）→ 流量切回旧槽、`rolled_back=true`、`traffic_changed=false`、记录证据、不杀旧进程/不 kill 在途、尝试 quiesce 候选并写 warning；drain 成功后才 `StopOld`（SIGTERM 等待退出，失败只写 warning、`old_stopped=false`，不逆转切换）。\n  - `POST /control/v1/rollback`（已接管）：校验目标健康、data_identity 同 active、读写所有权自洽；目标不健康 `409 E_ROLLBACK_TARGET_UNHEALTHY` 保持当前；通过后切回目标并 drain 当前槽（超时切回当前不杀在途），成功 `phase=rolled_back`、`active_slot=target`、`rollback_point=null`、证据 `kind=rollback`；未接管保持 B1 no-op。\n  - `main.go` 新 flags：`--probe-token-file --sentinel-tenant --sentinel-query --sentinel-viewer --expected-version --require-old-memory --blue-pid-file --green-pid-file --drain-timeout --handoff-timeout --stop-timeout`；启动恢复已 takeover 状态；`/healthz` 等 B1/B2 既有行为保持。\n- Go 测试：`control/switch_b3_test.go`、`switchover/validator_test.go`、`main_test.go`/`control_test.go` 更新：precheck 失败不改流量、慢在途 drain 后切流且仅 drain 后停旧、drain 超时回滚不杀旧/在途、handoff 失败保留旧 active、takeover + live rollback + 不健康回滚、错误 generation/控制鉴权/重复 op 等。\n\n### 2. 一键升级可选热替换接线（`lightmem-upgrade`，默认关闭）\n- 新增 `--bluegreen-config`（apply/rollback 可用；plan 拒绝）；未提供时完全走第一层单进程停启/回滚路径，默认路径代码与既有测试不回退。\n- `internal/upgrade/bluegreen.go`：配置校验（control_url 仅 loopback http；token_file 0600 且 ≥16 字符；expected_version 缺省/auto 用 `Build.SourceCommit`；slots/rollback_slot/各超时；命令/env 占位符 `{binary} {staged_binary} {profile} {root} {slot} {writer_role}`；未知字段拒绝）；`GatewayHotSwitcher.Preflight/Switch/Rollback`：status 要求 already taken_over；启动非 active 候选（writer_role=standby，0600 pidfile）、轮询候选健康、调 `/control/v1/precheck` + `/control/v1/switch`；失败清理未切流候选（不把 kill 当 drain）；回滚按 rollback_slot/另一槽，不健康则启动目标（writer_role=active）后调 `/control/v1/rollback`。\n- `engine.go`：apply 仅在 `--bluegreen-config` 非空时进入热路径；eligibility 仅允许内核二进制 `t.BinaryPath` + `config`/`rc.conf`，拒绝 MCP/其他二进制/`rc.d`/新 abilities；Preflight 在安装前完成（失败 ExitApplyFailed，不改磁盘）；hot switch 成功不调用第一层 Service.Stop/Start/Verify（用 gateway evidence 生成 Verification，写 manifest/report `HotSwitch`）；hot 失败调用 adapter Rollback + Install.Restore，不停止/启动第一层服务、不恢复数据库（状态 rolled_back 或 rollback_failed）；显式 rollback 在 manifest `HotSwitch.Used` 时必须带 `--bluegreen-config`，先 Install.Restore 再 HotSwitch.Rollback。\n- 测试：`bluegreen_test.go`、`bluegreen_adapter_test.go`、`cli_bluegreen_test.go`：默认关闭保持第一层路径、hot 成功跳过 service stop/start、preflight 失败不安装、hot 失败自动回滚、显式 hot rollback 需配置、eligibility 拒绝 MCP/rc.d/新能力、配置 loopback/权限/未知字段校验、preflight 要求 taken_over 与 auth header。\n\n### 3. Python 端到端测试（真实 gateway + 临时/真实内核进程）\n`tests/test_lightmem_hot_upgrade.py` 9 个用例全部通过（总耗时约 30s）：\n1. 真实 gateway + 两个独立 PID 临时 upstream（真实 flock lease、真实 SIGUSR2/SIGTERM、HTTP/1.1 chunked）：4 并发 worker 混合读/写/流式 + 慢请求 + 空闲 keep-alive 跨真实 `/control/v1/switch`；实测 `duration_ms=1222`、`drain_ms=1131`、`drain_inflight=5`、`old_stopped=true`；慢请求与 12 块 chunked 流式均从旧槽完整返回且首块未被缓冲、旧进程 drain 后退出、新请求全落新槽、旧哨兵可读、新写可见、worker 0 错误（quiesce→晋升窄窗口的 `503 E_READ_ONLY` 小重试成功）、keep-alive 空闲连接不阻塞 drain。\n2. 5 个参数化失败候选：readyz 503、livez 500、错误版本、候选放行未鉴权 `/search`、healthz 慢 2.4s（超时）；全部 `409 E_PRECHECK_FAILED`，旧 active 仍 read_write+持 lease、流量仍旧槽、旧进程未被 quiesce/停止、两进程存活、失败证据落盘。\n3. drain 超时：`504 E_DRAIN_TIMEOUT`、`rolled_back=true`、`traffic_changed=false`、`phase=rolled_back`；旧进程存活未 kill，hang 请求释放后完整返回，候选未被杀。\n4. 显式回滚：旧进程忽略 SIGTERM 使 StopOld 超时（`old_stopped=false` + warning），随后 `/rollback` 成功切回旧槽并停掉新槽、旧记忆可读、证据 `kind=rollback`。\n5. 真实内核二进制：old `v1-old`（active）与 new `v2-new`（standby）共享同一临时 SQLite profile/lease；真实 gateway 维护窗口 takeover 后 switch；实测 `duration_ms=121`、`drain_ms=12`、`old_stopped=true`；候选自动晋升 writer（`standby_promoted`/lease true/read_write），经网关可读旧哨兵记忆、切换后新写落库且可检索、旧进程退出新进程运行、`phase=switched`/`active_slot=green`。\n- 控制面鉴权、错误 generation、重复 op 等由 Go `control` 测试覆盖；Python 侧重真实进程与数据面/流式/drain/回滚。\n- 测试夹具说明：当前 CI/agent shell 继承了被阻塞的 SIGTERM/SIGUSR2 信号掩码，测试在启动子进程前显式解除这些信号阻塞（`preexec_fn` / fake 入口），否则信号无法送达；生产进程行为未改。真实内核 seed 使用 `visibility=tenant` 保证检索可见（否则 `canView` 默认拒绝空 visibility）。\n\n## 关键指标与结论\n- 真实网关并发切换：`duration_ms=1222`、`drain_ms=1131`、`drain_inflight=5`、`old_stopped=true`；慢/流式在途请求全部完整完成，未截断；drain 完成后旧进程才退出。\n- 真实内核二进制切换：`duration_ms=121`、`drain_ms=12`、`old_stopped=true`；SQLite 数据同身份，旧记忆可读、新写可见，单写者 lease 由 standby 自动接管。\n- 失败路径：候选不合格零切流；drain 超时返回 504 并回切旧槽且不杀进程/不 kill 在途；显式 rollback 成功切回并保留证据；默认 `lightmem-upgrade` 无配置时仍走第一层。\n\n## 边界与未测项（如实记录）\n- 未在 0.88 FreeBSD 真机运行真实二进制；未做真实 PostgreSQL Family 双实例/复制延迟/连接池/真实 schema 迁移元数据验证（compat 仍为纯 Go 契约与测试夹具）。\n- Solo/SQLite 同机文件库不承诺严格零中断；首次 takeover 固定维护窗口；网关/MCP 自身二进制升级不在零中断承诺内。\n- drain 超时回滚后旧 active 处于 read_only（lease 已释放），不自动重新授予写权，需外部重启/后续机制；`/rollback` 不自动重启已被 StopOld 停止的旧进程（upgrade adapter 在回滚时按配置启动目标）。\n- drain 为 HTTP 连接级在途跟踪，不覆盖上游自有异步后台任务（由内核 quiesce 自行停止/等待）；非幂等写不自动重放，窄窗口 `503 E_READ_ONLY` 由调用方按幂等键重试。",
+  "error": "",
+  "declared_paths": [
+    "kernel/cmd/lightmem-gateway/",
+    "kernel/cmd/lightmem-upgrade/",
+    "tests/test_lightmem_hot_upgrade.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/plans/lightmem-bluegreen-20261224.md",
+    "kernel/cmd/lightmem-gateway/internal/control/control.go",
+    "kernel/cmd/lightmem-gateway/internal/control/control_test.go",
+    "kernel/cmd/lightmem-gateway/internal/control/switch_b3.go",
+    "kernel/cmd/lightmem-gateway/internal/control/switch_b3_test.go",
+    "kernel/cmd/lightmem-gateway/internal/state/state.go",
+    "kernel/cmd/lightmem-gateway/internal/switchover/process_other.go",
+    "kernel/cmd/lightmem-gateway/internal/switchover/process_unix.go",
+    "kernel/cmd/lightmem-gateway/internal/switchover/validator.go",
+    "kernel/cmd/lightmem-gateway/internal/switchover/validator_test.go",
+    "kernel/cmd/lightmem-gateway/main.go",
+    "kernel/cmd/lightmem-gateway/main_test.go",
+    "kernel/cmd/lightmem-upgrade/cli.go",
+    "kernel/cmd/lightmem-upgrade/cli_bluegreen_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/bluegreen.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/bluegreen_adapter_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/bluegreen_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/engine.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/model.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/ports.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/skeleton.go",
+    "tests/test_lightmem_hot_upgrade.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "docs/plans/lightmem-bluegreen-20261224.md"
+  ],
+  "outside_allow_used": [
+    "docs/plans/lightmem-bluegreen-20261224.md"
+  ],
+  "lease_id": "a31132dab4324bf9b1b42f6121f2e049"
+}
