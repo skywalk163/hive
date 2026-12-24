@@ -1,0 +1,65 @@
+{
+  "task": "T-1273",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1273",
+  "base": "main",
+  "head": "681b33a2b5a1b3a54d27abd912ee04b513257d8c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T12:27:47+08:00",
+  "finished_at": "2026-12-24T12:30:34+08:00",
+  "duration_s": 167.2,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./jepaplugin/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/jepaplugin\t3.182s"
+      ]
+    },
+    {
+      "cmd": "cd kernel && go build ./...",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_jepa_plugin.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 18.75s"
+      ]
+    }
+  ],
+  "summary": "# T-1273 lightmem JEPA 视觉插件（可选开启，默认关）\n\n## 做了什么\n\n- 新建 `kernel/jepaplugin/`（纯 Go，零第三方新依赖）：\n  - `config.go`：`plugins.jepa` 配置（`enabled` 默认 false、`endpoint` 默认 `http://127.0.0.1:8080`、`timeout_ms` 默认 12000/12s）；优先级 profile < 环境变量（`LIGHTMEM_PLUGIN_JEPA` / `LIGHTMEM_JEPA_ENDPOINT` / `LIGHTMEM_JEPA_TIMEOUT_MS`）< 显式启动参数（`-plugin-jepa` / `-jepa-endpoint` / `-jepa-timeout-ms`）；**关闭时不读取/校验端点环境变量**；开启时校验端点 http/https+主机名、超时 `(0, 300000ms]`。\n  - `client.go`：可注入 `Doer` 的 HTTP 客户端（默认 `*http.Client`）；`Health`（GET /health 摘要）、`EmbedBase64`（POST /v1/embeddings `{\"input\":{\"b64\":...}}`）、`EmbedFile`（二进制安全读文件→Base64）、`Similarity` + `Cosine`（`dot/(||a||·||b||)` 四舍五入 6 位并截断 0~1，零向量=0）；**384 维校验** + NaN/Inf/响应过大拒绝；错误分类 `jepa_validation_failed / jepa_unreachable / jepa_timeout / jepa_upstream_error / jepa_bad_response / jepa_dimension_mismatch`，可读文案。\n  - `http.go`：`Enable/Disable/RegisterRoutes`；路由 `GET /plugins/jepa/health`、`POST /plugins/jepa/embed`（`path` 或 `base64` 二选一；响应 `{\"dimension\":384,\"encoding\":\"array\",\"embedding\":[384 个 JSON 数字]}`，**数组口径**）、`POST /plugins/jepa/similarity`（`path_a`/`path_b`）；错误响应 `{\"error\",\"code\"}`，状态码 400/404/422/502/503/504；通过 `kernel.RegisterRoutes` 挂到 `srv.Handler()` 内层，外层 `Auth/RequireIdentity/Logging/Metrics` 自动覆盖。\n- `kernel/cmd/lightmem-kernel/main.go`：新增 `-plugin-jepa/-jepa-endpoint/-jepa-timeout-ms`；启动时 `LoadConfig`（关→直接返回，不建客户端/不注册路由/不打印启用日志；开→校验 fail-fast 后 step 5g `jepaplugin.Enable`）。\n- `kernel/mcp_tools.go`：新增 `kernel.RegisterJEPAMCPTools(s *MCPServer)` 与 `lightmem_jepa_health / lightmem_jepa_embed_image / lightmem_jepa_similarity`（走 loopback REST `/plugins/jepa/*`；embed 返回 dimension+encoding+first8 紧凑摘要）；关闭时不调用 → MCP 工具表仍默认 19 个，完全不出现。\n- `profiles/lims.profile.schema.json`：新增顶层可选 `plugins.jepa`（additionalProperties=false；enabled 默认 false / endpoint 默认 127.0.0.1:8080 / timeout_ms 默认 12000，范围 1..300000），旧 profile（无该字段）不受影响。\n- `docs/api.md`：启动示例、端点总表、完整「可选 JEPA 视觉插件」章节（配置/优先级/合法性、端点与数组口径、错误码表、MCP 工具、部署前提：jepa-server 无鉴权只绑回环、跨机需反代/隧道、回退=关掉重启、鉴权沿用中间件链）；错误码表补 502/504。\n- `tests/test_lightmem_jepa_plugin.py`：9 个 pytest 集成用例（真实 kernel 二进制 + Python 假 jepa-server，零真实上游依赖）。\n\n## 验证（命令与返回码）\n\n- `cd kernel && go test ./jepaplugin/... -count=1` → `ok github.com/lightmem/kernel/jepaplugin`，**rc=0**（配置/客户端/cosine/错误分类/httptest 假 server/HTTP handler 错误映射/MCP 注册与调用）。\n- `cd kernel && go build ./...` → **rc=0**。\n- `python -m pytest -q tests/test_lightmem_jepa_plugin.py` → **9 passed**，**rc=0**（schema 默认值；默认关 404 且无启用日志；`-plugin-jepa` 全流程 health/embed path+base64/similarity/校验错误/405/400；profile 开启、env 开启、env=0 关闭 profile 开启；非法配置 fail-fast；上游 500/维度 2/非 JSON/超时 504/不可达 503；既有鉴权无 token 401、错 token 401、Bearer 200）。\n- 回归：`cd kernel && go test ./... -count=1` → 全部 `ok`（kernel/cmd/oidc-stub/frontend/i18n/jepaplugin），**rc=0**。\n- `git diff --check` → 通过。\n\n## 如实说明 / 边界\n\n- **MCP 独立进程自动接线缺口**：按卡片文件域未改 `kernel/cmd/lightmem-mcp/main.go`；`RegisterJEPAMCPTools` 已在 `kernel/mcp_tools.go` 提供并由 Go 测试覆盖（默认 19 工具无 jepa；调用后 +3；重复调用幂等；经假 REST 调通 3 工具），但独立 `lightmem-mcp` 进程需集成方在启用开关时调用该函数后才会在 `tools/list` 出现。kernel 主进程的 `/plugins/jepa/*` 路由已完整接线。\n- **可选加分项 `POST /plugins/jepa/search` + 向量落盘**：未做（卡片标注「有余力再做」）。\n- **真实 jepa-server e2e**：未连 0.88 生产内核/服务（卡片默认不连；测试全用本地假 jepa-server/httptest）。真实 384 维端到端未在本机验证，不冒称。\n- 运行环境需要 `go` 与可运行 pytest 的 `python`；本机将 `~/.local/bin/go` 包装器指向 `~/sdk/go1.25/bin/go` 供 hive verify 的 PATH 使用。",
+  "error": "",
+  "declared_paths": [
+    "kernel/jepaplugin/",
+    "kernel/cmd/lightmem-kernel/main.go",
+    "kernel/mcp_tools.go",
+    "profiles/lims.profile.schema.json",
+    "docs/api.md",
+    "tests/test_lightmem_jepa_plugin.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/api.md",
+    "kernel/cmd/lightmem-kernel/main.go",
+    "kernel/jepaplugin/client.go",
+    "kernel/jepaplugin/client_test.go",
+    "kernel/jepaplugin/config.go",
+    "kernel/jepaplugin/config_test.go",
+    "kernel/jepaplugin/http.go",
+    "kernel/jepaplugin/http_test.go",
+    "kernel/jepaplugin/mcp_test.go",
+    "kernel/mcp_tools.go",
+    "profiles/lims.profile.schema.json",
+    "tests/test_lightmem_jepa_plugin.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1c03a62adec142e29b062faaf9c60029"
+}
