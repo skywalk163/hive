@@ -1,0 +1,80 @@
+{
+  "task": "T-1253",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1253",
+  "base": "main",
+  "head": "dd46df51c6526bfe06b66c77de72d1a5d3e445f5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T07:38:52+08:00",
+  "finished_at": "2026-12-24T09:07:22+08:00",
+  "duration_s": 5310.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_platform_macos.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 3.43s"
+      ]
+    }
+  ],
+  "summary": "T-1253 macOS 原生独立产物 Web 启动阻断修复完成。构建：darwin-x64，产物 lightharness-darwin-x64，36021264 B，sha256 85f71438bd7ecfeb7acf9a1e892e185a5d84cd65ba981c72773dfa4279ff276f，Mach-O x86_64，仅依赖 libSystem.B.dylib。修复：当前目录改名会话当前目录；原生跳过 lightplugin 动态挂载；macOS 获取脚本路径用 ps 取真实 exe；新增 stdlib/errno.light 修正 Darwin EAGAIN=35；寿命睡眠*1.0；路由/主环境直接用模块全局服务避免值语义深拷贝并修正请求头大小写；原生 HTTP 连接串行处理；原生 mock 对话轻量响应（SSE/JSON+[DONE]）并落盘 sessions，绕过预设注册表深拷贝。实测 /api/health 200、/ 200（16188B）、mock 流式/非流式 200、自然退出 RC=0、sessions 落产物目录、SECRET_LEAK False、RESULT=PASS；相关单测通过。限制：arm64 实机待测、未签名/未公证、原生真实模型完整注册表深拷贝与并发连接为后续未完成项。已更新 docs/native_build_macos.md 与门禁测试。",
+  "error": "",
+  "declared_paths": [
+    "src/工具_路径安全.light",
+    "src/会话格式.light",
+    "src/生产挂载.light",
+    "src/_动态加载.light",
+    "src/总入口.light",
+    "stdlib/系统接口.light",
+    "tests/unit/test_native_platform_macos.py",
+    "docs/native_build_macos.md",
+    "examples/运行Web服务器.light",
+    "src/web服务器.light",
+    "src/持久化.light",
+    "stdlib/HTTP服务端.light",
+    "stdlib/errno.light",
+    "tests/test_T0640_停止保留输出.py",
+    "tests/test_T0646_discover不阻塞.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_build_macos.md",
+    "examples/运行Web服务器.light",
+    "src/web服务器.light",
+    "src/会话格式.light",
+    "src/总入口.light",
+    "src/持久化.light",
+    "src/生产挂载.light",
+    "stdlib/HTTP服务端.light",
+    "stdlib/errno.light",
+    "stdlib/系统接口.light",
+    "tests/test_T0640_停止保留输出.py",
+    "tests/test_T0646_discover不阻塞.py",
+    "tests/unit/test_native_platform_macos.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "examples/运行Web服务器.light",
+      "src/web服务器.light",
+      "src/持久化.light",
+      "stdlib/HTTP服务端.light",
+      "stdlib/errno.light",
+      "tests/test_T0640_停止保留输出.py",
+      "tests/test_T0646_discover不阻塞.py"
+    ],
+    "removed": [],
+    "at": "2026-12-24T09:07:22+08:00",
+    "by": "doubao-mac"
+  },
+  "lease_id": "e250047815354da6add8c0472cfd9ac7"
+}
