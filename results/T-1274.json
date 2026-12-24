@@ -1,0 +1,80 @@
+{
+  "task": "T-1274",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1274",
+  "base": "main",
+  "head": "95ff7f5420f48ffe87930c5615f58d198bf9212c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T19:48:18+08:00",
+  "finished_at": "2026-12-24T20:03:26+08:00",
+  "duration_s": 908.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_platform_linux.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_release_signoff.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    },
+    {
+      "cmd": "python scripts/build_native_release.py --check --json",
+      "code": 0,
+      "tail": [
+        "      \"sessions\",",
+        "      \"data\"",
+        "    ]",
+        "  }",
+        "}"
+      ]
+    }
+  ],
+  "summary": "# T-1274 复测更新（T-1279 修复后，2026-12-24）\n\n## 依赖已落地\n- light 仓 T-1279 已合入 light main：`ced4c2c421830cf701c08c9de8dc37775a6d80ee`（`尝试` 块内 `返回`/`跳出`/`继续` 补 `dv_try_pop` + `dv_try_push` NULL 诊断退出，`MAX_TRY_DEPTH=16` 不变）。\n- lightharness 仓 T-1275 已合入 main：`840af8f71ccc7a49a13cdb4de06105736fdfb490`；本卡分支已合并 main 并解文档冲突，当前 head `95ff7f5`。\n\n## 本卡收尾改动\n- `tests/unit/test_native_platform_linux.py`：移除 `test_light_try_return_inside_try_min_repro` 的 xfail；Web E2E 移除崩溃 xfail/竞态兜底，改为全链路断言（`HARNESS_WEB_LIFETIME=25` 适配 FreeBSD linuxulator 启动约 5.3s）；文档门禁更新为修复后状态（smoke_status=`pass`、web_rc=0、T-1279 最小复现 rc=0）。\n- `docs/native_build_linux.md`：新产物指纹（36296568 B，sha256 `f79dba922d71d811bcc13400c4549c7a6ffc520256e0eac3adfbeefa18de566d`），§4.3/§4.4 更新为 Web mock E2E 全链路通过 + 自然退出 RC=0 + sessions 非空（`_index.json` 191 B、`web_*.jsonl` 235 B）；§4.6 记录 T-1279 修复；旧 T-1260 产物崩溃证据保留历史；§6 剩余阻断仅为未签名/真实 LLM API pending。\n- `docs/native_release_notes.md`、`docs/独立EXE发布现状.md`、`docs/native_release_checklist.md`：Linux x64 更新为新指纹、Web mock E2E 通过、自然退出 RC=0，发布仍 `blocked`（未签名/未公证/真实 LLM API pending）；签核 JSON `linux-x64.smoke.web_e2e=pass`。\n- `tests/unit/test_native_release_signoff.py`：Linux `web_e2e == \"pass\"` 对齐；token 增加 T-1279。\n\n## 验证（fb98 / 192.168.0.88 FreeBSD 15.1 Linux 兼容层）\n- `pytest -q tests/unit/test_native_platform_linux.py`：9 passed（含最小复现 rc=0、Web mock E2E `/api/health` 200 / webui 首页 200 / mock 流式含 `[DONE]` / 非流式 200 / 自然退出 RC=0、文档门禁）。\n- `pytest -q tests/unit/test_native_release_signoff.py`：4 passed。\n- `scripts/build_native_release.py --check --json`：`ok=true`，`missing=[]`。\n- 产物 manifest：bytes=36296568，sha256=`f79dba922d71d811bcc13400c4549c7a6ffc520256e0eac3adfbeefa18de566d`，`built_at=2026-12-24T11:13:23Z`，`build_time_seconds=264.03`。\n- 修复后复测在 fb98 Linux 兼容层执行；真实 Linux 内核的崩溃复现记录保留在 `docs/native_build_linux.md` §4.3（T-1260 旧产物），本卡未再上云主机重跑。发布仍 blocked（未签名/未公证/真实 LLM API pending），未伪报通过。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/选择器.light",
+    "stdlib/HTTP服务端.light",
+    "stdlib/流式.light",
+    "stdlib/事件循环.light",
+    "stdlib/并发.light",
+    "native_stubs",
+    "src/web服务器.light",
+    "examples/运行Web服务器.light",
+    "tests/unit/test_native_platform_linux.py",
+    "tests/unit/test_native_release_signoff.py",
+    "docs/native_build_linux.md",
+    "docs/native_release_notes.md",
+    "docs/独立EXE发布现状.md",
+    "docs/native_release_checklist.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_build_linux.md",
+    "docs/native_release_checklist.md",
+    "docs/native_release_notes.md",
+    "docs/独立EXE发布现状.md",
+    "tests/unit/test_native_platform_linux.py",
+    "tests/unit/test_native_release_signoff.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0a7bc51eb4a44fab80693b799028dbad"
+}
