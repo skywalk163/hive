@@ -1,0 +1,42 @@
+{
+  "task": "T-1272",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1272",
+  "base": "main",
+  "head": "cee05a82af3fd07912537b8b846c58309de035d6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T11:56:26+08:00",
+  "finished_at": "2026-12-24T12:10:48+08:00",
+  "duration_s": 862.3,
+  "verify": [
+    {
+      "cmd": "python -c \"import subprocess,sys; sys.exit(subprocess.call([sys.executable,u'\\u8fd0\\u884c.py',u'\\u63d2\\u4ef6/JEPA/\\u6d4b\\u8bd5_JEPA.light']))\"",
+      "code": 0,
+      "tail": [
+        "测试_JEPA 全部通过"
+      ]
+    }
+  ],
+  "summary": "# T-1272 JEPA 视觉插件（lightplugin）\n\n## 做了什么\n\n- 新建 `插件/JEPA/`：`JEPA.light`、`测试_JEPA.light`、`说明.md`。\n- 注册 3 个工具（`挂载(注册表)`）：`jepa_health`、`jepa_embed_image`、`jepa_similarity`。\n  - `jepa_health`：`GET /health`，返回 status/model/embed_dim/backend 摘要；不可达/超时/非 2xx/非法 JSON 给明确错误文案（不抛裸异常）。\n  - `jepa_embed_image`：参数 `路径`（必填）→ 二进制安全读取并 Base64（复用 `HARNESS_PY` 的最小 stdlib 子进程，不引第三方依赖）→ `POST /v1/embeddings` `{\"input\":{\"b64\":...}}` → 校验 384 维 → 返回维度与 8 维摘要；完整向量写入 `<数据根>/jepa_vectors.jsonl`，格式 `{\"路径\",\"向量\",\"维度\"}`，同路径覆盖去重。\n  - `jepa_similarity`：参数 `图A`、`图B` → 各自取 embedding → 余弦相似度 `dot/(||a||*||b||)` 四舍五入 6 位并截断到 0~1，附口径说明。\n- 配置：默认 `http://127.0.0.1:8080`，`JEPA_URL` 环境变量覆盖；超时默认 12s；数据根 `JEPA_DATA_ROOT` > `HARNESS_DATA_DIR` > `HARNESS_HOME` > `~/.lightharness`。HTTP 传输可注入（`设置传输`），测试用假传输零网络确定性。\n- `插件清单.json` 新增 JEPA 条目（id 76，JSON 合法，plugins=76）。\n- `说明.md` 写清三个工具参数/返回、口径、启停行为与集成边界。\n\n## 启停确认（复用面板，不新增开关）\n\n- `<数据根>/plugins.json` 缺键 = 默认启用；显式 `{\"JEPA\": false}` 时宿主按 `工具总表.json` 映射注销 3 个工具；改回开启删除 `false` 键，宿主清预设缓存、下次请求重建注册表重新挂载。关→开→关往返：文件 `false → 无键 → false`，工具数 3 → 0 → 3 → 0。\n- 用 lightharness `运行.py`（宿主 `插件启停` 模块）实测探针输出：`默认开注销数=0 剩余=3`；`关注销数=3 剩余=0`；`开后表键数=0`；`开注销数=0`（探针未重建注册表；重建时 `挂载` 恢复 3 工具，已由测试的注册断言覆盖）。\n- 集成边界（如实）：按卡片文件域未改 `集成/生产挂载.light` 与 `集成/工具总表.json`，需集成维护者补 `导入 JEPA`/挂载与工具总表条目。\n\n## 验证\n\n- `python -c \"import subprocess,sys; sys.exit(subprocess.call([sys.executable,u'运行.py',u'插件/JEPA/测试_JEPA.light']))\"` → 输出 `测试_JEPA 全部通过`，返回码 **0**（重复运行两次均通过）。\n- `git diff --check` → 通过。\n- 本地假 HTTP 服务（127.0.0.1:18080，**非**真实 jepa-server）+ 默认传输 + 真实 68 字节 PNG 二进制：health/embed/similarity 全部成功，embed 摘要 `维度=384，前8维=[1.0, 0.0, ...]`，相似度 `1.0`；不可达地址返回 `JEPA 服务不可达：URL 错误: [Errno 61] Connection refused`（不崩插件）。\n- 真机 e2e：本机 macOS `127.0.0.1:8080` 无服务（连接被拒）；192.168.0.88 的 jepa-server 仅绑其回环，本机 `ssh workbuddy@192.168.0.88` 无公钥（Permission denied），**未做真实 384 维 e2e**，不伪造。\n\n## 没做 / 风险\n\n- 未改集成层（超出卡片允许路径），新插件需集成接线后才在面板显示工具数/生产挂载。\n- 图片 Base64 走当前 Python 解释器子进程（原因见说明.md：lightplugin 运行.py stdlib 门面无二进制安全接口）；若宿主环境无 `HARNESS_PY`/`python3` 会返回读取失败文案。\n- 向量文件全量重写（向量文件很小；超大库可后续换索引）。",
+  "error": "",
+  "declared_paths": [
+    "插件/JEPA/JEPA.light",
+    "插件/JEPA/测试_JEPA.light",
+    "插件/JEPA/说明.md",
+    "插件清单.json"
+  ],
+  "skills": [],
+  "changed_files": [
+    "插件清单.json",
+    "插件/JEPA/JEPA.light",
+    "插件/JEPA/测试_JEPA.light",
+    "插件/JEPA/说明.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "47f71b2a95994be58ce6be0ae22106dd"
+}
