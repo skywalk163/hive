@@ -1,0 +1,80 @@
+{
+  "task": "T-1262",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1262",
+  "base": "main",
+  "head": "dda7fb43fdc02120c54978561bcde15a7ca90d75",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T12:42:53+08:00",
+  "finished_at": "2026-12-24T13:25:22+08:00",
+  "duration_s": 2549.5,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-upgrade/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade\t1.363s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade/internal/upgrade\t95.363s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_upgrade_backup.py",
+      "code": 0,
+      "tail": [
+        "................                                                         [100%]",
+        "16 passed in 22.73s"
+      ]
+    }
+  ],
+  "summary": "# T-1262 summary — 真实部署识别与 PG/SQLite 备份及隔离恢复演练\n\n## 做了什么\n\n- **真实部署识别（`detect.go` / `rcconf.go`）**：只读解析 `<root>/etc/rc.conf` + `rc.conf.local`，镜像 `integrations/lims-088-rc.d/lightmem` 的默认值；读取 profile YAML（`storage_backend`、`storage.pg`、`storage.sqlite.path`、`storage.archive`）；PG 连接身份复刻 rc.d 导出 + 内核 `resolveSecrets` 优先级：`env LIMS_PG_*` > rc.conf `lightmem_pg_*` 显式键 > rc.d 默认（10.0.10.10:5432/postgres/lims_dsh）；app 口令从 `lightmem_pg_secrets`（默认 `/var/db/lightmem/pg_app.env` 的 `LIMS_PG_PASSWORD`）读入内存，super 口令从 `lightmem_pg_super_secrets`（默认同目录 `pg_super.env` 的 `PGPASSWORD`/`LIGHTMEM_PG_PASSWORD`）读入内存，仅用于 scratch 恢复演练；tokens 文件读 key 值进 `Target.TokenValues`（`json:\"-\"`，只供 Redactor 脱敏，engine.rememberSecrets 已接入）。识别 pidfile 存活、可选 `/healthz` version、abilities（仅 `lightmem_task_canvas`/`lightmem_loadout_budget` 显式 rc.conf 键）、可选 lightmem_mcp。计算 `StateDigest`（binary/profile/rc.d/rc.conf 受控键摘要/tokens/MCP 哈希、`DataIdentity` = `pg:host:port/db` 或 `sqlite:<abs path>`）。未知布局/歧义 fail-closed：缺 rc.conf、`lightmem_enable!=YES`、前缀/二进制/profile/rc.d 缺失、profile 解析失败、backend 非 pgvector*/sqlite*、sqlite 路径缺或无持久文件（含 `:memory:`）、路径非绝对/越界、tokens 非法 JSON、PG 口令缺失/为空、非 local 归档带本地路径。\n- **归档边界**：`archive.backend` 为空/local 且 path 存在才 `Wired=true` 并在备份中打 tar.gz；非 local（如 MinIO）且无 path：`Wired=false`，明确记 `BLOCKED: ... 不做远端归档备份，也不用本地 tar 冒充对象存储`；非 local 且带本地 path：报歧义拒绝。\n- **PG Family 备份（`backup_pg.go` / `pgclient.go`）**：依赖检查 `psql/pg_dump/pg_restore` → 应用连接 Ping → 基线（public 表数、`memories` 行数、前 50 行 `md5(string_agg(...))` 内容哨兵、样本 memory_id、`pg_database_size`）→ 空间检查（db size×2 + 余量 + 256MiB 保留）→ `pg_dump --no-password -Fc` 到 0700 备份目录（chmod 0600 + sha256/大小）→ **隔离恢复演练**：superuser 建 `lm_upg_scratch_<opid>` scratch DB（先清同名残留）→ `pg_restore --no-owner --no-privileges --exit-on-error` → 校验 scratch 表数/行数/哨兵 md5/样本 id → 无论成败始终 `DROP DATABASE ... WITH (FORCE)`（失败也清理；清理失败整体报错）。口令只写 0600 临时 `PGPASSFILE`（`\\` 与 `:` 按 libpq 转义），不进 argv/env（过滤 `PGPASSWORD`/`PGPASSFILE`），错误信息兜底脱敏原文与 pgpass 转义形式，临时目录用完即删。缺 super 凭据/缺工具/连接失败/恢复失败/校验失配均明确非零；备份失败发生在 build/install 之前（engine 退出码 5）。\n- **Solo SQLite 备份（`backup_sqlite.go`）**：拒绝 `:memory:`/内存 DSN；只读打开活库抓基线（表数、`memories` 行数）→ 空间检查（主库+WAL/shm/journal 体积×2+余量）→ `VACUUM INTO` 在线一致快照到 0600 文件（读取事务快照，覆盖 WAL 已提交数据）→ 校验快照 `PRAGMA integrity_check=ok` + 表数/行数与基线一致 → **隔离演练**：把快照复制到独立临时目录只读校验（integrity/tables/memories 一致），不动活库、不写活库目录。\n- **程序/配置快照（`backup.go`）**：二进制、profile、rc.d 脚本、rc.conf、rc.conf.local（若存在）、tokens 文件、MCP 二进制/rc.d（若安装）→ 备份根 0700 私有目录，副本保留源权限位/属主（不改源文件权限），清单写 `BackupEntry{path,sha256,size,purpose,mode,owner}`；本地归档 tar.gz（保留相对路径/权限，符号链接不跟随）。`backup_manifest.json` 落盘后自检。`VerifyBackup` 重新校验路径边界/重复/缺失/大小/sha256/恢复演练记录；engine 在 backup 阶段结束后立即调用一次 VerifyBackup，不通过不进入构建。\n- **前置检查（`preflight.go`）与真实 plan（`plan.go`）**：布局完整性、各安装/状态目录可写探测、磁盘最低可用 1GiB、数据源可达性（PG 工具/Ping/super 凭据；SQLite 只读 Inspect）、归档边界；plan 输出具体路径与步骤（含 `VACUUM INTO` / scratch drill / local archive / MCP），只读不建目录。\n- **旧备份清理（`retention.go`）**：`PruneOperations(root, backupDir, keep>=1)` 只清理命名严格匹配 operation id、manifest 可严格解析且为终态的旧操作（状态目录 + 对应备份目录），保留最近 keep 个终态与全部 in_progress/plan_ok，不触碰外来目录/损坏 manifest/普通文件；默认不自动调用（由运维/后续卡显式调用）。\n- **默认端口装配（skeleton.go）**：Detect/Preflight/Plan/Backup 接真实实现；Build/Changes/Install/Service/Verify 仍为 fail-closed 占位（T-1263..T-1265）。\n- **测试**：Go 新增 `detect_test.go`、`backup_test.go`（含真实 WAL SQLite 在线快照 vs 裸拷贝主库缺 WAL 行的对照、fake PGClient 全成功/各失败路径、损坏校验和/大小/缺失/重复/不安全路径、fake SQLite/StatFS 注入、保留权限断言）、`pgclient_test.go`（用 PATH 中假 psql/pg_dump/pg_restore 脚本验证 PGPASSFILE 0600/转义/不进 argv/不进 PGPASSWORD 环境/用完删除/错误兜底脱敏/缺工具）、`preflight_test.go`、`retention_test.go`、`fixture_test.go`；`cli_test.go` 改为真实布局 fixture 并新增 family/minio 阻塞与未知布局拒绝用例。Python 新增 `tests/test_lightmem_upgrade_backup.py`（16 用例：构建真实 CLI，对临时 root fixture 跑 plan 验证识别字段/摘要/计划内容/环境变量优先级/rc.conf.local 覆盖/profile 覆盖/fail-closed 拒绝/非 root apply 拒绝/用法错误，全部用临时目录与 fixture 假口令，断言口令与 token 原值不出现在输出）。\n\n## 验证\n\n- `cd kernel && go vet ./cmd/lightmem-upgrade/...` 通过。\n- `cd kernel && go test ./cmd/lightmem-upgrade/... -count=1` 通过（`cmd/lightmem-upgrade` ok；`internal/upgrade` ok，约 117s，含 fsync 与真实 WAL SQLite 测试）。\n- `python3 -m pytest -q tests/test_lightmem_upgrade_backup.py` → 16 passed（0.88 FreeBSD，python3.12/pytest 8.4.2）。\n\n## 没做与风险\n\n- 未接 T-1263 的构建/原子安装、T-1264 的 rc.d/MCP 改写、T-1265 的服务启停/验证/自动回滚；因此真实 `apply` 仍会在 build 阶段以 exit 5（ErrNotImplemented）停止，但 backup 阶段已完整真实可用。\n- PG 恢复演练需要 superuser 口令（`pg_super.env`），0.88 已确认存在；无 super 凭据时 preflight 拒绝、backup 明确报错（不降级为跳过演练）。\n- 运维清理说明：备份默认保留在 `<root>/var/backups/lightmem/<opid>/`（0700），未自动清理；可用 `PruneOperations` 显式清理旧终态操作（保留最近 keep 个及全部仍可回滚/进行中的操作）。\n- 真实 PG dump/restore/scratch 演练在 T-1262 只用 fake PGClient + 假 PG 工具脚本验证契约；对 0.88 真库的 pg_dump/scratch 演练留待 T-1267 验收（届时使用真实 `pg_super.env` 做隔离 scratch DB 演练，不动生产数据）。\n- 识别器仅在 pidfile 进程存活时才探测 `/healthz`（避免同端口其它服务被误认）；端口被占用但 pidfile 不活的歧义场景不会识别为运行中。",
+  "error": "",
+  "declared_paths": [
+    "kernel/cmd/lightmem-upgrade/",
+    "tests/test_lightmem_upgrade_backup.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "kernel/cmd/lightmem-upgrade/cli.go",
+    "kernel/cmd/lightmem-upgrade/cli_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup_pg.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup_sqlite.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/detect.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/detect_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/engine.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/engine_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/fakes_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/fixture_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/fsutil.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/lock_other.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/lock_unix.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/manifest.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/manifest_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/model.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/pgclient.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/pgclient_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/plan.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/ports.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/preflight.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/preflight_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/rcconf.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/redact.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/retention.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/retention_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/skeleton.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/state.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/state_lock_redact_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/sysinfo_other.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/sysinfo_unix.go",
+    "kernel/cmd/lightmem-upgrade/main.go",
+    "tests/test_lightmem_upgrade_backup.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5a6c263a2cff4d37bf44cfd48f8fcd11"
+}
