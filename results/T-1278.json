@@ -1,0 +1,39 @@
+{
+  "task": "T-1278",
+  "agent": "lightharness-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1278",
+  "base": "main",
+  "head": "99f3c6b77b2a861b34e22c28305e49a3642998c3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T15:51:02+08:00",
+  "finished_at": "2026-12-24T16:04:07+08:00",
+  "duration_s": 785.6,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-upgrade/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade\t0.916s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade/internal/upgrade\t152.719s"
+      ]
+    }
+  ],
+  "summary": "T-1278 完成：修复 root 执行一键升级时 go build 使用 root 空 GOMODCACHE 且离线代理不可达导致失败（T-1267 0.88 真机 `apply` 退出码 5 发现，生产未改动）。\n\n- 根因：`apply` 以 root 运行，`sudo` 重置 `GOMODCACHE=/root/go/pkg/mod`（空）；build 阶段 `go build` 尝试从 proxy.golang.org 下载 pgx/grpc/sqlite/yaml/protobuf 超时；机器上调用者 `skywalk` 的 `/home/skywalk/go/pkg/mod` 已有完整离线 cache（root 显式 GOMODCACHE 指向它可构建成功）。\n- 修改 `builder.go`：新增 `hasModuleDownloadCache`/`selectGoModCache`/`homeGoModCache`/`goModCache`；`go build` 前按优先级 `LIGHTMEM_UPGRADE_GOMODCACHE` → `GOMODCACHE` → `SUDO_USER` 的 `~/go/pkg/mod` → 目标服务用户 `~/go/pkg/mod` → 当前用户 `~/go/pkg/mod` 选第一个含 `cache/download` 的目录作为 `GOMODCACHE`（均不可用则不设、不联网假成功）；同时设置 `GOCACHE=<op>/gocache` 私有目录并在构建后清理；保留 `GOTOOLCHAIN=local`/`GO111MODULE=on`/`-trimpath`/BuildVersion 注入，不改用户 go env、不复制/chown 用户 cache。\n- 修改 `builder_test.go`：fake Go 日志增加 `GOMODCACHE`/`GOCACHE`；新增 `TestSelectGoModCachePrefersFirstUsableCandidate`（跳过无 `cache/download`、按优先级取首个、全不可用返回空）与 `TestRealBuilderUsesSelectedGoModCacheAndPrivateGOCACHE`（断言 Build 传入选中缓存与 op 私有 GOCACHE 且结束后清理）。\n- 验证：`go test ./cmd/lightmem-upgrade/internal/upgrade -run \"TestRealBuilder|TestSelectGoModCache\" -count=1 -v` PASS（35.133s）；`git diff --check` OK，status 仅允许两文件；全量 `go test ./cmd/lightmem-upgrade/... -count=1` PASS（cmd 0.882s、internal/upgrade 164.062s）。\n- 边界：未改全局/用户 go env、未改其它文件/生产库；T-1267 将重建升级器后在 0.88 真机复验。",
+  "error": "",
+  "declared_paths": [
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/builder.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/builder_test.go"
+  ],
+  "skills": [],
+  "changed_files": [
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/builder.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/builder_test.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d76f6bd052014c6b8e0d479bf5260e33"
+}
