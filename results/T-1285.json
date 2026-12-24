@@ -1,0 +1,50 @@
+{
+  "task": "T-1285",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1285",
+  "base": "main",
+  "head": "3463d30716065b680a222aee10fb1c0cc2b5c989",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-25T00:35:01+08:00",
+  "finished_at": "2026-12-25T00:41:43+08:00",
+  "duration_s": 402.6,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_strategy_scoring.py tests/test_registry.py tests/test_meta_label_integration.py tests/test_research.py tests/test_auto.py",
+      "code": 0,
+      "tail": [
+        "tests/test_auto.py: 7 warnings",
+        "  /Users/skywalk/.hive/wt/doubao-mac/T-1285/src/liang/strategies/baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1285 策略规格表与在线策略打分路由\n\n- `registry.py`：新增 `strategy_specs` 表（`_init_schema` 兼容旧库自动建表）与 `set_spec`（校验已登记 + JSON 可序列化、幂等 upsert）/`get_spec`/`get_spec_row`/`list_specs(status=\"online\")`/`specs_by_strategy`，不改既有列与状态机。\n- 新增 `strategies/scoring.py`：统一 spec schema（factor_weight / baseline s1|s2 / unknown），`normalize_spec`/`validate_spec`/`build_score_fn`/`score_from_spec`/`online_score_fn`；按 online 策略 weight 归一加权组合（缺失得分不记 0），info 记录 used/degraded/weights/reason，未知/不完整 spec 安全降级不抛异常。\n- `paper/signals.py`：`default_score_fn` 优先走 `scoring.online_score_fn`，返回函数附 `.info`；无在线/全部降级/任何异常回退原 S1 三因子（数值权重逐位一致），不改 `generate_signal` 其它逻辑。\n- `research/pipeline.py`：`run_monthly` 晋级 paper 时用 `candidate_spec` 写 spec（factor_weight；scan/不可解析写显式 unknown 降级 spec，不伪造因子名），幂等跳过已存在 spec，新增 `spec_written` 返回/行字段，既有字段契约不变，dry-run 不写。\n- 新增 `tests/test_strategy_scoring.py`（7 条）：spec 存取/旧库迁移/幂等/非法校验、factor_weight 与 make_score_fn 对拍、多在线权重归一组合与部分降级、无 online/全降级回退 S1、default_score_fn 路由与回退、截断日线因果性、run_monthly 落库与 scan 降级。\n- 新增 `docs/策略规格与在线路由.md`：schema、落库、路由与回退语义、与 target_weights 关系、降级边界、模型类扩展点、局限。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_strategy_scoring.py tests/test_registry.py tests/test_meta_label_integration.py tests/test_research.py tests/test_auto.py` → 46 passed, 1 skipped。\n- 遗留风险：threshold_event 仅落库未实现触发交易；s2 baseline 构建较慢；单策略仅保存一份 spec 无版本回滚。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/strategies/registry.py",
+    "src/liang/strategies/scoring.py",
+    "src/liang/paper/signals.py",
+    "research/pipeline.py",
+    "tests/test_strategy_scoring.py",
+    "docs/策略规格与在线路由.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "research/pipeline.py",
+    "src/liang/paper/signals.py",
+    "src/liang/strategies/registry.py",
+    "docs/策略规格与在线路由.md",
+    "src/liang/strategies/scoring.py",
+    "tests/test_strategy_scoring.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "03efc73095d544a187eac7a8a99d27ea"
+}
