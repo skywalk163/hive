@@ -1,0 +1,41 @@
+{
+  "task": "T-1271",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1271",
+  "base": "main",
+  "head": "3c2c475c4918a4067da030e9a65771055ef1a34f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-24T18:15:41+08:00",
+  "finished_at": "2026-12-24T18:52:46+08:00",
+  "duration_s": 2225.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_bluegreen_acceptance.py",
+      "code": 0,
+      "tail": [
+        ".....s                                                                   [100%]",
+        "5 passed, 1 skipped in 0.08s"
+      ]
+    }
+  ],
+  "summary": "# T-1271 交付摘要：lightmem 蓝绿热替换第二层 B4（0.88 Family PG 真机验收）\n\n## 结论\n\n**验收已真实执行并收口；第二层严格承诺判定：NO-GO。** 功能路径（首次接管、切流、排空、慢请求、单写者、权限隔离、旧数据/新写兼容、回滚）在 0.88 隔离真机环境通过；但持续混合读写期间在 handoff 窗口实测到 **46 次写请求 `503 E_READ_ONLY`**（原始 5xx），未达到计划 §3.3 / 卡面“常规切换期间客户端无 5xx”的硬门槛。按卡面要求如实判 **NO-GO**，不调阈值美化、不改第二层实现、**不宣称 0.88 已支持生产热更新**。生产入口 `18443/18444` 与 `lims_dsh` 未切/未改（`production_untouched=true`）。\n\n## 变更文件（仅本卡允许路径）\n\n- 新增 `docs/plans/lightmem-bluegreen-results.md`：真机环境/构建/scratch 数据/实测证据/NO-GO 依据/未测边界/复核入口。\n- 更新 `docs/upgrade.md`：保留第一层一键安全重启手册；新增 §11 第二层可选蓝绿真实用法（网关/双槽/writer-role+lease/首次接管/控制面/回滚/`--bluegreen-config`）与当前 NO-GO、生产禁用及后续实现门槛说明。\n- 新增 `tests/test_lightmem_bluegreen_acceptance.py`：文档/fixture 守卫 + 0.88 真机证据不变量断言；缺真机/证据/权限时明确 skip，不伪 PASS。\n\n未修改第二层实现，未越界。\n\n## 0.88 真机验收（最终运行）\n\n- 主机：`fb98` / FreeBSD `15.1-RELEASE-p1` amd64，Go `1.25.14 freebsd/amd64`，Python `3.12.13`。\n- 执行：`python3.12 /tmp/t1271/accept.py`，返回码 `0`，输出 `ACCEPTANCE_OK`；最终 `run_tag=bga-20261224184447-098f66`，`generated_at=2026-12-24T18:44:42+0800`。\n- 证据：`/var/tmp/lightmem-bluegreen-t1271/evidence.json`（`0600 workbuddy`，18,163 bytes）；本地副本 `/tmp/t1271-evidence.json`。证据内 `go_no_go=NO-GO`、`strict_zero_5xx_observed=false`、`production_untouched=true`。\n- 生产基线前后一致：内核 PID `16254` / `:18443` / version `99f3c6b77b2a861b34e22c28305e49a3642998c3`；MCP PID `13345` / `:18444` / `0.2.0`；`lims_dsh` 500 行，kinds `event120/fact223/goal7/preference4/procedure88`，13 tokens，鉴权 401/401/200。验收后复核生产仍为 PID 16254 同版本、无 `lm_t1271_*` scratch 库残留。\n- 二进制：old `d117177`（`v1-old-d117177`，sha256 `8f84ddf1...`）；new `8676bdd`（`v2-new-8676bdd`，sha256 `99c749b6...`）；gateway `8676bdd`（sha256 `9ed54872...`）。\n- scratch 库：`lm_t1271_20261224184443_7bdb`；dump 186,067 bytes（sha256 `fcc72562...`，0.59s），restore 1.29s，恢复 500 行，最终 685 行精确一致，验收后 `dropped=true`。\n\n## 关键实测\n\n- 首次接管：未接管入口 503 `gateway_not_taken_over`；控制面无 token 401；`takeover` 200（`zero_downtime_claim=false`，31.4ms，明确维护窗口）。\n- 切前：blue `active/read_write/lease=true/bg enabled`，green `standby_read_only/read_only/lease=false/bg disabled`；两槽 `data_identity=pgvector:67cc78445f426180` 一致；已有记忆可读；权限隔离四项通过、owner mismatch 写 403。\n- 切换：200，`switched=true, traffic_changed=true, old_stopped=true, drain_inflight=2`，网关总耗时 `1237.8ms`（`drain_ms=557`，`duration_ms=864`）；blue 退出、green 存活并 `standby_promoted/read_write/bg enabled/lease=true`；lease 文件 JSON `pid` 与 green 一致。\n- 慢请求：`POST /tools/memory/recall` 半截 body 跨切换，`pre_switch_inflight_blue=5`，handoff 相对切换 `82.5ms`、释放 `332.6ms`，释放后 `63.9ms` 完整返回：`status=200`、`body_bytes=33217`、含 sentinel、总耗时 `1561.0ms`。\n- 持续混合流量（6 worker keep-alive，3356.3ms）：逻辑 `914/914` 成功、`0` 连接错误；原始 `200=731`（读全部 200）、`201=183`（写成功）、**`503=46`（全部写、全部 `E_READ_ONLY`）**；46 次均按幂等键重试成功；SQL 持久化 183 与逻辑写精确一致；整体 p50 `9.63ms` / p95 `30.39` / p99 `188.2` / max `696.92`。\n- 单写者：候选先/旧槽后采样 31 次，`both_lease_true=0, both_bg_enabled=0, both_write_mode_rw=0`；状态转移 blue active rw+lease → green standby_promoted rw+lease；采样末端 1 次 `ConnectionRefusedError` 发生在 blue 正常退出后，不是双写者。\n- 切后：哨兵/既有记忆可读；无 token `/search` 401；green `/livez`、`/readyz` 200；183 次写全部持久化并可回读；idle keep-alive 200。\n- 回滚：旧程序 `v1-old-d117177` 以 standby 拉起后 `rollback` 200（`770.0ms`，`rolled_back=true, target_slot=blue, old_stopped=true, green_stopped=true`）；旧程序晋升 `standby_promoted/read_write/bg enabled/lease=true`；可读新程序数据并写回读 201；回滚期间 358 次只读流量 0 个 5xx/断连；state `rolled_back/blue`。\n\n## 未达标项与根因\n\n- 46 次 `503 E_READ_ONLY` 发生在旧槽 SIGUSR2 进入只读后、router 切到 green 前的 handoff 窗口：新写请求仍被路由到已只读旧槽而被安全拒绝。不是数据丢失/双写（逻辑写全成功、SQL 183 精确），但属于真实 5xx。\n- 按计划 §3.3 与卡面硬门槛判 **NO-GO**；当前第二层不得用于 0.88 生产，也不得宣称支持零停机热更新。\n- 修复（网关在 handoff 窗口对写请求有界排队/幂等重试，或调整 quiesce/切流顺序）超出 T-1271 文件域，需主控另开实现卡；修复后重新真机验收要求原始写/读 5xx=0、断连=0、慢请求 200、单写者 0 违反、回滚成功。\n- 验收脚本自身修正（非实现改动）：慢请求 `MSG_PEEK` 后恢复 blocking、lease JSON pid 解析、单写者改为 green→blue 顺序、回滚重启日志独立命名；最终证据为唯一权威版本。\n\n## 测试命令与返回码\n\n- 本地 Mac：`/Users/skywalk/py312/bin/python -m pytest -q tests/test_lightmem_bluegreen_acceptance.py` → **5 passed, 1 skipped**（真机证据用例因无 0.88 按约定 skip），rc=0。\n- 0.88 真机：将三文件同步到 `/tmp/t1271/repo-test` 后运行 `python3.12 -m pytest -q -p no:cacheprovider tests/test_lightmem_bluegreen_acceptance.py` → **6 passed in 0.42s**，rc=0（含 0600 证据读取、完整不变量与 fixture 逐项比对）。\n- `git diff --check` 通过。\n\n## 限制与后续\n\n- 生产入口未切（无授权），生产旧版 `99f3c6b` 无 `-writer-role`/SIGUSR2，不能直接作蓝槽；未来启用前需先经第一层维护窗口升级到支持蓝绿交接的构建。\n- 首次接管是一次性维护窗口，非零停机；Solo SQLite 不在严格零中断承诺；网关/MCP 自身升级、schema 迁移、多活集群、故障注入真机专项、长时 soak、回滚窗口写流量均未在本卡覆盖。\n- 第二层当前为 NO-GO 实验能力；第一层仍维持 `docs/plans/lightmem-safe-upgrade-results.md` 的有条件 GO，二者不互相替代。",
+  "error": "",
+  "declared_paths": [
+    "docs/plans/lightmem-bluegreen-results.md",
+    "docs/upgrade.md",
+    "tests/test_lightmem_bluegreen_acceptance.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/upgrade.md",
+    "docs/plans/lightmem-bluegreen-results.md",
+    "tests/test_lightmem_bluegreen_acceptance.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ce760d4bcf814481bf2b6a2c013fcc54"
+}
