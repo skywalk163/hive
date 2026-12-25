@@ -1,0 +1,45 @@
+{
+  "task": "T-1315",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1315",
+  "base": "main",
+  "head": "b1d1274d1af541a02e159ac67c02e928879384fe",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T00:16:24+08:00",
+  "finished_at": "2026-12-26T00:58:38+08:00",
+  "duration_s": 2534.1,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_promotion_evidence.py tests/test_auto_promotion.py tests/test_research.py tests/test_auto.py tests/test_strategy_scoring.py tests/test_registry.py",
+      "code": 0,
+      "tail": [
+        "tests/test_auto.py: 6 warnings",
+        "  /Users/skywalk/.hive/wt/doubao-mac/T-1315/src/liang/strategies/baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1315 完成摘要\n\n- `src/liang/strategies/lifecycle.py`：新增 `DEFAULT_LIFECYCLE` 项 `paper_min_run_ratio: 0.0`（默认关闭兼容旧测试/旧库，文档建议生产 0.8）、`paper_run_check: True`、`promotion_corr_source: \"spec\"`；PROMOTION_COLS 保留旧列并追加 run_days/run_ratio/run_passed/run_note/corr_source/corr_fallback。\n- 台账读取改为只读 `_read_ledger_ro`（不创建文件/目录，缺台账/不可读给 reason）；新增 `_ledger_run_stats`、`_ledger_strategy_returns`、`_ledger_corr_eval`、`_daily_fingerprint` 与单次评估内缓存（不跨调用复用，避免未来泄漏/误用）。\n- evaluate 支持运行日门槛（不足/无法核验不晋级并写缺口日）、spec/ledger/auto 相关性来源（ledger 不可用返回 None 不冒充，auto 显式回退 spec 标 source/fallback/ledger_reason）；pipeline 无需改动，旧字段保留。\n- 新增 `tests/test_promotion_evidence.py`（10 用例：运行日通过/不足/缺台账/门槛关闭、spec 口径、ledger 可用/不可用/短窗口不伪造、auto 显式回退、缓存计数与不同 daily 不复用、run_monthly 新列与旧字段）并更新 `docs/策略晋级与上线.md`。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_promotion_evidence.py tests/test_auto_promotion.py tests/test_research.py tests/test_auto.py tests/test_strategy_scoring.py tests/test_registry.py` 全绿（54 passed, 1 skipped）。\n- 遗留/风险：`paper_min_run_ratio` 默认 0.0 为兼容旧行为，生产启用需在配置显式提高（建议 0.8）；ledger 相关性为按持仓/成交近似重建策略日收益，与在线实际净值口径可能有小偏差（文档已注明）。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/strategies/lifecycle.py",
+    "research/pipeline.py",
+    "tests/test_promotion_evidence.py",
+    "docs/策略晋级与上线.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/策略晋级与上线.md",
+    "src/liang/strategies/lifecycle.py",
+    "tests/test_promotion_evidence.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b98162b2d5484459b5ba272861f9efd4"
+}
