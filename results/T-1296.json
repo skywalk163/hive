@@ -1,0 +1,40 @@
+{
+  "task": "T-1296",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1296",
+  "base": "main",
+  "head": "ab6de77a19bb73321a712c78850f5349cb868e5e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-25T08:14:59+08:00",
+  "finished_at": "2026-12-25T08:38:15+08:00",
+  "duration_s": 1396.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_bluegreen_handoff_acceptance.py",
+      "code": 0,
+      "tail": [
+        ".....s                                                                   [100%]",
+        "5 passed, 1 skipped in 0.05s"
+      ]
+    }
+  ],
+  "summary": "# T-1296 交付摘要：lightmem 第二层 B5 验收（0.88 真机重验 handoff 零 5xx 与回滚）\n\n**结论：GO（仅限本次修复后真机复验范围，生产入口未切、未改 `lims_dsh`）**。被测修复 T-1295 合入 `db0231c4fe46702fb8b036030847f805011807b8`；0.88（`fb98`，FreeBSD 15.1-RELEASE-p1，Go 1.25.14，Python 3.12.13）用真实源码编译真实二进制 + 真实网关 + 隔离 scratch PG 克隆（`lm_t1295_20261225082449_ad33`，dump 186,067 bytes sha256 `eef9f9c2760c38369782645b463b98a67b6eb32186fb48d41b48723155b8fb0a`，恢复 500 行，结束 `dropped=true`）+ loopback 端口完成验收。\n\n**二进制**：旧内核 `v1-old-d117177` sha256 `8f84ddf171c76ab9e59edcf1b501a0e65090b3ebdef958a3838a9cee52829124`（31,951,826 bytes，复用 T-1271 构建，sha 一致）；新内核 `v2-new-db0231c`（`db0231c`）sha256 `0e2767b928c0729f0f51fb14c5874b0852d11651521f81d25147c34ab57d86a1`（31,910,384 bytes）；网关（`db0231c`）sha256 `46cc3972189120029899a3a1e8a1fea4788d34c535bf788d0485bbb1ed9db1c0`（10,223,160 bytes）。0.88 命令：`GOMODCACHE=/home/workbuddy/go/pkg/mod GOCACHE=/tmp/t1271/gocache GOTMPDIR=/tmp/t1295/tmp GOPROXY=off go build -trimpath -ldflags \"-X github.com/lightmem/kernel.BuildVersion=...\"`（新内核约 129s、网关约 7s）。\n\n**验收命令与返回码**：`cd /tmp/t1295 && python3.12 /tmp/t1295/accept.py` → rc=0、stdout `ACCEPTANCE_OK`、`run_tag=t1296-20261225082455-7e4d78`、`generated_at=2026-12-25T08:24:55+0800`；权威证据 `0.88:/var/tmp/lightmem-bluegreen-t1295/evidence.json`（0600，42,106 bytes，目录 0700），T-1271 证据 `/var/tmp/lightmem-bluegreen-t1271/evidence.json` 未改动；本地副本 `/tmp/t1296-evidence.json`。\n\n**原始状态码分布（客户端原始 HTTP，不做归一化/不隐藏 5xx）**：\n- 主负载（6 keep-alive worker 混合读写跨 switch#1 blue→green、rollback#1 →blue、switch#2 →green，7,200.7ms）：逻辑 829 / 成功 829 / 失败 0；raw `200`=497（读）、`201`=332（写）、**5xx=0**、重试 0、意外状态码 `{}`、连接错误/断流 0；延迟 p50 11.94 / p95 159.12 / p99 554.35 / max 1190.91 ms（读 p95 16.98 / p99 49.59；写 p50 44.32 / p95 330.55 / p99 1027.54）。\n- 回滚窗口负载（6 worker 混合读写覆盖最终显式 rollback#2 → blue，2,841.9ms）：逻辑 367 / 成功 367 / 失败 0；raw `200`=221、`201`=146、**5xx=0**、重试 0、意外状态码 `{}`、连接错误 0；p50 12.02 / p95 134.5 / p99 349.9 ms（写 p95 195.3 / p99 491.18）。\n- 错误路由 0（`unexpected_status={}`，全部读 200 / 写 201）；幂等重复 0（`duplicate_memory_ids=0`、`duplicate_idempotency_keys=0`；switch#2 后幂等重放 200 `idempotent_noop`，SQL 该键 1 行）。\n- 与 T-1271 对比：T-1271 为 raw `503 E_READ_ONLY`=46（写尝试 229）；本次写尝试 332+146 全部 201、0 个 5xx；T-1271 的 46 次历史事实原样保留在结果文档 §6/§8 与旧 fixture，未改写。\n\n**切换/回滚耗时与排空**（均 200、`switched/rolled_back=true`、`traffic_changed=true`、`old_stopped=true`、`warnings=[]`）：switch#1 1571.2ms（last_switch duration 1203 / write_drain 642 / write_held_peak 6 / drain 227 / drain_inflight 1）；rollback#1 1477.3ms（959 / 56 / 6 / 211，standby 就绪 297.4ms）；switch#2 1122.2ms（629 / 32 / 6 / 63，standby 就绪 421.4ms）；rollback#2 996.9ms（765 / 52 / 6 / 53，standby 就绪 197.2ms）。首次 takeover 74.6ms（`zero_downtime_claim=false`，未接管入口 503、控制面无 token 401）；`idle_keepalive_status_after_all_switches=200`；slow recall 跨 switch#1 → 200 / 34,693 bytes / 含 sentinel / 总 2324.1ms（handoff seen 796.3ms、release 1046.4ms、补齐后 52.5ms）；慢写跨 switch#1 → 旧版本完成 201（`blue_not_quiesced_while_slow_write_pending=true`，完成于 726.0ms）。\n\n**单写者采样**：四次过渡共 134 次（49/44/26/15，候选先采、旧槽后采），`violations=0`、`both_lease_true=0`、`both_bg_enabled=0`、`both_write_mode_rw=0`；每次 1 次 `ConnectionRefusedError(61)` 为旧进程退出后末端探测；切换后 lease 文件 pid 与对应进程一致（switch#1/#2→green，rollback#1/#2→旧程序 56757）。\n\n**数据与权限**：SQL `rows_with_run_tag=485 == expected 485`、`main_load_rows=332==332`、`rollback_load_rows=146==146`、`final_memories=985==expected 985`（500 restored + sentinel + 332 + 146 + 6 条边界/回读附加写）。旧记忆/sentinel 切前可读；权限隔离 owner 可见、同租户他人不可见、跨租户不可见、owner mismatch 403；switch#2 后 sentinel/既有记忆/样本写可读、无 token `/search=401`、livez/readyz 200；rollback#2 后旧程序唯一可写（`read_write/standby_promoted/lease true/bg enabled`，`lease_file_pid==old_pid==56757`），旧程序可读新版本写入数据、旧写 201 且可回读、sentinel 可读。\n\n**失败边界（真机隔离范围）**：错 `expected_version` → 409 `E_PRECHECK_FAILED`，仍 blue 可写；在途半截写 + `handoff_timeout_ms=800` → 504 `E_WRITE_DRAIN_TIMEOUT`（1030ms，`write_drain_ms=800`，`phase=failed`，未 quiesce，仍 blue 可写，在途写后来 201，中止后新写 201）；回滚目标缺失 → 409 `E_ROLLBACK_TARGET_UNHEALTHY`，仍 green 可写。候选未就绪/慢/lease 冲突等其余分支由 T-1295 Go 与隔离黑盒测试覆盖（本次真机未逐一重放）。\n\n**生产未改证据**：`production_untouched=true`，前后基线逐字段一致——生产内核 `99f3c6b77b2a861b34e22c28305e49a3642998c3`、PID `lightmem=[16254]`/`lightmem_mcp=[13345]`、端口 `18443/18444`、`lims_dsh` 500 行与 kinds `event=120,fact=223,goal=7,preference=4,procedure=88`、fact 长度统计 `0|1855|422.498`、鉴权矩阵 `401/401/200/10` 与 token 13 条、profile/data_identity `pg:10.0.10.10:5432/lims_dsh`、kernel/MCP VERSION 文件均未变。\n\n**未测边界**：生产入口未切（不是生产切换演练）；首次接管仍是维护窗口（未接管 503）；零 5xx 承诺仅覆盖经网关的 kernel 二进制常规 switch/rollback，网关/MCP 自身二进制升级、schema 迁移、Solo SQLite、多活/跨机负载均衡未验证或不在范围；故障注入仅覆盖上述三类边界；负载仅约 7.2s+2.8s、6 worker、合计 1,196 逻辑请求，非长时 soak；回滚要求旧二进制 standby 就绪、不恢复数据库/归档、不做 schema 降级；证据绑定本次 scratch 库/二进制 sha，重建升级后需重跑。\n\n**改动文件（仅本卡 paths）**：`docs/plans/lightmem-bluegreen-results.md`（追加 §10 修复后真机复验章节，§1～§9 T-1271 原文与历史 NO-GO 未改写）；新增 `tests/test_lightmem_bluegreen_handoff_acceptance.py`（6 个用例：T-1271 历史保留、T-1296 复验章节与限定范围 GO、fixture 严格 GO 自洽、fixture 数字与文档一致、无凭据泄漏、0.88 真机证据 0600+不变量+fixture 逐项比对+T-1271 证据未覆盖；缺 0.88/证据/权限明确 skip）；`tests/test_lightmem_bluegreen_acceptance.py` 未改。\n\n**本卡验证命令与结果**：\n- 本地 Mac：`python -m pytest -q tests/test_lightmem_bluegreen_handoff_acceptance.py` → **5 passed, 1 skipped**（rc=0，skip 为 0.88 真机证据用例）；`python -m pytest -q tests/test_lightmem_bluegreen_acceptance.py` → **5 passed, 1 skipped**（rc=0）。\n- `cd kernel && go test ./cmd/lightmem-gateway/... ./cmd/lightmem-upgrade/... -count=1` → 全部 ok（rc=0）。\n- 0.88 真机：同步到 `/tmp/t1295/repo-test` 后 `python3.12 -m pytest -q -p no:cacheprovider tests/test_lightmem_bluegreen_handoff_acceptance.py` → **6 passed in 0.16s**（rc=0，含 0600 证据读取、完整不变量断言、fixture 逐项比对与 T-1271 证据未被覆盖）；与旧守卫同跑 `tests/test_lightmem_bluegreen_handoff_acceptance.py tests/test_lightmem_bluegreen_acceptance.py` → **12 passed in 0.79s**（rc=0）。\n- `git diff --check` 通过；0.88 验收后无残留 `/tmp/t1295` 测试进程，scratch 库已 drop。",
+  "error": "",
+  "declared_paths": [
+    "docs/plans/lightmem-bluegreen-results.md",
+    "tests/test_lightmem_bluegreen_handoff_acceptance.py",
+    "tests/test_lightmem_bluegreen_acceptance.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/plans/lightmem-bluegreen-results.md",
+    "tests/test_lightmem_bluegreen_handoff_acceptance.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "97627a13a4774ab3aca5a50be8b066b3"
+}
