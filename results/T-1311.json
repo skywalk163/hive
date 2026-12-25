@@ -1,0 +1,44 @@
+{
+  "task": "T-1311",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1311",
+  "base": "main",
+  "head": "5748294ab7cad565d627b3ea13a53a1c902572b8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T00:16:03+08:00",
+  "finished_at": "2026-12-26T00:55:59+08:00",
+  "duration_s": 2396.1,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_real_data_audit.py tests/test_real_acceptance.py tests/test_auto.py tests/test_pit_universe.py",
+      "code": 0,
+      "tail": [
+        "tests/test_auto.py::test_weekly_run_uses_requested_date_for_quota_week",
+        "  /Users/skywalk/.hive/wt/doubao-mac/T-1311/src/liang/strategies/baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1311 完成摘要\n\n- `src/liang/data/real_audit.py` 增加逐期对齐与可交易性信息：`period_alignment`（逐期覆盖率、PERIOD_ALIGN_MIN=0.8、告警 `PIT_PERIOD_ALIGN_LOW` / `PIT_PERIOD_COVERAGE_MISSING_DAILY`）与 `tradability`（读 daily_status as-of 快照；缺表返回 unknown + `PIT_TRADABILITY_UNKNOWN`），均只读、不改数据。\n- 报告结构、flags/warnings 与 `render_markdown` 同步补充逐期对齐/可交易性小节；无法计算时如实写 unknown/原因，不伪造。\n- `tests/test_real_data_audit.py` 追加 4 个用例覆盖逐期对齐、覆盖缺失、可交易性已知/缺表 unknown；`docs/数据覆盖审计.md` 同步更新。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_real_data_audit.py tests/test_real_acceptance.py tests/test_auto.py tests/test_pit_universe.py` 全绿（26 passed, 1 skipped）。\n- 遗留/风险：逐期对齐与可交易性依赖真实快照/日线/daily_status 表；Mac 本地无真实数据时相关字段按 unknown 输出，需在真实数据环境复核。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/data/real_audit.py",
+    "tests/test_real_data_audit.py",
+    "docs/数据覆盖审计.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/数据覆盖审计.md",
+    "src/liang/data/real_audit.py",
+    "tests/test_real_data_audit.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "9e14b816780041dbacb41be787ba2c90"
+}
