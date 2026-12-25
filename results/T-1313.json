@@ -1,0 +1,47 @@
+{
+  "task": "T-1313",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1313",
+  "base": "main",
+  "head": "da90a2051ab7b78978fd4bc84fabc54a3eb0aa3a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T00:16:10+08:00",
+  "finished_at": "2026-12-26T01:00:38+08:00",
+  "duration_s": 2668.3,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_online_threshold_exec.py tests/test_strategy_scoring.py tests/test_threshold_trigger.py tests/test_signal_filters.py tests/test_auto.py tests/test_auto_promotion.py",
+      "code": 0,
+      "tail": [
+        "tests/test_auto_promotion.py::test_default_stress_test_with_injected_window",
+        "  /Users/skywalk/.hive/wt/doubao-mac/T-1313/src/liang/strategies/baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1313 完成摘要\n\n- `src/liang/strategies/scoring.py`：新增 `spec_signal_mode`、`parse_threshold_params`（要求 filter_params 含数值 enter/exit 且 exit<enter，否则返回 None+原因）、`threshold_cfg_for_spec`（映射到 signal_engine.filter 口径，与 pipeline 一致）、`online_threshold_executors(cfg, daily_trunc, registry=None)`；`normalize_spec` 对 threshold_event 的 filter_params 校验；`online_score_fn` 分流 threshold_ids/threshold_details/rebalance_ids，纯阈值在线时返回 `(None, mode=\"threshold_only\", fallback=False)`。\n- `src/liang/paper/signals.py`：`generate_signal` 支持 threshold_only 与混合在线两路合并；阈值 only 忽略回退 S1 点分，仅输出阈值行（strategy_id 为该策略 id），权重 min(1/top_k,max_weight)，PIT/停牌过滤，触发异常按策略隔离，输出 `out.attrs[\"online_threshold\"]`；调仓路径与旧默认行为保持不变。\n- 新增 `tests/test_online_threshold_exec.py`（11 用例：参数映射、非法降级、缺注册表、执行器构建异常、阈值 only 忽略 S1、卖持有/不可交易、持久/max_new/min_score/cooldown、混合在线、异常隔离、无未来因果、元标签 state）并更新 `docs/策略规格与在线路由.md`。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_online_threshold_exec.py tests/test_strategy_scoring.py tests/test_threshold_trigger.py tests/test_signal_filters.py tests/test_auto.py tests/test_auto_promotion.py` 全绿。\n- 遗留/风险：阈值触发与调仓同时在线时统一使用调用方 strategy_id 落账；纯阈值模式不回补 S1，存在个别日无信号（SIGNAL_EMPTY）的可能，属预期。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/strategies/scoring.py",
+    "src/liang/strategies/threshold.py",
+    "src/liang/paper/signals.py",
+    "tests/test_online_threshold_exec.py",
+    "docs/策略规格与在线路由.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/策略规格与在线路由.md",
+    "src/liang/paper/signals.py",
+    "src/liang/strategies/scoring.py",
+    "tests/test_online_threshold_exec.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f15b0e8b6bb5499f81da861564dc858a"
+}
