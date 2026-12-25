@@ -1,0 +1,52 @@
+{
+  "task": "T-1316",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1316",
+  "base": "main",
+  "head": "fdfc6fa3bb22bb6a0df7e7c2288ec04532f682fb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T00:16:31+08:00",
+  "finished_at": "2026-12-26T01:02:27+08:00",
+  "duration_s": 2756.1,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_risk_meta_shadow.py tests/test_risk_rules.py tests/test_meta_label_integration.py tests/test_meta_label.py tests/test_auto.py tests/test_paper.py",
+      "code": 0,
+      "tail": [
+        "tests/test_auto.py::test_weekly_run_uses_requested_date_for_quota_week",
+        "  /Users/skywalk/.hive/wt/doubao-mac/T-1316/src/liang/strategies/baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1316 完成摘要\n\n- 风控规则（`risk_rules.py`/`broker_sim.py`）：`risk.rules.mode` 支持 off/shadow/enforce（默认 off，兼容旧 enabled: true→enforce/false→off，mode 优先，非法 mode 告警回退 off）；`RiskRuleEngine` 增加 mode/would_rejects/_deny 影子化与 record_would_reject；broker_sim 买入与卖出在 shadow 命中时记录 would_reject 后继续原成交路径（不写 audit、不改成交、不拒单），enforce/off 旧行为不变；risk 摘要新增 mode/shadow_rejected/would_rejects。\n- 元标签滤波（`meta_filter.py`）：`signal_engine.meta_label.mode` 支持 off/shadow/enforce（兼容旧 enabled，非法 mode 抛 ValueError 并由 filter_signal_frame 异常降级保留原信号）；shadow 完整评估但 filtered 返回原始列/行（与 off 逐列一致），summary 记录 would_veto/would_filter_buy/n_would_filter/n_filtered=0；annotated 仍保留评估列；降级照常不造假概率。\n- `configs/base.yaml` 给 risk.rules 增加 mode off（enabled 兼容保留）并追加注释掉的 meta_label 示例（默认不开启）；更新 `docs/风控规则模板.md`、`docs/元标签信号滤波接入.md`。\n- 新增 `tests/test_risk_meta_shadow.py`（7 用例覆盖 mode 映射/非法回退、一次性 evaluate_order、broker 买卖影子与 off 成交一致/不写 audit/幂等 skipped、元标签 shadow 与 off 逐列一致+would_veto 与 enforce 剔除集合一致+阈值/降级/非法降级、generate_signal shadow 列一致与 state）。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_risk_meta_shadow.py tests/test_risk_rules.py tests/test_meta_label_integration.py tests/test_meta_label.py tests/test_auto.py tests/test_paper.py` 全绿。\n- 遗留/风险：影子模式不改变成交/权益，无法度量拦单后的收益差异；如需评估需离线回测对照；未改 `signals.py`/`auto.py`/`alerts.py`。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/paper/risk_rules.py",
+    "src/liang/paper/broker_sim.py",
+    "src/liang/paper/meta_filter.py",
+    "configs/base.yaml",
+    "tests/test_risk_meta_shadow.py",
+    "docs/风控规则模板.md",
+    "docs/元标签信号滤波接入.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "configs/base.yaml",
+    "docs/元标签信号滤波接入.md",
+    "docs/风控规则模板.md",
+    "src/liang/paper/broker_sim.py",
+    "src/liang/paper/meta_filter.py",
+    "src/liang/paper/risk_rules.py",
+    "tests/test_risk_meta_shadow.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3e6ed45b46de408291dff5c1114830fd"
+}
