@@ -1,0 +1,50 @@
+{
+  "task": "T-1305",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1305",
+  "base": "main",
+  "head": "1f3029ff52299c8714d2b894d33804ce87eecfca",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-25T20:25:37+08:00",
+  "finished_at": "2026-12-25T20:26:02+08:00",
+  "duration_s": 25.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1305_delta_list.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 1.98s"
+      ]
+    }
+  ],
+  "summary": "（人工 submit，未写 summary）",
+  "error": "",
+  "declared_paths": [
+    "docs/功能对标/0.4.0-alpha.1增量清单.md",
+    "tests/test_T1305_delta_list.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/功能对标/0.4.0-alpha.1增量清单.md",
+    "tests/test_T1305_delta_list.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "docs/功能对标/0.4.0-alpha.1增量清单.md"
+    ],
+    "removed": [],
+    "at": "2026-12-25T20:26:04+08:00",
+    "by": "doubao-mac"
+  },
+  "lease_id": "5613b1fd3a6c4fecba1fc5cae4609c9e"
+}
