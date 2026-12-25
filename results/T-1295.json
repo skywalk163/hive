@@ -1,0 +1,61 @@
+{
+  "task": "T-1295",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1295",
+  "base": "main",
+  "head": "db0231c4fe46702fb8b036030847f805011807b8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-25T07:45:20+08:00",
+  "finished_at": "2026-12-25T08:13:52+08:00",
+  "duration_s": 1712.5,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-gateway/... ./cmd/lightmem-upgrade/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/proxy\t2.283s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/state\t2.079s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/switchover\t2.439s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade\t0.690s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade/internal/upgrade\t16.776s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_hot_upgrade.py tests/test_lightmem_hot_upgrade_handoff.py",
+      "code": 0,
+      "tail": [
+        "..............                                                           [100%]",
+        "14 passed in 41.57s"
+      ]
+    }
+  ],
+  "summary": "# T-1295 写交接期间 5xx 消除（蓝绿 switch / rollback）\n\n## 根因\n\n- 旧 `switch` 顺序为：Quiesce(old) → 等 candidate 晋升 → SetActive(green)。Quiesce 到 SetActive 之间旧槽已只读，写请求被路由到旧槽，内核返回 `503 E_READ_ONLY`（T-1271 真机观察到 229 次写中出现 503 + 9 个挂起写 5xx）。\n- 旧 `rollback` 不 Quiesce 当前写者、不等目标晋升，直接切流；旧内核需等 SIGTERM 释放租约后 standby 才晋升，存在双写/写失败窗口。\n\n## 实现\n\n### proxy（`internal/proxy/proxy.go`）\n\n- 写分类：镜像内核 `readOnlyPOSTPaths` 白名单（`/search/vector`、`/mem/router`、`/tools/memory/recall`、`/tools/memory/recall/budget`、`/assets/recall`、`/skills/recall`）。GET/HEAD/OPTIONS 与白名单内 POST 视为读（不挂起、直通）；其余请求一律按写处理（保守）。\n- 写门控：`CloseWriteGate()` / `OpenWriteGate()` / `WriteGateClosed()`；门关闭期间的写请求进入有界内存挂起队列，不读 body、不缓冲、不重放、不访问上游、不计入 `writeInflight`。\n  - 队列满 → `503 E_WRITE_HANDOFF_QUEUE_FULL`（带 `Retry-After`）\n  - 挂起超时（`--write-hold-timeout`，默认 30s）→ `504 E_WRITE_HANDOFF_TIMEOUT`\n  - 客户端取消 → 仅退出队列，不派发\n  - 开门后按到达顺序派发且仅派发一次给新的 active 槽\n- 在途写计数：每个槽位维护 `writeInflight`，`WaitWriteInflight(old, timeout)` 有界等待在途写完成；`HeldWrites()/PeakHeldWrites()/WriteInflight()` 供证据与测试采样。\n- 新增 flags：`--write-hold-timeout`（默认 30s）、`--write-max-queued`（默认 1024），已写入 helpText。\n\n### control（`internal/control/switch_b3.go`）\n\n- `switch` 新顺序：预检 → 状态 switching → `CloseWriteGate` → `WaitWriteInflight(old)`（有界 handoffTimeout）→ 超时则**不 quiesce 旧槽**，返回 `504 E_WRITE_DRAIN_TIMEOUT`，旧槽保持可写并重新开门 → `Quiesce(old)` → `waitPostHandoff` → `SetActive(green)` → 立刻 `OpenWriteGate`（挂起写只派发一次给新写者）→ drain/stop 不变；`execCtx` 放宽为 `2*handoffTimeout + drainTimeout + stopTimeout + 5s`；所有失败路径 defer 开门。\n- `rollback` 新顺序：`ValidateRollback` → `CloseWriteGate` → `WaitWriteInflight(current)`（超时 504 `E_WRITE_DRAIN_TIMEOUT`，不 quiesce）→ `Quiesce(current)` → `waitPostHandoff(old=current, candidate=target, expected=ev.Version, slot=target)` → 失败 `503 E_ROLLBACK_HANDOFF_FAILED`（active 仍 current，尽量 Quiesce(target)，warnings 记录 \"already quiesced; writer recovery may be required\"）→ `SetActive(target)` → `OpenWriteGate` → drain/stop current → `rolled_back`。\n- 证据字段：`SwitchEvidence` 新增 `write_drain_ms`、`write_held_peak`；drain 失败分支同样记录。\n\n### state / main / 测试\n\n- `internal/state/state.go`：`SwitchEvidence` 增加 `WriteDrainMS`、`WriteHeldPeak`（omitempty）。\n- `main.go`：新 flags + helpText + NewRouter 传参。\n- 新增 `internal/proxy/write_gate_test.go`：挂起写只派发一次、队列满 503、超时 504、取消不派发、WaitWriteInflight 生效、写分类、与内核白名单一致性（跨文件读 `writer_mode.go`）。\n- 新增 `internal/control/handoff_writes_test.go`：switch 跨 quiesce/handoff 挂起写、在途写超时则在 quiesce 前中止并开门、rollback 等目标晋升、rollback handoff 失败保留流量并记证据、rollback 在途写超时不 quiesce。\n- 修改 `internal/control/switch_b3_test.go`：fake validator 增加 `postFn` hook 以模拟“quiesce 后才晋升”。\n- 修改 `tests/test_lightmem_hot_upgrade.py`：`test_explicit_rollback_switches_back_to_old_slot` 回滚前把 blue 以 `-writer-role standby` 在原端口重启（已被 quiesce 的 active 进程不会重新拿租约，模拟 T-1271 既有回滚流程），等 `standby_read_only` 后 rollback，并断言回滚后写入落到 blue。\n- 新增 `tests/test_lightmem_hot_upgrade_handoff.py`（真实构建 gateway + 新旧内核，临时端口/数据）：\n  1. `test_strict_mixed_keepalive_traffic_zero_5xx_across_switch_and_rollback`：5 个 keep-alive worker 混合写/读/recall 跨 switch+rollback，全程零 5xx；单写者采样（同一时刻最多一个槽可写）；SQL 最终行数/幂等键核验无重复；跨切换幂等重放返回 200 idempotent_noop；switch/rollback 证据 `write_held_peak>=1`；所有权 blue→green→blue。\n  2. `test_slow_write_body_across_switch_waits_for_inflight_write`：慢 body 的在途写在切换前完成，切换挂起新写。\n  3. `test_queue_full_hold_timeout_and_cancel_fail_explicitly`：队列满 503 / 超时 504 / 取消不派发，均视为非写 5xx 的显式客户端侧结果且不触达上游。\n  4. `test_write_drain_timeout_aborts_before_quiesce_and_keeps_old_writable`：在途写超时 → 504，不 quiesce、旧槽仍可写、门重开。\n  5. `test_precheck_failure_rollback_target_auth_and_generation_unchanged`：auth 401、代际不匹配 409、租户隔离、dead rollback target 409、rows==3。\n\n## 验证\n\n- `cd kernel && go test ./cmd/lightmem-gateway/... ./cmd/lightmem-upgrade/... -count=1` → 全部 ok\n- `cd kernel && go build ./... && go test ./... -count=1` → 全部 ok（kernel 本体、ownership、upgrade、oidc-stub、frontend、i18n、jepaplugin 等）\n- `python -m pytest -q tests/test_lightmem_hot_upgrade.py tests/test_lightmem_hot_upgrade_handoff.py` → 14 passed\n- `tests/test_lightmem_hot_upgrade_handoff.py` 连续重复运行 3 次全过（5 passed ~18-20s/次）\n\n## 允许改动范围说明\n\n未修改 `kernel/cmd/lightmem-upgrade`、`kernel/cmd/lightmem-kernel`（writer_mode.go / ownership）——白名单以镜像方式在网关侧实现并用跨文件测试守卫。\n\n## 边界与剩余风险\n\n1. **drain 超时回退边界**：`Quiesce(old)` 之后若 drain/stop 阶段超时回退，旧槽已被 quiesce，回退后写会收到上游 503 E_READ_ONLY。这是既有边界；T-1295 只要求不双写、不卡死，已在 warning 措辞中注记（\"its writer ownership was already handed off and requires external restoration\"）。写交接失败（handoff failed）时旧槽仍可写可正常服务。\n2. **回滚目标须为可晋升 standby**：已被 quiesce 的 active 进程不会重新拿回租约，因此回滚前需目标进程处于 standby（与 T-1271 既有流程一致）。\n3. **网关写分类为镜像实现**：内核 `readOnlyPOSTPaths` 若未来新增路径，需同步网关白名单；`TestReadOnlyPOSTWhitelistMatchesKernel` 会直接读内核源文件做一致性守卫。\n4. **挂起队列为内存队列**：进程崩溃会丢失挂起写（客户端得到连接错误），不引入持久化/双写；属可接受语义，未做额外落盘。",
+  "error": "",
+  "declared_paths": [
+    "kernel/cmd/lightmem-gateway/",
+    "kernel/cmd/lightmem-upgrade/",
+    "kernel/cmd/lightmem-kernel/writer_mode.go",
+    "kernel/cmd/lightmem-kernel/ownership/",
+    "tests/test_lightmem_hot_upgrade.py",
+    "tests/test_lightmem_hot_upgrade_handoff.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "kernel/cmd/lightmem-gateway/internal/control/switch_b3.go",
+    "kernel/cmd/lightmem-gateway/internal/control/switch_b3_test.go",
+    "kernel/cmd/lightmem-gateway/internal/proxy/proxy.go",
+    "kernel/cmd/lightmem-gateway/internal/state/state.go",
+    "kernel/cmd/lightmem-gateway/main.go",
+    "tests/test_lightmem_hot_upgrade.py",
+    "kernel/cmd/lightmem-gateway/internal/control/handoff_writes_test.go",
+    "kernel/cmd/lightmem-gateway/internal/proxy/write_gate_test.go",
+    "tests/test_lightmem_hot_upgrade_handoff.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "60ff7a4af26545489e7a8be87517f685"
+}
