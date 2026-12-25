@@ -1,0 +1,44 @@
+{
+  "task": "T-1317",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1317",
+  "base": "main",
+  "head": "b135eabe762166b682d555ef5b482fe6c7d54dcb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T00:16:37+08:00",
+  "finished_at": "2026-12-26T01:03:45+08:00",
+  "duration_s": 2828.5,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_forward_acceptance.py tests/test_auto.py tests/test_reconcile.py tests/test_research_bootstrap.py",
+      "code": 0,
+      "tail": [
+        "tests/test_reconcile.py: 4 warnings",
+        "  /Users/skywalk/.hive/wt/doubao-mac/T-1317/src/liang/strategies/baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1317 完成摘要\n\n- 新增只读看板脚本 `scripts/forward_acceptance.py`（可 import `collect_forward_evidence`/`render_markdown`/`build_parser`/`main`）：只读汇总 ledger.account/missed、outputs/reports 日报/周报/月报、注册表 strategy_events/strategy_registry、docs/实验记录.md、本地日线日历与 real_audit 数据来源。\n- KPI #6：交易日历优先本地日线 parquet、缺失退化工作日近似（报告注明 calendar_basis）；从目标日回溯连续「account+当日日报」交易日数、解析周报/月报对账最大偏差（无则 null+reason）、窗口 MISSED 数，给出未达标原因。KPI #7：按最近完整 ISO 周回溯连续周报周数、期间月报、晋级/退役/复活事件数（按 ts 日期过滤并分类）。\n- 在线状态（online 策略数/fallback_s1）与数据来源 synthetic 摘要（调用 real_audit 只读）；JSON 与 Markdown 同源渲染（总览/KPI #6/KPI #7/在线与数据来源/证据路径）。\n- `--dry-run` 与默认模式零写入；仅 `--write-report` 写 `forward_acceptance_<ts>.json/.md` 到 `--out-dir`；正常完成（无论达标否）返回 0，内部异常返回 1（文档与测试固定）。\n- 新增 `tests/test_forward_acceptance.py`（7 用例：20 日+8 周达标、缺日/缺日报/MISSED、偏差超阈、缺周报/月报/无晋级事件、全缺失安全如实、dry-run 零写入与 write-report JSON/MD 同源、异常返回 1）与 `docs/前向运行与验收.md`。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_forward_acceptance.py tests/test_auto.py tests/test_reconcile.py tests/test_research_bootstrap.py` 全部通过。\n- 遗留/风险：对账偏差从历史周报/月报正文解析（近似，对账失败期可能低估）；周报存在不等于无人值守成功（需结合实验记录/日志）；不联网、不接实盘。",
+  "error": "",
+  "declared_paths": [
+    "scripts/forward_acceptance.py",
+    "tests/test_forward_acceptance.py",
+    "docs/前向运行与验收.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/前向运行与验收.md",
+    "scripts/forward_acceptance.py",
+    "tests/test_forward_acceptance.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6581af8780b646308afdc5f2189bd86c"
+}
