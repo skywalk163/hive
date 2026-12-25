@@ -1,0 +1,44 @@
+{
+  "task": "T-1314",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1314",
+  "base": "main",
+  "head": "67ce452537d7630e9fdbb831bdbf20de9da61a27",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T00:16:18+08:00",
+  "finished_at": "2026-12-26T00:57:00+08:00",
+  "duration_s": 2442.9,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_spec_versioning.py tests/test_registry.py tests/test_strategy_scoring.py tests/test_auto_promotion.py tests/test_research.py",
+      "code": 0,
+      "tail": [
+        "tests/test_research.py::test_run_weekly_full_cycle_budget_and_log",
+        "  /Users/skywalk/.hive/wt/doubao-mac/T-1314/src/liang/strategies/baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1314 完成摘要\n\n- `src/liang/strategies/registry.py`：新增 `strategy_spec_versions` 表（旧库自动迁移/补 version=1）；`set_spec` 写入新版本并返回 version/changed，幂等（同内容不新增版本）。\n- 新增 `spec_versions/get_spec_version/rollback_spec`：rollback 追加新版本并记录 rollback_to_vN（不删历史版本、可追溯），兼容旧库缺表/坏 JSON。\n- 新增 `tests/test_spec_versioning.py` 与 `docs/策略规格版本与回滚.md`，覆盖版本递增、幂等、回滚、旧库迁移与持久化。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_spec_versioning.py tests/test_registry.py tests/test_strategy_scoring.py tests/test_auto_promotion.py tests/test_research.py` 全绿（38 passed）。\n- 遗留/风险：只做本地版本化与回滚审计，不自动回滚在线目标权重（仍需人工/流调用 rollback_spec 后再生效）。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/strategies/registry.py",
+    "tests/test_spec_versioning.py",
+    "docs/策略规格版本与回滚.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/strategies/registry.py",
+    "docs/策略规格版本与回滚.md",
+    "tests/test_spec_versioning.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "72583f9dba744e31996facfee3817735"
+}
