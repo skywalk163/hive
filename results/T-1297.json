@@ -1,0 +1,51 @@
+{
+  "task": "T-1297",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1297",
+  "base": "main",
+  "head": "20ccc6d27e353e63535a39ee723067743d8c4974",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-25T08:39:24+08:00",
+  "finished_at": "2026-12-25T08:42:58+08:00",
+  "duration_s": 214.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_upgrade_docs.py tests/test_lightmem_bluegreen_acceptance.py",
+      "code": 0,
+      "tail": [
+        ".................s                                                       [100%]",
+        "17 passed, 1 skipped in 0.13s"
+      ]
+    }
+  ],
+  "summary": "# T-1297 交付说明（B5 收口：复验结果同步、发布文档与状态守卫）\n\n- 做了什么：按 T-1296 真机复验证据同步第二层文档口径，并更新守卫断言；未改 `docs/plans/lightmem-bluegreen-results.md`、未改 Go 实现、未改 0.88 生产/配置/凭据，未删除 T-1271 历史证据与旧 fixture，未放宽生产门禁。\n- 改动文件（均在卡允许路径内）：`docs/upgrade.md`（标题/顶部状态/§9.7/§10/§11 全节：保留 T-1271 NO-GO 46 次 503 原始数字，新增 T-1296 限定范围 GO 摘要、7 条边界与写门控参数）、`docs/plans/lightmem-bluegreen-20261224.md`（状态头/§8/§10.2/§10.6/新增 §11）、`README.md`、`GETTING_STARTED.md`、`manuals/linux-setup.md`、`integrations/lims-088-rc.d/README.md`（最小同步为“可选实现已合入 + T-1271 历史 NO-GO + T-1296 限定范围复验 GO + 0.88 生产未启用/不部署/不用于生产”，去掉过期“尚未实现”口径）、`tests/test_lightmem_upgrade_docs.py`（新增入口文档 T-1296 状态同步/过期措辞/越界宣称否定断言，并在升级手册断言中补充 T-1296 事实与边界）、`tests/test_lightmem_bluegreen_acceptance.py`（新增 `DESIGN_DOC` 并把设计文档纳入泄漏检查；新增 `test_upgrade_doc_and_design_doc_sync_t1296_reverify_status` 断言 T-1296 复验事实、边界、T-1271 历史保留与生产门禁未放宽；原有 T-1271 真机/fixture 断言一字未放宽）。\n- 验证命令与结果（本机 macOS，`/Users/skywalk/py312/bin/python`，3.12.13）：\n  - `python -m pytest -q tests/test_lightmem_upgrade_docs.py tests/test_lightmem_bluegreen_acceptance.py` → 17 passed, 1 skipped（skip 为需 0.88 真机的 T-1271 证据断言，`/usr/local/lightmem/lightmem-kernel` 不存在，本机不伪造 PASS），返回码 0。\n  - `python -m pytest -q -rs tests/test_lightmem_upgrade_docs.py tests/test_lightmem_bluegreen_acceptance.py tests/test_lightmem_bluegreen_handoff_acceptance.py` → 22 passed, 2 skipped（第二个 skip 为 T-1296 真机证据断言，同样因非 0.88 部署机），返回码 0。\n  - `git diff --check` → 返回码 0；`git status --short` 仅见上述 8 个允许路径。\n- 未跑/遗留限制：本卡是文档与静态守卫卡，未改 Go 代码故未跑 Go 构建/回归（本机有 Go 1.25 但无改动可测）；未在 0.88 上重跑新守卫（真机证据断言在 0.88 上仍由原守卫覆盖，T-1297 为静态文本断言，本机即可）；第二层在 0.88 生产仍未启用、禁止用于生产，生产启用仍需另行审批、维护窗口与第一层升级前置；首次接管仍是维护窗口、网关/MCP 自身升级不保零停机、Solo SQLite 不承诺严格零中断、schema 迁移不自动、多活/跨机/长时 soak 未测等边界已在文档中明示。",
+  "error": "",
+  "declared_paths": [
+    "docs/upgrade.md",
+    "docs/plans/lightmem-bluegreen-20261224.md",
+    "README.md",
+    "GETTING_STARTED.md",
+    "manuals/linux-setup.md",
+    "integrations/lims-088-rc.d/README.md",
+    "tests/test_lightmem_upgrade_docs.py",
+    "tests/test_lightmem_bluegreen_acceptance.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "GETTING_STARTED.md",
+    "README.md",
+    "docs/plans/lightmem-bluegreen-20261224.md",
+    "docs/upgrade.md",
+    "integrations/lims-088-rc.d/README.md",
+    "manuals/linux-setup.md",
+    "tests/test_lightmem_bluegreen_acceptance.py",
+    "tests/test_lightmem_upgrade_docs.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c015ea9825b2487db2ab676fa89be766"
+}
