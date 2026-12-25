@@ -1,0 +1,46 @@
+{
+  "task": "T-1318",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1318",
+  "base": "main",
+  "head": "65a73166c516f0dcc057c4df1885cbe60dfca062",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T00:16:45+08:00",
+  "finished_at": "2026-12-26T01:06:50+08:00",
+  "duration_s": 3006.0,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_auto_guard.py tests/test_auto.py tests/test_acceptance_sim.py tests/test_acceptance_sim2.py tests/test_reconcile.py tests/test_quality.py",
+      "code": 0,
+      "tail": [
+        "tests/test_reconcile.py: 4 warnings",
+        "  /Users/skywalk/.hive/wt/doubao-mac/T-1318/src/liang/strategies/baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "# T-1318 完成摘要\n\n- `src/liang/alerts.py`：新增 `GUARD_ALERT_CATEGORY=\"guard\"`、`GUARD_CODES`、`add_guard_alert`（复用 add_alert，meta.code，消息前缀 [CODE]）、`load_guard_alerts`、`guard_alert_codes`；不破坏既有 alerts.jsonl / load_alerts / format_alerts 等契约。\n- `src/liang/auto.py`：新增可复用只读纯函数 `guard_checks(cfg, daily=None, date=None, mode=\"daily\", now=None)`，返回 findings `{code, level, message, meta}`，覆盖 DATA_STALE、NO_NEW_TRADING_DAY、MISSED_DAYS、REPORT_MISSING_WEEKLY、REPORT_MISSING_MONTHLY、REGISTRY_UNREADABLE、LEDGER_UNREADABLE 与兜底 GUARD_ERROR；代码内默认常量 GUARD_DEFAULTS（不改 configs/base.yaml），全部/单项可配置关闭。\n- 接入 daily_run/weekly_run/monthly_run：新增 out[\"guard\"] 字段，不改 stages/markers 契约；非 dry-run 命中写 guard 告警（同日同 code 去重）并在日报/周报/月报追加「## 运行守卫」章节（只增不删）；dry-run 只收集 findings、零写入；守卫自身异常或写告警异常均捕获为 GUARD_ERROR warn，不阻断主流程、保持 ok=True。\n- 新增 `tests/test_auto_guard.py`（11 用例：正常零误报、过期/无新交易日、漏跑/缺 account、注册表/台账损坏、周报/月报缺失与超期及开关、alerts helper 兼容、dry-run 零写入、非 dry-run 告警与章节、同日幂等去重、正常默认守卫零发现、守卫/写告警异常不阻断、weekly/monthly 接入）；新增 `docs/运行守卫与告警.md`。\n- 验证：`/Users/skywalk/py312/bin/python scripts/verify.py tests/test_auto_guard.py tests/test_auto.py tests/test_acceptance_sim.py tests/test_acceptance_sim2.py tests/test_reconcile.py tests/test_quality.py` 全部通过。\n- 遗留/风险：守卫仅只读本地状态，不联网、不探测外部数据源/调度器；DATA_STALE/NO_NEW_TRADING_DAY 为自然日近似；daily_run 内部参考日默认=目标交易日（回放历史不误报），判断相对今天的过期需显式传 now 或在调度层调用 guard_checks。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/auto.py",
+    "src/liang/alerts.py",
+    "tests/test_auto_guard.py",
+    "docs/运行守卫与告警.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/liang/alerts.py",
+    "src/liang/auto.py",
+    "docs/运行守卫与告警.md",
+    "tests/test_auto_guard.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "67cf94f3996b4efc86360800c73d364a"
+}
