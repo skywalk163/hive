@@ -26,10 +26,11 @@
     "hiveteam": "/Users/skywalk/dswork/hiveteam",
     "beacon": "/Users/skywalk/dswork/beacon",
     "liang": "/Users/skywalk/dswork/liang",
-    "lightmem": "/Users/skywalk/dswork/lightmem"
+    "lightmem": "/Users/skywalk/dswork/lightmem",
+    "lightharness": "/Users/skywalk/dswork/lightharness"
   },
   "launch": "",
   "worktrees": "/Users/skywalk/.hive/wt/doubao-mac",
   "max_concurrency": 1,
-  "created": "2026-12-17T23:46:56+08:00"
+  "created": "2026-12-25T20:16:48+08:00"
 }
