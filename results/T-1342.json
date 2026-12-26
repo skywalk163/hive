@@ -1,0 +1,44 @@
+{
+  "task": "T-1342",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1342",
+  "base": "main",
+  "head": "6f930c0456e56fbeb016d1b1d1f44572e7956cee",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T23:12:35+08:00",
+  "finished_at": "2026-12-26T23:13:53+08:00",
+  "duration_s": 78.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_proxy_session_alias.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 11.42s"
+      ]
+    }
+  ],
+  "summary": "# T-1342 summary：代理/会话跨对象引用共享（会话事件不丢失）\n\n## 改动\n- `src/会话.light`（+39）：新增显式会话注册表（模块级 字典 `会话注册表`：会话 id → 会话对象）与\n  `注册会话对象` / `取注册会话对象` / `注销会话对象`（惰性建表，`全局` 声明）。\n- `src/代理.light`（+137/-48）：\n  - 新增属性 `己.会话标识`；`代理循环.构造` 里把入参会话登记进注册表，并新增\n    `保存会话对象(会话对象)`（更新兜底字段 + 登记并返回标识）与 `取会话对象()`（优先注册表，\n    未登记/已注销时回落 `己.会话对象` 字段快照）作为统一读写入口；\n  - 类内所有原 `己.会话对象.*` 读写（同步 `驱动`、`驱动异步`、执行步骤/工具/提醒/投影/\n    请求准入等 30+ 处）统一改为 `设 当前会话 为 己.取会话对象()`；\n    `己.会话对象` 字段仅保留：构造/保存兜底、取会话对象回落、外部 `代理句柄.会话对象`\n    兼容读取面（web服务器.会话对象 语义保持不变）。\n- `tests/unit/test_native_proxy_session_alias.py`（新增，4 用例）：\n  1. `test_proxy_session_sharing_python_leg`：Python 腿真跑司机——构造 代理循环 →\n     对原会话追加 2 条事件 → 经 `代理.取会话对象()`/`代理.会话对象`/`取注册会话对象`\n     三方读回均=2；`保存会话对象(s2)` 后 s2 追加 1 条 → 读回 s2=1、s1=2（不串号）；\n     注销 s2 后 `取会话对象()` 回落字段快照仍读回 1。\n  2. `test_session_registry_native_leg`：原生腿真编译 + 真跑。先跑共享探针：仅当\n     当前 light 编译器运行时具备对象引用共享（T-1341）才继续；探针不通则 skip 并写明原因\n     （不伪 PASS）。司机从 `src/会话.light` 导入注册表 API：s1 登记→追加 2 事件→经注册表\n     读回 2，`事件数()`=2；s2 登记追加 1 条→ s1=2/s2=1；注销后返回真且 `取注册会话对象` 为 空。\n  3. `test_proxy_session_access_goes_through_registry`：结构守卫——`类 代理循环` 内除\n     构造/保存会话对象/取会话对象 外不得直接出现 `己.会话对象`（防局部回退成隐藏副本）。\n  4. `test_session_registry_functions_exist`：会话.light 暴露注册表四项契约名。\n\n## 最小复现 / 修复前后对比\n- 旧原生腿根因（T-1341 定位并实测）：运行时对象字段/字典值按“值拷贝”，`代理循环.构造`\n  里 `设 己.会话对象 为 会话对象` 后，对原会话 `记录事件` 代理侧读回是旧副本（事件 0 条）。\n  T-1341 worktree 探针实测：修复前 `字典设置(代.会话表,\"s1\",会话)` 后 `长度(代.会话表)==0`；\n  修复后 A_SAVED_EVENTS=2 / A_CUR_EVENTS=2 / B_EVENTS=1 / B_S1_EVENTS=2。\n- 本卡修复后（本机 macOS / Apple clang 14 / light 编译器=T-1341 worktree，\n  `LIGHT_MERGE=~/.hive/wt/doubao-mac/T-1341`）：\n  - Python 腿输出：`READ1=2 FIELD1=2 REG1=2 BIND=s2 READ2=1 FIELD2=1 S1=2 UNREG=True AFTER=1`\n  - 原生腿输出：`READ1=2 TOTAL=2 S1=2 S2=1 UNREG=1 GONE=1`（与期望逐行一致）\n  - `python -m pytest -q -o addopts=\"\" tests/unit/test_native_proxy_session_alias.py`\n    → **4 passed in 5.71s**。\n  - 默认 light-merge（本机 `/Users/skywalk/dswork/light-merge` 为旧提交，缺 opaque-pointer /\n    T-1341）不设 LIGHT_MERGE 时：`3 passed, 1 skipped`（skip 原因：原生编译环境不可用——\n    light 编译器 IR 验证失败；已写明，不伪 PASS）。\n\n## 反证（回退代理改动 → 真红）\n- `git checkout 91fdbb5 -- src/代理.light`（保留 会话.light 注册表与测试）后重跑同一命令：\n  **2 failed, 2 passed**：\n  - `test_proxy_session_sharing_python_leg` 红（Python 腿司机 rc=1：`代理循环` 未登记会话、\n    无 `取会话对象`，`取注册会话对象(\"s1\")` 为 空）；\n  - `test_proxy_session_access_goes_through_registry` 红（发现旧代码直读 `己.会话对象`）。\n  复原 `src/代理.light` 后 4 passed。\n- 说明（不伪报）：原生腿无法直接编译 `src/代理.light`——其传递依赖 `代理团队.light` 使用\n  `字典值列表`，原生后端当前未实现（`NotImplementedError: 未定义的段落：字典值列表`，\n  与本次改动无关的既有缺口），故原生腿真跑覆盖 `会话.light` 注册表契约（4 用例中的 native 用例），\n  代理集成行为由 Python 腿真跑 + 结构守卫覆盖；回退代理改动时原生用例仍绿、Python 腿/守卫红，\n  如实记录，不声称原生腿会红。\n\n## 既有相关单测\n- `test_R221_Bf4会话与子代理.py` + `test_Day3_并发原语A_B.py`（含 代理.驱动 / 驱动异步）：\n  **23 passed**。\n- `test_quickstart_docs_smoke.py`、`test_native_batchB_design.py`：通过；\n  `test_native_async_components.py`：3 failed / 3 passed —— 已在未改动的\n  `/Users/skywalk/dswork/lightharness`（HEAD 91fdbb5）复跑为同样 3 failed，属既有基线失败\n  （旧 light-merge 环境），非本卡引入。\n- `git diff --check` 通过。\n\n## 与 T-1341 配合 / 空 OK 归因 / 重启 T-1320 条件\n- 双层修复：light T-1341 修运行时可变值引用共享（cell + REF 写透 + 同名遮蔽类名修复），\n  本卡在 lightharness 侧保留显式会话注册表入口与回归测试——T-1341 合入后本卡改动无害且仍生效：\n  `代理循环` 构造即登记、内部统一经 `取会话对象()` 取回同一会话对象；即使运行时退化为值拷贝，\n  注册表读回仍按标识取回登记对象（Python 腿恒成立，原生腿依赖 T-1341 的引用共享）。\n- 空 OK 归因（T-1341 已定位并修）：`stdlib/HTTP服务端.light` 流式发送路径里局部变量\n  `设 流发送器 为 新建 流发送器(连接)` 与类同名，旧 codegen 把 `流发送器.发(...)` 误派为\n  `类名.静态方法()`，一个 chunk 都没发、头已发出 `HTTP/1.1 200 OK` → 客户端见空响应体；\n  T-1341 修 `codegen_typed.py` 类方法分派遮蔽（`_ident_bound_as_value`）后复测 body 完整\n  （13B/66560B）。本卡测试不涉及 HTTP 响应；代理侧会话共享只保证事件不丢。\n- 重启 T-1320 条件：T-1341 与 T-1342 均 land 到各自 main 后重跑 T-1320 原生真实模型对话实测；\n  验收时 `LIGHT_MERGE` 指向含 T-1341 的 light 仓（或 light-merge 更新到含 T-1341 的提交）以让原生腿用例真跑。",
+  "error": "",
+  "declared_paths": [
+    "src/代理.light",
+    "src/会话.light",
+    "tests/unit/test_native_proxy_session_alias.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/代理.light",
+    "src/会话.light",
+    "tests/unit/test_native_proxy_session_alias.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "835cb63b9277473c8f13b74f751e79de"
+}
