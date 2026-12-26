@@ -1,0 +1,48 @@
+{
+  "task": "T-1322",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1322",
+  "base": "main",
+  "head": "ab149a98b6d345b126655333f7a9205f383648c2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T12:02:01+08:00",
+  "finished_at": "2026-12-26T12:29:28+08:00",
+  "duration_s": 1647.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_http_concurrency.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 40.53s"
+      ]
+    }
+  ],
+  "summary": "# T-1322 原生 HTTP 并发连接恢复\n\n- 改动：`stdlib/HTTP服务端.light` 移除 `原生运行时() != 真` 串行兜底，每连接 `创建任务(处理连接(...))`；活动任务表改为循环内局部表 `活动任务表` 按 `任务.done()` 裁剪（规避原生协程形参/属性取值克隆列表导致临时副本与裁剪表脱节）；`构造分块` 十六进制长度改用 `数值转十六进制小写`（原生腿 `hex(14)` 返回大写 `E` 无 `0x` 前缀，原 `hex(n)[2:]` 为空致 chunk size 缺失、SSE 断流）；`stdlib/并发.light` 仅更新注释（T-1321 后 done() 可用、cancel 仍不支持，保持双腿同源）。\n- 新增 `tests/unit/test_native_http_concurrency.py`（真原生编译/原生产物真跑，`HARNESS_NATIVE_RUNTIME=1`）：① 2 慢请求期间 health/chat 不阻塞；② 16 并发短请求全 200；③ SSE chunked 逐块可读且流期间 health 不阻塞；④ 客户端中途断开不崩、后续 21 请求全 200、12 轮原生 done() 裁剪探针存活 1；⑤ `T1322_SERIAL=1` 串行反跑复现阻塞且峰值=1。\n- 更新 `docs/native_build_linux.md` §4.7 与 §6：记录 T-1322 并发恢复、hex 差异修复、Windows 真跑证据与 Linux 复跑 pending。\n- 验证：`python -m pytest -q tests/unit/test_native_http_concurrency.py` → 5 passed（`-n 0 -s` 时序：慢请求 1.257s 时 health=0.019s、chat=0.118s、重叠窗 0.819s；16 并发总耗时 0.153s；SSE 首帧 0.000s、首末间隔 0.516s、流期间 health=0.025s；断开后 完成数=26 裁剪后=1 rc=0；串行 slow=1.219s 时 health=0.985s）。\n- 回归：`tests/test_HTTP分块十六进制.py`、`tests/test_流式推流接线契约.py`、`tests/unit/test_native_gate0_vertical.py`、`tests/unit/test_native_event_loop_core.py` → 27 passed, 1 xpassed。\n- 风险/遗留：Linux 原生产物复跑待补；原生协程形参按值克隆导致 `服务` 字段计数/停止跨协程不共享（未改 light 源码，测试用模块级全局观测，已在文档说明）；不删并发开关、未改 light 源码。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/HTTP服务端.light",
+    "stdlib/并发.light",
+    "src/web服务器.light",
+    "tests/unit/test_native_http_concurrency.py",
+    "docs/native_build_linux.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_build_linux.md",
+    "stdlib/HTTP服务端.light",
+    "stdlib/并发.light",
+    "tests/unit/test_native_http_concurrency.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1925e66744db4b5b90daeb44761db428",
+  "fence": 1
+}
