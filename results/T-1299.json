@@ -1,0 +1,36 @@
+{
+  "task": "T-1299",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1299",
+  "base": "main",
+  "head": "b3d81c1da38f402ab831c2ef7bb347af4d3bfc6e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-25T13:16:25+08:00",
+  "finished_at": "2026-12-25T13:38:26+08:00",
+  "duration_s": 1321.1,
+  "verify": [
+    {
+      "cmd": "python3 -c \"import subprocess; r=[subprocess.run([\\\"/usr/bin/time\\\",\\\"-p\\\",\\\"dsh\\\",\\\"--version\\\"],capture_output=True,text=True,timeout=30).stderr for _ in range(3)]; print(\\\"\\\\n\\\".join(r))\"",
+      "code": 0,
+      "tail": [
+        "sys 4.21",
+        "",
+        "real 5.26",
+        "user 0.22",
+        "sys 4.92"
+      ]
+    }
+  ],
+  "summary": "# T-1299 诊断报告：FreeBSD 上 deepseek-harness 启动变慢\n\n## 结论（先说结果）\n\n**是「版本/依赖回归」叠加「主机高负载放大」两者共同造成，但可复现的新旧差距是真实的， jail helper 不是原因。**\n\n- 同一窗口对照（n=5，中位数）：旧版 `0.2.1-rc.2` `--version` real **2.87s** / sys **2.45s**；新版 `0.3.0-rc.4` `--version` real **5.41s** / sys **5.09s**；纯 `node -e` 仅 **0.35s**。新版比旧版慢 **+2.54s（约 1.88×）**，差距几乎全部落在 **sys**。\n- 根因：`0.3.0-rc.4` 的 CLI 入口在解析 `--version` 之前就静态 import 了 `@deepseek-ai/dsh-app-boot`，而该包在 0.3.0 中把 `js-yaml@4.3.2` 换成了拆成大量小文件的 `yaml@2.9.0`，并新增 `dsh-official-bundles`/`dsh-native-command` 等依赖；`--version` 因此多加载 **85 个 yaml 模块**（共 217 个 JS，旧版 114 个），`fstatat` 从 406 次增到 639 次、`package.json` 读取从 41 次增到 62 次。**`--version`/`--help` 的超时路径本身不需要 YAML**。\n- 主机负载把每次文件元数据操作的代价放大：采样时 load averages **9.3–12.2**（12 vCPU），CPU **51.4% system / 35.2% idle**，`VirtualBoxVM`（PID 45404，skywalk）持续占 **270–360% WCPU**、24G RES、累计 893h CPU。旧版自身也因此要 2.87s（sys 2.45s）；但新旧在同一负载下的 +2.54s 差距稳定复现。\n- `DSH_JAIL_RUN_BIN=\"\"` 后新版中位数 **5.28s**，与默认 5.41s 无显著改善；`truss` 未见任何 `.node` native addon 加载；profile `web` 未在 `--version` 路径加载（且配置不大：4 个 bundles、2 个额外依赖、3.9KB patch）。\n\n## 1. 独立进程对照测量（FB98 192.168.0.88，FreeBSD 15.1-RELEASE-p1）\n\n工具：`/usr/bin/time -p`，每场景 5 次独立子进程，`python3` 采集 real/user/sys。\n\n| 场景 | n | real 中位数 | real min–max | user 中位数 | sys 中位数 |\n|---|---:|---:|---:|---:|---:|\n| `node -e 'console.log(1)'` | 5 | 0.35s | 0.23–0.40 | 0.04s | 0.30s |\n| 旧版 `node --expose-internals .../0.2.1-rc.2.../lib/bin.js --version` | 5 | **2.87s** | 2.62–3.23 | 0.17s | **2.45s** |\n| 新版 `dsh --version`（0.3.0-rc.4） | 5 | **5.41s** | 4.85–5.78 | 0.18s | **5.09s** |\n| 新版 `DSH_JAIL_RUN_BIN= dsh --version` | 5 | **5.28s** | 4.86–6.02 | 0.19s | **4.95s** |\n| 新版 `dsh --help` | 3 | **6.35s** | 5.81–6.55 | 0.21s | **5.52s** |\n\n验收卡预期命令实测（exit 0）：\n```text\nreal 5.42  user 0.22  sys 4.25\nreal 5.39  user 0.26  sys 4.04\nreal 6.00  user 0.19  sys 4.57\n```\n\n## 2. 负载 vs 版本：现场快照\n\n- `uptime`：load averages 9.28–12.24 / 10.29–11.44 / 10.61–11.06（12 vCPU）。\n- `top -b -n 1`：CPU 13.2% user, **51.4% system**, 35.2% idle；Mem 2711M Active / 12G Inact / 5778M Laundry / 40G Wired / 2944M Free；Swap 1701M used；ARC 9279M。\n- 最大进程：`PID 45404 skywalk VirtualBoxVM 39 thr SIZE 25G RES 24G WCPU 274–366% TIME 893.5H`。\n- 结论：主机不空闲，所有进程 sys 时间都膨胀（连 `python3 -c pass` 也 ~2.96s）；但旧版在同一窗口仍是 2.87s（与 lead 外部 shell 测得的 2.84s 一致），新版稳定 5.4s，故**不是「只是机器忙」能解释**；负载是放大器，回归真实存在。\n\n## 3. 根因定位（file:line + truss 证据）\n\n### 3.1 启动路径\n- 新版入口 `lib/bin.js:1` 只是薄壳，动态导入 `lib/bin-W6I3O0EG.js`；该文件在顶层：\n  - `lib/bin-W6I3O0EG.js:2`：`import { StartupError, getDshRuntimeVersion, loadLayeredEnv } from \"@deepseek-ai/dsh-app-boot\";`\n  - `lib/bin-W6I3O0EG.js:212`：`const version = getDshRuntimeVersion();`\n  - `lib/bin-W6I3O0EG.js:214`：`parseDshArgs(process.argv.slice(2), version, ...)` → `--version` 到这里才退出；因此 app-boot 整棵依赖树在打印版本前就被加载。\n- 新版 `node_modules/@deepseek-ai/dsh-app-boot/lib/index.js` 顶层静态 import：\n  - `:10` `import ... from \"yaml\";`\n  - `:11` `import { stringifyString } from \"yaml/util\";`\n  - `:15` `@deepseek-ai/dsh-official-bundles`；`:17` `@deepseek-ai/dsh-native-command`；`:18` `semver`\n- 新版 `dsh-app-boot/package.json:42` 为 `\"yaml\": \"^2.8.1\"`，并新增 `:39 @deepseek-ai/dsh-official-bundles`、`:47 @deepseek-ai/dsh-native-command`。\n- 旧版 `0.2.1-rc.2` 的 `dsh-app-boot/lib/index.js:6-7` 使用单包 `js-yaml`；`package.json:39` 为 `\"js-yaml\": \"^4.3.2\"`。\n- 新版 `yaml@2.9.0` 包内 149 个 `.js` 文件，启动时实际加载其中 **85 个**；旧 `js-yaml` 仅 13 次 `fstatat` / 2 次 `openat`。新版 yaml 相关为 **184 次 fstatat + 85 次 openat**。\n\n### 3.2 `truss -c` 对照（同一台机、同一窗口）\n| syscall | 新版 0.3.0-rc.4 | 旧版 0.2.1-rc.2 |\n|---|---:|---:|\n| 总调用/累计秒 | 3122 / 26.64s | 2182 / 20.84s |\n| `fstatat` | **639 次 / 3.62s**（157 err） | 406 次 / 2.50s（138 err） |\n| `open` + `close` | 95 + 242 | 85 + 145 |\n| `openat` | 213 次 | 115 次 |\n| `kevent` | 10 次 / 4.67s | 11 次 / 3.55s |\n| `_umtx_op` | 292 次 / 17.32s | 234 次 / 13.45s |\n| 触及唯一文件数 | **438** | 294 |\n| 触及唯一 `.js` 模块数 | **217** | 114 |\n| `package.json` 访问次数 | **62** | 41 |\n\n`truss` 明细还显示：新版 `yaml@2.9.0` 占 269 条路径事件（184 fstatat + 85 openat + 1 readlink）；旧版 `js-yaml@4.3.2` 仅 13 fstatat + 2 openat。单个 `fstatat` 在新旧版成本同量级（约 5.7ms vs 6.2ms），说明**多出来的 233 次 fstatat / 更多 open+close 是版本差，5–6ms 的单次代价是高负载放大**。\n\n## 4. 最小修复建议（仅建议，未实施）\n\n1. **启动入口不加载 app-boot**：在 `bin-W6I3O0EG.js` 中把 `--version` 的版本读取改为直接读安装目录 `package.json`（`createRequire`/`readFileSync`），或在 `parseDshArgs` 判定 `exit`（`--version`/`--help`）之后再动态 `import(\"@deepseek-ai/dsh-app-boot\")`。这一步单独就能把 `--version` 从 5.4s 拉回接近旧版水平。\n2. **`dsh-app-boot` 懒加载/打包 YAML**：把顶层 `import ... from \"yaml\"` 改成只在真正解析 profile/patch 时 `await import(\"yaml\")`，或在构建期把 yaml 打成单文件包；可把 85 个小模块的 184 次 fstatat/85 次 openat 砍掉。`dsh-official-bundles`/`dsh-native-command` 也可按需动态导入。\n3. **环境侧**：请 owner 检查 fb98 上的 `VirtualBoxVM` PID 45404（~300% WCPU、24G RES、893h CPU）；它不修，任何进程的 sys 时间都会继续被放大。本卡未 kill/重启任何服务，未改安装目录、profile 或 wrapper。\n\n## 5. 约束遵守\n\n- 所有测量均由独立 shell/SSH 子进程执行，未从运行中的 harness 内部自测。\n- 未修改 `/usr/local/bin/dsh`、`/usr/local/libexec/deepseek-harness`、`/usr/local/libexec/dsh-jail-run`、`/home/skywalk/.dsh` 及 profile 配置；未 kill/restart 现有 harness。\n- 仅在 fb98 的 `/tmp` 留下测量脚本与 truss 日志（`/tmp/t1299_*`），以及本 worktree 的 `.hive/summary.md`。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fdc32489be4e413d99de30c22f126b7b"
+}
