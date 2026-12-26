@@ -1,0 +1,42 @@
+{
+  "task": "T-1326",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1326",
+  "base": "main",
+  "head": "eb0fe86510627f7c6f7b58e77dca85e34bd04f84",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T10:51:09+08:00",
+  "finished_at": "2026-12-26T11:15:35+08:00",
+  "duration_s": 1466.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_bluegreen_multi_instance.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 17.54s"
+      ]
+    }
+  ],
+  "summary": "# T-1326 交付摘要：多实例/多活边界验证\n\n- 新增 `tests/test_lightmem_bluegreen_multi_instance.py`（真实 gateway + old/new kernel 隔离构建、临时 SQLite/loopback）：① 同 state-dir 双 gateway 并发 takeover → 恰好 1 个 200、败者 409（E_BUSY/E_GENERATION_MISMATCH/E_ALREADY_TAKEN_OVER）且入口 503 fail-closed；lease 校验负向守卫（接管只读 standby → 409 E_TAKEOVER_PRECHECK_FAILED）；单写者采样 0 违例 + SQL 写入观察；② 并发 switch → 恰好 1 个成功，胜者回滚后失败方重试 switch 成功（状态与数据面一致）；③ 无共享 fencer（独立 lease 文件/独立 state-dir）双写者与双双 takeover → 明确不安全/不支持；④ 反证：强制 takeover lease 校验通过 → 守卫变红；⑤ 文档关键结论守卫。\n- 新增 `kernel/cmd/lightmem-upgrade/internal/upgrade/multi_process_lock_test.go`：两个真实 OS 进程争同一 state root 的 upgrade.lock → 恰一个持有、另一个 ErrLocked 点名持有者；胜者释放后重试成功。\n- 新增 `docs/plans/lightmem-bluegreen-multi-active.md`：结论（支持/不支持/原因）、多活与跨机负载均衡不在第二层承诺、未来前置条件。\n- 结论：未发现需改网关/升级器代码的漏洞；生产代码零改动（仅新增测试与文档）。\n- 验证：`python3 -m pytest -q tests/test_lightmem_bluegreen_multi_instance.py` → 5 passed（~42s）；`cd kernel && go test -count=1 ./cmd/lightmem-gateway/... ./cmd/lightmem-upgrade/...` → 全部 ok。\n- 遗留风险：跨机真机未测（无共享 fencer 明确不支持）；同 state-dir 双 gateway 仅控制面互斥，数据面仅执行切换的入口承流，生产仍应单 gateway 入口。",
+  "error": "",
+  "declared_paths": [
+    "kernel/cmd/lightmem-gateway/",
+    "kernel/cmd/lightmem-upgrade/",
+    "tests/test_lightmem_bluegreen_multi_instance.py",
+    "docs/plans/lightmem-bluegreen-multi-active.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/plans/lightmem-bluegreen-multi-active.md",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/multi_process_lock_test.go",
+    "tests/test_lightmem_bluegreen_multi_instance.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a30a7d2c0ef7470fa642de1023a4e982"
+}
