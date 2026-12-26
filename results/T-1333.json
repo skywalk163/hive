@@ -1,0 +1,44 @@
+{
+  "task": "T-1333",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1333",
+  "base": "main",
+  "head": "a3c3da22846549cc2da5cdad85e40b14c382bd31",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T13:37:00+08:00",
+  "finished_at": "2026-12-26T13:37:00+08:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_shadow_review.py",
+      "code": 0,
+      "tail": [
+        "............                                                             [100%]",
+        "12 passed in 4.74s"
+      ]
+    }
+  ],
+  "summary": "- 完成 T-1333：新增只读 `scripts/shadow_review.py`（按数据根/`--root` 读取预算影子流水与知识注入 shadow jsonl、当前开关、网关 mock/恢复状态、日历时间；输出文本/JSON；全程只读不写文件/不改 env/配置/开关）。\n- 新增 `docs/shadow-review-20261226.md`：真实快照、放行条件清单（预算影子→enforce 判据与回滚；知识注入 off→on 连续≥14夜、误拆率严格<5% 同 verify_streak 口径、双轨可见性/私有0泄漏回归、用户拍板）与如实结论。\n- 新增 `tests/test_shadow_review.py`：12 例全绿，覆盖到期/未到期/数据不足/mock不计/误拆率5%反证/连续夜不足反证/缺误拆样本反证/只读快照与AST静态约束/输出无密钥形态/CLI 非法参数。\n- 更新 `docs/runbook.md` 第 9 节：影子期到期评估命令与判定口径（最小增补）。\n- 真实快照（2026-12-26T05:31Z）：预算配置 `enforce=true`（已非影子，仓与数据根均无 `budget_shadow.jsonl` 流水）；知识注入 `off`，日志 333 条（12-19T02:34:36Z~12-22T15:40:10Z，85.09h/336h，差 250.91h；4 夜均有引用，连续 4/14；999 次候选引用；误拆率样本 0 条）；数据根网关仍 `mock-chat`/`:18099`（mock=true、restored=false）。\n- 结论：未到期、数据不足，脚本建议 `insufficient_data_rerun`（数据不足需复跑）；距 336h 差 250.91h；缺真实网关恢复、真实模型影子累计、误拆率样本/连续 14 夜证据；未改任何开关/阈值/历史报告数字。\n- 验证：`python -m pytest -q tests/test_shadow_review.py` → `12 passed in 16.16s`。",
+  "error": "",
+  "declared_paths": [
+    "scripts/shadow_review.py",
+    "tests/test_shadow_review.py",
+    "docs/shadow-review-20261226.md",
+    "docs/runbook.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/runbook.md",
+    "docs/shadow-review-20261226.md",
+    "scripts/shadow_review.py",
+    "tests/test_shadow_review.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing",
+  "store_write_error": "T-1333 store 写入失败，已落本地队列 G:\\dswork\\duan-light-merge\\hive\\.hive\\store-queue\\T-1333.json（`hive store sync --task T-1333` 可补写）：T-1333 结果写入 leader store 失败（已尝试 4 次）：store result 失败（集群不可用/无主，HTTP None）"
+}
