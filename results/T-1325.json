@@ -1,0 +1,39 @@
+{
+  "task": "T-1325",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1325",
+  "base": "main",
+  "head": "bb6fa44e5a410fb9fc26a0b59899addb7b80a8d5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T11:31:11+08:00",
+  "finished_at": "2026-12-26T12:41:35+08:00",
+  "duration_s": 4224.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_bluegreen_soak_results.py",
+      "code": 0,
+      "tail": [
+        "..........                                                               [100%]",
+        "10 passed in 0.06s"
+      ]
+    }
+  ],
+  "summary": "- 在 0.88（FreeBSD fb98 15.1-RELEASE-p1 amd64，12 CPU，启动 load 8.66/9.52/9.34、运行峰值 10.89/13.66/12.59、结束 9.26/10.83/11.54）隔离克隆 `/tmp/lims-soak-t1325-20261226`（取 task/T-1324，commit `d120e5c5cecd9d6753779cebc436992cacd4b80d`）跑完 60 分钟真机 soak。\n- 命令（nohup 后台）：`env PATH=/usr/local/bin:/usr/bin:/bin GOMODCACHE=/home/workbuddy/go/pkg/mod GOPROXY=off GOCACHE=.../.gocache HOME=/home/workbuddy /usr/local/bin/python3.12 scripts/lightmem_bluegreen_soak.py --soak-seconds 3600 --workers 12 --switch-every 30 --compact-transitions --prod-probe-cmd \"sh .../prod_probe.sh\" --out .../evidence.json --json --work-dir .../work --keep-work-dir`；退出码未捕获（后台；verdict=NO-GO 按工具约定应为 1）。\n- 实测 duration_s=3600.037（UTC 03:34:17 启动构建、11:38:12 开始流量、12:38:22 落盘）；total_requests=32185；raw_5xx=0、disconnects=0、misroutes=0、single_writer_violations=0；final_rows=expected_rows=fresh_write_success=8041、idempotency_dups=0；RSS 16872/20352/20352KB、fd 33/46/21、threads 11/17/17（无泄漏趋势）；产物 sha256 已记录。\n- **验收结论：NO-GO**。失败 1：48/120 次周期切换失败（全为 switch->green precheck old_readyz：37 次 503、11 次 code=0 不可达），成功 switch=36、rollback=36，低于 60 分钟/30s 计划（各约 60 次）；初步根因：`/readyz` 2s 预算 + sqliteBackend 单连接全局锁在高负载写压下间歇超时，rollback 侧未出现同类失败，需另开卡排查修复。\n- 失败 2：`production_baseline.unchanged=false`（脚本据此判 NO-GO）；根因是只读探针 ports 过滤过宽，after 采样把 soak 自身临时 gateway loopback `127.0.0.1:35119/55588` 计入，非生产实际变更（生产版本/PID/端口/行数/分布前后一致，soak 结束后再采样恢复与 before 一致）；evidence 中 sha256 两行为空系受限 PATH 下 sha256sum 不可用。\n- 工程发现：`scripts/lightmem_bluegreen_soak.py::evaluate_evidence` 未将 transition_errors 与计划切换次数纳入判据，修好探针后会漏报切换失败；已如实写入文档并建议另开卡。\n- 修改文件仅允许路径：新增 `docs/plans/lightmem-bluegreen-soak-results.md`（T-1324 历史章节原样保留 + 追加 T-1325 真机章、证据投影 fixture 与 meta）与 `tests/test_lightmem_bluegreen_soak_results.py`（解析/校验 fixture，含 NO-GO 诚实断言）；`git diff --check` 通过。\n- 验证：`PATH=/Users/skywalk/py312/bin:$PATH python -m pytest -q tests/test_lightmem_bluegreen_soak_results.py` → `10 passed`。未改生产配置/服务/数据，未改 lightmem 实现代码，未清理他人目录。\n- 遗留：修复 `/readyz` 高负载可用性、prod_probe 过滤口径（仅 `/usr/local/lightmem/` 与非 loopback 端口、显式 sha256sum 路径）、soak 判据缺口后，在 0.88 重跑 ≥60 分钟长跑。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_lightmem_bluegreen_soak_results.py",
+    "docs/plans/lightmem-bluegreen-soak-results.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/plans/lightmem-bluegreen-soak-results.md",
+    "tests/test_lightmem_bluegreen_soak_results.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a99b097ed1c544bda732db26acca9259"
+}
