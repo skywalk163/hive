@@ -1,0 +1,41 @@
+{
+  "task": "T-1344",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1344",
+  "base": "main",
+  "head": "883ecd026ebe9c9da5e4fb1f20a6e7e660ae3c82",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T22:41:05+08:00",
+  "finished_at": "2026-12-26T23:02:47+08:00",
+  "duration_s": 1302.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_bluegreen_soak.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 228.08s (0:03:48)"
+      ]
+    }
+  ],
+  "summary": "# T-1344 完成摘要：修正 soak 验收工具与判据缺口\n\n- 改 `scripts/lightmem_bluegreen_soak.py`：`evaluate_evidence` 新增 `transition_errors` 非空即 NO-GO（anti-proof 锚点标注，可变异反证）；新增 `planned_transition_counts`（`planned=floor(soak_seconds_requested/switch_every_s)`，switch=ceil(n/2)，rollback=floor(n/2)，n<2 退化为实际次数），switch/rollback 未达计划值即 NO-GO；产物输出 `verdict_failures` 列表；新增 `normalize_prod_probe_stdout`/`compare_prod_probe`：ports 仅认 `/usr/local/lightmem/` 生产进程 PID 且排除 loopback（127./::1/localhost），procs 仅保留该前缀进程，结果无尾分号；`production_baseline` 存 normalized/changed_fields/raw_stdout_equal/unchanged；evidence 新增 `planned_transitions/planned_switch_count/planned_rollback_count` 纯增量字段，旧 fixture 兼容。主循环加 `boundary_grace=min(0.5,max(0.05,switch_every*0.1))` 保证边界 tick 触发。\n- 新增 `scripts/lightmem_prod_probe.sh`（POSIX sh，只读，100755）：环境变量可覆盖前缀/运行目录/端口/PG 连接；进程按 `$PREFIX/` 前缀过滤、端口按生产 PID 集合且排除 loopback；sha256 依次回退 绝对路径 sha256sum → PATH sha256sum → shasum → python hashlib。\n- 改 `tests/test_lightmem_bluegreen_soak.py`：补 `transition_errors`/计划达成率判据用例、normalize/compare 与 T-1325 真实 before/after fixture（loopback 临时端口过滤判 unchanged，真实变化仍红）、`test_anti_proof_legacy_evaluator_ignores_transition_errors_turns_red`（还原旧判据即红）、quick soak 伪造 prod probe 断言 raw 不等/规范化 unchanged/planned 达标。\n- 0.88（FreeBSD 15.1，隔离克隆 `/tmp/lims-t1344-verify2` @fb113c2 + 本补丁）实测：`python -m pytest -q tests/test_lightmem_bluegreen_soak.py` → `8 passed in 228.08s`；`scripts/lightmem_prod_probe.sh` 在受限 PATH（env -i PATH=/usr/local/bin:/usr/bin:/bin）下哈希非空、两次运行输出 IDENTICAL、ports 仅含 lightmem-kernel/lightmem-mcp。\n- 判据前后对比：T-1325 旧判据仅报 baseline changed（因 loopback 端口误报），switch/rollback 36/36 虽未达计划 60/60 且 transition_errors 48 仍无对应失败项；新判据下：transition_errors 48 → NO-GO，planned 60/60 实际 36/36 → NO-GO，loopback-only ports 差异 → unchanged（GO 可过），真实 binary/rows/生产端口变化仍红。\n- 验证说明：Windows 侧因 `signal.SIGUSR2` 不可导入无法收集该测试（既有平台限制，未改），verify 在 0.88 实跑全绿并附输出。\n- 遗留风险：无；未改 kernel、未改 results 测试与历史证据文档。",
+  "error": "",
+  "declared_paths": [
+    "scripts/lightmem_bluegreen_soak.py",
+    "tests/test_lightmem_bluegreen_soak.py",
+    "scripts/lightmem_prod_probe.sh"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/lightmem_bluegreen_soak.py",
+    "scripts/lightmem_prod_probe.sh",
+    "tests/test_lightmem_bluegreen_soak.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1cbcddaffadc44469310376b0e2fcb90"
+}
