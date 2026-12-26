@@ -1,0 +1,39 @@
+{
+  "task": "T-1345",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1345",
+  "base": "main",
+  "head": "c2ccbfb95a773fe4764b750fe7848e4f681921c6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T23:05:16+08:00",
+  "finished_at": "2026-12-27T00:17:44+08:00",
+  "duration_s": 4348.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_bluegreen_soak_results.py -rs",
+      "code": 0,
+      "tail": [
+        "....................                                                     [100%]",
+        "20 passed in 2.29s"
+      ]
+    }
+  ],
+  "summary": "# T-1345 完成摘要：0.88 真机 ≥60 分钟 soak 复验 → GO\n\n- 运行机/环境：0.88 `fb98`（FreeBSD 15.1-RELEASE-p1，12 CPU，Python 3.12.13，go1.25.14）；共享高负载，启动 load `8.56, 8.74, 8.97`，运行峰值 `15.81, 12.78, 11.85`（61 次每分钟采样），结束 `11.05, 12.06, 12.12`。隔离克隆 `/tmp/lims-soak-t1345-20261226/repo`，HEAD=`883ecd026ebe9c9da5e4fb1f20a6e7e660ae3c82`（含 T-1343 `fb113c2`、T-1344 `883ecd0` 的最新 main）；未触碰生产（临时 SQLite + loopback 端口）。\n- 流程：先短跑烟测（150s/12 workers/每 15s 切换）→ `verdict=GO`、switch/rollback 5/5（计划 5/5）、transition_errors=[]、raw_5xx=0、final_rows=1570、baseline unchanged=True/raw_stdout_equal=True；再按卡跑 `--soak-seconds 3600 --workers 12 --switch-every 30 --compact-transitions --prod-probe-cmd \"sh .../scripts/lightmem_prod_probe.sh\" --out evidence.json --json --work-dir .../work --keep-work-dir`（UTC 2026-12-26T15:10:53Z 启动，16:12:44Z 落盘；退出码 rc=0，由包装脚本捕获到 rc.txt）。\n- 结果：**GO**（`verdict_failures=[]`；`duration_s=3600.5`、`elapsed_total_s=3703.697`、`total_requests=31658`）；**120/120 次周期切换全部成功**（switch 60/60、rollback 60/60，`transition_errors=[]`，`planned_transitions=120/planned_switch=60/planned_rollback=60`）；raw_5xx=0、disconnects=0、misroutes=0、single_writer_violations=0（21519 采样，蓝/绿写者均见）；状态码仅 200:23745 / 201:7913；`final_rows=expected_rows=fresh_write_success=7913`、idempotency_dups=0、replay_bad=0、noop=3957；fd 32→9、threads 14→17、RSS 16356→20996 KB（无泄漏趋势）；`production_baseline.unchanged=True`、`changed_fields=[]`、`raw_stdout_equal=True`（新探针哈希非空、ports 仅 `lightmem-k *:18443;lightmem-m *:18444;`、rows_total=511、version=99f3c6b…，soak 后复查一致）。\n- 对比 T-1325（同负载 48/120 切换失败、baseline 误报、NO-GO）：修复 `/readyz` 后 0 次切换失败，判据补齐后基线不再误报，复验判 GO；T-1325 历史结论原文保留未改。\n- 改动文件（仅 paths 内两文件）：`docs/plans/lightmem-bluegreen-soak-results.md`（+449 行，追加「## 0.88 真机 60 分钟复验（T-1345）」章：结论/上游修复对照/环境与命令/关键指标表/判据前后对照/未测边界/T-1345-EVIDENCE 与 T-1345-META 标记块）；`tests/test_lightmem_bluegreen_soak_results.py`（+252/-10：新增 T-1345 块解析与 11 个用例，覆盖无凭据/环境与产物哈希/≥3600s 与 planned 60/60/零 5xx 与单写者/120 次切换全成/行数与幂等/资源无泄漏/生产基线 unchanged 且探针哈希非空/verdict GO 与独立复核；T-1325 原 9 个用例与 fixture 原样保留）。\n- 验证：0.88 隔离克隆 `/tmp/lims-t1345-verify`（@883ecd0 + 补丁）实跑 `python -m pytest -q tests/test_lightmem_bluegreen_soak_results.py -rs` → `20 passed in 2.29s`（Windows 本机同测 20 passed，作为参考）。\n- 未测边界：隔离 SQLite solo + loopback 单实例；old slot 为同源 v1-old 占位；负载非极限并发且无故障注入；资源仅采样 gateway。原始 evidence.json（81248 字节，sha256 见 meta）保留在 0.88 `/tmp/lims-soak-t1345-20261226/`。\n- 遗留风险：无；未改 lightmem 实现代码、未动生产。",
+  "error": "",
+  "declared_paths": [
+    "docs/plans/lightmem-bluegreen-soak-results.md",
+    "tests/test_lightmem_bluegreen_soak_results.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/plans/lightmem-bluegreen-soak-results.md",
+    "tests/test_lightmem_bluegreen_soak_results.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "58c5d069e6ff463fa4db4cc33be46767"
+}
