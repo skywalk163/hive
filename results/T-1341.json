@@ -1,0 +1,48 @@
+{
+  "task": "T-1341",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1341",
+  "base": "main",
+  "head": "b98c2cb97a6f05479da8d8ddca493ba932b6df57",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T22:09:38+08:00",
+  "finished_at": "2026-12-27T00:25:00+08:00",
+  "duration_s": 8122.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_object_field_alias.py tests/unit/test_native_http_empty_ok.py",
+      "code": 0,
+      "tail": [
+        "0.01s setup    tests/unit/test_native_http_empty_ok.py::test_http_ok_response_bodies_intact",
+        "0.01s teardown tests/unit/test_native_object_field_alias.py::test_tostring_of_method_return_at_O2",
+        "",
+        "(8 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "5 passed in 102.75s (0:01:42)"
+      ]
+    }
+  ],
+  "summary": "# T-1341 summary：原生腿对象字段赋值/拷贝语义 + HTTP 空 OK 根因修复\n\n## 改动文件\n- `src/llvm/runtime_typed.c`\n  - 新增进程级可变值共享单元（cell 表：`dv_cell_adopt_ptr` / `dv_cell_by_id` /\n    `dv_cell_wrap` / `dv_cell_needs_ref` / 指针哈希索引）：列表(type4)/字典(type7)/\n    类实例(`obj:` 前缀) 装入 cell，槽位置为 REF→cell（type=8）；cell 进程内不回收\n    （与闭包句柄表同策略，避免与 L-217 释放闸门交叉 double-free；设 200 万上限防御）。\n  - `dv_class_set_member`：可变值字段写 `R<id>:` 句柄（标量仍按值自描述编码）；\n    `dv_class_get_member` 识别 `R<id>:` 返回指向同一 cell 的 REF；`dv_typed_value_end`\n    增 `'R'` 分支。\n  - REF 识别补齐：`dv_class_set_member/get_member`、`dv_call_method`、\n    `dv_call_super_method`、`dv_call_interface_method`、`dv_get_class_name`、\n    `dv_get_type_name`、`dv_is_object` 入口 `dv_deref`。\n  - `dv_dict_set` / `dv_dict_remove`：REF（如 `对象.字典字段` 经 `_store_dv`）→真实字典\n    写透，`result==dict` 时保持 REF 回指（修 `字典设置(代.会话表,...)` 丢写）。\n  - 字段边界精确查找 `dv_obj_find_field_value`（字段名后必须紧跟 `\\x1f` 且从字段起点\n    匹配；`列表` 不再被 `表` 误命中）；`__class__` 值（原始未标记类名，可任意首字母）\n    单独按 `strchr(val,'\\x1f')` 跳过，不交给 `dv_typed_value_end`（修 `subprocess.Popen`\n    等 P/I/F/S/L/D/Y/B/N/C/R 首字母类名读不到字段的回归）。\n  - 新增 `dv_tostring_auto(out, val)`：type4/7 → `dv_json_serialize_safe`，其余\n    `dv_value_to_string`（消除 Apple clang 14 -O1/-O2 对 IR type 分支的误折叠）。\n- `src/llvm/codegen_typed.py`\n  - 声明/调用 `dv_cell_wrap`（每个 `新建 类(...)` 结果槽末尾包装为共享单元）。\n  - `转字符串` 由 IR 分支改为单次 `call void @dv_tostring_auto(ptr, ptr)`。\n  - 新增 `_ident_bound_as_value(name)`（按 `_gen_typed_identifier` 优先级查形参/局部/全局），\n    类方法分派条件改为 `obj_name in self._classes and not self._ident_bound_as_value(obj_name)`\n    （修同名遮蔽：`设 流发送器 为 新建 流发送器(连接)` 后 `流发送器.发(...)` 被误派为\n    `类名.静态方法` → 空 OK 根因）。\n- `tests/unit/test_native_object_field_alias.py`（新增，3 用例）：\n  - A 组语义全表（别名/形参/返回/容器内嵌/字段互持/嵌套字典/环引用 P1–P10/V_EVENTS/V_TAG/W），\n    原生期望：`P1=2,P2=2,P3=3,P3B=3,P4=9,P5=4,P6A=1,P6B=2,P7A=2,P7B=2,P8=2,P9=1,P10=3,V_EVENTS=4,V_TAG=9,W=2`\n    （P9 如实记录闭包捕获仍值拷贝：原生 1 vs Python 2）。\n  - B 组代理保存会话写透（字典字段存对象/字典设置/字典删除/读回）：\n    `A_SAVED_EVENTS=2,A_CUR_EVENTS=2,B_EVENTS=1,B_S1_EVENTS=2,C_LEN=1,C_S1=2`，双腿一致。\n  - `test_tostring_of_method_return_at_O2`：`转字符串(方法返回字符串)` O0/O2 均 `名称=你好`。\n- `tests/unit/test_native_http_empty_ok.py`（新增，2 用例）：\n  - 自包含最小 HTTP 服务 126 连接（普通 13B / 大 66560B / 高频 120 / 并发 4）全部 200 且体完整。\n  - 同名遮蔽流式发送复现（`流发送器` 局部变量遮蔽类名）：修复后 body 13B/66560B 完整。\n- `docs/原生腿能力边界.md`：新增第 26 节（26.1 根因、26.2 修复要点、26.3 能力边界、\n  26.4 真跑判据与实测/反证）。\n\n## 最小复现与修复前后（实测）\n1. 转字符串（Apple clang 14 O2）：\n   - 修前/ pristine：`a1.light` O2 输出 `名称=\"你好\"`（O0 正常 `名称=你好`）；pristine 跑\n     `R145+R146+clone_graph` = 7 failed/3 passed。\n   - 修后：`名称=你好`；回归三件套 10 passed。\n2. 字典 REF 丢写：\n   - 修前原生：`字典设置(代.会话表,\"s1\",会话)` 后 `长度(代.会话表)==0`。\n   - 修后原语双腿一致：`A_SAVED_EVENTS=2 / A_CUR_EVENTS=2 / B_EVENTS=1 / B_S1_EVENTS=2`。\n3. HTTP 空 OK：\n   - 修前/pristine `http_shadow.light` 产物：`/hi status=b'HTTP/1.1 200 OK' body_len=0`、`WROTE=空`\n     （流发送器同名遮蔽 → 一个 chunk 未发）。\n   - 修后：body_len=13 / 66560 完整。\n4. 回归（修 `__class__` 解析）：`subprocess` 子进程用例修前 `pid_positive=假` +\n   `等待子进程超时`；修后 `pid_positive=真, wait_nonzero=真, wait_code=127`；\n   `test_native_leg_regression_suite.py` 全套 26 passed。\n\n## 真跑结果（macOS / Apple clang 14 / Python 3.12，POSIX）\n- `python -m pytest -q tests/unit/test_native_object_field_alias.py tests/unit/test_native_http_empty_ok.py`\n  → **5 passed in 84.13s**（合跑；单跑 object_field_alias 3 passed / http_empty_ok 2 passed）。\n- 回归：clone_graph+R145+R146 → 10 passed；R130+R130对象池+R165 → 25 passed；\n  R161+R163+R146_L203+socket_object → 18 passed；native_leg_regression_suite → 26 passed。\n- `git diff --check` 通过。\n- 环境说明：仓 `pytest.ini` addopts 含 `--timeout/-n`，verifier 的系统 `python` 缺\n  pytest-timeout/xdist 插件会 rc=4（usage error，非用例失败）；本机用\n  `/Users/skywalk/py312/bin/python3.12`（PATH 前置 /Users/skywalk/py312/bin）执行提交与验证。\n\n## 反证\n- 修复前证据：pristine `a1_prist` O2 `名称=\"你好\"`；pristine `hs_prist`\n  `HTTP/1.1 200 OK` + `body_len=0`；pristine 上跑新语义探针 P1 等失败、字典字段写丢。\n- 本轮修复后新增回归反证：`subprocess.Popen`（P 开头类名）修 `__class__` 解析前原生\n  用例 3 failed（pid 假/等待超时），修后 26 passed——证明字段边界查找不能对 `__class__`\n  类名套 `dv_typed_value_end`。\n\n## 未达成边界 / 说明\n- 闭包捕获仍按值拷贝（未改 R130 契约；A 组 P9 原生=1，Python=2）；cell 不回收；\n  仅标量字段按值，可变值走 cell 共享。\n- Linux/FreeBSD 未复跑（本机 macOS POSIX 实测）；文档第 26 节已按本机口径如实写。\n- 与 T-1342 配合：T-1342（lightharness）在 `src/会话.light` 加显式会话注册表、\n  `src/代理.light` 统一经 `取会话对象()/保存会话对象()` 读写，依赖本卡运行时引用共享\n  与 `dv_dict_set` REF 写透；T-1342 已 verify 通过，合入后与 T-1320 重启条件：两张卡\n  均 land 后重跑 T-1320 原生真实模型对话实测。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_object_field_alias.py",
+    "tests/unit/test_native_http_empty_ok.py",
+    "docs/原生腿能力边界.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/原生腿能力边界.md",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_http_empty_ok.py",
+    "tests/unit/test_native_object_field_alias.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "39419fef888d40fea8ee63265fd15841"
+}
