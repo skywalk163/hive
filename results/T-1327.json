@@ -1,0 +1,62 @@
+{
+  "task": "T-1327",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1327",
+  "base": "main",
+  "head": "c2184bdc9c6cb4bf957ad268b64fc91fdaa4572b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T10:51:39+08:00",
+  "finished_at": "2026-12-26T11:30:32+08:00",
+  "duration_s": 2333.3,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-upgrade/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade\t0.733s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-upgrade/internal/upgrade\t23.834s"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_upgrade_backup.py",
+      "code": 0,
+      "tail": [
+        ".................                                                        [100%]",
+        "17 passed in 3.53s"
+      ]
+    }
+  ],
+  "summary": "# T-1327 完成摘要：MinIO 远端归档后端（SigV4 PutObject + 校验）\n\n- 环境：本机 macOS（doubao-mac），Go 1.25.14，Python 3.12.9 / pytest 8.3.5；未触碰 0.88、未写生产数据。\n- 实现（仅 Go 标准库，零新依赖）：\n  - model.go：ArchiveTarget 增 region/key_prefix/credentials_file 与 wired/remote/offline；BackupResult 增 remote_archive 记录（不含凭据）。\n  - detect.go：storage.archive 解析新字段；minio 且 endpoint/bucket 有效、未离线 → wired+remote，不再 BLOCKED；离线/配置非法/未知后端保持原 BLOCKED。\n  - backup.go：备份后 SigV4（AWS4-HMAC-SHA256，path-style，签名头 host;x-amz-content-sha256;x-amz-date）上传 tar.gz（排除 manifest/自身/.archive-*）+ manifest + .sha256，每对象 PUT 后 HEAD(Content-Length)+GET(流式 sha256) 校验；回填 entries/remote_archive/note 并重写本地上传 manifest；VerifyBackupResult 校验 remote_archive 完整性。\n  - 凭据：env LIMS_ARCHIVE_ACCESS_KEY/SECRET_KEY（成对）优先，否则 credentials_file 或 LIMS_ARCHIVE_CREDENTIALS_FILE 的 0600 文件；权限过宽/缺凭据/超时/非 2xx/校验不一致均使 Backup 报错失败，不泄漏密钥、不以本地 tar 冒充。\n  - 开关：LIMS_ARCHIVE_OFFLINE/LIGHTMEM_ARCHIVE_OFFLINE 显式离线保持 BLOCKED；无 minio 配置/local 行为不变。\n- 测试：go test ./cmd/lightmem-upgrade/... -count=1 全 ok（cmd 1.05s、internal/upgrade 22.9s）；python -m pytest -q tests/test_lightmem_upgrade_backup.py → 17 passed。新增 httptest 伪 S3（校验 Authorization 形态/签名头/PUT payload sha）覆盖成功 9 步请求序列、403/500/超时/缺凭据/0600 凭据文件/离线/未知后端、GET 内容损坏 sha mismatch、VerifyBackupResult 负向；既有 blocked 断言按新语义改写并保留反证。\n- 文档：docs/plans/lightmem-safe-upgrade-results.md 追加「§7 MinIO 归档解除（T-1327）」，历史 §4/§5 原文未改。\n- 边界（如实）：0.88 真连 MinIO 未跑（凭据未知、不改 0.88），SigV4 仅由 httptest 伪 S3 按规范形态校验，真机端到端验收待后续。\n- 已知限制：plan.go/preflight.go 不在允许路径，plan warnings 旧「blocked ... not implemented」文案未改；实际以 target.archive(wired/remote/offline) 与 backup.remote_archive 为准。",
+  "error": "",
+  "declared_paths": [
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup_pg.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup_sqlite.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/detect.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/model.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/detect_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/preflight_test.go",
+    "kernel/cmd/lightmem-upgrade/cli_test.go",
+    "tests/test_lightmem_upgrade_backup.py",
+    "docs/plans/lightmem-safe-upgrade-results.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/plans/lightmem-safe-upgrade-results.md",
+    "kernel/cmd/lightmem-upgrade/cli_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/backup_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/detect.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/detect_test.go",
+    "kernel/cmd/lightmem-upgrade/internal/upgrade/model.go",
+    "tests/test_lightmem_upgrade_backup.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "04d0be6d9b4d46908d262bf76780c3b8"
+}
