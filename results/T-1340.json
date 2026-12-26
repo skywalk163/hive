@@ -1,0 +1,47 @@
+{
+  "task": "T-1340",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1340",
+  "base": "main",
+  "head": "988a58e08b15d9c90c80ae285ee3ae94eea733b5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T16:20:47+08:00",
+  "finished_at": "2026-12-26T16:39:38+08:00",
+  "duration_s": 1131.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_dict_helpers_and_stream_alias.py tests/unit/test_native_totalentry_dict_values_import.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..........                                                               [100%]",
+        "10 passed in 217.56s (0:03:37)"
+      ]
+    }
+  ],
+  "summary": "# T-1340 收口总结：原生字典列表包装与流块组装器字段回写（T-1320 上游）\n\n## 修改\n1. `stdlib/内置核心字典.light`\n   - `字典键列表` / `字典值列表` / `字典项列表` 去掉 `list(映射.keys()/values()/items())`，统一改为 `遍历 键 之 映射` 追加到 `[]`；值取 `映射[键]`，项追加 `[键, 映射[键]]`。\n   - 原生腿 `list(x)` 会构造单元素嵌套列表，且 `表.values()` 返回空；改后空表/中文键/嵌套值/项二元形状与 Python 腿逐字节一致。\n2. `src/流.light`\n   - `块组装器` 不再用局部别名 `设 残块表 为 己.残块表` 写字段；`确保` 在局部新表写入后 `设 己.残块表 为 新表` 整表回写。\n   - 新增 `写回(索引, 残块)`：每次 `送入` 修改残块后整表赋回字段（原生字段字典读取是副本，直接改返回值/局部别名不会回写）。\n   - `文本` / `推理` / `参数增量` 拼接先用 `转字符串(...)` 物化：原生腿从字典取出的字符串视图直接相加会退化为数值 `0`（探针：`d[\"k\"]=\"A\"; e[\"t\"]=\"B\"; 设 x 为 d[\"k\"]+e[\"t\"]` 得 0；`转字符串(左)+转字符串(右)` 得 AB）。\n3. 测试\n   - 新增 `tests/unit/test_native_dict_helpers_and_stream_alias.py`：静态结构+LF、Python 腿、原生编译运行综合探针、Python 字典删除回归。\n   - 更新 `tests/unit/test_native_totalentry_dict_values_import.py`：旧的 `\"values()\" in 实现` 字面量断言改为纯光明遍历断言；原生探针由只验 rc 加强为断言 `LEN=2`、`SUM=3`。\n   - 历史契约说明：测试 docstring 记录的 2026-12-19 原生 `[null]` 是 `list()/values()` 缺口；本次已消除，旧测试断言同步更新。\n\n## 原生探针结果（T-1340 worktree）\n```\nEMPTY=[0, 0, 0]\nKEYS=[\"甲\", \"b\", \"嵌套\"]\nVALUES=[1, 2, {\"x\": 3}]\nITEMS=[[\"甲\", 1], [\"b\", 2], [\"嵌套\", {\"x\": 3}]]\nITEM_SHAPE=[2, \"甲\", 1]\nGET=5\nBLOCKS=[{\"type\": \"text\", \"text\": \"你好世界\"}, {\"type\": \"reasoning\", \"text\": \"想\"}, {\"type\": \"tool-call\", \"id\": \"call1\", \"name\": \"echo\", \"arguments\": \"{\\\"a\\\":1}\"}, {\"type\": \"text\", \"text\": \"整块覆盖\"}]\n```\n与 Python 腿 `运行.py` 输出一致。\n\n## 验证\n- `python -m pytest -q tests/unit/test_native_dict_helpers_and_stream_alias.py tests/unit/test_native_totalentry_dict_values_import.py`：**10 passed in 222.47s**。\n- `python -m pytest -q tests/unit/test_实时流.py tests/test_T0843_思考不重发.py`：**11 passed in 59.10s**。\n- 修改文件均 LF。\n\n## 边界与遗留\n- 未改 light 仓；未改 `src/web服务器.light`/`src/客户端.light`/`stdlib/HTTP.light`。\n- 发现既有行为（未改、非本卡路径）：原生腿 `字典删除` 的 `映射.pop(键)` 对形参副本不生效（探针删除后键仍在）；`字典设置/获取/包含键` 正常。Python 腿删除回归通过。后续若要在原生用 `字典删除`，需另卡评估（可能属 light runtime 方法接收者拷贝语义）。\n- 原生探针证明两处 T-1320 阻塞已消除：`字典键列表` 返回扁平键表，`块组装器` 可产出完整文本/推理/工具调用块；可解除 T-1320 blocked 并继续。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/内置核心字典.light",
+    "src/流.light",
+    "tests/unit/test_native_dict_helpers_and_stream_alias.py",
+    "tests/unit/test_native_totalentry_dict_values_import.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/流.light",
+    "stdlib/内置核心字典.light",
+    "tests/unit/test_native_dict_helpers_and_stream_alias.py",
+    "tests/unit/test_native_totalentry_dict_values_import.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "55307b2df8a84344b48a91af09bb4d74",
+  "fence": 1
+}
