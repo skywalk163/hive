@@ -1,0 +1,42 @@
+{
+  "task": "T-1328",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1328",
+  "base": "main",
+  "head": "a62a768037a0fbf38efa15fcc53dfe444f0734a4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T10:51:47+08:00",
+  "finished_at": "2026-12-26T11:47:07+08:00",
+  "duration_s": 3320.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_leg_regression_suite.py",
+      "code": 0,
+      "tail": [
+        "2.42s call     tests/unit/test_native_leg_regression_suite.py::test_t1113_is_negative_zero",
+        "2.36s call     tests/unit/test_native_leg_regression_suite.py::test_t1035_readline_eof_loop_terminates",
+        "2.34s call     tests/unit/test_native_leg_regression_suite.py::test_t1108_continue_catch_sibling_and_path_exists",
+        "2.28s call     tests/unit/test_native_leg_regression_suite.py::test_t1057_builtin_slice_to_end",
+        "26 passed in 75.21s (0:01:15)"
+      ]
+    }
+  ],
+  "summary": "- 完成 light 仓原生腿统一回归集 T-1328：新增 `tests/unit/test_native_leg_regression_suite.py` 与 `docs/原生腿回归集.md`（仅这两处允许路径）。\n- 盘点近一周 24 个编译器/运行时/内建修复卡（T-1035/1036/1055/1056/1057/1064/1072/1082/1093/1102/1105/1108/1113/1118/1121/1122/1123/1126/1129/1242/1243/1279 + T-1034、dd41bf73、T-1319），拆到缺陷条目 30+。\n- 回归集共 26 个 pytest 用例、26 次原生编译（复用 `_t6a_native_helper.py --compile-only`，真编译+真运行，缺 clang 走 `require_clang()` skip）：逐条最小复现断言输出/退出码/短超时不挂起。\n- 本机验证：`PATH=/Users/skywalk/py312/bin:/Users/skywalk/.local/bin:$PATH python -m pytest -q tests/unit/test_native_leg_regression_suite.py` → `26 passed in 70.57s`（macOS Apple clang 14.0.0）；`git diff --check` 通过；未改编译器实现、未删既有测试。\n- 覆盖修复编号：T-1034/1035/1036/1054(经T-1056)/1055/1056/1057/1064(POSIX共享语义)/1072/1082/1093/1102/1105/1108/1113/1115(经T-1242)/1118/1121/1122/1123/1126/1129/1242/1243/1279 + dd41bf73。\n- 仍缺用例已如实写入文档「缺口」：Windows 专属路径 T-1064 Windows 部分、T-1114/T-1109、T-1121 盘符分支、T-1108 UTF-16 路径、T-1082 MSVC `S_IFDIR` 补丁、T-1138 Windows 专属测试；T-1319 提交 180ca39a 未合入当前基线 main 961dda67，待合入后补。\n- 反证依据与 CI 运行方式（单文件独立入口、缺 clang skip 规则、维护红线）已写入 `docs/原生腿回归集.md` 第 1/3/4/5 节。",
+  "error": "",
+  "declared_paths": [
+    "tests/unit/test_native_leg_regression_suite.py",
+    "docs/原生腿回归集.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/原生腿回归集.md",
+    "tests/unit/test_native_leg_regression_suite.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e88bcff0aa3c4e0ca131381396d0fbce"
+}
