@@ -1,0 +1,47 @@
+{
+  "task": "T-1321",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1321",
+  "base": "main",
+  "head": "52b59612f5c830327932283d357d29e54bbd0102",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T11:31:23+08:00",
+  "finished_at": "2026-12-26T11:58:29+08:00",
+  "duration_s": 1626.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_async_task_schedule.py",
+      "code": 0,
+      "tail": [
+        "11.34s call     tests/unit/test_native_async_task_schedule.py::test_4_子任务异常可观测不静默吞",
+        "10.50s call     tests/unit/test_native_async_task_schedule.py::test_3_任务done完成前后正确",
+        "",
+        "(10 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "5 passed in 69.82s (0:01:09)"
+      ]
+    }
+  ],
+  "summary": "T-1321: 事件循环定时器唤醒后立即回就绪队列；创建任务句柄 done()/exception()/result()；任务终结释放重帧保留句柄壳防 UAF；新增 5 例双腿测试",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_async_task_schedule.py",
+    "docs/原生腿能力边界.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/原生腿能力边界.md",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_async_task_schedule.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "38e9438972774a7abcbbf40aec7c8355",
+  "fence": 1
+}
