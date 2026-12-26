@@ -1,0 +1,46 @@
+{
+  "task": "T-1319",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1319",
+  "base": "main",
+  "head": "180ca39a2f1de63120ae610f317439087a5cc996",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T11:25:20+08:00",
+  "finished_at": "2026-12-26T11:25:20+08:00",
+  "duration_s": 0.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_clone_object_graph.py",
+      "code": 0,
+      "tail": [
+        "0.06s setup    tests/unit/test_native_clone_object_graph.py::test_native_big_object_graph_clone_with_closures",
+        "0.01s setup    tests/unit/test_native_clone_object_graph.py::test_native_deep_nested_clone_bounded",
+        "",
+        "(4 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "3 passed in 64.14s (0:01:04)"
+      ]
+    }
+  ],
+  "summary": "T-1319: dv_clone/闭包env深拷贝收敛：闭包句柄按实例去重+动态扩容；序列化单趟+环检测/深度预算；解析所有权移交+深度上界；dv_clone/deep_clone环检测+DAG备忘；dv_free深度上界；新增3例回归(1500闭包0.162s)",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_clone_object_graph.py",
+    "docs/原生腿能力边界.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/原生腿能力边界.md",
+    "src/llvm/runtime_typed.c",
+    "tests/unit/test_native_clone_object_graph.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing",
+  "store_write_error": "T-1319 store 写入失败，已落本地队列 G:\\dswork\\duan-light-merge\\hive\\.hive\\store-queue\\T-1319.json（`hive store sync --task T-1319` 可补写）：T-1319 结果写入 leader store 失败（已尝试 4 次）：store result 失败（集群不可用/无主，HTTP None）"
+}
