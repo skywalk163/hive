@@ -1,0 +1,57 @@
+{
+  "task": "T-1343",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1343",
+  "base": "main",
+  "head": "fb113c233ee9c29bcfebc8ed46255fe27a4dbd99",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-26T22:14:26+08:00",
+  "finished_at": "2026-12-26T22:37:53+08:00",
+  "duration_s": 1407.7,
+  "verify": [
+    {
+      "cmd": "cd kernel && go test -count=1 -run \"Readyz|Probe\" .",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel\t9.311s"
+      ]
+    },
+    {
+      "cmd": "cd kernel && go test ./cmd/lightmem-gateway/... -count=1",
+      "code": 0,
+      "tail": [
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway\t0.312s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/check\t0.116s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/compat\t0.011s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/config\t0.098s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/control\t8.095s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/proxy\t0.498s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/state\t2.013s",
+        "ok  \tgithub.com/lightmem/kernel/cmd/lightmem-gateway/internal/switchover\t0.057s"
+      ]
+    }
+  ],
+  "summary": "- 根因（T-1325 真机 soak 48/120 次切换失败，全为 old_readyz）：`sqliteBackend` 用 `MaxOpenConns(1)` + 全局 `b.mu` 串行所有 DB 访问；业务 `Query`（`loadAll` 全表 JSON 反序列化，行数越多越慢）与 `Upsert`（`synchronous=full` 落盘提交）长时间持锁。修复前 `/readyz` 探针的 `Ping` 与 `readProbe` 也要抢 `b.mu` / 那一条连接，且 `b.mu.Lock()` 不感知 ctx 取消，高负载下等待超过 2s 预算 → 503 / precheck 超时。\n- 修复（`kernel/backend_sqlite.go`）：文件型 sqlite 库新增 `/readyz` 探针专用只读连接 `probeDB`（`sqliteReadOnlyDSN`：`file:` URI + `mode=ro` + `query_only(1)` + `busy_timeout`，WAL 下与业务写并发）。`Ping` 改为在 `probeDB` 上执行轻量 `SELECT 1`，不持 `b.mu`、不占业务单连接；`readProbe` 对 sqlite 走 `probeReadiness`（`probeDB` 上 `SELECT 1 FROM memories LIMIT 1`，空表 `ErrNoRows` 合法）；`probeDB` 启动时即校验可读，打不开则回落旧共享锁路径并留痕、不阻断启动。`Close` 置 `closed` 原子标记并关闭 `probeDB`（幂等），关闭后探针一律报错 fail-closed；`:memory:`/`file:` 前缀 DSN 保持旧路径语义不变。\n- 修复（`kernel/health_probe.go`）：`readProbe` 的 sqlite 分支改调 `b.probeReadiness(ctx)`；pg/其他后端语义不变；`probeMemoriesQuery` 抽为公共轻量读探针 SQL。未改 `check.go`/`validator.go`：根因在 kernel 侧，2s 预算内单次探测在探针不再抢锁后已足够；不引入未测的重试语义，避免掩盖真实退化。\n- 新增 `kernel/health_probe_load_test.go`：`TestReadyzProbe_HighLoadSQLiteStaysReady`（真实文件型 `sqliteBackend` WAL+synchronous=full+busy_timeout=5000，预置 20000 行，12 个 worker 按 soak 同比例 5/8 Query + 3/8 Upsert 持续 5s；并发以 2s 预算跑 `ReadinessProbe.Check` 与 HTTP `/readyz`）与 `TestReadyzProbe_FileDBMissingTableOrClosedStill503`（文件型 DB 缺表 / Close 后仍 503，不谎报）。\n- 反证 / 修复前复现（同一负载测试、Windows 本地 `go test -run TestReadyzProbe_HighLoadSQLiteStaysReady`）：5s 压测内探针仅完成 1 次且阻塞 **8.83s**（>2s 预算，failed=1），`/readyz` HTTP **4/84** 非 200，测试红（probe 采样 1 条）。\n- 修复后：Windows 本地 443 次探针全过、max 3.9ms、avg 140µs，HTTP /readyz 218/218 全 200；0.88（FreeBSD fb98，POSIX，官方 verify 机）462 次探针全过、max 4.0ms、avg 199µs，HTTP 232/232 全 200。\n- 验证（0.88 隔离克隆 `/tmp/lims-t1343-verify` = main `83b8857` + 本卡 patch，`PATH=/usr/local/bin:/usr/bin:/bin GOMODCACHE=/home/workbuddy/go/pkg/mod GOPROXY=off HOME=/home/workbuddy`）：`cd kernel && go test -count=1 -run \"Readyz|Probe\" .` → **PASS**（9.3s，13 条 Readyz/Probe 用例全绿）；`cd kernel && go test ./cmd/lightmem-gateway/... -count=1` → **PASS**（gateway/check/compat/config/control/proxy/state/switchover 8 包全 ok）；附加 `go test . -count=1` → **ok kernel 85.7s**（根包全量回归）。Windows 本机无法编译 gateway 的 unix-only `syscall.Flock`（预置问题），故按 hive 人工 submit 口径提交 0.88 目标机实测证据。\n- 改动仅限卡面允许路径：`kernel/backend_sqlite.go`、`kernel/health_probe.go`、新增 `kernel/health_probe_load_test.go`；`gofmt` 干净、`go vet .` 无输出。\n- 后续：T-1344 修 soak 判据与 prod_probe 过滤口径后，T-1345 在 0.88 重跑 60 分钟长跑复验。",
+  "error": "",
+  "declared_paths": [
+    "kernel/health_probe.go",
+    "kernel/health_probe_test.go",
+    "kernel/health_probe_load_test.go",
+    "kernel/backend_sqlite.go",
+    "kernel/cmd/lightmem-gateway/internal/check/check.go",
+    "kernel/cmd/lightmem-gateway/internal/switchover/validator.go"
+  ],
+  "skills": [],
+  "changed_files": [
+    "kernel/backend_sqlite.go",
+    "kernel/health_probe.go",
+    "kernel/health_probe_load_test.go"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b0a949144b41422da1622a2b36af3d68"
+}
