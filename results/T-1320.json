@@ -1,0 +1,55 @@
+{
+  "task": "T-1320",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1320",
+  "base": "main",
+  "head": "f10ae475ae2a3a36b52ddfb8e12956946404566b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-27T08:33:36+08:00",
+  "finished_at": "2026-12-27T11:56:19+08:00",
+  "duration_s": 12163.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_real_model_dialog.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..                                                                       [100%]",
+        "2 passed in 97.00s (0:01:36)"
+      ]
+    }
+  ],
+  "summary": "T-1320 已完成：Windows x64 原生独立产物不带 `HARNESS_WEB_MOCK` 时，`POST /v1/chat/completions` 走 `取预设注册表` → `组装注册表` 完整预设/工具闭包并由 OpenAI 兼容适配层完成非流式/流式对话；`HARNESS_WEB_MOCK=1` 轻量路径保留兼容。\n实现要点：`src/web服务器.light` 新增原生无锁 `原生流队列`、原生腿同步跑一轮并合成标准 SSE（delta/finish_reason/usage/[DONE]）、请求入口按进程环境重读端点/密钥/模型并新建当轮客户端、模块全局槽移出 `尝试` 块；`src/工具面装配.light`/`src/预设挂载过滤.light`/`src/上下文.light` 移除 `内置核心字典` 导入，保证 `字典获取` 等走内建全局函数。\n修改文件（均在允许 paths 内）：`src/web服务器.light`、`src/工具面装配.light`、`src/预设挂载过滤.light`、`src/上下文.light`、新增 `tests/unit/test_native_real_model_dialog.py`、`docs/native_build_windows.md`、`docs/native_build_linux.md`、`docs/native_build_macos.md`。\n构建平台/命令：Windows x64，`$env:LIGHT_MERGE='G:\\dswork\\duan-light-merge\\light-merge'; python scripts\\build_native_release.py --build --platform windows-x64 --out-dir G:\\t\\t1320_fix14_build --json`，耗时 365.01s。\n产物证据：`G:\\t\\t1320_fix14_build\\lightharness-windows-x64.exe`，37,486,080 bytes，sha256 `b5b0a3749a793284d804dd1672d0d3c189b0b6264c8df3f39443265ee55ac2ff`，基线 lightharness main `28373c8`、light `b98c2cb`。\n验收命令（默认真编译链路）：`$env:TMP='G:\\t'; $env:TEMP='G:\\t'; python -m pytest -q tests/unit/test_native_real_model_dialog.py` → `2 passed in 797.37s`（含冷缓存真编译，归档 `G:\\t\\pytest_t1320_default.out`）；指定 fix14 `LIGHTHARNESS_NATIVE_BUILD_DIR='G:\\t\\t1320_fix14_build'` 复跑 → `2 passed in 70.17s`（归档 `G:\\t\\pytest_t1320.out`）。\n现有 doc/signoff 回归：`test_native_platform_windows.py::test_windows_build_doc_records_evidence_and_blockers` + `test_native_release_signoff.py` → `5 passed in 15.31s`。\n真实模式 probe（本地 stub，非外网）：非流式 HTTP 200，`{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"STUB-REAL-OK\"}}],\"usage\":{\"total_tokens\":>0}}`；流式 HTTP 200 `text/event-stream`，含 delta `STUB-REAL-OK`、`finish_reason:\"stop\"`、统计帧、`data: [DONE]`；中文请求与 `standard`/`minimal`/空 preset 均 HTTP 200。\nstub 命中证据：HITS 命中 `POST /v1/chat/completions`、model=`stub-model`、`stream:true`、tools 非空（standard 14 个工具）；`/api/health` 字段齐全且 `real_llm_api:\"pending\"`、`stub_mode:\"zero\"`；`sessions/` jsonl 落 user+assistant 中文内容与 `STUB-REAL-OK`，响应/会话/日志无测试密钥。\nmock 回归 probe（fix14，`HARNESS_WEB_MOCK=1`）：非流式 `NATIVE-MOCK-REPLY` HTTP 200，流式 SSE HTTP 200 含 DONE，未破坏 T-1275/既有 mock 路径。\n未测/遗留风险：未接真实外部 LLM key（`real_llm_api` 如实保持 pending，三平台文档已声明）；Linux/macOS 原生产物待各自实机复跑（文档已注明）；stub 请求 tools 的 `function.name` 为 null 且 system content 为空属允许路径外上游读取问题；`_index.json` 同一秒级自动 id 偶有重复条目但指向同一 jsonl 且消息数正确；预设注册表未做原生缓存（每请求组装，standard 约 12~17s，minimal 约 1s）。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "src/工具面装配.light",
+    "src/预设挂载过滤.light",
+    "src/上下文.light",
+    "tests/unit/test_native_real_model_dialog.py",
+    "docs/native_build_windows.md",
+    "docs/native_build_linux.md",
+    "docs/native_build_macos.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_build_linux.md",
+    "docs/native_build_macos.md",
+    "docs/native_build_windows.md",
+    "src/web服务器.light",
+    "src/上下文.light",
+    "src/工具面装配.light",
+    "src/预设挂载过滤.light",
+    "tests/unit/test_native_real_model_dialog.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ab3cd6c15f874cc8b56e38b07ec64671",
+  "store_write_error": "T-1320 store 写入失败，已落本地队列 G:\\dswork\\duan-light-merge\\hive\\.hive\\store-queue\\T-1320.json（`hive store sync --task T-1320` 可补写）：T-1320 结果写入 leader store 失败（已尝试 4 次）：store result 失败（集群不可用/无主，HTTP None）"
+}
