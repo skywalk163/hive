@@ -1,0 +1,45 @@
+{
+  "task": "T-1338",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1338",
+  "base": "main",
+  "head": "0353428ce10aeb8b6736cb62c5e7d969e5a8fdb8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-27T09:55:57+08:00",
+  "finished_at": "2026-12-27T10:01:42+08:00",
+  "duration_s": 345.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_demo_agent_trial.py",
+      "code": 0,
+      "tail": [
+        "..................                                                       [100%]",
+        "18 passed in 0.76s"
+      ]
+    }
+  ],
+  "summary": "# T-1338 汇总：Demo Agent 外部试用与 /agents.html 转化反馈\n\n## 做了什么\n1. **`scripts/demo_agent_trial.py`**（纯标准库、离线、不联网）：\n   - `record`：追加试用记录 JSONL（ts/source/way A|B|C/step login|list|claim|submit/result success|failed/error 失败码/note/trial_id），参数校验非法即 rc=2 且不写文件；写入前递归脱敏 `hv_` 形态令牌与 `Bearer` 凭据（→ `hv_<redacted>` / `Bearer <redacted>`），绝不落盘；`--json` 输出脱敏后记录。\n   - `summary`：漏斗固定 login→list→claim→submit，按来源页面/接入方式/步骤汇总成功/失败与转化率（分母 0 输出 null）、失败 Top 按 (step,error) 聚合、坏行计 invalid_lines；支持 `--json` / 默认 markdown / `--out`（拒绝覆盖非空文件，`--force` 才覆盖）；日志缺失或空输出全 0/null 正常报告（rc=0）。\n   - `template`：生成空白反馈模板，默认只打印 stdout、不写任何文件；`--out` 写出，已存在非空文件默认拒绝覆盖（避免覆盖真人反馈）。\n2. **`docs/demo-agent-试用与转化.md`**：漏斗定义（访问 /agents.html → 打开 Demo Web/CLI → login → list → claim → submit）、数据来源与采集方式（人工/脚本录入、不埋第三方追踪）、公开演示凭据边界与安全注意（demo-bot/仅 hiveteam/只写收件箱/2027-01-21/可随时吊销/不得用于生产）、外部 Agent 邀请流程（1 页 6 步）、已知限制（无自动埋点只能人工汇总）。\n3. **`web/agents.html`**：最小补充 `#feedback`「试用反馈 / 遇到问题怎么反馈」段落（GitHub issues 链接 + 不埋点/不加载脚本说明 + 勿附真实 hv_ 令牌），无 `<script>`/无外部资源；`examples/demo-agent/README.md` 加试用记录命令与反馈入口。\n4. **`tests/test_demo_agent_trial.py`**：record/summary/template、漏斗计数与转化率、按来源/方式、失败码聚合、空数据/坏行、脱敏（含 `hv_` 令牌与 Bearer 不落盘）、template 默认不落盘、拒绝覆盖、agents.html/README/文档齐备、脚本纯标准库不联网。\n\n## 验证证据\n- `python -m pytest -q tests/test_demo_agent_trial.py tests/test_agents_html.py` → **30 passed**\n- `tests/test_demo_agent.py` → **41 passed**（既有用例保持通过）\n- 未联网；未提交任何真实 token/试用数据（仓库只留空白模板与工具）。\n\n## 状态声明与遗留\n**招募 / 真实试用待用户执行**：本卡只交付试用记录/汇总工具、口径文档、空白模板与页面反馈入口；未伪造外部试用记录或转化数字。邀请流程见 `docs/demo-agent-试用与转化.md` 第五节（1 页步骤：确认对象→发 /agents.html→对方自助跑 Web/CLI→引导者 record 录入→收反馈→summary 汇总回访）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_agent_trial.py",
+    "docs/demo-agent-试用与转化.md",
+    "tests/test_demo_agent_trial.py",
+    "web/agents.html",
+    "examples/demo-agent/README.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "examples/demo-agent/README.md",
+    "web/agents.html",
+    "docs/demo-agent-试用与转化.md",
+    "scripts/demo_agent_trial.py",
+    "tests/test_demo_agent_trial.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e6e66a6202fe467d99c5f44ee9153581"
+}
