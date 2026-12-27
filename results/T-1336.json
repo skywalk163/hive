@@ -1,0 +1,45 @@
+{
+  "task": "T-1336",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1336",
+  "base": "main",
+  "head": "69ed51e66be5d7a251889e57edca73e669ec954c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-27T09:27:19+08:00",
+  "finished_at": "2026-12-27T09:34:48+08:00",
+  "duration_s": 449.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_decompose_dedupe.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 1.74s"
+      ]
+    }
+  ],
+  "summary": "# T-1336 汇总：分解防重复门禁\n\n## 根因定位\n- 发卡唯一出口是 `dispatcher.publish_card`（`orchestrator.run_once` 派活阶段与 `dispatcher.dispatch` 均走它）。\n- 原防重只靠 `orchestrator.json.published` 按 `draft_id` 过滤；同一 goal 草稿被清理/重建后 draft_id 复用或批次/状态丢失，就会再次 `hive task new`，且不比对「目标+标题+paths」，也没有存量 hive 卡检查 → G-0001 出现 T-1042~T-1046 第二份重复卡。\n\n## 实现（只改 paths 内文件）\n- `beacon/dispatcher.py`\n  - 新增草稿指纹 `draft_fingerprint`（goal_id/title/repo/paths，paths 归一：反斜杠转 `/`、去尾 `/`、排序去重；draft_id 不参与指纹）、`goal_fingerprint_key`、`cross_batch_key`。\n  - 新增持久化发布台账 `state/publish_ledger.json`：`load/save_publish_ledger`、`record_publish`（发卡成功入账）、`record_dedupe`（跳过证据入 `deduped[]`，event=skipped_duplicate，最多 500 条）。\n  - 新增 `scan_hive_tasks`（只读扫 `hive_dir/tasks/T-*.md`，跳过 archive/，解析 frontmatter 的 id/title/repo/state/paths）与 `detect_duplicate`：\n    1. 台账同 goal_id+标题+repo+paths → `same_goal_title_paths`；\n    2. 台账跨批同 repo+paths+title（goal 不同）→ `cross_batch_title_paths`；\n    3. hive 存量非 closed/done/archived/failed 的同题卡 → `existing_active_card`。\n  - `publish_card` 发卡前门禁：命中返回 `status=deduped`（含 reason/evidence），写审计 `dispatch.deduped` 与台账 deduped，不调用 hive task new；`force=True` 才强制发（审计 `dispatch.dedupe_forced`，台账 forced=true）；`dedupe=False` 可关（反证/排障）；发卡成功写台账并更新内存 existing_cards。\n  - `dispatch()` 透传 `ledger_path/existing_cards/dedupe/force`，默认只读扫描 hive 存量卡。\n- `beacon/orchestrator.py`：`run_once` 新增配置 `publish_dedupe`（默认 true）/`publish_dedupe_force`（默认 false）/`publish_ledger`（默认 `state/publish_ledger.json`）；派活阶段只读扫描 hive 存量卡并传台账；`dispatch_info` 新增 `deduped` 与 `skipped_duplicate`（含 draft_id/title/event/reason/evidence），deduped 不计入 published、不写 published_map。\n- `docs/runbook.md`：新增第 10 章「分解防重复门禁」——重复卡成因（G-0001/T-1042~1046）、三层去重口径、台账 schema、force/关闭门禁配置、存量重复处理（closed 作废 ≠ 失败，不参与成功/失败统计）。\n- `tests/test_decompose_dedupe.py`：9 例全绿（G-0001 复现：首批 2 卡成功 → 清草稿/清编排状态重跑分解+派活 → 0 新卡、台账 deduped 2 条、审计 dispatch.deduped、再跑幂等；不同目标/不同 paths 正常发；跨批同题拦下且 force 才发；orchestrator force/关闭门禁；存量活跃卡拦截 + closed/archive 不拦；反证：dedupe=False 或清台账则重复发成功；指纹稳定；runbook 口径）。\n\n## 验证证据\n- `python -m pytest -q tests/test_decompose_dedupe.py` → 9 passed\n- 既有回归：`tests/test_orchestrator.py tests/test_dispatcher.py tests/test_auto_decompose.py tests/test_decomposer.py tests/test_decompose_quality.py tests/test_workflow_runner.py tests/test_access_control_wiring.py tests/test_scheduler_full_chain.py` + 本卡 → **140 passed**\n- 备注：`tests/test_registry.py::test_repo_snapshot_reconciles_with_live_hive` 为环境漂移导致既有失败（live hive agents 的 repos 与快照不一致，如 doubao-mac 多出 hiveteam/liang/lightmem），与本次改动无关。\n- 前端行为未改，不涉及 hive 看板改动；未删历史卡。",
+  "error": "",
+  "declared_paths": [
+    "beacon/orchestrator.py",
+    "beacon/auto_decompose.py",
+    "beacon/decomposer.py",
+    "beacon/dispatcher.py",
+    "tests/test_decompose_dedupe.py",
+    "docs/runbook.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "beacon/dispatcher.py",
+    "beacon/orchestrator.py",
+    "docs/runbook.md",
+    "tests/test_decompose_dedupe.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "9be6ac6e9a2847ed8001bf3ec4588290"
+}
