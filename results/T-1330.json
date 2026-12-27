@@ -1,0 +1,46 @@
+{
+  "task": "T-1330",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1330",
+  "base": "main",
+  "head": "490194802fe943229b0386fc37d6f68b12781007",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-27T08:41:50+08:00",
+  "finished_at": "2026-12-27T10:49:21+08:00",
+  "duration_s": 7651.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_builtin_manifest_gate.py",
+      "code": 0,
+      "tail": [
+        "...................                                                      [100%]",
+        "19 passed in 11.47s"
+      ]
+    }
+  ],
+  "summary": "# T-1330 提交说明：原生腿内建清单门禁（lightharness 侧）\n\n## 做了什么\n\n1. **`tools/native_builtin_manifest.py`**（新，纯标准库）：\n   - `--refresh --light <light仓路径>`：读 light `docs/原生腿能力清单.json` +\n     `src/llvm/codegen_typed.py`（派发表 ↔ 能力清单 `builtin_functions` 严格对拍，不等拒绝刷新）+\n     `tools/内置名清单.py::floor_builtin_names()`，生成快照 `docs/原生腿内建清单.json`\n     （含 light_commit、生成日期、原生派发表、原生支持名单、偏离名单、地板内置名、运行时符号、\n     原生特例、扫描结果、统计）。无 `--light` 时沿用旧快照 light 字段仅重扫本仓。\n   - `--check`：不读 light 仓（CI 无 light）。校验快照可解析、不变量（派发表 ⊆ 支持名单；\n     偏离名单 ∩ 支持名单 = ∅；偏离 ⊆ 地板；地板 ⊆ 支持 ∪ 偏离；偏离条目 reason/fallback 非空且\n     无通配符/整类豁免；原生特例 ⊆ 偏离名单；统计与名单一致）、重扫本仓并与快照 `扫描` 段逐键比对\n     （`入口`/`可达文件`/`内建命中`/`特例命中`/`违规`/`未登记`；不一致提示重跑 `--refresh`）、\n     扫描无违规/未登记。\n   - `--json`：打印当前扫描结果。\n   - 扫描口径：根 = `src/总入口.light` + `examples/运行Web服务器.light` + stdlib 纯光明门面\n     （`stdlib/*.light` 且无同名 `.py`）；沿顶层 `从 X 导入 ...`/`导入 X` 按 `src → stdlib` 顺序\n     展开闭包（`stdlib/*.py`、`stdlib/lightpub` 作叶子不展开）；去 `#` 注释/字符串字面量、\n     本文件 段落/类/设/属性/常量/导出/导入 绑定名遮蔽、只认 call 位 `名字(`/`名字（`；\n     对照集合 = 支持名单 ∪ 偏离名单 ∪ 地板内置名。\n2. **`docs/原生腿内建清单.json`**（新，快照，refresh 生成）：light commit\n   `501f044fe7cec54b7dcc10d1e3ddbe2b59c8bfc7`（T-1329 结果分支 head），日期 2026-12-27；\n   派发表 746 / 支持 756 / 偏离 139 / 地板 353 / 运行时符号 424 / 原生特例 1（并发等待）。\n3. **`docs/原生腿内建清单.md`**（新）：口径、刷新命令、当前统计、与 T-1131 导入契约分工\n   （T-1131 管导入符号可解析，本门禁管原生可达内建面，light T-1329 管 light 侧三源对拍）、\n   本轮真实发现与处置、未覆盖边界（字符串拼名/反射/动态名称、Python 腿 .py、light 门面内部、\n   examples 其余文件、函数体内缩进导入不展开、不编译）。\n4. **`tests/unit/test_native_builtin_manifest_gate.py`**（新，19 用例）：快照可解析/不变量/偏离无\n   通配符/偏离与支持不重叠/`--check` 绿/扫描无违规无未登记/入口含两原生入口与纯光明门面/闭包越界/\n   命中内建均有名单依据/特例命中行确为 `等待 并发等待(...)`/`代理团队.light` 已走门面/文档关键小节，\n   以及合成夹具反证（见下）。\n5. **真实修复**：`src/代理团队.light` 顶部加 `从 内置核心字典 导入 字典值列表`（1 行 + 注释），\n   把 light 偏离名单（Python-only）内建 `字典值列表` 的调用改走纯光明\n   `stdlib/内置核心字典.light` 门面（遍历键 + 映射[键]，语义一致、原生可达）。\n\n## 扫描入口集合（41）\n\n- 原生入口 2：`src/总入口.light`、`examples/运行Web服务器.light`\n- stdlib 纯光明门面 39：`stdlib/*.light` 且无同名 `.py` 的全部顶层模块（含 `内置核心字典.light`、\n  `并发.light` 等）\n- 可达闭包 **183** 个 .light 文件（全部落在 `src/`、`stdlib/`、`examples/`）\n\n## 内建命中数\n\n- 命中的内建名 **172** 个（支持名单 171 + 偏离名单特例 `并发等待` 1）；调用点 7200 处\n  （支持 7197 + 特例 3）：`src/工具执行.light:886`、`stdlib/并发.light:104,111`，均为\n  `等待 并发等待(...)` 形态\n- **违规 0，未登记 0**\n\n## 快照来源 light commit\n\n`501f044fe7cec54b7dcc10d1e3ddbe2b59c8bfc7`（light `task/T-1329` head；refresh 输入为\n`git archive origin/task/T-1329` 导出树，`--light-commit` 显式传该值）。light T-1329 若合入 main\n后提交号变化，带 `--light /Users/skywalk/dswork/light` 重刷一次即可（名单不变时只变 light_commit）。\n\n## 关于 `并发等待`（如实登记，不掩盖）\n\n- light 能力清单把 `并发等待` 记在偏离名单（派发表口径的保守登记）；但实测 light 原生腿 T-0973 的\n  `_is_gather_call` 专门走 `dv_coro_gather_create`（`stdlib/并发.light` 也被\n  `test_native_event_loop_core.py` 原生真编过）。\n- 本门禁不把该名字移出偏离名单（快照忠实于 light 清单），而是在快照 `原生特例` 登记\n  `等待 并发等待(...)` 形态按形态放行，3 个命中位置写入 `特例命中` 留证；**裸调用 `并发等待(...)`\n  仍判红**（有反证用例）。\n- 建议 light 侧另开卡把 `等待 并发等待(...)` 特例正式纳入能力清单口径（支持名单或显式特例段），\n  届时重刷快照即可去掉本仓特例登记。\n\n## 反证记录（合成夹具/临时改快照，均在 tmp_path 或 monkeypatch，不污染真实文件）\n\n- 合成 `src/总入口.light` 塞 `字典值列表(映射)` → `违规` 非空、`scan_errors` 非空（红，符合预期）\n- 裸调用 `并发等待(任务表)` → 红；`等待 并发等待(任务表)` → 放行并记入 `特例命中`\n- 从支持名单去掉 `字符串长度` → 命中记入 `未登记`、`scan_errors` 报错\n- 注释/字符串里的内建名、本文件 `段落 字典值列表` 定义遮蔽 → 不算命中、不算违规\n- 快照 `扫描.可达文件` 少一项（同步改统计）→ `snapshot_scan_diff` 检出、`check` 报错含 `refresh`\n- 快照缺失 / 坏 JSON → `check` 非空；偏离名单与支持名单重叠 / 通配符条目 → 不变量报错\n- 无 `--light` 的 `refresh` 可重复（light 字段与扫描不变）且 `main([\"--check\"]) == 0`\n\n## 验证\n\n- verify：`python -m pytest -q -o addopts=--timeout=300 tests/unit/test_native_builtin_manifest_gate.py`\n  → **19 passed**（9.5s）\n- `python tools/native_builtin_manifest.py --check` → 通过（rc=0）\n- `git diff --check` → 通过\n\n## 全量 ci_test 基线（`python scripts/ci_test.py`，本机 macOS / py312，LIGHT_MERGE=/tmp/light-main\n= light origin/main b98c2cb9 导出树）\n\n- pytest 4 静态分片合计：**3937 passed，25 failed，37 skipped，2 errors，1 xfailed，1 xpassed**\n  - 分片 1/4：8 failed, 985 passed, 7 skipped, 1 xfailed（5308s）\n  - 分片 2/4：5 failed, 992 passed, 3 skipped, 1 xpassed（5705s）\n  - 分片 3/4：6 failed, 982 passed, 13 skipped（6507s）\n  - 分片 4/4：6 failed, 978 passed, 14 skipped, 2 errors（6930s）\n- 冒烟 smoke：5/5 通过；环境红判据 self-check：通过；pytest 判定：失败（存量红，见下）\n- 失败集与本仓 GitHub Actions main(b98c2cb) 已观察到的失败项高度重合，属**存量/环境红**：\n  T0425 步数上限、T0850 并发上限单一真源、T0644 提供商删除×2、T0453 压缩后续跑、\n  test_native_phase0_0a×2、test_native_event_loop_core timers、test_native_production_mount_decouple、\n  test_native_stubs_dual_track、test_native_phase0_0c、test_native_http_concurrency、\n  test_T0631、test_回归[test_会话格式冒烟.light]、test_native_batchA_residue_zero×2、\n  test_native_phase0_0b、test_native_entry_compile_probe×2 errors 等；\n  其余为 darwin 本机环境项（T0553 沙箱后端、T0548 seatbelt 探测、T0582 耗时、T0741、T0470、T0442、\n  test_回归[test_终端.light / test_r110_e2e.light]）。\n  本次改动（`代理团队.light` 加 1 行导入 + 新增 tools/snapshot/docs/test）未出现在任何失败堆栈中，\n  新增门禁 19 passed → 无新增失败。（未在 main 基线上另跑第二遍 2 小时全量；以「失败集与 main 已观察\n  失败集重合 + 失败堆栈不含本卡文件」为无新增失败的判据，如实说明。）",
+  "error": "",
+  "declared_paths": [
+    "tests/unit/test_native_builtin_manifest_gate.py",
+    "tools/native_builtin_manifest.py",
+    "docs/原生腿内建清单.json",
+    "docs/原生腿内建清单.md",
+    "src",
+    "stdlib"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/代理团队.light",
+    "docs/原生腿内建清单.json",
+    "docs/原生腿内建清单.md",
+    "tests/unit/test_native_builtin_manifest_gate.py",
+    "tools/native_builtin_manifest.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4116458c1f0146e0ad6b18e1011e969f"
+}
