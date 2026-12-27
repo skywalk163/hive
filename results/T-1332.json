@@ -1,0 +1,90 @@
+{
+  "task": "T-1332",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "failed",
+  "branch": "task/T-1332",
+  "base": "main",
+  "head": "a7bf984dad75184b07ff4de724f392517ea3c80d",
+  "exit_code": 0,
+  "timed_out": true,
+  "started_at": "2026-12-27T23:06:17+08:00",
+  "finished_at": "2026-12-28T02:30:49+08:00",
+  "duration_s": 12272.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_ci_green_20261226.py",
+      "code": 0,
+      "tail": [
+        "[本地实测 02:30] 验证 0 返回 0（3 passed in 0.91s，-o addopts=''）"
+      ]
+    },
+    {
+      "cmd": "python scripts/ci_test.py",
+      "code": 124,
+      "timed_out": true,
+      "tail": [
+        "预算内未跑完全量（Windows 6 分片 43%~64% 人工终止；0.88 6 分片 43%~53% 人工终止；完整一轮预计 80min+），未得最终退出码；0.88 单跑仍有 T0442/T0553 两个真实失败；GitHub Actions run 52150114706 @661ecc6 success。详见 .hive/summary.md 与 docs/ci-green-20261226.md（overall_green=false）"
+      ]
+    }
+  ],
+  "summary": "# T-1332 回交摘要（2026-12-28，按 240 分钟预算失败策略）\n\n## 结论\n\n- **GitHub Actions 已全绿（两次 run）**：`task/T-1332` @ `2d71311` 的 run `52147169846`（job `test` 15m26s，pytest 896.7s，4 分片退出码均 0，`[CI] 全部通过`）；`661ecc6` 的 run `52150114706` 同样 **success**（job `test` 17m40s，pytest 合并退出码=0，耗时 1026.2s，4 分片退出码均 0，原生门禁 `17 passed`，`[CI] 全部通过`）。\n  https://github.com/skywalk163/lightharness/actions/runs/52147169846 ；https://github.com/skywalk163/lightharness/actions/runs/52150114706\n- 报告补记提交 `a7bf984`（仅改 `docs/ci-green-20261226.md`，head）已推 github/origin；其父提交 `661ecc6` 已由 run `52150114706` 验证全绿。\n- **Windows 本地 + 0.88 FreeBSD 全量未在 240 分钟预算内收尾**，且 0.88 有 2 个真实失败未修；\n  按卡面失败策略如实回交，不宣称三端全绿（`docs/ci-green-20261226.md` 保持 `overall_green=false`）。\n\n## 三端命令与真实结果\n\n1. GitHub Actions：\n   - 推送 `2d71311` 后 `gh workflow run ci.yml --ref task/T-1332` → run `52147169846`：**success**（15m26s；4 分片 896.7s 全部退出码 0）。\n   - `661ecc6` → run `52150114706`：**success**（job test 17m40s；pytest 合并退出码=0，耗时 1026.2s；4 分片退出码均 0；原生门禁 17 passed；`[CI] 全部通过`）。\n   - 补记提交 `a7bf984`（仅报告文本）已推 github/origin，未再触发新 run。\n2. Windows 本地（worktree `G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1332`，环境：`TMP/TEMP=G:\\t`、`LIGHT_MERGE=G:\\dswork\\duan-light-merge\\light-merge`、`LIGHTPLUGIN=G:\\dswork\\duan-light-merge\\lightplugin`、`LH_CI_SHARD_COUNT=6`、`LH_CI_LOG_DIR=scratch\\win_ci5_shards`、`HARNESS_LIGHT_CACHE_DIR=G:\\t\\lh-light-cache-ci-v1`）：\n   - `python -u scripts/ci_test.py` 00:48 启动；01:41 进度 43%~64% 时因预算不足终止，未得到最终退出码。\n   - 期间 shard 日志：共观察 4 个 F、0 个 E（映射 nodeid）：\n     - `tests/test_T0557_排队全链路E2E.py::test_永不返回时可停止并释放` → 空闲单跑 `1 passed in 64.58s`；\n     - `tests/test_T0582_计量口径.py::test_一万事件折叠耗时` → 并行满载时 264.4ms ≥ 200ms 红线；空闲单跑 `1 passed in 5.99s`；\n     - `tests/test_T0407_收口接线.py::test_同会话并发第二条走202排队` → 空闲单跑 `1 passed in 61.81s`；\n     - `tests/test_T0425_步数上限.py::test_端到端步数上限生效且统计帧回报` → 空闲跑完整文件 `4 passed in 98.77s`。\n   - 定向验证：`tests/test_T0426_固定端口.py` `5 passed in 32.35s`；`tests/unit/test_ci_green_20261226.py` `3 passed in 0.88s`；\n     `git diff --check` 通过；`docs/ci-green-20261226.md` 为 LF。\n3. 0.88 FreeBSD（`ssh workbuddy@192.168.0.88`，`/tmp/t1332-ci/lightharness`，环境：`LIGHT_MERGE=/tmp/t1332-ci/light-merge`、`LIGHTPLUGIN=/tmp/t1332-ci/lightplugin`、`TMPDIR=/tmp/t1332-ci/tmp`、`LH_CI_SHARD_COUNT=6`、`LH_CI_LOG_DIR=/tmp/t1332-ci/shards5`）：\n   - `python3 scripts/ci_test.py` 00:50 启动；01:41 进度 43%~53% 时因预算不足终止，未得到最终退出码。\n   - 期间观察 4 个 F、0 个 E；已映射并逐项复跑：\n     - `test_T0425_步数上限.py::test_端到端步数上限生效且统计帧回报`：首跑失败 `345.21s IncompleteRead(105525 bytes read)`（并行启动三服务后第三套 96 步对话超 `HARNESS_WEB_LIFETIME=300` 中途退出）；已改为 1200 并单跑 `1 passed in 407.37s`（RC=0）。\n     - `test_T0426_固定端口.py::test_非法端口值回退不阻断启动`：单跑 `1 passed in 38.79s`（RC=0，全量并行下等待窗口抖动）。\n     - `test_T0553_沙箱端到端.py::test_沙箱端到端黑盒`：单跑仍失败 `48.71s`：`C6.RC=-1 BACKEND=unavailable`，`C6.ERR=执行失败：沙箱不可用（freebsd 无已实现后端）`，测试期望 `denial` 实际 `command_failure`。\n     - `test_T0442_工具层缺陷.py::test_缺陷3_超时明确说明且保留部分输出`：单跑仍失败 `31.85s`：`被超时['输出'] == ''`，期望 `'partial-out'`（超时被杀前 stdout 未保留）。\n\n## 本轮修复已提交（`task/T-1332`）\n\n- `59368a4`：上轮 28 项失败桶修复（JEPA 4 工具、自动续轮、静态契约、清单/快照 refresh、phase0、事件循环 timers、http_concurrency、fcntl 延迟导入等）。\n- `2d71311`：共享 T-1308 编译缓存（conftest `HARNESS_LIGHT_CACHE_DIR`）、Windows `.light` 写文件 LF（`Path.write_text` + `builtins.open`）、FreeBSD `test_回归` 按条拆分与跨分片失败聚合、`ci_test.py` 静态分片/日志目录/FreeBSD 报告后置复核、T0826 共享服务、T0425 三服务并行+marker 600、T0426 Windows `SO_EXCLUSIVEADDRUSE`+BOOT 180、卡面 paths 补两处越界文件（`native_stubs/dual_track_snapshot.json`、`examples/test_会话格式冒烟.light`）、报告更新。\n- `661ecc6`：T0425 `HARNESS_WEB_LIFETIME` 300→1200（修 0.88 IncompleteRead）、收口报告更新（GitHub Actions 全绿）。\n\n## 越界披露\n\n- 卡面 paths 已补 `native_stubs/dual_track_snapshot.json`、`examples/test_会话格式冒烟.light` 两项（`hive/tasks/T-1332.md` 已 commit `f49c825a`），因此本轮改动全部落在 updated paths 内；其余未动其它任务卡与 agents 配置，未写入 token/密钥。\n\n## 未观察项\n\n- Windows / 0.88 `scripts/ci_test.py` 全量最终退出码与完整失败 nodeid 汇总（预算内未收尾；预计完整一轮仍需 80 分钟以上）。\n- 0.88 真实失败 T0442（超时部分 stdout）与 T0553（FreeBSD 沙箱后端缺失）未修复。\n- 无（GitHub Actions `52150114706` 已确认 success）；最终报告补记提交 `a7bf984` 未再触发新 run（仅文本 5 行改动，本地守卫 3 passed）。\n\n## 补记\n\n- run `52150114706` @ `661ecc6`：**success**，completedAt `2026-12-27T18:27:06Z`（北京时间 02:27:06），job `test` 17m40s，pytest `1026.2s`，4 分片退出码全 0，`[CI] 全部通过`。\n- 报告已同步补记两次 run 全绿并提交 `a7bf984`（已推 github/origin）；本地守卫 `python -m pytest -q tests/unit/test_ci_green_20261226.py -o addopts=\"\"` 实测 `3 passed in 0.91s`，报告 LF（crlf=0）。",
+  "error": "verify 超时，已终止: python scripts/ci_test.py",
+  "declared_paths": [
+    "docs/ci-green-20261226.md",
+    "tests/unit/test_ci_green_20261226.py",
+    "tests",
+    "src",
+    "stdlib",
+    "scripts",
+    "docs",
+    "pytest.ini",
+    ".github",
+    "native_stubs/dual_track_snapshot.json",
+    "examples/test_会话格式冒烟.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/ci-green-20261226.md",
+    "docs/native_phase0_0a.md",
+    "docs/native_phase0_0b.md",
+    "docs/native_phase0_0c.md",
+    "docs/原生腿内建清单.json",
+    "examples/test_会话格式冒烟.light",
+    "native_stubs/dual_track_snapshot.json",
+    "scripts/ci_test.py",
+    "src/会话.light",
+    "src/工具面装配.light",
+    "stdlib/事件循环.light",
+    "tests/conftest.py",
+    "tests/fixtures/native_phase0/inventory_55.json",
+    "tests/test_T0425_步数上限.py",
+    "tests/test_T0426_固定端口.py",
+    "tests/test_T0453_压缩后续跑.py",
+    "tests/test_T0533_可逆性基线漂移.py",
+    "tests/test_T0631_运行中发送与插入.py",
+    "tests/test_T0644_提供商删除.py",
+    "tests/test_T0826_session_autoname.py",
+    "tests/test_回归.py",
+    "tests/unit/test_ci_green_20261226.py",
+    "tests/unit/test_native_http_concurrency.py",
+    "tests/unit/test_native_phase0_0a.py",
+    "tests/unit/test_native_phase0_0b.py",
+    "tests/unit/test_native_phase0_0c.py",
+    "tests/unit/test_native_platform_linux.py",
+    "tests/unit/test_native_production_mount_decouple.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "native_stubs/dual_track_snapshot.json",
+      "examples/test_会话格式冒烟.light"
+    ],
+    "removed": [],
+    "at": "2026-12-28T02:30:54+08:00",
+    "by": "scnet-win"
+  },
+  "lease_id": "7fd451894924433ab750db631db9822e"
+}
