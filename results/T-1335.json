@@ -1,0 +1,45 @@
+{
+  "task": "T-1335",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1335",
+  "base": "main",
+  "head": "5461c7fc94957e1b3965081f6bab37424e55548a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-27T09:18:47+08:00",
+  "finished_at": "2026-12-27T09:25:00+08:00",
+  "duration_s": 373.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_external_trial_kit.py",
+      "code": 0,
+      "tail": [
+        ".......................                                                  [100%]",
+        "23 passed in 10.95s"
+      ]
+    }
+  ],
+  "summary": "# T-1335 汇总：真人外部试测包\n\n## 交付物（全部在 paths 内）\n- `docs/external-trial/试测手册.md`：目标/非目标、环境与演示凭据边界（控制台 http://127.0.0.1:8080/login，隔离数据根，临时演示口令不落盘）、30–45 分钟 10 步（入场→登录→总览→建目标→分解/派活→审批→夜跑/影子期→合规→我的应用→反馈）、每步预期结果/观察点、停止条件与安全边界、开测前检查清单。\n- `docs/external-trial/反馈模板.md`：试测者信息、1–5 可用性评分、逐步记录表、结构化问答（卡点/信任与安全顾虑/最想要功能/是否愿意再用与推荐）、引导者观察记录、结论口径（全为待填空白）。\n- `docs/external-trial/邀请文案.md`：一句话定位 + 短/长版 + 公开链接（quye.com / ai.quye.com / github.com/skywalk163/beacon / hiveteam.quye.com）+ 邀请流程 + FAQ + 禁止写入内容清单。\n- `scripts/external_trial_check.py`：只读自检（仅 GET，不登录、不打印凭据、默认不写文件）；`--base-url`（默认 http://127.0.0.1:8080）、`--json`、`--ledger-out` 写空白台账模板（已存在非空文件拒绝覆盖）；5 项检查：入口 /、登录页 /login、控制台静态壳 /static/index.html、未登录 /api/overview 被拒(401/403)、未登录 /console 跳转 /login(302/303)；失败给可读中文原因，退出码 0/1/2。\n- `tests/test_external_trial_kit.py`：23 例（文档齐备/关键步骤/无真实 token 形态/无未发生事实；fake server 健康 200→全绿、503→失败原因含 503 与「服务未就绪」、连接拒绝→不可达、登录页 404→失败；台账模板字段齐全且 status=pending_human_trial；默认只读不落盘；--ledger-out 写入且拒绝覆盖真人反馈；脚本仅 GET、不读 env token）。\n\n## 验证证据\n- `python -m pytest -q tests/test_external_trial_kit.py` → **23 passed in 10.98s**\n- 对真实 `beacon.webui.ConsoleApp`（临时目录随机端口）跑 `check_console` → `ok=true status=reachable`：reachable 200 / login_page 200 / console_shell 200 / auth_gate_api 401 / auth_gate_console 302。\n\n## 状态声明\n**试测本身待真人执行**：本卡只交付可交给真人执行的试测包与离线自检工具；未冒充真人执行试测，未编造任何试测结果；反馈表与台账模板均为空白（status=pending_human_trial）。",
+  "error": "",
+  "declared_paths": [
+    "docs/external-trial/试测手册.md",
+    "docs/external-trial/反馈模板.md",
+    "docs/external-trial/邀请文案.md",
+    "scripts/external_trial_check.py",
+    "tests/test_external_trial_kit.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/external-trial/反馈模板.md",
+    "docs/external-trial/试测手册.md",
+    "docs/external-trial/邀请文案.md",
+    "scripts/external_trial_check.py",
+    "tests/test_external_trial_kit.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6f188c793f8c4046b423b3fcacfd58e6"
+}
