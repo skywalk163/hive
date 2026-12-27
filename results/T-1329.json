@@ -1,0 +1,59 @@
+{
+  "task": "T-1329",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1329",
+  "base": "main",
+  "head": "501f044fe7cec54b7dcc10d1e3ddbe2b59c8bfc7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-27T08:28:28+08:00",
+  "finished_at": "2026-12-27T08:41:12+08:00",
+  "duration_s": 764.6,
+  "verify": [
+    {
+      "cmd": "python scripts/gen_native_capability_json.py --check",
+      "code": 0,
+      "tail": [
+        "能力清单语义一致；另有 1 处行号快照过期（附加信息，不判红；下次重生成时自动刷新）"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_builtin_manifest_gate.py",
+      "code": 0,
+      "tail": [
+        "..............                                                           [100%]",
+        "============================= slowest 15 durations =============================",
+        "",
+        "(15 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "14 passed in 5.71s"
+      ]
+    }
+  ],
+  "summary": "# T-1329 提交说明：内建清单门禁（三源对拍 + 偏离清单）\n\n## 做了什么\n\n新增 `tests/unit/test_native_builtin_manifest_gate.py`（纯静态，不依赖 clang），把\n「原生腿派发表 / 运行时符号 / Python 腿地板内建」三个源从源码现算后对拍，并引入\n`docs/原生腿能力清单.json::builtin_deviations` 偏离清单：\n\n1. **原生腿派发表**（`src/llvm/codegen_typed.py::_gen_typed_builtin` 的 `if name in (...)`\n   元组 + TLS `('中文','英文'): 'c_func'` 别名）↔ JSON `builtin_functions` 双向对拍。\n   另算「实际分派面」（再并入 `name == '...'` 单名分支与带前缀条件的 `name in (...)`，\n   如 `if not args and name in (...)`），用于偏离清单陈旧豁免判定。\n2. **运行时符号**：codegen `'declare <ret> @sym('` 声明 vs `src/llvm/runtime_typed.c`\n   真函数定义（先剥 `//`、`/* */` 注释与字符串/字符字面量；要求 `)` 后紧跟 `{`，仅原型不算）。\n   C 库白名单显式豁免（`setjmp/_setjmp/__intrinsic_setjmpex/isspace/isalpha/toupper/\n   tolower/strlen/strcmp/malloc/free/memcpy`）。**修掉旧生成器把调用点 `return strcmp(...`\n   误当定义的误判**（`strcmp` 补入 C 库白名单）。\n3. **Python 腿/地板内建**：`src/code_generator.py::builtin_map` ∪\n   `src/code_generator_unified.py::builtin_map` ∪ `stdlib/builtins.py::__all__` ∪\n   `src/keywords.py::BUILTIN_TYPES`，统一由 `tools/内置名清单.py::floor_builtin_names()`\n   提供（新增 `--floor` CLI；不含 `stdlib/lightpub/__index__.py::functions` 模块门面）。\n4. **偏离清单落库**：`scripts/gen_native_capability_json.py` 新增 `BUILTIN_DEVIATIONS`\n   单一来源（139 条，逐条 `name` / `reason` / `fallback`，无通配符/整类豁免），生成到\n   `docs/原生腿能力清单.json::builtin_deviations`；`--check` 语义比对同步覆盖该段；\n   生成器内置自检（字段齐全/无通配符/无重名/无陈旧豁免）。\n5. **文档**：`docs/原生腿能力边界.md` 新增 §27（口径/规则/当前计数/反证/CI 接入），§13.5 加指引。\n6. **CI**：`.github/workflows/ci.yml` 与 `.gitea/workflows/ci.yml` 各加显式步骤\n   「原生腿内建清单三源对拍门禁（静态）」：跑新测试 + `gen_native_capability_json.py --check`；\n   两副本除 venv 激活前缀外一致；原 `--check` 步骤与其它步骤未削弱。\n\n## 对拍计数（当前 main 基线，真跑输出）\n\n| 项 | 数量 |\n|---|---:|\n| 原生腿派发表（JSON `builtin_functions`） | 746 |\n| 原生腿实际分派面（派发表 ∪ `name==`/前缀条件 `in`） | 756（多 10：只读/只写/截断/独占/二进制/不跟随符号链接/截取到末尾/格式化时间/范围/连接） |\n| Python 腿/地板内建（floor） | 353 |\n| 偏离清单 `builtin_deviations` | 139 |\n| floor 中已由原生实际支持 | 214（353 − 139） |\n| 运行时 declare 符号 / 有定义 | 424 / 424（C 库白名单外全部有定义） |\n| 语句节点 / 表达式节点 | 24 / 21 |\n\n说明：旧 JSON 落后代码 11 处语义漂移（T-1341 后的 5 个新内建名 + 4 个新运行时符号\n`dv_cell_wrap`/`dv_coro_mark_task`/`dv_read_n_bytes`/`dv_tostring_auto` + 两个 count），\n本卡按「改了 codegen 必须重生成」口径重生成 `docs/原生腿能力清单.json` 后\n`tests/unit/test_native_leg_capability.py` 由 2 failed 恢复 11 passed。\n\n## 验证命令（真跑）\n\n```sh\npython scripts/gen_native_capability_json.py --check        # rc=0\npython -m pytest -q tests/unit/test_native_builtin_manifest_gate.py  # 14 passed\n```\n\n相关回归（本机 macOS，Python 3.12，`-o addopts=--timeout=300`）：\n- `tests/unit/test_native_leg_capability.py` → 11 passed\n- `tests/unit/test_CI门禁有牙.py` → 37 passed, 1 skipped\n- `tests/unit/test_LH21_未定义名.py` + `test_builtins_drift.py` + `test_llvm_builtin_gaps.py` + `test_文档内置名存在性.py` → 47 passed\n- `python tools/ci/doc_numbers.py --check` → OK\n- `git diff --check` → 通过\n\n## 门禁反证记录（已实测，改动已还原）\n\n1. **删一条豁免必须红**：临时从 `docs/原生腿能力清单.json::builtin_deviations` 删掉\n   `FFI禁用调试`（count 138）→ `test_Python腿地板内建均已原生支持或在偏离清单` 失败：\n   `AssertionError: 以下 Python 腿/地板内建既未被原生腿支持、也未登记在偏离清单（...）: ['FFI禁用调试']`；\n   还原后 14 passed。\n2. **加假内建必须红**：临时在 `src/code_generator.py::builtin_map` 注入\n   `'伪内建T1329': 'print'` → 同一用例失败：`[...]: ['伪内建T1329']`；还原后 14 passed。\n3. **陈旧豁免必须红**：临时在 `_gen_typed_builtin` 给偏离名 `随机` 加 `name == '随机'` 分支 →\n   `python scripts/gen_native_capability_json.py --check` rc=2：\n   `随机: 已被原生腿支持，属于陈旧豁免（应删条目或从偏离清单移除）`；还原后 rc=0。\n4. 测试内常驻反证 6 条（`test_反证_*`）：新增未登记内建 / 删豁免 / 原生腿新增未登记 /\n   已支持项进偏离清单 / `declare` 无定义 / 通配符与空字段，全部按预期红。\n\n## 边界与遗留\n\n- 只改任务卡 paths 允许的 7 个文件；未改 codegen/runtime 行为；未动 L-204 等契约；未引入新依赖。\n- 偏离清单当前为「登记现状」：139 条中 35 条 FFI/ctypes 属原生腿设计边界，其余是别名/工具/\n  异步等未补齐项；后续补齐原生腿时按 §27.3 流程同步删偏离条目。\n- Python 腿/地板口径不含 `stdlib/lightpub/__index__.py::functions`（约 2600 条纯光明模块门面，\n  非地板内置），已在 docs §27.1 写清。",
+  "error": "",
+  "declared_paths": [
+    "scripts/gen_native_capability_json.py",
+    "docs/原生腿能力清单.json",
+    "tools/内置名清单.py",
+    "tests/unit/test_native_builtin_manifest_gate.py",
+    "docs/原生腿能力边界.md",
+    ".github/workflows/ci.yml",
+    ".gitea/workflows/ci.yml"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".gitea/workflows/ci.yml",
+    ".github/workflows/ci.yml",
+    "docs/原生腿能力清单.json",
+    "docs/原生腿能力边界.md",
+    "scripts/gen_native_capability_json.py",
+    "tools/内置名清单.py",
+    "tests/unit/test_native_builtin_manifest_gate.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f19fb03deada42ab9e94cf1d23fecc64"
+}
