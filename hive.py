@@ -13286,6 +13286,8 @@ def cmd_archive(args) -> None:
         argv += ["--apply"]
     if args.restore:
         argv += ["--restore", str(args.restore)]
+    if getattr(args, "ids", ""):
+        argv += ["--ids", str(args.ids)]
     if args.json:
         argv += ["--json"]
     sys.exit(hive_archive.main(argv))
@@ -14616,6 +14618,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--apply", action="store_true", help="真归档；默认只报告")
     s.add_argument("--restore", metavar="TID", default=None,
                    help="把一张冷卡搬回 tasks/ 并清掉 archived 标记")
+    s.add_argument("--ids", default="",
+                   help="只归档这些卡（逗号分隔，如 T-1042,T-1043）；默认全量")
     s.add_argument("--json", action="store_true", help="输出结构化 JSON")
     s.add_argument("--all-projects", action="store_true", default=argparse.SUPPRESS,
                    help="一次 fetch 全部项目 ref（等价 HIVE_FETCH_ALL=1）")

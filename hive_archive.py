@@ -212,15 +212,39 @@ def target_path(hive_dir, tid: str, finished_at: str, card=None) -> Path:
 # 计划 / 执行
 # --------------------------------------------------------------------------- #
 
-def plan(hive_dir, days: int | None = None, now: float | None = None) -> list[dict]:
-    """列出「该归档但还没归档」的卡。纯读，不动任何文件。"""
+def parse_ids(raw) -> list[str]:
+    """`--ids T-1042,T-1043` / 列表 → 规范化大写 id 列表（去空去重）。"""
+    if raw in (None, "", []):
+        return []
+    if isinstance(raw, str):
+        parts = raw.replace("，", ",").split(",")
+    else:
+        parts = list(raw)
+    out: list[str] = []
+    for part in parts:
+        tid = str(part).strip().upper()
+        if tid and tid not in out:
+            out.append(tid)
+    return out
+
+
+def plan(hive_dir, days: int | None = None, now: float | None = None,
+         ids=None) -> list[dict]:
+    """列出「该归档但还没归档」的卡。纯读，不动任何文件。
+
+    `ids`：可选白名单（`--ids T-1042,T-1043`），只在这些卡里挑；不传=原来的
+    全量口径。`--days <= 0` 仍是逃生阀（一张都不归档），与 ids 无关。
+    """
     n_days = archive_days(days)
     if n_days <= 0:            # 逃生阀：<=0 表示本次一张都不归档
         return []
     now_ts = now if now is not None else _time_now()
     cutoff = now_ts - n_days * 86400
+    only = set(parse_ids(ids)) if ids else None
     items: list[dict] = []
     for tid, card in hot_cards(hive_dir).items():
+        if only is not None and str(tid).upper() not in only:
+            continue
         if card.get("archived"):
             continue
         if str(card.get("state") or "") not in HOT_END_STATES:
@@ -373,6 +397,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="真归档（移动文件 + 打 archived 标记）")
     ap.add_argument("--restore", metavar="TID", default=None,
                     help="把一张冷卡搬回 tasks/ 并清掉归档标记")
+    ap.add_argument("--ids", default="",
+                    help="只归档这些卡（逗号分隔，如 T-1042,T-1043）；默认全量")
     ap.add_argument("--json", action="store_true", help="输出结构化 JSON")
     args = ap.parse_args(argv)
 
@@ -394,10 +420,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{out['id']} 已从 {out['from']} 恢复到 {out['restored_to']}")
         return 0
 
-    items = plan(hive_dir, days)
+    ids = parse_ids(args.ids)
+    items = plan(hive_dir, days, ids=ids)
     moved = apply_archive(hive_dir, items) if not args.dry_run else []
     if args.json:
-        print(json.dumps({"days": days, "applied": not args.dry_run,
+        print(json.dumps({"days": days, "ids": ids,
+                          "applied": not args.dry_run,
                           "candidates": items,
                           "moved": len(moved)}, ensure_ascii=False, indent=2))
         return 0
