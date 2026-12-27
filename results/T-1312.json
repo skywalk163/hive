@@ -1,0 +1,43 @@
+{
+  "task": "T-1312",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1312",
+  "base": "main",
+  "head": "809fe0a30cf266f8ac494a0f69080329ab20dfd1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T02:02:01+08:00",
+  "finished_at": "2026-12-28T02:02:01+08:00",
+  "duration_s": 0.4,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe -c \"import glob,json,pathlib; fs=sorted(glob.glob('outputs/reports/research_bootstrap_*.json')); a=sorted(glob.glob('outputs/reports/real_acceptance_*.json')); assert fs and a, 'missing reports'; r=json.loads(pathlib.Path(fs[-1]).read_text(encoding='utf-8')); x=json.loads(pathlib.Path(a[-1]).read_text(encoding='utf-8')); assert not r.get('synthetic_preview') and not x.get('synthetic_preview'); assert not r.get('allow_synthetic') and not x.get('allow_synthetic'); assert r.get('exit_code')==0, r.get('exit_code'); assert x.get('exit_code')==0, x.get('exit_code')\"",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_research_bootstrap.py tests/test_real_acceptance.py tests/test_real_data_audit.py",
+      "code": 0,
+      "tail": [
+        ".....................                                                    [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1312 完成摘要\n\n- 数据落地：复用主检出真实日线（459 只 × 1934 交易日，2019-01-02 ~ 2026-12-22）；通过 baostock 联网抓取 HS300/ZZ500 历史成分 9 个查询日共 18 期（2019-01-02 ~ 2026-12-22），经 `liang data pit-import --source baostock` 导入，覆盖原 3 期 synthetic 快照（has_synthetic=false，sources={'baostock':18}）。\n- real_acceptance：`python scripts/real_acceptance.py --home . --quick --start 2025-01-01 --end 2026-12-22` exit 0（data_pit_audit / backtest_s1 / s2 / lgbm / full_tests 均 ok；full_tests 407 passed + 1 skipped）；报告 outputs/reports/real_acceptance_20261227_233128.json。回测区间按脚本自带 --start/--end 收敛（全 1934 日回测预计 3h+），数据体检与 provenance 为全量。\n- research_bootstrap：`--execute --home . --now 2026-12-22` exit 0（5 阶段 ok；3 候选初筛全 rejected，paper_promoted=0，online=0，fallback_s1=true）；报告 outputs/reports/research_bootstrap_20261228_010834.json。\n- evidence_pack：usable_as_real_evidence=true，disqualification_reasons=[]，告警 PIT_SNAPSHOT_COVERS_LITTLE / PIT_PERIOD_ALIGN_LOW / PIT_TRADABILITY_UNKNOWN / NO_MONTHLY_PROMOTION / STILL_FALLBACK_S1。\n- 改动文件（仅 paths 允许）：docs/真实数据验收.md 新增 §9「真实数据执行记录」；docs/总验收报告.md 追加 §9.4「真实数据首轮验收证据（2026-12-28）」及差距说明。\n- verify：命令 1 通过；命令 2（三模块测试，LIANG_TMP 指项目内短目录）21 passed、exit 0。\n- 遗留风险：日线仅 459 只且自 2019 起（最新快照覆盖 57.4%，多期对齐 <80%）；16/18 期缺 as-of daily_status；无 2015/2018 压力窗口数据；快照为 9 期抽样；全区间回测待 PIT 池构建性能优化后补跑。非上线成功结论。",
+  "error": "",
+  "declared_paths": [
+    "docs/真实数据验收.md",
+    "docs/总验收报告.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/总验收报告.md",
+    "docs/真实数据验收.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing"
+}
