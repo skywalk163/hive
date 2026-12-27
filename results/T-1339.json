@@ -1,0 +1,63 @@
+{
+  "task": "T-1339",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1339",
+  "base": "main",
+  "head": "b8579cf4f95b9fedc40c469035cb641127e792fc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-27T10:07:47+08:00",
+  "finished_at": "2026-12-27T10:14:58+08:00",
+  "duration_s": 431.4,
+  "verify": [
+    {
+      "cmd": "python -c \"import io,sys; c=io.open('config.ini',encoding='utf-8').read(); sys.exit(0 if '0.3.0' in c and '2026-12-26' in c else 1)\"",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "python -c \"import io,sys; s=io.open(u'\\u6570\\u636e/\\u7248\\u672c.json',encoding='utf-8').read(); sys.exit(0 if '0.3.0' in s else 1)\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1339 汇总：quye.com 官网 0.3.0 双站同步（12-18~12-25 一周进展）\n\n## 做了什么\n1. **版本与快照**：`config.ini` 版本 0.2.0 → **0.3.0**、快照 2026-12-21 → **2026-12-26**；`数据/版本.json` 同步站点版本 0.3.0，按仓库实际版本/周报刷新 light（v0.4.5 tag/wheel 就绪，v0.4.6 补 `python -m light`；PyPI 待办）、lightharness（v0.7.0-rc1，批A原生 30/30、四平台独立产物 built，签名/公证/真实 LLM API 验收待办）、hive（v0.17.00）、hiveteam（Demo Agent 零配置 + /agents.html）、lightmem（v2.4.1，轻量升级合入、安全升级 0.88 有条件 GO、蓝绿隔离 GO 生产未启用）、beacon（V11~V14 收口、1255 passed）；新增 liang（v0.5，仅虚拟资金模拟）与 lightplugin（JEPA 视觉插件）条目。\n2. **更新日志**：`updates.html` 顶部新增 0.3.0（2026-12-26）条目，覆盖一周总览（290 张卡 / 266 有 results / 76.8h / 12 agents）与各项目进展及边界；meta 描述改 0.3.0。\n3. **项目页刷新**：\n   - `projects/beacon.html`：V11~V14 改为 43 卡收口（组织权限 / 知识管线 / 应用平台 / 合规层），1255 passed / 2 skipped / 0 failed；保留影子期、真人外部试测、连续夜跑口径（周报窗口内仅 12-18 单夜，连续达标由 T-1334 另行收口）。\n   - `projects/lightharness.html`：批 A 原生 30/30、属性残留清零、四平台独立产物 built（签名/公证/真实 LLM API 验收待办）、CI 0 failed、JEPA 视觉插件。\n   - `projects/lightmem.html`：新增「轻量升级、安全升级与蓝绿热替换」段，写清 54.01%、0.88 有条件 GO、蓝绿隔离真机 GO、生产未启用与 MinIO BLOCKED 等边界。\n   - `projects/hiveteam.html`：Demo Agent 零配置（defaults.json）+ `/agents.html` 对外接入页；规模快照经线上 `/api/summary` 实测刷新为 799 张卡 / 772 done / 7 shelved / 1 blocked / 7 closed / 12 ready（2026-12-27 10:10 快照），并保留真实外部 agent 试用反馈待补。\n   - `projects/hive.html`：版本口径 v0.16.11 → v0.17.00（12-22 发布收口，含性能批次）。\n   - `projects/light.html`：当前版本 v0.4.6，补 0.4.5 REPL / 0.4.6 `python -m light` 模块入口与发给行状态、12 月 runtime / codegen 与 try 栈修复。\n   - **新增 `projects/liang.html`**：liang 量化研究 v0.5 档案页（PIT 快照、回测审计、虚拟模拟盘、研究到上线五阶段；仅虚拟资金模拟，不接真钱、不荐股；真实 PIT 验收报告与观察期如实列未达成）。\n4. **入口与收录**：`projects.html` 六仓 → 七仓，新增 A—08 liang 卡片、12-25 时间线条目并刷新各卡摘要；`index.html` 版本标签与六张能力卡、归档表刷新并新增 liang 行；`ai/index.html` 同步各卡版本与进展；`super.html` 六项目 → 七项目；`sitemap.xml` 全量 lastmod → 2026-12-26 并新增 liang 页面（21 条），`ai/sitemap.xml` lastmod → 2026-12-26。\n5. **守卫说明**：任务卡建议的「自检脚本加 0.3.0/2026-12-26 与关键数字一致性检查」未做——`工具/自检.py` 不在本卡可改路径内（可改路径仅 config.ini / updates.html / 数据/版本.json / projects / projects.html / index.html / super.html / ai / 模板 / sitemap.xml），为守路径边界未修改脚本；现有自检门禁未动。\n\n## 验证证据\n- `python -X utf8 工具\\构建.py` → rc=0，23 页 → `出/`，占位全部替换，站点快照 2026-12-26。\n- `python -X utf8 工具\\自检.py` → rc=0：源 23 页 · 产物 23 页 · 首页首访 14.2KB(gzip)，自检通过（页面 gzip 最大 ai/index 10.33KB，远低于 16KB 上限）。\n- `python -X utf8 工具\\同步片段.py --check` → rc=0：扫描 23 页，22/23 有标记（跳过 404），全部与模板一致。\n- 验收断言：`config.ini` 含 `0.3.0` 与 `2026-12-26` rc=0；`数据/版本.json` 含 `0.3.0` rc=0。\n\n## 未达成 / 待办（如实）\n- **站点尚未发布，线上仍非 0.3.0**。本机尝试按既有 `工具/部署.py` 发布被凭据阻塞：Windows 主机不存在 `C:\\Users\\skywalk\\dswork\\quye\\.env`，`Q_SSH_USER` / `Q_SSH_PASS` 环境变量未设置，`ssh quye@aitest.quye.com` 返回 `Permission denied (publickey,password,keyboard-interactive)`；云主机环境也无 `~/dswork/quye/.env`，故未执行部署、未做线上验证，不声称线上已更新。\n- 部署待办：在配好 `~/dswork/quye/.env` 的机器运行 `python3 工具/部署.py`（先构建再发布 `出/` 到 jail 并更新站点），随后同步 `ai.quye.com` 的 GitHub Pages，并用 `curl -s https://quye.com/ | grep 0.3.0` 与 `curl -s https://ai.quye.com/` 做线上验证。",
+  "error": "",
+  "declared_paths": [
+    "config.ini",
+    "updates.html",
+    "数据/版本.json",
+    "projects",
+    "projects.html",
+    "index.html",
+    "super.html",
+    "ai",
+    "模板",
+    "sitemap.xml"
+  ],
+  "skills": [],
+  "changed_files": [
+    "ai/index.html",
+    "ai/sitemap.xml",
+    "config.ini",
+    "index.html",
+    "projects.html",
+    "projects/beacon.html",
+    "projects/hive.html",
+    "projects/hiveteam.html",
+    "projects/light.html",
+    "projects/lightharness.html",
+    "projects/lightmem.html",
+    "sitemap.xml",
+    "super.html",
+    "updates.html",
+    "数据/版本.json",
+    "projects/liang.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "906b72ff63624a9b88dee02a01401b1f"
+}
