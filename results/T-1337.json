@@ -1,0 +1,55 @@
+{
+  "task": "T-1337",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1337",
+  "base": "main",
+  "head": "d94a93e01be230cd47bad932a66494be187636b3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-27T09:39:44+08:00",
+  "finished_at": "2026-12-27T09:52:46+08:00",
+  "duration_s": 783.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_weekly_stats_subboards.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]",
+        "11 passed in 2.96s"
+      ]
+    }
+  ],
+  "summary": "# T-1337 汇总：beacon-night 5 张 closed 卡归档收口 + 周报四板统计口径固化\n\n## 做了什么\n1. **归档收口（已实际执行）**：只读核对 T-1042~T-1046 均为 `state=closed`、无结果、原关闭说明「重复卡…2026-12-22T23:58:55+08:00」。先跑 `python hive.py --dir . archive --days 0 --json`（dry-run）观察：`--days 0` 是逃生阀返回 0 候选；`--days 1` 全量有 763 候选（含大量 done），不能直接 --apply。故给 `hive_archive.py` 最小扩展 `--ids`（`plan(ids=...)` + CLI + `hive.py archive --ids` 转发，不改 done 卡既有行为、`--days<=0` 逃生阀不变），再执行 `hive.py --dir . archive --days 1 --ids T-1042,T-1043,T-1044,T-1045,T-1046 --apply --json`：**moved=5**，按现有归档机制落到 `tasks/beacon/archive/2026-12/T-1042..1046.md`（加 `archived: true/archived_at`，原关闭说明逐字保留，不删卡）；归档后复跑 dry-run 0 候选。\n2. **新增 `scripts/weekly_report.py`**（纯标准库）：`--dir/--days/--as-of/--json/--md/--out`；四板=default 顶层 + 所有合法项目子目录（beacon/hiveteam/liang），不递归 archive；按 repo/project/state 统计，区分 done/closed/assigned/ready/shelved/blocked，列窗口内创建或关闭卡，统计有/无 results，manual done 无 result 单列（不漏算不当失败），归档卡单列 `archived`；空仓不报错。docstring 写清口径与参考数字（12-18~12-25：290 卡 / 76.8 agent-hours / 12 agents；只扫顶层 202 卡漏 88 卡）。\n3. **新增 `tests/test_weekly_stats_subboards.py`**：11 例全绿（四板 12 卡全计数、done≠closed、manual 无 result 标注、窗口过滤与工时/人数、归档后热卡 12→10/archived 单列/total_with_archived 不变、反证只扫顶层 5<12 锁 202vs290 坑、空仓零值、--json/--md/--out、--ids 过滤与逃生阀、CLI --ids --apply 只移指定 2 张 closed 卡且 done 卡不动）。\n\n## 改了哪些文件\n- `hive_archive.py`（新增 parse_ids、plan(ids=...)、CLI --ids）、`hive.py`（archive 子命令 --ids 转发）\n- `tasks/beacon/T-1042..1046.md` 移入 `tasks/beacon/archive/2026-12/`（git 视图为删除+新增，内容保留）\n- `scripts/weekly_report.py`、`tests/test_weekly_stats_subboards.py`（新增）\n\n## 验证与证据\n- `python -m pytest -q tests/test_weekly_stats_subboards.py` → **11 passed in 3.12s**；既有 `tests/test_archive.py` → **11 passed**（done 卡既有行为不变）。\n- 真实协调仓试跑（归档后，as-of 2026-12-25T23:59:59+08:00）：total=795（before 800，正好 -5），by_board default 522 / beacon 66（before 71）/ hiveteam 142 / liang 65；archived 401（before 396）；manual_done_without_result 88；窗口 231 卡；12 agents。归档前后 `total_with_archived` 一致（800+396=1196 → 795+401=1196）。\n- `hive doctor`：在 worktree 内运行两次均长时间无输出/挂起（fetch 阶段等待，疑似网络/远端阻塞），未能拿到完整输出；如实记录为**未完成项**而非通过。归档仅移动 5 张 closed 卡并加 archived 标记，`test_archive` 全绿，无新增字段/命名问题。\n\n## 遗留风险\n- `hive doctor` 未能完成核对：建议合入后在主协调仓以足够超时重跑 `python hive.py --dir G:\\dswork\\duan-light-merge\\hive doctor` 确认。\n- 全量 `--days 1` 仍有 763 张 done/closed 卡待后续常规冷热分离窗口（本次按卡范围只处理 T-1042~1046，未动其它卡）。",
+  "error": "",
+  "declared_paths": [
+    "tasks/beacon",
+    "tasks/archive",
+    "hive_archive.py",
+    "hive.py",
+    "scripts/weekly_report.py",
+    "tests/test_weekly_stats_subboards.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_archive.py",
+    "tasks/beacon/T-1042.md",
+    "tasks/beacon/T-1043.md",
+    "tasks/beacon/T-1044.md",
+    "tasks/beacon/T-1045.md",
+    "tasks/beacon/T-1046.md",
+    "scripts/weekly_report.py",
+    "tasks/beacon/archive/2026-12/T-1042.md",
+    "tasks/beacon/archive/2026-12/T-1043.md",
+    "tasks/beacon/archive/2026-12/T-1044.md",
+    "tasks/beacon/archive/2026-12/T-1045.md",
+    "tasks/beacon/archive/2026-12/T-1046.md",
+    "tests/test_weekly_stats_subboards.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c32296b3bbe44f1fbd425d5998e80ba2"
+}
