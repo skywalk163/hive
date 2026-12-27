@@ -1,0 +1,39 @@
+{
+  "task": "T-1334",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1334",
+  "base": "main",
+  "head": "e6ada8f2ec22fbee218195f038ad8afdb85bbdfb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-27T09:12:05+08:00",
+  "finished_at": "2026-12-27T09:16:11+08:00",
+  "duration_s": 246.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_streak.py",
+      "code": 0,
+      "tail": [
+        "..........                                                               [100%]",
+        "10 passed in 2.11s"
+      ]
+    }
+  ],
+  "summary": "# T-1334 汇总：连续 3 夜真产物核对\n\n## 结论\n**已达成**：`.beacon-data/reports` 中 12-22～12-27 连续 6 夜真产物达标，`verify_streak.py --nights 3 --json` **rc=0**（阈值未调，无误拆，幂等 OK，无合成目录）。\n\n## 真实夜清单（只读 observe_streak 输出，数据根 G:\\dswork\\duan-light-merge\\.beacon-data\\reports）\n- 达标（verify_ok / zero_human / zero_gateway 均 true，gateway_used=[]）：night-2026-12-22、12-23、12-24、12-25、12-26、12-27（每晚 claimed=5 done=5 failed=0, published=5, memories=15）\n- 历史未达标（如实留档，不计入）：night-2026-12-18（verify 未过）、12-19 / 12-20 / 12-21（zero_human/zero_gateway 未达成）；连续链在 2026-12-21 断开，`missing_dates=[]` 无缺口\n- 合成夜：0（excluded_synthetic=[]）\n- `streak_status.json`：updated_at=2026-12-27T08:00:30+08:00，streak=6/3，achieved=true，ok=true\n\n## verify_streak 原始关键输出（rc=0）\n```\npython scripts/verify_streak.py G:\\dswork\\duan-light-merge\\.beacon-data\\reports --nights 3 --json\nok=true required_nights=3 nights_total=3 streak=6\nstreak_dates=[\"2026-12-22\",\"2026-12-23\",\"2026-12-24\",\"2026-12-25\",\"2026-12-26\",\"2026-12-27\"] streak_broken_at=\"2026-12-21\"\nmisdecompose: auto_published=0 escalated=0 healed=0 attempted=0 rate=0.0 ok=true\nidempotency.ok=true duplicate_memory_ids=[] duplicate_card_ids=[]\nnights[25/26/27]: verify_ok=true zero_human=true zero_gateway=true claimed=5 done=5 failed=0 preflight_ok=true published=5 memories=15 qualifies=true\n```\n\n## 改动\n- `docs/runbook.md`：7.5 验证记录表追加 2026-12-22~12-27 达标行与 12-18~12-21 历史未达标行 + T-1334 原始输出；8.4 当前进度更新为 6/3 夜。\n- 未改 `scripts/verify_streak.py` 判据/阈值，未补假目录，未改历史报告。\n\n## 验证\n- `python -m pytest -q tests/test_streak.py` → 10 passed\n- 缺口/未达成：无（3 夜目标已由真实产物达成）",
+  "error": "",
+  "declared_paths": [
+    "docs/runbook.md",
+    "tests/test_streak.py",
+    "reports"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/runbook.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d96caff287f74dda9766b64460e89567"
+}
