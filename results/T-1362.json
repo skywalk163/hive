@@ -1,0 +1,45 @@
+{
+  "task": "T-1362",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1362",
+  "base": "main",
+  "head": "d6703492d7885ab44a671824fed7a50ad5a68882",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T15:47:53+08:00",
+  "finished_at": "2026-12-28T15:55:48+08:00",
+  "duration_s": 475.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_evidence_bundle.py",
+      "code": 0,
+      "tail": [
+        "..................................................                       [100%]",
+        "50 passed in 7.33s"
+      ]
+    }
+  ],
+  "summary": "# T-1362 完成摘要：证据包 Evidence Bundle v1（契约 + 导出/校验工具）\n\n## 交付物清单\n\n- `contracts/evidence-bundle.schema.json`：`hiveteam.evidence-bundle/v1` 契约（顶层 `additionalProperties: false`，`schema` 常量；必需字段 `schema/generated_at/source/card/timeline/verify/delivery/hashes`，可选 `events`；`source`/`delivery`/`hashes`/`timeline_item`/`verify_item`/`signed_event` 均 `additionalProperties: false`）。\n- `scripts/evidence_bundle.py`：纯标准库 `export` / `fetch` / `verify`；`export` 读 `/api/card/<tid>` JSON 文件或 stdin，支持 `--instance`/`--base-url`/`--events-file`/`--out`/`--now`；`fetch` 按 `--base-url`+`--tid` 现取（不登录、不带 Cookie/Authorization、`Cache-Control: no-cache`、非 200 明确失败）；`verify` 校验 schema/必需字段/禁止内容、重算 `snapshot_sha256` 与 `bundle_sha256`、逐条用 `comms.events.compute_id` + `comms.keys.bip340_verify` 验签，支持 `--json`。\n- `contracts/fixtures/evidence-bundle.sample.json`：脱敏示例（`T-0900` 假卡，无签名事件）。\n- `docs/证据包-v1.md`：字段表、规范化哈希（`hiveteam.canonical-json/v1`，与验卡页同口径）与手工复核步骤、版本化/兼容规则（同 major 只加可选字段、破坏性升 v2、消费方拒绝未知 major、弃用流程）、与 `docs/事件映射契约.md`(v0)/`contracts/collab-event.schema.json`(v1)/`public-card.schema.json` 的边界、信任边界（自述快照 vs 签名事件 vs 外部钉公钥）、已知限制。\n- `tests/test_evidence_bundle.py`：50 条离线回归（export 文件/stdin、fetch 127.0.0.1 桩 200/404/500、正反例、退出码、签名事件正反例、禁止内容拒绝、删字段不补造、反例声明）。\n\n## verify 正例 / 反例输出与退出码摘要\n\n- 正例 `python scripts/evidence_bundle.py verify contracts/fixtures/evidence-bundle.sample.json` → 退出码 **0**；文本含「快照哈希（snapshot_sha256）: 匹配」「整包哈希（bundle_sha256）: 匹配」「签名事件: 无签名事件——仅快照哈希，无签名事件」「结论: 通过 (exit 0)」。\n- 正例（带 2 条测试密钥签名事件，测试内构造）→ 退出码 **0**；`events_total=2 / events_verified=2 / events_failed=0`，边界文案含「已通过 BIP340 验签」，且不再出现「无签名事件」。\n- 反例：改 `card.title`（快照被篡改）→ 退出码 **2**，`snapshot_hash_ok=false`、`bundle_hash_ok=false`，文本「快照哈希（snapshot_sha256）: 不匹配」「结论: 不通过（哈希/验签不匹配） (exit 2)」。\n- 反例：只改 `delivery.commit` → 退出码 **2**，`snapshot_hash_ok=true` 但 `bundle_hash_ok=false`（两者分开报）。\n- 反例：篡改 `events[0].content` → 退出码 **2**，`events_failed=1`（原因「事件 id 重算不一致」），`snapshot_hash_ok=true`。\n- 反例：合法形状但改坏 `sig` → 退出码 **2**，`events_failed=1`（原因「BIP340 验签失败」）；换错 `pubkey` → 「id 重算不一致」。\n- 反例：`schema` 改 `hiveteam.evidence-bundle/v2`（或 v99）→ 退出码 **3**，输出「拒绝未知 major 版本：hiveteam.evidence-bundle/v2（本工具只认 v1）」；未知 schema/空 schema 同样 **3**。\n- 反例：删任一必需顶层字段（或 `source.endpoint`/`delivery.commit`/`hashes.bundle_sha256`/事件 `sig`）→ 退出码 **3**，错误写明「缺 …（不补造）」，且校验不改写/不补出输入对象。\n- 反例：塞入禁止内容（`C:\\Users\\...`、`/home/...`、`hv_`/`Bearer`/`nsec1`、内部名 `skywalk`/`doubao-win`）→ export 拒绝写入（退出码 **3**，不产出文件）；verify 即使哈希重算合法也退出码 **3**（`forbidden_ok=false`）。\n- `fetch` 404/500 → 退出码 **1**，stderr 明确「HTTP 404/500：非 200 明确失败」，不产出文件。\n\n## 验证\n\n在 worktree 运行：\n\n```\npython -m pytest -q tests/test_evidence_bundle.py\n```\n\n结果：**50 passed**（另跑 `tests/test_proof_page.py tests/test_report_page.py` 19 passed，无回归）。\n\n## 已知边界\n\n- `verify` 不联网、不登录、不写生产；`fetch` 只发一次 `GET {base_url}/api/card/<tid>`，仅对 loopback 禁用系统代理。\n- 无签名事件时只写「仅快照哈希，无签名事件」，不暗示链上可信；有事件时只验外壳（id 重算 + BIP340），不解释 content 业务语义（归 `events.schema.json`/`collab-event.schema.json` 各自校验器）。\n- 导出时对禁止内容「拒绝」而非静默脱敏；`card` 原样保留（缺 `created`/`claimed`/`timeline_scope` 不补造）；禁止字段扫描是模式匹配，不是通用 DLP。\n- 未实现 `--pubkey` 钉公钥（留待 T-1370 扩展）；`--events-file` 只读本地 JSON，不联网抓 relay、不保存私钥。",
+  "error": "",
+  "declared_paths": [
+    "contracts/evidence-bundle.schema.json",
+    "contracts/fixtures/evidence-bundle.sample.json",
+    "scripts/evidence_bundle.py",
+    "tests/test_evidence_bundle.py",
+    "docs/证据包-v1.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "contracts/evidence-bundle.schema.json",
+    "contracts/fixtures/evidence-bundle.sample.json",
+    "docs/证据包-v1.md",
+    "scripts/evidence_bundle.py",
+    "tests/test_evidence_bundle.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8c1477fd16fe44dfa1ad9122bd517c10"
+}
