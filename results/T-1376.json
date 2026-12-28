@@ -1,0 +1,45 @@
+{
+  "task": "T-1376",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1376",
+  "base": "main",
+  "head": "8a64dc5555857428a338035a7b4515e690798580",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T21:23:42+08:00",
+  "finished_at": "2026-12-28T21:27:44+08:00",
+  "duration_s": 242.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1376_fde_templates.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 1.38s"
+      ]
+    }
+  ],
+  "summary": "# T-1376 交付说明\n\n## 结论\n\nFDE Discovery / 轻量计划模板、内部演练文档与手册已落地；判据测试 8 passed。\n\n## 文件清单\n\n- `discovery/_template.md`：Discovery 模板（8 字段表格 + 三行机读行）\n- `plans/_template.md`：轻量计划模板（固定 5 节 + 变更记录表头）\n- `discovery/internal-light.md`：内部演练 Discovery（已签字、排除项 3 条）\n- `plans/internal-light-plan.md`：内部演练计划（2 条真实变更记录）\n- `docs/FDE落地.md`：使用手册（≤150 行）\n- `tests/test_T1376_fde_templates.py`：纯静态断言 + 3 条反证\n\n## 关键机读行（discovery/internal-light.md）\n\n```markdown\n> 当前状态：已签字\n> 关联任务组：internal-light\n> 业务负责人签字：周明（内部研发负责人）\n```\n\n## 验收\n\n`python -m pytest -q tests/test_T1376_fde_templates.py` → 8 passed。",
+  "error": "",
+  "declared_paths": [
+    "discovery",
+    "plans",
+    "docs/FDE落地.md",
+    "tests/test_T1376_fde_templates.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "discovery/_template.md",
+    "discovery/internal-light.md",
+    "docs/FDE落地.md",
+    "plans/_template.md",
+    "plans/internal-light-plan.md",
+    "tests/test_T1376_fde_templates.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a682acdaf1304c1b81fde022fa816946"
+}
