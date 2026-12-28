@@ -1,0 +1,49 @@
+{
+  "task": "T-1353",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1353",
+  "base": "main",
+  "head": "3811266ed1c61dd0566b226199a83ca5fdf3d7dc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T11:30:00+08:00",
+  "finished_at": "2026-12-28T11:44:35+08:00",
+  "duration_s": 875.6,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_fundamental_factors.py tests/test_factors.py tests/test_evergreen.py",
+      "code": 0,
+      "tail": [
+        "tests/test_evergreen.py::test_split_accounts_report",
+        "  G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1353\\src\\liang\\strategies\\baselines.py:218: UserWarning: 未找到可用的 PIT 历史成分快照：回测股票池降级为全市场静态池（非 PIT，仅演示用）；请先构建多期成分快照（liang data sync/aux 或 pit.write_snapshots）",
+        "    pool = _pool_or_default(cfg, daily)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    },
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe -c \"import sys; sys.path.insert(0,'src'); from liang.factors.fundamental_factors import compute_fundamental_factors; assert callable(compute_fundamental_factors)\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1353 完成摘要\n\n## 交付物\n- `src/liang/factors/fundamental_factors.py`：新增基本面三因子模块\n  - `FundamentalFactor` / `FUND_FACTORS`（`fund_pb` direction=-1、`fund_roe` direction=+1、`fund_rev_yoy` direction=+1，字段含 name/raw_column/direction/group/description）\n  - `compute_fundamental_factors(fund, daily, names=None, *, orient=True, dates=None)`：经 `data.fundamental.align_pit` 严格按公告日 PIT 对齐，返回与 `library.compute_frame` 同形长表 `[date, code, <因子名...>]`（date=YYYY-MM-DD 字符串、code 6 位字符串、date,code 升序）\n  - `factor_panels(...)`：返回 `{name: date×code 宽表}`（索引 normalized Timestamp、列 6 位 code 升序），口径与长表完全一致\n  - 缺失语义：完整 date×code 网格上公告前/公告缺失为 NaN；`pb<=0` 在 orient 前置 NaN；`roe`/`rev_yoy` 保留带符号原值；不做去极值/zscore；不调用 `load_or_make_fundamental`\n  - 输入校验：daily 为空/缺列、fund 非 DataFrame/缺所需列、未知因子名、空 names 均抛清晰 ValueError\n- `tests/test_fundamental_factors.py`：全离线确定性 fixture（5 只 × 52 交易日 × 8 条多期公告，明确为测试合成样本）7 条用例：逐格手写循环对拍、公告日边界（前 NaN/当日生效/报告期结束未公告仍用旧值）、负/零 PB、orient 方向、dates 过滤、完整网格、长表/宽表一致性、names 子集与异常校验、绝不调用 load_or_make_fundamental、无未来函数反证（篡改/删除未来公告、扰动未来日线、删未来交易日历，as-of 前逐值 check_exact=True 不变；正对照确认未来日期确实改变）\n- `docs/基本面因子.md`：因子清单/公式、PIT 口径与 align_pit 对应、用法示例、缺失/负 PB 规则、测试与反跑命令、fixture 实测样例、已知局限（真实数据须来自 data/fundamental/fundamental.parquet；不接实盘、不构成投资建议）\n\n## 验收输出\n- `scripts/verify.py tests/test_fundamental_factors.py tests/test_factors.py tests/test_evergreen.py` → **22 passed, exit 0**\n- `python -c \"from liang.factors.fundamental_factors import compute_fundamental_factors; assert callable(compute_fundamental_factors)\"` → exit 0（import ok）\n\n## 反跑验证\n- 临时在模块末尾追加「返回空 DataFrame」的 compute_fundamental_factors 覆盖实现 → `verify.py tests/test_fundamental_factors.py -x -q` 实测 `FAILED test_pit_alignment_matches_hand_loop`，exit=1；\n- 恢复原实现后 → `7 passed`，exit=0（命令与实测结果已写入 docs/基本面因子.md）。\n\n## 说明\n- 卡面 verify 原为 macOS 路径 `/Users/skywalk/py312/bin/python`，本机（win10）不存在，已在本机 hive 仓修正为 `G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe` 对应命令（hive commit 1b722210）。\n- 仅改动卡面 paths 内 3 个文件，未改既有因子库/回测/配置/验收文档，未新增第三方依赖。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/factors/fundamental_factors.py",
+    "tests/test_fundamental_factors.py",
+    "docs/基本面因子.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/基本面因子.md",
+    "src/liang/factors/fundamental_factors.py",
+    "tests/test_fundamental_factors.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "09db663c7e8e4609a9acc04404155d29"
+}
