@@ -356,6 +356,12 @@ try:
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_fde = None  # type: ignore[assignment]
 
+# Discovery 生命周期查询与建档（T-1386）：`hive discovery list|show|new`，可选依赖。
+try:
+    import hive_discovery
+except ImportError:  # pragma: no cover - 只在残缺部署上走到
+    hive_discovery = None  # type: ignore[assignment]
+
 DEFAULT_MAX_PER_REPO = 1
 # 一张卡最多被看门狗**自动**回收几次；超了就转 blocked 退出流水线，不再无限重派。
 # 0 = 一次都不许自动重派（首次判死即 blocked）。人工显式 `hive retry` 不受此限。
@@ -12466,6 +12472,41 @@ def cmd_series(args) -> None:
     _print_series_list(groups, rows)
 
 
+def cmd_discovery(args) -> None:
+    """`hive discovery list|show|new`：Discovery 文档生命周期查询与建档（T-1386）。"""
+    if hive_discovery is None:
+        raise HiveError("缺少 hive_discovery.py：把它拷到 hive.py 同目录再试")
+    h = Hive(args.dir)
+    action = str(getattr(args, "action", "") or "list")
+    if action == "list":
+        rows = hive_discovery.list_docs(h.dir)
+        if getattr(args, "json", False):
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return
+        print(hive_discovery.format_list(rows))
+        return
+    if action == "show":
+        try:
+            detail = hive_discovery.show_doc(h.dir, getattr(args, "group", ""))
+        except hive_discovery.DiscoveryError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            print(json.dumps(detail, ensure_ascii=False, indent=2))
+            return
+        print(hive_discovery.format_show(detail))
+        return
+    if action == "new":
+        try:
+            rel = hive_discovery.new_doc(
+                h.dir, getattr(args, "group", ""), getattr(args, "scenario", ""))
+        except hive_discovery.DiscoveryError as e:
+            raise HiveError(str(e)) from e
+        h.commit_and_push(f"discovery: new {getattr(args, 'group', '').strip()}", [rel])
+        log(f"已创建 Discovery 文档 {rel}（状态：待访谈）")
+        return
+    raise HiveError(f"未知 discovery 动作：{action}")
+
+
 DRAFT_TEMPLATE = """---
 id: {tid}
 title: （一句话说清要做什么）
@@ -14417,6 +14458,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--series-role", dest="series_role", choices=SERIES_ROLE_CHOICES,
                    help="tag 用：把这些卡设成该角色（缺省保持原角色 / main）")
     s.set_defaults(func=cmd_series)
+
+    s = sub.add_parser("discovery", help="Discovery 文档生命周期：list / show / new（FDE v0.2）")
+    s.add_argument("action", choices=["list", "show", "new"], nargs="?", default="list",
+                   help="list 列表（缺省）/ show <组> 单组详情 / new <组> --scenario 建档")
+    s.add_argument("group", nargs="?", help="show/new 用：Discovery 组名（同 series slug）")
+    s.add_argument("--json", action="store_true", help="list/show 用：输出 JSON")
+    s.add_argument("--scenario", help="new 用：业务场景名（替换模板标题占位）")
+    s.set_defaults(func=cmd_discovery)
 
     s = sub.add_parser("take", help="手工领取并准备 worktree（不启动 worker）")
     s.add_argument("task")
