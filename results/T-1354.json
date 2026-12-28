@@ -1,0 +1,49 @@
+{
+  "task": "T-1354",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1354",
+  "base": "main",
+  "head": "a9febdb98e567eab22d03e5fd978e4977699c6ab",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T11:32:15+08:00",
+  "finished_at": "2026-12-28T11:54:56+08:00",
+  "duration_s": 1361.7,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_neutralize.py tests/test_factors.py tests/test_aux.py",
+      "code": 0,
+      "tail": [
+        "tests/test_neutralize.py::test_no_lookahead_perturbation",
+        "  G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1354\\tests\\test_neutralize.py:379: UserWarning: 2024-02-08: 无有效样本（factor 或 size 全为 NaN），该日输出全 NaN",
+        "    pert = N.neutralize_factor(f2, size=s2, industry=hist2)",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    },
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe -c \"import sys; sys.path.insert(0,'src'); from liang.factors.neutralize import neutralize_factor; assert callable(neutralize_factor)\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1354 完成摘要\n\n## 交付物\n- `src/liang/factors/neutralize.py`：新增市值与行业中性化（因子横截面残差化）模块\n  - `size_exposure(daily)`：date×code 对数流通市值 proxy 宽表（normalized Timestamp 索引、6 位 code 升序、float）；优先用显式 `float_mcap`/`market_cap` 列（<=0 记 NaN），否则用未复权原始字段 `close*volume/turnover`（turnover>0 且 volume>0 且 close>0，缺失/<=0 记 NaN），不对 close 先复权\n  - `neutralize_factor(factor, size=None, industry=None, *, daily=None, min_obs=5)`：逐日横截面 OLS `factor ~ 1 + log_mcap + 行业虚拟变量`（去一个参照组），返回同 index/columns 残差宽表；size=None 且给 daily 时自动调用 size_exposure；industry 支持 code→industry Series、静态 code/industry DataFrame、带 date 的 as-of 行业历史表（date<=当日最新一期，禁止未来归属）；缺失/未知归入 UNKNOWN；factor/size NaN 不参与回归且输出保持 NaN；有效样本数 < max(min_obs, 1+1+行业组数+1) 或设计矩阵退化（单一行业 / log 市值零方差 / 秩不足 / 无有效样本）时该日全 NaN 并 warnings.warn 记录原因，不抛错中断整表；不修改输入、不做去极值/zscore\n  - `neutralize_factors(factors, ...)`：批量应用，返回同键字典，逐表与单因子一致\n  - 输入校验：factor 非 DataFrame/非日期索引/非数值、size 与 daily 均未提供、size 非 DataFrame、industry 类型/缺列、min_obs 非正整数均抛清晰 ValueError\n- `tests/test_neutralize.py`：全离线确定性 fixture（10 只 × 28 交易日 × 3 行业，合成价量/行业样本非真实行情）8 条用例：\n  - 残差正交性（每日残差均值≈0、对 log 市值回归系数与样本协方差≈0、各行业组残差均值≈0、输出 index/columns 一致）+ 与 pd.get_dummies(drop_first=True)+lstsq 手工 OLS 对拍\n  - size_exposure 公式逐格校验、turnover=0/NaN、volume<=0、close<=0、float_mcap 优先、market_cap 生效、显式 mcap<=0、adj_factor 存在不改变结果（不复权）\n  - industry 三种输入形态；带 date 历史的 as-of 切换；改未来行业归属不改历史残差（无未来函数）+ 正对照；缺行业=UNKNOWN 等价；历史表首次记录前为 UNKNOWN\n  - 缺失与退化：输入 NaN/inf 保留并排除；min_obs 阈值（max(min_obs,1+1+行业组数+1)）不足全 NaN+warning；单一行业、industry=None、零方差市值、全缺失日 → 全 NaN+warning 且不中断其他日\n  - neutralize_factors 批量一致（size 与 daily 路径）；输入校验与输入对象不可变\n  - 无未来函数反证：扰动/删除未来 factor/size/daily + 新增未来行业变更，as-of 前逐值 check_exact=True 不变，正对照未来日期确实改变\n- `docs/因子中性化.md`：公式与口径（参照组、对数市值 proxy 定义与局限）、三接口使用示例、与 baselines._norm 衔接、缺失/小样本行为、行业数据来源说明（auxdata.get_industry 当前静态快照，离线可能为 synthetic 代理；真实 PIT 行业历史为后续工作）、测试与反跑命令、fixture 实测样例、已知局限（不接实盘、不构成投资建议）\n\n## 验收输出\n- `scripts/verify.py tests/test_neutralize.py tests/test_factors.py tests/test_aux.py` → **22 passed, exit 0**（8 新增 + 14 既有）\n- `python -c \"from liang.factors.neutralize import neutralize_factor; assert callable(neutralize_factor)\"` → exit 0\n\n## 反跑验证\n- 临时在模块末尾追加「直接返回 factor.copy()」的 neutralize_factor（未中性化）→ `verify.py tests/test_neutralize.py -x -q` 实测 FAILED `test_residual_orthogonality_per_day`，exit=1；\n- 恢复原实现后 → `8 passed`，exit=0（命令与实测结果已写入 docs/因子中性化.md）。\n\n## 说明\n- 卡面 verify 原为 macOS 路径，已在本机 hive 仓修正为 `G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe` 对应命令（hive commit 1b722210）。\n- 仅改动卡面 paths 内 3 个文件，未改回测/撮合/台账/策略库/配置/验收文档，未新增第三方依赖。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/factors/neutralize.py",
+    "tests/test_neutralize.py",
+    "docs/因子中性化.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/因子中性化.md",
+    "src/liang/factors/neutralize.py",
+    "tests/test_neutralize.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "113ac64b5aeb41d7a03539e25615a962"
+}
