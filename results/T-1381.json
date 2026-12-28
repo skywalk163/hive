@@ -1,0 +1,42 @@
+{
+  "task": "T-1381",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1381",
+  "base": "main",
+  "head": "77c958730f6da44a1b243ba49c14b74f815f78e3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T21:33:02+08:00",
+  "finished_at": "2026-12-28T21:35:54+08:00",
+  "duration_s": 172.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1381_board_group_view.py tests/test_dashboard_html.py",
+      "code": 0,
+      "tail": [
+        "..................................                                       [100%]",
+        "34 passed in 0.68s"
+      ]
+    }
+  ],
+  "summary": "# T-1381 完成摘要：看板「按组（series）折叠视图」+ Discovery 小徽章\n\n## 做了什么\n\n- `web/dashboard.html`：\n  - 工具栏新增「平铺 / 按组」视图切换（`#viewSwitch` / `#viewFlat` / `#viewGroup`），默认 `viewMode = \"flat\"` 保持原五列流水线、筛选、搜索行为不变；切入按组时隐藏 `.cols`、显示 `#groupView`。\n  - 按组视图：`renderGroupView(d)` 按卡片 `series` 分组，无 `series` 归「未分组」；组头 `button.group-head` 显示 `组名 + 任务数（个任务） + 阻塞数（阻塞 N）`，`aria-expanded` 标明折叠状态；组内 `div.group-body` 默认 `hidden`（卡片默认折叠），点击组头展开/收起；没有任何带 `series` 的任务卡时显示「暂无按组数据」空态。\n  - 阻塞数优先取 `/api/summary` 的 `series[].blocked`（`normSeries` 保留 `blocked`；缺失为 null 回退），回退按卡片 `blocked_reason` 非空 或 `state == \"blocked\"` 计数（`cardIsBlocked`）；`fromCards` 离线数组输入也按同口径算 blocked。\n  - 按组视图下搜索/筛选继续走 `cardMatches`：仅渲染命中卡片，筛选时自动展开命中的组，保留既有 `searchStat` 空态/高亮逻辑。\n  - Discovery 小徽章（不新增卡片）：`normCard` 带上 `discovery_status` / `business_outcome` / `demo_ref` / `blocked_reason`；`discoveryBadgeInfo`：`signed` → `✓ Discovery`，`pending` / `expired` → `待 Discovery`，无值 / `unreferenced` 不显示；平铺卡与按组卡都渲染 `.disc-badge`。\n  - `boot()` 绑定 `bindViewSwitch()`；原有 id/结构/交互未改。\n- `web/README.md`：补「视图切换与 Discovery 徽章（T-1381）」说明（平铺默认、按组折叠、阻塞数口径、徽章条件、FDE 字段）。\n- `tests/test_T1381_board_group_view.py`：纯文本/结构自检，覆盖视图切换默认平铺、按组分组/未分组/空态、组头任务数/阻塞数（series[].blocked 优先 + 回退）、默认折叠与点击展开、搜索筛选可用、徽章条件、README 文档。\n\n## 验证\n\n- `python -m pytest -q tests/test_T1381_board_group_view.py tests/test_dashboard_html.py` → 34 passed（含 node --check JS 语法检查）。\n\n## 没做 / 风险\n\n- 未改后端 `scripts/dashboard_api.py`（T-1380 已落）；未做 `?view=business`（T-1383 负责）；未引第三方 JS 依赖。",
+  "error": "",
+  "declared_paths": [
+    "web/dashboard.html",
+    "web/README.md",
+    "tests/test_T1381_board_group_view.py",
+    "tests/test_dashboard_html.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "web/README.md",
+    "web/dashboard.html",
+    "tests/test_T1381_board_group_view.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0dfc23ad5cb84d62a90e2180f76478fb"
+}
