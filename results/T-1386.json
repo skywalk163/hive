@@ -1,0 +1,41 @@
+{
+  "task": "T-1386",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1386",
+  "base": "main",
+  "head": "c586461d8bd899a753ce863179af11a9d02b3f0e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T07:34:16+08:00",
+  "finished_at": "2026-12-29T07:57:11+08:00",
+  "duration_s": 1375.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1386_discovery_cli.py",
+      "code": 0,
+      "tail": [
+        "............                                                             [100%]",
+        "12 passed in 88.07s (0:01:28)"
+      ]
+    }
+  ],
+  "summary": "# T-1386 交付说明\n\n## 结论\n\n落地 `hive discovery list|show|new`（FDE v0.2 主线 A 第一步）：新增纯标准库模块 `hive_discovery.py`\n负责 Discovery 文档扫描/解析/统计与建档，`hive.py` 注册 `hive discovery` 子命令（`hive discovery --help` 可见）。\n判据 `tests/test_T1386_discovery_cli.py` 12 passed。\n\n## 改动文件\n\n- `hive_discovery.py`（新增）：`discovery_docs(root)` 扫 `discovery/*.md` 跳过 `_template.md`；\n  `load_doc(root, path)` 复用 `hive_fde.parse_discovery_doc` 解析机读行 + 关联 FDE 卡统计\n  （扫 `tasks/**/*.md`，跳过 `tasks/archive/`；`discovery_ref` 指向本文档，或无 ref 时 `series==组`）+\n  `plans/<组>-plan.md` 存在性与变更记录条数 + `discovery/<组>.sign.json` 概要（events 数 + 最近事件 action/at/signer）；\n  组名校验复用 `hive_series.SERIES_SLUG_RE`；`new_doc` 读模板替换 `<客户 / 业务场景名>` 与 `<series 名>` 写 LF 新文档，已存在报错不覆盖；\n  文本格式化 `format_list` / `format_show`。\n- `hive.py`：注册 `discovery` 子命令（list 缺省 / show <组> / new <组> --scenario，支持 --json）；\n  `new` 写后调用 `Hive.commit_and_push([rel])` 提交推送；未改动既有命令。\n- `tests/test_T1386_discovery_cli.py`（新增，12 条）：空仓 list / --help；list 文本 + `--json` 稳定字段；\n  无计划/无签字记录时的布尔值；show 文本 + `--json` 详情（机读行、8 字段表格、卡号列表、变更记录 2 条、签字记录 events=2）；\n  show 缺失/非法组名非零；new 生成文件内容 + LF + commit 已推 origin；重名不覆盖且 HEAD 不变；\n  非法组名拒绝 + 合法边界（1 位 / 32 位）；空场景拒绝；缺模板报错；`check_group_slug` 单元规则。\n\n## 验收输出\n\n`python -m pytest -q tests/test_T1386_discovery_cli.py` → 12 passed in 108.92s。\n\n`python hive.py --dir . discovery list`：\n\n```\n组\t状态\t关联任务组\t签字人\tFDE卡\t计划\t签字记录\nfde-v02\t已签字（signed）\tfde-v02\tskywalk（项目负责人）\t29\t有\t有\ninternal-light\t已签字（signed）\tinternal-light\t周明（内部研发负责人）\t0\t有\t无\n```\n\n`python hive.py --dir . discovery show internal-light`：\n\n```\nDiscovery 文档：discovery/internal-light.md（组 internal-light）\n当前状态：已签字（signed）\n关联任务组：internal-light\n业务负责人签字：周明（内部研发负责人）\nFDE 卡：0 张\n计划：plans/internal-light-plan.md，变更记录 0 条\n签字记录：无\n\n机读行：\n> 当前状态：已签字\n> 关联任务组：internal-light\n> 业务负责人签字：周明（内部研发负责人）\n\n8 字段表格：\n| 客户原始诉求 | 「我们每周都要问三次『这批任务到底做到哪了、哪些能用了、卡在谁那里』，每次都要拉五个群的记录手工拼，能不能一眼看到？」 |\n| 真实问题假设 | 内部研发负责人每周在晨会和周报前被卡住，需要手工翻群聊与任务列表拼进度，预计每次 30–45 分钟、每周 3 次。 |\n| 伪需求 / 排除项 | 1. 不做新的任务卡片类型；2. 不做权限系统与客户只读外链；3. 本阶段不接 LightMem、不调外部服务。 |\n| 最小验证实验 | 在 HiveTeam 看板新增只读业务视图 `?view=business`，用内部 `internal-light` 组的样例卡演示「三问 + 明确不做」，由内部研发负责人在周会上验收。 |\n| 成功标准 | 内部研发负责人每周进度同步前少做 3 次手工核对，打开业务视图 1 屏内能回答「正在验证什么 / 已经能用什么 / 卡在等谁」。 |\n| 业务负责人签字 | 周明（内部研发负责人） |\n| 当前状态 | 已签字 |\n| 关联任务组 | internal-light |\n```\n\n## 边界确认\n\n- 未改 `hive_fde.py`；未做 sign/expire（T-1387）；未做 plan 命令（T-1389）；未改 `scripts/fde_check.py`。\n- `--json` 的 list 行字段：`series/status/status_raw/doc_series/signer/fde_cards/plan_exists/sign_record_exists`（+ `doc`）。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_discovery.py",
+    "tests/test_T1386_discovery_cli.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_discovery.py",
+    "tests/test_T1386_discovery_cli.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "01c2fb7e7b6d49628e218f18fe06ae48"
+}
