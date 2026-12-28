@@ -1,0 +1,47 @@
+{
+  "task": "T-1350",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1350",
+  "base": "main",
+  "head": "534497cd48f5e09186733793a360c71d3765991b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T10:06:51+08:00",
+  "finished_at": "2026-12-28T10:16:13+08:00",
+  "duration_s": 562.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_demo_agent_trial.py tests/test_agents_html.py tests/test_demo_agent.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 97%]",
+        "..                                                                       [100%]",
+        "74 passed in 40.62s"
+      ]
+    }
+  ],
+  "summary": "# T-1350 完成摘要：hiveteam 外部 agent 招募与 Demo Agent 试用记录（如实 0 条，待执行）\n\n## 结论（先行）\n\n本轮**未招募到外部 agent**，真实外部试用记录 **0 条**、`/agents.html` 外部转化反馈 **0 条**；按卡面「没有真实试用就如实保持待执行，不编造数据」的要求，未生成任何虚假记录或伪造转化率，状态保持待执行，并把阻塞、真实 `summary` 输出与后续操作写进 `docs/demo-agent-试用记录.md`。\n\n## ① 招募 / 邀请对象（脱敏代号）与结果\n\n- 邀请对象（脱敏代号）：**无**\n- 邀请渠道：**无**（未向任何外部对象发出邀请）\n- 结果：**未招募到外部 agent，保持待执行**\n- 阻塞原因：执行环境没有可联系的外部 agent 开发者 / 运营对象或已授权邀请渠道；不能自行向陌生人发消息，也未把本机内部 agent、自动化测试或本卡回归验证冒充「外部试用」。\n- 只读核对（2026-12-28）：\n  - `https://hiveteam.quye.com/agents.html` HTTP 200，但线上页面尚未包含仓库 `web/agents.html`（T-1338）里的 `id=\"feedback\"` 段和 GitHub issues 链接（线上反馈入口尚未随部署生效；本轮 paths 不含 deploy，未改部署）；\n  - 仓库 GitHub issues（`skywalk163/hiveteam`，`state=all`）只读查询 0 条，未收到外部反馈。\n- 已在 `docs/demo-agent-试用记录.md` 放入一份**待发出**的可复制邀请文案（未发送），便于用户/运营直接向具体外部对象发出邀请。\n\n## ② 真实试用记录条数\n\n**0 条**（约定的仓库外日志 `C:\\Users\\skywalk\\.hive\\demo-agent-trial.jsonl` 当前不存在，本轮未调用 `record` 写入任何记录，无伪造/模拟数据入库）。\n\n## ③ `summary` 真实输出（2026-12-28 10:09:17 +08:00）\n\n命令：`python scripts/demo_agent_trial.py summary --log \"$HOME\\.hive\\demo-agent-trial.jsonl\"`（日志不存在，工具按设计输出全 0 / null、退出码 0）\n\n- 记录总数：**0**（成功 0 / 失败 0；坏行跳过 0）\n- 漏斗：login 成功 0 / 失败 0（—）、list 成功 0 / 失败 0（转化 null）、claim 成功 0 / 失败 0（转化 null）、submit 成功 0 / 失败 0（转化 null）\n- login → submit 总体转化：**null**\n- 按来源页面：（暂无记录）；按方式 A/B/C：均 0；失败 Top：（暂无失败记录）；`invalid_lines=0`\n- 完整原始 markdown 输出已原样贴入 `docs/demo-agent-试用记录.md` 第三节。\n\n## ④ `/agents.html` 转化反馈收集结果 / 未收集原因\n\n- 收集结果：**0 条外部转化反馈**（未收集到）。\n- 未收集原因：① 本轮未招募到外部试测者，无真实外部访问/操作样本；② 页面按设计不埋点、不加载第三方统计、不联网，访问量与打开 Web/CLI 无法自动计数；③ 线上 `/agents.html` 虽 HTTP 200，但只读探测未见 `id=\"feedback\"` 段与 GitHub issues 链接，反馈入口尚未部署生效；④ GitHub issues 当前 0 条。\n- 已在 `web/agents.html` `#feedback` 段补充「当前公开记录（2026-12-28）：真实外部试用记录 0 条、已收集外部反馈 0 条（尚未招募到外部 agent，如实记 0，不展示推算转化数字）」并指向 `docs/demo-agent-试用记录.md`（仍无脚本、无外部资源，未改既有口径）。\n\n## ⑤ 无真实令牌落盘确认\n\n- 仓库外试用日志不存在，无任何试用记录/token 落盘；\n- 修改/新增的 `docs/demo-agent-试用记录.md`、`docs/demo-agent-试用与转化.md`、`web/agents.html`、`examples/demo-agent/README.md` 经正则扫描无真实 `hv_` 令牌/Bearer 凭据（仅文档性 `hv_<redacted>` / `Bearer <redacted>` 占位与公开演示凭据说明）；\n- `tests/test_demo_agent_trial.py` 仅含原有回归用合成假 token 字面量（非真实令牌），新增用例同样不含真实令牌；\n- 未修改 `scripts/demo_agent_trial.py` 的脱敏与漏斗定义（本轮也无需改动）。\n\n## 改动文件（均在允许 paths 内）\n\n- 新增 `docs/demo-agent-试用记录.md`：T-1350 真实试用记录（0 条）、阻塞原因、`summary` 原始输出、`/agents.html` 反馈结果、安全复核、解除阻塞步骤与待发出邀请文案；\n- 更新 `docs/demo-agent-试用与转化.md`：顶部与 §七补 T-1350 真实状态（0 条/待执行）及试用记录文档链接；\n- 更新 `examples/demo-agent/README.md`：指向 `docs/demo-agent-试用记录.md` 与当前 0 条状态；\n- 更新 `web/agents.html`：`#feedback` 补当前公开记录 0 条说明（无脚本/无外部资源）；\n- 更新 `tests/test_demo_agent_trial.py`：新增 3 条离线回归（试用记录文档诚实 0 条/无真实 token、agents.html 公开 0 状态、README 链接）。\n\n## 验证\n\n在 worktree `G:\\dswork\\duan-light-merge\\.worktrees\\doubao-win\\T-1350` 运行：\n\n```\npython -m pytest -q tests/test_demo_agent_trial.py tests/test_agents_html.py tests/test_demo_agent.py\n```\n\n结果：**74 passed**（原 71 + 新增 3），全绿。\n\n## 遗留 / 下一步\n\n1. 部署 `web/agents.html` 到线上，使 `/agents.html#feedback` 反馈入口生效（本轮未动 deploy）；\n2. 用户/运营向具体外部 agent 开发者或运营发出邀请（15–20 分钟），按 `docs/demo-agent-试用与转化.md` 流程执行；\n3. 外部试测者完成后用 `scripts/demo_agent_trial.py record --log \"$HOME\\.hive\\demo-agent-trial.jsonl\" ...` 录入真实结果，再跑 `summary` 回填 `docs/demo-agent-试用记录.md`；在此之前保持真实记录 0 条、转化率 null。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_agent_trial.py",
+    "docs/demo-agent-试用与转化.md",
+    "docs/demo-agent-试用记录.md",
+    "web/agents.html",
+    "examples/demo-agent/README.md",
+    "tests/test_demo_agent_trial.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/demo-agent-试用与转化.md",
+    "examples/demo-agent/README.md",
+    "tests/test_demo_agent_trial.py",
+    "web/agents.html",
+    "docs/demo-agent-试用记录.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b4044cbcc8f5422b934d4420da520532"
+}
