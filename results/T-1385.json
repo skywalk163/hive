@@ -1,0 +1,65 @@
+{
+  "task": "T-1385",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1385",
+  "base": "main",
+  "head": "a4068f6b240aa13494ddad00d50e2f7e45c9e5e0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T22:16:11+08:00",
+  "finished_at": "2026-12-28T22:25:53+08:00",
+  "duration_s": 582.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1376_fde_templates.py tests/test_T1377_fde_fields.py tests/test_T1378_discovery_gate.py tests/test_T1379_fde_check.py tests/test_T1385_fde_examples.py",
+      "code": 0,
+      "tail": [
+        "....................................................                     [100%]",
+        "52 passed in 268.38s (0:04:28)"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir .",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1385",
+        "卡片扫描 835 张（FDE 卡 0 张）",
+        "结果：全部通过（0 error，0 warn）"
+      ]
+    }
+  ],
+  "summary": "# T-1385 交付说明\n\n## 结论\n\nhive 仓 `fde-business-view` 系列文档收口完成：既有文档补齐 FDE 字段/状态枚举/签字门禁/\n`--discovery-*` 用法/巡检/分组口径；新增 `examples/fde-pilot` 离线演练样例（4 张卡 +\ndemo 页面）；新增验收记录 `docs/FDE落地验收-20261228.md`；判据测试 7 passed。\n\n## 改动文件\n\n- `docs/任务卡模板.md`：字段速查新增 `discovery_ref` / `discovery_status` /\n  `business_outcome` / `demo_ref`；新增「模板 F：FDE Build 卡（带 Discovery 引用）」+\n  `--discovery-*` 一条命令示例与要点。\n- `docs/操作手册.md`：新增 §17「FDE：Discovery 签字门禁与巡检」。\n- `docs/使用指南.md`：命令速查补 FDE 行 + 新增 §11.5「FDE：Discovery 签字与任务分组」。\n- `docs/项目组与系列任务.md`：新增 §3.4「FDE 任务分组统一复用 series」+ 常见误区/索引。\n- `docs/FDE落地.md`：增补实现口径（门禁拦截点表、status 计算字段、fde_check 用法、\n  业务视图数据流、演练样例）；仍 ≤150 行（136 行）。\n- `examples/fde-pilot/`：`README.md` + `tasks/T-9101..T-9104.md` +\n  `demo/weekly-summary.html`（不写入 `tasks/`、不参与调度）。\n- `docs/FDE落地验收-20261228.md`：T1–T12 / 业务视图三步走落地表 + 实测命令输出 +\n  未做项与下一步。\n- `tests/test_T1385_fde_examples.py`（7 条用例，含 2 条反证）。\n\n## 验收表摘要\n\n| 范围 | 卡号 | 状态 |\n|---|---|---|\n| Discovery/计划模板 + 演练 + 手册 | T-1376 | 已做 |\n| FDE 字段 + CLI + status/task list 透出 | T-1377 | 已做 |\n| Discovery 签字门禁（固定原因 `等待 Discovery 签字`） | T-1378 | 已做 |\n| 一致性巡检 `scripts/fde_check.py` | T-1379 | 已做 |\n| 投影/看板按组/业务视图数据层/页面/核验 | T-1380～T-1384 | 已做（HiveTeam 仓并行完成） |\n| 文档收口 + examples/fde-pilot + 验收记录 | T-1385 | 本卡 |\n\n业务视图三步走：第一步手工版模板已在 `docs/业务视图.md`（未做实际每周试运行，原因见验收\n记录）；第二步数据层 T-1382 已做；第三步页面 + 样例验收 T-1383/T-1384/T-1385 已做。\n\n## 验收\n\n`python scripts/fde_check.py --dir .` → exit 0（卡片扫描 835 张，FDE 卡 0 张，0 error 0 warn）。\n`python -m pytest -q tests/test_T1385_fde_examples.py` → 7 passed。",
+  "error": "",
+  "declared_paths": [
+    "docs/任务卡模板.md",
+    "docs/操作手册.md",
+    "docs/使用指南.md",
+    "docs/项目组与系列任务.md",
+    "docs/FDE落地.md",
+    "docs/FDE落地验收-20261228.md",
+    "examples/fde-pilot",
+    "tests/test_T1385_fde_examples.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/FDE落地.md",
+    "docs/任务卡模板.md",
+    "docs/使用指南.md",
+    "docs/操作手册.md",
+    "docs/项目组与系列任务.md",
+    "docs/FDE落地验收-20261228.md",
+    "examples/fde-pilot/README.md",
+    "examples/fde-pilot/demo/weekly-summary.html",
+    "examples/fde-pilot/tasks/T-9101.md",
+    "examples/fde-pilot/tasks/T-9102.md",
+    "examples/fde-pilot/tasks/T-9103.md",
+    "examples/fde-pilot/tasks/T-9104.md",
+    "tests/test_T1385_fde_examples.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ff7c9a8d8c2943518debffe43a055485"
+}
