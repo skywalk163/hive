@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>周报自动汇总 · FDE 演练 Demo</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+           max-width: 720px; margin: 40px auto; padding: 0 20px; color: #1f2937; }
+    h1 { font-size: 22px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 10px;
+             background: #dcfce7; color: #166534; font-size: 13px; }
+    table { border-collapse: collapse; width: 100%; margin-top: 16px; }
+    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px 6px; text-align: left; }
+    .muted { color: #6b7280; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>周报自动汇总（演练样例）</h1>
+  <p><span class="badge">已验证可用</span>
+     <span class="muted">样例卡 T-9101 · series: internal-light</span></p>
+  <p>业务结果：内部研发负责人每周进度同步前少做 3 次手工核对。</p>
+  <table>
+    <thead><tr><th>任务组</th><th>状态</th><th>业务可见结果</th></tr></thead>
+    <tbody>
+      <tr><td>internal-light</td><td>已验证可用</td><td>周报自动汇总（本页）</td></tr>
+      <tr><td>internal-light</td><td>进行中</td><td>进度看板只读接入</td></tr>
+      <tr><td>internal-light</td><td>等待业务确认</td><td>确认成功标准（Discovery 待签字）</td></tr>
+    </tbody>
+  </table>
+  <p class="muted">本页面仅用于 FDE 演练演示，数据为占位样例；不写入 tasks/、不参与调度。</p>
+</body>
+</html>
