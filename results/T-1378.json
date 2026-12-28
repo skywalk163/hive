@@ -1,0 +1,40 @@
+{
+  "task": "T-1378",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1378",
+  "base": "main",
+  "head": "31a465d55fa34604f5f8facf0bbdce11453576c6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T21:46:54+08:00",
+  "finished_at": "2026-12-28T22:04:15+08:00",
+  "duration_s": 1041.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1378_discovery_gate.py",
+      "code": 0,
+      "tail": [
+        "..............                                                           [100%]",
+        "14 passed in 246.92s (0:04:06)"
+      ]
+    }
+  ],
+  "summary": "# T-1378 交付说明\n\n## 结论\n\nDiscovery 签字门禁接入所有领取/派发入口：FDE 卡未签字（unreferenced / pending /\nexpired / 引用为空）被 `take` / `claim` / `accept` 拒绝且零副作用，`dispatch` 与\nworker 主循环（`pending` / `preflight_pending`）跳过阻塞卡；已签字 FDE 卡与老卡正常放行。\n判据测试 14 passed。\n\n## 改动\n\n- `hive.py`：\n  - `Worker.claim`：锁前（不 push claim、不建 worktree、不写租约）读卡后先判\n    `hive_fde.fde_block_reason(card)`，非空直接返回 False，`last_claim_error`\n    为 `StoreCallError(kind=\"fde\", code=\"E_FDE_UNSIGNED\")`。\n  - `StoreCallError.describe`：`fde` 文案含卡号与固定原因 `等待 Discovery 签字`。\n  - `Worker.pending`（store + git inbox 两条路径）与 `Worker.preflight_pending`：\n    新增 `_fde_skip()`，未签字 FDE 卡跳过领取（只跳过，不改卡状态）。\n  - `Hive.cmd_dispatch`：ready 循环开头跳过未签字 FDE 卡，写入 `skipped` 原因\n    `等待 Discovery 签字`（不推送、不算失败、不占租约）。\n- `tests/test_T1378_discovery_gate.py`（新增，14 条用例）：pending / expired /\n  unreferenced / 仅 business_outcome 四种未签字形态在 take / claim / accept 全部被拒且\n  无 claim 分支、无 worktree、无 owner/accepted_at/res；signed+ref 放行；老卡不变；\n  dispatch 跳过阻塞卡、放行已签字与老卡；worker `pending` / `preflight_pending` 跳过阻塞卡。\n\n## 被拦截时的真实输出\n\n```text\n[hive ...] T-0101 未通过 Discovery 签字门禁，拒绝领取（不 push claim、不建 worktree）：等待 Discovery 签字\n错误: T-0101 领取失败：等待 Discovery 签字（FDE 卡需 discovery_ref 非空且 discovery_status=signed）。Discovery 未签字，卡仍然 ready，不会派发 / 领取。\n```\n\ndispatch 跳过原因：`skip T-0120（不派）: 等待 Discovery 签字`。\n\n## 放行样例\n\nsigned + `discovery_ref` 非空：`take` 成功打印 `=== T-0110 已领取（a1）===` 并建\nworktree / push claim 分支；老卡 T-0111 行为与原来一致。\n\n## 验收\n\n`python -m pytest -q tests/test_T1378_discovery_gate.py` 全绿（14 passed）。",
+  "error": "",
+  "declared_paths": [
+    "hive_fde.py",
+    "hive.py",
+    "tests/test_T1378_discovery_gate.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "tests/test_T1378_discovery_gate.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "07e3a44bb6a44bcbb5cbfd2b0a5d389c"
+}
