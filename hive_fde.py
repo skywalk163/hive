@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""FDE（Forward Deployed Engineer）字段与 Discovery 文档解析（T-1377）。
+
+唯一真源：卡面 FDE 字段的判定、Discovery 签字门禁口径、Discovery 机读行解析。
+只用标准库，与 ``hive_series.py`` 同风格；不新增卡片类型，只在现有任务卡上
+增加可选字段，老卡（没有任何 FDE 字段）零迁移。
+
+对外入口：
+
+    FDE_FIELDS / DISCOVERY_STATUSES / STATUS_CN_TO_ENUM / STATUS_ENUM_CN_LABEL
+    is_fde_card(card) -> bool
+    discovery_ok(card) -> bool
+    fde_block_reason(card) -> str
+    fde_row_fields(card) -> dict          # status / task list 行附加字段
+    parse_discovery_doc(text) -> dict
+    validate_discovery_ref(value) -> str
+    build_new_card_fde_fields(...) -> dict
+"""
+
+from __future__ import annotations
+
+import re
+
+# 卡面可选的 4 个 FDE 字段（字段名 / 枚举 / 文案是跨仓契约，不许改）。
+FDE_FIELDS = ("discovery_ref", "discovery_status", "business_outcome", "demo_ref")
+
+DISCOVERY_STATUSES = ("unreferenced", "pending", "signed", "expired")
+
+# 中文标签（卡面/看板展示用）。
+STATUS_ENUM_CN_LABEL = {
+    "unreferenced": "未引用",
+    "pending": "待验证",
+    "signed": "已签字",
+    "expired": "已过期",
+}
+
+# Discovery 文档机读行「当前状态」中文 → 英文枚举。
+STATUS_CN_TO_ENUM = {
+    "待访谈": "pending",
+    "假设待验证": "pending",
+    "已签字": "signed",
+    "已转 Build": "signed",
+    "已转Build": "signed",
+    "未引用": "unreferenced",
+    "已过期": "expired",
+}
+
+# FDE 卡未签字时的固定阻塞原因（跨仓契约，不许改文案）。
+BLOCK_REASON = "等待 Discovery 签字"
+
+# discovery_ref 只允许相对路径形状 discovery/<名>.md，可带 #锚点。
+_DISCOVERY_REF_RE = re.compile(
+    r"^discovery/[^/\\:*?\"<>|\s]+\.md(?:#[^\s/#]+)?$")
+
+
+class FdeError(ValueError):
+    """FDE 字段 / 路径 / 枚举不合法。"""
+
+
+def status_to_enum(value) -> str:
+    """把中文状态或英文枚举归一成枚举；不认识返回空串（不抛异常）。"""
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    low = raw.lower()
+    if low in DISCOVERY_STATUSES:
+        return low
+    compact = raw.replace(" ", "")
+    for cn, enum in STATUS_CN_TO_ENUM.items():
+        if raw == cn or compact == cn.replace(" ", ""):
+            return enum
+    return ""
+
+
+def is_fde_card(card) -> bool:
+    """FDE 卡：卡面任一 FDE 字段非空。老卡（一个都没有）返回 False。"""
+    card = card or {}
+    return any(str(card.get(k) or "").strip() for k in FDE_FIELDS)
+
+
+def discovery_ok(card) -> bool:
+    """放行条件：discovery_ref 非空 且 discovery_status == signed。"""
+    card = card or {}
+    ref = str(card.get("discovery_ref") or "").strip()
+    status = str(card.get("discovery_status") or "").strip().lower()
+    return bool(ref) and status == "signed"
+
+
+def fde_block_reason(card) -> str:
+    """FDE 卡未放行时的固定阻塞原因；非 FDE 卡或已签字返回空串。"""
+    if not is_fde_card(card):
+        return ""
+    return "" if discovery_ok(card) else BLOCK_REASON
+
+
+def fde_row_fields(card) -> dict:
+    """status / task list 状态行附加字段。
+
+    非 FDE 卡**一个键都不加**（保持老输出形状）。FDE 卡只写有值的 4 字段，
+    并附带计算字段 discovery_ok / blocked_reason。
+    """
+    card = card or {}
+    if not is_fde_card(card):
+        return {}
+    out: dict = {}
+    for key in FDE_FIELDS:
+        val = str(card.get(key) or "").strip()
+        if val:
+            out[key] = val
+    out["discovery_ok"] = discovery_ok(card)
+    out["blocked_reason"] = fde_block_reason(card)
+    return out
+
+
+_MACHINE_LINE_RE = re.compile(
+    r"^\s*>\s*(当前状态|关联任务组|业务负责人签字)\s*[：:]\s*(.*?)\s*$")
+
+
+def parse_discovery_doc(text) -> dict:
+    """解析 Discovery 文档的三行机读行。
+
+    返回 ``{"status_raw", "status", "series", "signer"}``；
+    缺行如实为空串，不抛异常。中文状态映射到枚举（不认识的原样留在
+    status_raw，status 为空串）。
+    """
+    out = {"status_raw": "", "status": "", "series": "", "signer": ""}
+    raw = str(text or "")
+    for line in raw.splitlines():
+        m = _MACHINE_LINE_RE.match(line)
+        if not m:
+            continue
+        key, value = m.group(1), m.group(2).strip()
+        if key == "当前状态" and not out["status_raw"]:
+            out["status_raw"] = value
+            out["status"] = status_to_enum(value)
+        elif key == "关联任务组" and not out["series"]:
+            out["series"] = value
+        elif key == "业务负责人签字" and not out["signer"]:
+            out["signer"] = value
+    return out
+
+
+def validate_discovery_ref(value) -> str:
+    """校验并归一化 discovery_ref：只允许 ``discovery/<名>.md[#锚点]``。"""
+    s = str(value or "").strip()
+    if not s:
+        raise FdeError("discovery_ref 不能为空")
+    if "\\" in s:
+        raise FdeError(
+            f"非法 discovery_ref {s!r}：必须是相对路径 discovery/<名>.md（可带 #锚点），"
+            "不允许反斜杠/绝对路径/盘符/..")
+    if s.startswith("/") or re.match(r"^[A-Za-z]:", s):
+        raise FdeError(
+            f"非法 discovery_ref {s!r}：必须是相对路径 discovery/<名>.md（可带 #锚点），"
+            "不允许绝对路径或盘符")
+    path_part = s.split("#", 1)[0]
+    if ".." in path_part or ".." in s:
+        raise FdeError(
+            f"非法 discovery_ref {s!r}：必须是相对路径 discovery/<名>.md（可带 #锚点），"
+            "不允许 ..")
+    if not _DISCOVERY_REF_RE.match(s):
+        raise FdeError(
+            f"非法 discovery_ref {s!r}：只允许相对路径形状 discovery/<名>.md"
+            "（可带 #锚点），如 discovery/internal-light.md#signed")
+    return s
+
+
+def build_new_card_fde_fields(discovery_ref=None, discovery_status=None,
+                              business_outcome=None, demo_ref=None) -> dict:
+    """``hive task new`` 的 FDE 字段构造（集中校验规则）。
+
+    - 只返回显式提供且非空的字段；全空返回 ``{}``（老卡形态）。
+    - 只给 discovery_ref 未给状态 → 自动写 ``discovery_status: pending``。
+    - ``--discovery-status signed`` 但无 discovery_ref → 报错拒绝。
+    - 枚举非法 → 报错并列出合法值。
+    - discovery_ref 非法路径 → 报错拒绝。
+    """
+    ref = str(discovery_ref or "").strip()
+    status = str(discovery_status or "").strip().lower()
+    outcome = str(business_outcome or "").strip()
+    demo = str(demo_ref or "").strip()
+
+    if status and status not in DISCOVERY_STATUSES:
+        raise FdeError(
+            f"非法 --discovery-status {discovery_status!r}：合法值只能是 "
+            + " / ".join(DISCOVERY_STATUSES))
+    if ref:
+        ref = validate_discovery_ref(ref)
+    if status == "signed" and not ref:
+        raise FdeError(
+            "--discovery-status signed 必须同时提供 --discovery-ref（已签字必须指向 "
+            "discovery/<名>.md）")
+    if ref and not status:
+        status = "pending"
+
+    out: dict = {}
+    if ref:
+        out["discovery_ref"] = ref
+    if status:
+        out["discovery_status"] = status
+    if outcome:
+        out["business_outcome"] = outcome
+    if demo:
+        out["demo_ref"] = demo
+    return out
