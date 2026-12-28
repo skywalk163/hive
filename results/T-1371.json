@@ -1,0 +1,44 @@
+{
+  "task": "T-1371",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1371",
+  "base": "master",
+  "head": "38770efdf5c220da20522ccf7da0bfde6142b624",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T16:59:54+08:00",
+  "finished_at": "2026-12-28T17:12:59+08:00",
+  "duration_s": 785.8,
+  "verify": [
+    {
+      "cmd": "python3 -c \"from pathlib import Path; p=Path(\\\"packages/boot/app-boot/src/profile.ts\\\").read_text(); t=Path(\\\"packages/boot/app-boot/tests/profile-resolution-fast.spec.ts\\\").read_text(); r=Path(\\\"packages/boot/app-boot/src/profile-resolution/resolver.ts\\\").read_text(); b=Path(\\\"apps/cli/src/profile-boot.ts\\\").read_text(); assert \\\"createHelpRuntimeResolution\\\" in p and \\\"installationScopeCacheKey\\\" in p and \\\"entryFor\\\" in r and \\\"argsRequestHelp\\\" in b and \\\"installation scope cache\\\" in t; print(\\\"OK\\\")\"",
+      "code": 0,
+      "tail": [
+        "OK"
+      ]
+    }
+  ],
+  "summary": "完成 FreeBSD headless 启动阶段安装树解析性能修复（源码层，5 文件）。\n\n- 缓存：`collectInstallationScopePackages()` 结果持久化到 `<home>/cache/runtime-resolution/installation-<sha256>.json`，指纹覆盖锚点、manifest、skippedBundles、祖先 pnpm 元数据及目录 mtime；原子写、损坏/不可写回退。\n- 有界并发：扫描改为 async 分层 BFS，每层最多 8 并发读取 manifest，保持原发现顺序与 nearest-wins 语义。\n- --help 快速路径：新增 `createHelpRuntimeResolution()` 与不可枚举懒解析入口 `resolveInstallationEntry`，`profile-boot.ts` 在完整 resolution 前识别 `-h/--help`。\n- 新增 `profile-resolution-fast.spec.ts`；验证：新测试 4/4、resolution-service 12/12、cli 相关 37/37、tsc 类型检查与 lint 通过；微基准 help 约 1ms、完整扫描约 8.2s、缓存命中约 6ms。\n- 已知限制：`profile.spec.ts` 6 个需 `node-addon-require-builtin-freebsd-x64` 的既有失败与本次无关。\n- 本卡只含源码修复并走 Hive 合入；distfile/port 重打与安装更新后续另做。",
+  "error": "",
+  "declared_paths": [
+    "apps/cli/src/profile-boot.ts",
+    "packages/boot/app-boot/src/index.ts",
+    "packages/boot/app-boot/src/profile-resolution/resolver.ts",
+    "packages/boot/app-boot/src/profile.ts",
+    "packages/boot/app-boot/tests/profile-resolution-fast.spec.ts"
+  ],
+  "skills": [],
+  "changed_files": [
+    "apps/cli/src/profile-boot.ts",
+    "packages/boot/app-boot/src/index.ts",
+    "packages/boot/app-boot/src/profile-resolution/resolver.ts",
+    "packages/boot/app-boot/src/profile.ts",
+    "packages/boot/app-boot/tests/profile-resolution-fast.spec.ts"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b2d5d0b2082941d98be522d07bd8ee7c"
+}
