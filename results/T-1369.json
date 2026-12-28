@@ -1,0 +1,58 @@
+{
+  "task": "T-1369",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1369",
+  "base": "main",
+  "head": "8abf529a4caf94a90086a410cb1605c9e1a4b6dd",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T16:49:19+08:00",
+  "finished_at": "2026-12-28T16:57:44+08:00",
+  "duration_s": 505.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_rc1_selection_markdown.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "........                                                                 [100%]",
+        "8 passed in 3.94s"
+      ]
+    },
+    {
+      "cmd": "node --check webui/messages.js",
+      "code": 0,
+      "tail": []
+    },
+    {
+      "cmd": "node --check webui/app.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1369 完成摘要\n\n## 改动\n- `webui/messages.js`：新增并导出纯函数 `selectionToMarkdown(rootEl, range)`、`sameTurnScope(range[, rootEl])`、`clampToTurn(range[, rootEl])`；按 DOM 结构还原 Markdown：段落片段、标题、`br`、粗体/斜体/删除线/行内码/链接、`pre > code`（语言取自 `language-*`/`data-lang`/`.codeblock-lang`，选区落在代码内时提升整块围栏）、列表（嵌套缩进 2 空格）、引用逐行 `> `、表格（表头 `---` 分隔、单元格 `|` 转义 `\\|`）；跳过 `.msg-act/.msg-actions/.code-copy/.msg-time/.code-head/.codeblock-head/.avatar`；跨轮选区只取起点所在 `.mrow/.msg` 轮。\n- `webui/app.js`：监听 `document selectionchange`（辅以 mouseup/keydown/mousedown），选区非空且在同一轮内时显示 `#selection-actions` 操作条（「复制为 Markdown」「引用」）；复制复用 `Messages.copyText` 并反馈「已复制」/「复制失败」；引用将 Markdown 每行加 `> ` 插入输入框草稿（已有草稿另起一段）、聚焦且不发送；Esc/点击外部/清空选区隐藏；`__LH_TEST__` 补 `updateSelectionActions/hideSelectionActions/selectionActions/selectionMarkdown` 探针。\n- `webui/style.css`：新增 `.selection-actions` 浮层与按钮样式；`.msg-act/.code-copy/.msg-time/.code-head/.codeblock-head/.msg-actions` 加 `user-select:none` 与 `-webkit-user-select:none`。\n- `tests/webui_harness.py`：补 `parentNode` 维护、`contains` 真判断、`document.addEventListener/dispatch`、最小 `Range` 与 `getSelection/__lhSetSelection`，保持零依赖与 `closest` 返回 null 红线。\n- `tests/test_rc1_selection_markdown.py`：新增 8 项测试（语法、静态契约、内联格式、代码块提升围栏、列表/引用/表格、跳过操作按钮、跨轮限域、操作条行为）。\n\n## 验证\n- `python -m pytest -q tests/test_rc1_selection_markdown.py` → 8 passed\n- `node --check webui/messages.js` → 通过\n- `node --check webui/app.js` → 通过\n- 回归：`tests/test_T0454_前端可观测.py tests/test_T0490_继续排队可见.py tests/test_T0826_session_autoname.py tests/test_T1307_auto_continue_ui.py tests/test_rc1_session_search_ui.py` → 32 passed",
+  "error": "",
+  "declared_paths": [
+    "webui/messages.js",
+    "webui/app.js",
+    "webui/style.css",
+    "tests/test_rc1_selection_markdown.py",
+    "tests/webui_harness.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/webui_harness.py",
+    "webui/app.js",
+    "webui/messages.js",
+    "webui/style.css",
+    "tests/test_rc1_selection_markdown.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "9a6046913ab64124a4bc592216026015"
+}
