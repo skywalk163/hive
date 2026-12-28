@@ -1,0 +1,60 @@
+{
+  "task": "T-1374",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1374",
+  "base": "main",
+  "head": "0c168e397374d5d29f28dbfeb19f098d24b566bc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T17:24:32+08:00",
+  "finished_at": "2026-12-28T17:32:53+08:00",
+  "duration_s": 501.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_sandbox_claim.py tests/test_try_page.py tests/test_agent_report.py tests/test_agent_inbox.py tests/test_agents_html.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 69%]",
+        "................................                                         [100%]",
+        "104 passed in 5.30s",
+        "----------------------------------------",
+        "Exception occurred during processing of request from"
+      ]
+    }
+  ],
+  "summary": "# T-1374 收口摘要：沙箱交付 + 收件箱公开回执\n\n## 目标\n外部 OPC 能在沙箱里「领卡 → 交付 → 回执/公开证据可查」：沙箱编号支持一次交付并公开只读查看；收件箱事件可凭 `receipt_id` 公开只读回查；`/try.html`、`/agents.html` 补齐页面入口与诚实边界；文档与测试同步。\n\n## 改动清单（均在既有约定内，不碰生产 / 不写 hive 账本）\n- `scripts/dashboard_api.py`\n  - `SandboxClaims` 扩展：`submit(cid, evidence, summary=\"\", ip=\"\", now=None)`、`proof(cid, now=None)`；新增常量 `SANDBOX_MAX_EVIDENCE=300`、`SANDBOX_MAX_SUMMARY=500`、`SANDBOX_SCOPE_NOTE`。\n  - `submit`：校验顺序与 `get` 一致（503 `sandbox_off` / 400 `bad_id` / 404 `not_found` / 410 `expired` / 409 `sig_mismatch`）→ `evidence` 必填 1..300 字（400 `bad_evidence`）、`summary` 可空 ≤500 字（400 `bad_summary`）→ 与 claim 共用同一 IP 固定窗口限流（默认 60 次/60 秒，429 `rate_limited`）→ 同一编号只接受一次交付：同内容重复提交 200 + `duplicate:true` + 原回执，不同内容 409 `already_submitted`；成功 201 `{ok,id,tid,delivery:{receipt_id,evidence,summary,delivered_at},duplicate,verify_url}`，`verify_url=/api/sandbox/proof/<cid>`。交付记录仅存进程内存，随原记录 24h 过期（不续命），不写盘、不写 hive、不碰 relay。\n  - `proof`：公开只读 `{ok,valid,payload,delivery|null,scope_note}`；`scope_note=\"沙箱演示证据：只存进程内存、不写 hive 账本、不是真实卡验收（不证明链上可信）。\"`；410/409/404/400/503 同 get 口径。`get` 保持原返回（payload+sig，向后兼容）。\n  - 路由：`POST /api/sandbox/submit`、`GET /api/sandbox/proof/<cid>`、`GET /api/agent/receipt/<receipt_id>`；`_read_sandbox_json()` 抽出与 claim 共用的 4 KiB body/JSON 解析；`GET /api/sandbox/claim/<cid>` 原路由不变。\n  - `_handle_agent_receipt`：无状态目录 503 `agent_write_off`；回执号非法 400 `bad_receipt_id`；查无 404 `receipt_not_found`；成功返回 `agent_inbox.public_receipt`。\n- `scripts/agent_inbox.py`\n  - 新增 `RECEIPT_RE`、`is_receipt_id()`、`find_receipt(store, receipt_id)`（只读：index 命中 seq → 定位事件行；index 无 receipt_id 时按 `_receipt(event_id)` 重算兜底）、`public_receipt(row)`（`{ok,receipt_id,seq,tid,action,repo,agent,date,note,evidence}`；`agent` 统一 `mask_agent` 脱敏，`demo-bot` → `dem***`、`doubao-win` → `dou***`；`date` 只到日；不含 `event_id`/`server_ts`/`ts`/令牌/内部路径）。\n  - `redact()` 与带令牌原文视图规则完全未改。\n- `web/try.html`\n  - 服务端签发成功后显示「4. 提交交付证据（沙箱演示）」：`#evEvidence`（必填 ≤300）、`#evSummary`（可空 ≤500）、`#submitEvidence` 调 `POST /api/sandbox/submit`；成功显示回执号/提交时间/公开证据链接 `<origin>/try.html?proof=<cid>`；同内容重复提示返回原回执；失败显示 `HTTP <状态>：<detail>`。离线本地演示隐藏表单并明示「本地演示不产生服务端证据…不能提交交付证据，这里不伪造提交成功」。\n  - `?proof=<cid>` 公开查看模式（`proofIdFromUrl` → `loadProof`，`fetch(\"/api/sandbox/proof/<cid>\", {cache:\"no-store\"})`）：展示状态（有效（已提交/未提交）/已过期/不存在/失效（篡改）/编号非法/未启用/读取失败）、任务编号与标题、领取人、领取时间、过期时间、交付证据、交付摘要、提交时间、回执号、`scope_note`，并写「演示证据，不写 hive 账本，不是真实卡验收」。不登录、不引外部资源、无 `T-\\d{4}`；保留 `#p=` 回放与全部既有判据。\n- `web/agents.html`\n  - 方式 A 与方式 B 之间新增 `#receipt`「查看回执 / 公开证据（凭回执号）」区块：`#receiptIdInput` + `#receiptQuery` + `#receiptStatus` + `#receiptResult`；内联同源脚本 `fetch(\"/api/agent/receipt/\" + encodeURIComponent(id))`，只用 `textContent`/`createElement` 渲染（全页无 `innerHTML`，无外部脚本/CDN）；查无 404、非法 400、未启用 503 有明确提示；文案「回执号是查看凭证，只用于公开演示凭据，不要填真实令牌」。\n  - 文案修正：反馈区「本页不埋点、不加载第三方统计、不引外部脚本」改为如实说明回执查询用同源内联脚本。\n- 文档\n  - `docs/G6-五分钟闭环.md`：§1 补第 9/10 步；新增 §1.3「沙箱交付证据与公开证据（T-1374）」（API/字段/限流/幂等/过期/页面流程/T-1360 卡点 1~5 映射）；已知限制补「演示凭据/不写账本/勿填敏感信息」。\n  - `docs/demo-agent-试用与转化.md`：新增 §4.1「回执查询与公开证据（T-1374）」（接口、错误码、脱敏口径、`/api/agent/inbox` 规则不变、`/agents.html` 用法、T-1360 卡点映射）；已知限制补凭号查看边界。\n- 测试\n  - `tests/test_sandbox_claim.py`：+14 条（submit/proof 往返、重复幂等/不同内容 409、校验边界与错误语义、24h 过期随原记录、篡改 409、未启用 503、与 claim 共用 IP 限流、不触盘（monkeypatch `builtins.open` 抛错）、HTTP 全链路/坏输入/禁用）。\n  - `tests/test_try_page.py`：`check_try` 新增第 12 组判据（submit/proof 要素与 fetch 调用）；+6 条（表单/公开证据静态判据、三条反例会红、`proofIdFromUrl` node 行为测试）。\n  - `tests/test_agent_inbox.py`：+3 条（find_receipt 命中/未命中/无 index 兜底、public_receipt 脱敏与字段白名单）。\n  - `tests/test_agent_report.py`：+3 条（公开回执含 note/evidence 且不泄漏 event_id/server_ts/ts/令牌/路径、公开 inbox 仍脱敏、带令牌原文不变；400/404；无 state_dir 503）。\n  - `tests/test_agents_html.py`：+1 条（回执查询区块存在、位置 way-a < receipt < way-b < safety、textContent、无 innerHTML、仅 1 个内联 script 且无 src）。\n\n## 验证输出（真实运行）\n- `python -m pytest -q tests/test_sandbox_claim.py tests/test_try_page.py tests/test_agent_report.py tests/test_agent_inbox.py tests/test_agents_html.py` → **104 passed**（verify 命令全绿）。\n- 回归 `python -m pytest -q tests/test_dashboard_api.py tests/test_dashboard_html.py` → **84 passed**。\n- `node --check`：`web/try.html` 与 `web/agents.html` 内联脚本 rc=0；`try.html` 中 `T-\\d{4}` 命中 `[]`；`try.html` id 56 个全唯一。\n- 真实 HTTP 冒烟（`api.make_server` + `SandboxClaims` + 临时 state 目录，真实请求）：\n  - `POST /api/sandbox/claim {tid:DEMO-01, who:路过的评委}` → `201 id=try-400ecfc4a5fdd8b8`\n  - `GET /api/sandbox/proof/<cid>`（未交付）→ `200 {\"ok\":true,\"valid\":true,\"delivery\":null,\"scope_note\":\"沙箱演示证据：只存进程内存、不写 hive 账本、不是真实卡验收（不证明链上可信）。\"}`\n  - `POST /api/sandbox/submit {id, evidence:\"\"}` → `400 {\"error\":\"bad_evidence\",\"code\":400,\"detail\":\"evidence 必填且为 1..300 字符的字符串\"}`\n  - `POST /api/sandbox/submit`（正常）→ `201 {\"ok\":true,\"id\":\"try-400ecfc4a5fdd8b8\",\"tid\":\"DEMO-01\",\"delivery\":{\"receipt_id\":\"rc-2ef59243eba6\",\"evidence\":\"sha256:9f2c0a7d 三条反例用例已补，pytest 退出码 0\",\"summary\":\"补了 3 条反例用例并跑通判据\",\"delivered_at\":\"2026-12-28T09:31:10+00:00\"},\"duplicate\":false,\"verify_url\":\"/api/sandbox/proof/try-400ecfc4a5fdd8b8\"}`\n  - 同内容重复提交 → `200 duplicate=True receipt=rc-2ef59243eba6`；不同内容 → `409 {\"ok\":false,\"error\":\"already_submitted\",\"code\":409,\"detail\":\"该沙盒编号已提交过不同内容的交付证据（同一编号只接受一次交付）\"}`\n  - `GET /api/sandbox/proof/<cid>`（已交付）→ `200` 含 `tid=DEMO-01`、`who=路过的评委`、`delivery`（同上）与 `scope_note`；`proof/try-deadbeef` → `404 not_found`；`proof/..%2Fetc` → `400 bad_id`\n  - 收件箱回执（`agent=demo-bot`、note/evidence 齐全）`GET /api/agent/receipt/rc-5df615344894` → `200 {\"ok\":true,\"receipt_id\":\"rc-5df615344894\",\"seq\":1,\"tid\":\"T-0905\",\"action\":\"submit\",\"repo\":\"hiveteam\",\"agent\":\"dem***\",\"date\":\"2025-12-17\",\"note\":\"演示提交：补了 3 条反例用例\",\"evidence\":\"sha256:9f2c0a7d\"}`（响应不含 `event_id`/`server_ts`/`ts`/令牌/路径）\n  - `GET /api/agent/receipt/rc-000000000000` → `404 {\"error\":\"receipt_not_found\",...}`；`GET /api/agent/receipt/hv_not-a-real-token` → `400 {\"error\":\"bad_receipt_id\",...}`\n  - 原 `GET /api/agent/inbox`（无令牌）→ `200 {\"redacted\":true,\"events\":[{\"seq\":1,\"tid\":\"T-0905\",\"action\":\"submit\",\"repo\":\"hiveteam\",\"agent\":\"dem***\",\"date\":\"2025-12-17\",\"has_note\":true,\"has_evidence\":true}]}`（仍不含 note/evidence 原文，规则未回退）\n\n## 边界与诚实声明\n- 沙箱交付与公开证据只存 dashboard-api 进程内存，随原沙盒记录 24h 过期（不续命），不写盘、不写 hive 账本、不碰 relay，**不是真实卡验收**；`scope_note` 与页面文案均明示。\n- 回执号是查看凭证：拿到 `rc-…` 即可读到该条 `note`/`evidence` 原文（`agent` 统一脱敏、时间只到日；不含 `event_id`/`server_ts`/令牌/内部路径）；`/agents.html` 与文档均提醒不要填真实令牌、不要用公开演示令牌上报敏感内容。\n- 本地离线演示不产生服务端证据，页面不伪造提交成功。\n- 未改生产、未写真实卡、未新建令牌；openi 远端仍不可达（HTTP 500），按既有约定推送 github/gitcode main。",
+  "error": "",
+  "declared_paths": [
+    "scripts/dashboard_api.py",
+    "scripts/agent_inbox.py",
+    "web/try.html",
+    "web/agents.html",
+    "tests/test_sandbox_claim.py",
+    "tests/test_try_page.py",
+    "tests/test_agent_report.py",
+    "tests/test_agent_inbox.py",
+    "tests/test_agents_html.py",
+    "docs/G6-五分钟闭环.md",
+    "docs/demo-agent-试用与转化.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/G6-五分钟闭环.md",
+    "docs/demo-agent-试用与转化.md",
+    "scripts/agent_inbox.py",
+    "scripts/dashboard_api.py",
+    "tests/test_agent_inbox.py",
+    "tests/test_agent_report.py",
+    "tests/test_agents_html.py",
+    "tests/test_sandbox_claim.py",
+    "tests/test_try_page.py",
+    "web/agents.html",
+    "web/try.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cbff7759eed149b9aa461c0bb67987b0"
+}
