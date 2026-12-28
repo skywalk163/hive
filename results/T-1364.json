@@ -1,0 +1,43 @@
+{
+  "task": "T-1364",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1364",
+  "base": "main",
+  "head": "9a5cfefa0bb80615e3799f497c1b0f137f15a3b5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T16:19:58+08:00",
+  "finished_at": "2026-12-28T16:25:41+08:00",
+  "duration_s": 343.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_report_page.py",
+      "code": 0,
+      "tail": [
+        "..................                                                       [100%]",
+        "18 passed in 0.61s"
+      ]
+    }
+  ],
+  "summary": "# T-1364 完成摘要：战报卡结构化数据导出（hiveteam.report-export/v1）\n\n## 改动点（均在卡面 paths 内）\n\n- `contracts/report-export.schema.json`：`hiveteam.report-export/v1` 契约（顶层 `additionalProperties: false`，`schema` 常量；required `schema/generated_at/source/counts/saved_time/display`；`counts_item` 必须 `{value, source}`；`source` 含 `endpoint`(常量 `/api/summary`)/`fetched_at`/`generated_at`/`data_generated_at`/`data_time_source`/`stale`/`from_cache`/`data_level`/`age_s`/`data_age_s`；`saved_time` 含 `available/saved_minutes_total/saved_hours_total/cards_with_estimate/cards_done/coverage/basis/note/empty_reason`；`display` 为 DOM/PNG 同口径展示值）。\n- `web/report.html`：新增「导出结构化数据（JSON）」按钮 `#exportJson`（默认 `disabled`，取数成功才启用）与 `#jsonHint`；`load()` 把请求时刻、`generated_at`、`meta`、`saved_time` 原对象并入同一个 `stats` 对象（`fetched_at`/`generated_at`/`meta`/`saved_time_raw`/`today_source`）；新增 `sentenceOf`（DOM/PNG/JSON 同一句）、`savedTimeExport`、`buildReportExport(s)`、`downloadText`、`exportReportJson`；下载名 `hiveteam-report-YYYYMMDD.json`（本地日期），`Blob`+`createObjectURL`+`<a download>`；保持 `no-store`、`--` 降级与 PNG 导出不变，不引外部库/外链。\n- `tests/test_report_page.py`：新增 11 条（`check_report_export` 判据、契约形状与反例、字段对齐、同源 `stats` 断言、文件名、无数据守卫、删关键判据/删 disabled/删守卫/外链反例、node 实跑 `buildReportExport` 正例与无 saved_time/meta 空态、无数据返回 null）。\n- `docs/G6-战报卡.md`：新增 §5「结构化数据导出（JSON · hiveteam.report-export/v1）」（5.1 字段表、5.2 与 PNG/DOM 同源关系、5.3 取不到数据拒绝导出、5.4 版本化与已知限制），§6 已知限制补 1 条。\n\n## 字段表（摘要）\n\n| 字段 | 来源 / 口径 |\n|---|---|\n| `schema` | 常量 `hiveteam.report-export/v1` |\n| `generated_at` | 导出时刻 ISO |\n| `source.endpoint` / `fetched_at` / `generated_at` / `data_generated_at` / `data_time_source` | 常量 `/api/summary`；请求发起时刻；响应 `generated_at`（无则 null）；响应 `meta.data_generated_at`（无则 null）；响应 `meta.data_time_source`（无则 `unknown`） |\n| `source.stale` / `from_cache` / `data_level` / `age_s` / `data_age_s` | 响应 `meta.*` 若提供否则 null |\n| `counts.done/today/total/shelved/blocked` | `{value, source}`，value 与页面/PNG 用的 `stats` 同值，source 为接口字段路径（`counts.done`、`today_done*`、`counts.total`、`counts.shelved`、`counts.blocked`） |\n| `saved_time.*` | 接口提供则原样带出（含 `coverage/basis/note`，缺省 null 不重算）；未提供 `available=false` 全 null + `empty_reason=\"接口未提供 saved_time：无数据、不编数（不写 0 冒充）\"` |\n| `display.*` | `done/today/total/pending/shelved/blocked/snapshot_id/card_date/sentence`，语义与 DOM/PNG 一致（`pending=max(0,total-done)`，`snapshot_id=snap-<fetched_ms>`） |\n\n## 导出示例（离线示例数据，node 实跑 `buildReportExport`，summary 截取）\n\n```json\n{\n  \"schema\": \"hiveteam.report-export/v1\",\n  \"generated_at\": \"2026-12-28T08:24:19.791Z\",\n  \"source\": {\"endpoint\": \"/api/summary\", \"fetched_at\": \"2026-12-28T08:00:00.000Z\", \"generated_at\": \"2026-12-28T16:00:00+08:00\", \"data_generated_at\": \"2026-12-28T15:59:00+08:00\", \"data_time_source\": \"status-json\", \"stale\": false, \"from_cache\": false, \"data_level\": \"ok\", \"age_s\": 1.5, \"data_age_s\": 60},\n  \"counts\": {\"done\": {\"value\": 531, \"source\": \"counts.done\"}, \"today\": {\"value\": 1, \"source\": \"today_done\"}, \"total\": {\"value\": 555, \"source\": \"counts.total\"}, \"shelved\": {\"value\": 7, \"source\": \"counts.shelved\"}, \"blocked\": {\"value\": 1, \"source\": \"counts.blocked\"}},\n  \"saved_time\": {\"available\": true, \"saved_minutes_total\": 120, \"saved_hours_total\": 2, \"cards_with_estimate\": 2, \"cards_done\": 531, \"coverage\": 0.0038, \"basis\": \"card_est_saved_minutes\", \"note\": \"估算口径说明\", \"empty_reason\": \"\"},\n  \"display\": {\"done\": 531, \"today\": 1, \"total\": 555, \"pending\": 24, \"shelved\": 7, \"blocked\": 1, \"snapshot_id\": \"snap-42\", \"card_date\": \"2026-12-28\", \"sentence\": \"其中 1 件是今天收的；剩下 24 件未完成（含搁置 7、受阻 1），卡号都在看板上，点开就能验。\"}\n}\n```\n\n（示例数据为离线构造，仅演示结构；页面实际导出时所有数字实时来自 `/api/summary` 的同一个 `stats`，不写死。）\n\n## 无数据拒绝导出说明\n\n- `#exportJson` 初始带 `disabled`；`setNumbers(s)` 里 `jb.disabled = !s`，取数失败（`stats=null`）时置灰。\n- `exportReportJson()` 首行 `if (!stats) { warn(\"无数据不导出：/api/summary 还没取到数据，不写 0 冒充；等取数成功再导。\"); return; }`；`buildReportExport(null)` 返回 `null`。绝不输出 0 假数或编造 saved_time。\n- 无 `saved_time` / 无 `meta` 时：`saved_time.available=false`、相关字段 `null` 并带 `empty_reason`；`source.data_generated_at=null`、`data_time_source=\"unknown\"`、`stale/from_cache/data_level/age_s/data_age_s=null`。\n\n## 测试输出\n\n```\npython -m pytest -q tests/test_report_page.py\n18 passed in 0.77s\n```\n（回归 `tests/test_g6_gate.py tests/test_value_page.py` 21 passed；`tests/test_g6_share.py tests/test_saved_time.py` 30 passed。）\n\n## 已知边界\n\n- 只覆盖战报卡展示的 5 个计数与省时摘要；不导出 cards/agents/events 全量（看 `/api/summary` 本体）。\n- `source.fetched_at` 是浏览器发起请求时刻；服务端数据时刻看 `source.data_generated_at` / `data_time_source`。\n- 未改 `scripts/dashboard_api.py` 与 `/api/summary` 字段；不写生产数据；不引外部依赖。",
+  "error": "",
+  "declared_paths": [
+    "web/report.html",
+    "contracts/report-export.schema.json",
+    "tests/test_report_page.py",
+    "docs/G6-战报卡.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/G6-战报卡.md",
+    "tests/test_report_page.py",
+    "web/report.html",
+    "contracts/report-export.schema.json"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "856c1c597da34f92b5c73d5ef8fa133d"
+}
