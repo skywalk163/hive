@@ -1,0 +1,45 @@
+{
+  "task": "T-1368",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1368",
+  "base": "main",
+  "head": "2fff4f2154bff11b7471e5e588365c2333acdd7e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T16:39:48+08:00",
+  "finished_at": "2026-12-28T16:47:52+08:00",
+  "duration_s": 484.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_rc1_session_delete.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 22.55s"
+      ]
+    }
+  ],
+  "summary": "# T-1368 完成总结\n\n## 改动\n\n- `src/会话存储.light`：\n  - 新增 `待删除.json` 持久标记（会话目录下，原子写：临时文件 + `replace`；写失败直接返回错误、不动会话文件）。\n  - 新增 `收集删除集合(标识)`：从索引 + 各会话 JSONL 首行头 `parentSession` 构父子关系，BFS 求后裔；输出顺序按层倒序（叶子/最深后裔优先，主会话最后，同层按标识升序确定）；不存在返回 `{\"错误\": \"会话不存在: ...\"}`。\n  - `删除会话(标识)` 改为：写标记 → 逐成员从索引移除 → 删 JSONL → 更新标记 `已删`；全部成功删标记并返回 `{\"删除\": 主, \"删除集合\": [...], \"已删数\": N, \"失败\": []}`（保留旧键 `删除`）；失败时保留标记（`成员` 为剩余成员、`已删` 记录已删）并返回失败列表，不谎报成功；支持 `删除文件回调` 注入用于故障测试。\n  - 构造末尾 `收尾待删除()`：无标记仅一次文件存在性判断；发现合法标记则续删剩余成员；非法 JSON / 缺字段 / 空成员标记记录可读错误到 `收尾错误` 并清理标记，不影响其他会话加载。\n- `src/web服务器.light` `处理删除会话`：级联结果中每个成功删除的成员依次调用 `队清理会话(闸门, 成员)`（会话队列既有钩子）、`搜索索引.驱逐会话(成员)`（失败捕获不阻断删除），并清理 `令牌会话表` 中指向被删成员的绑定、`计量会话` 与 `T0556当前会话` 指针；失败成员不做清理。HTTP 200 与错误语义保持旧形状。\n- `src/会话队列.light`：无需修改（复用既有 `队清理会话` 钩子，由 web 删除链路按成员调用）。\n- `tests/test_rc1_session_delete.py`（新增 6 条）：级联与叶子优先顺序、中断可续（手写标记重启收尾 + 幂等）、失败不谎报与故障移除后续删、损坏标记清理不影响其他会话、旧行为兼容（不存在报错/单会话集合=[自身]）、HTTP 端到端 DELETE 后列表不含父/子。\n\n## 验证\n\n- `python -m pytest -q tests/test_rc1_session_delete.py`：**6 passed**\n- 回归：`tests/unit/test_会话存储.py`、`tests/test_T0408_会话读取三个缺陷.py`、`tests/test_T0395_会话工作目录.py`（合计 26 passed）；`tests/test_rc1_session_search.py` 10 passed。",
+  "error": "",
+  "declared_paths": [
+    "src/会话存储.light",
+    "src/web服务器.light",
+    "src/会话队列.light",
+    "tests/"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/会话存储.light",
+    "tests/test_rc1_session_delete.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cb5837f5f6e949dba4b48b9f9231ca94"
+}
