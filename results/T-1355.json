@@ -1,0 +1,45 @@
+{
+  "task": "T-1355",
+  "agent": "doubao-liang",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1355",
+  "base": "main",
+  "head": "53ffd57be17102215af109e59e0c628f7de8c09e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T11:34:15+08:00",
+  "finished_at": "2026-12-28T12:06:53+08:00",
+  "duration_s": 1958.5,
+  "verify": [
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe scripts/verify.py tests/test_risk_factors.py tests/test_factors.py tests/test_aux.py",
+      "code": 0,
+      "tail": [
+        "....................                                                     [100%]"
+      ]
+    },
+    {
+      "cmd": "G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe -c \"import sys; sys.path.insert(0,'src'); from liang.factors.risk_factors import compute_idio_vol; assert callable(compute_idio_vol)\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1355 完成摘要\n\n## 交付物\n- `src/liang/factors/risk_factors.py`：新增特质波动率（残差波动）因子模块\n  - 元数据 `RiskFactor` / `RISK_FACTORS`（`idio_vol_20`: window=20, direction=-1, group=\"risk\", description）；`get_risk_factor(name)` 支持 `idio_vol_<w>` 动态解析窗口（w 正整数，如 idio_vol_60/idio_vol_10），未知名称/非法窗口抛 ValueError\n  - `build_market_return(daily, market=None, *, benchmark_code=\"000906\")`：① Series/单列 DataFrame 直接按日对齐并保留名称；② 指数日线长表取 benchmark_code 日收益（有 pre_close 用 close/pre_close-1，否则 close.pct_change()）；③ market=None 回退日线横截面等权市场收益（用 expr.to_panel 复权 close/pre_close 计算个股收益后按日均值，标注为代理非真实指数）\n  - `compute_idio_vol(daily, window=20, *, market=None, benchmark_code=\"000906\", risk_free=0.0, annualize=False)`：逐股逐日滚动带截距 OLS `y=alpha+beta*x+e`（x=r_m-rf, y=r_i-rf），残差波动 `sqrt(mean(e^2))`（ddof=0，annualize 乘 sqrt(252)）；窗口严格 t-window+1..t、min_periods=window、窗口内收益须全有限；窗口不足/市场缺失/市场方差为 0（Sxx<=1e-24）→ NaN（不填 0、不缩窗）；返回 date×code 宽表（normalized Timestamp 索引、6 位 code 升序、float）\n  - `compute_risk_factors(daily, names=None, *, market=None, benchmark_code=\"000906\", risk_free=0.0, annualize=False, orient=False)`：names 默认 [\"idio_vol_20\"]，支持 idio_vol_<w>；orient=True 按 direction=-1 乘得分；未知名称报清晰错误；不改写输入\n  - 附带 `rolling_beta(daily, window=20, ...)` 辅助（同一滚动 OLS 口径）\n- `tests/test_risk_factors.py`：全离线确定性 fixture（6 只 × 60 交易日合成日线，r_i=beta_i*mkt+idio；合成显式市场收益 Series + 指数长表；明确为测试合成样本非真实行情）6 条用例：\n  - 元数据与名称解析（idio_vol_20/60/5，未知 vol_20/abc/0 报错）\n  - 与朴素双重循环 np.linalg.lstsq 带截距 OLS 对拍（NaN 掩码一致、1e-8 内）；预热 NaN；annualize 恰乘 sqrt(252)；risk_free 标量（带截距下平移不敏感）与时变 Series 生效；另与 library.vol_20 总波动对照确认不等\n  - 市场来源三路径：显式 Series/单列 DataFrame 名称保留、指数长表默认 000906/改 000300 改变结果/无 pre_close 回退 pct_change/找不到 benchmark 报错、market=None 等权代理与手工均值一致且≠显式指数\n  - 无未来函数反证：扰动未来价格（只改 close 使未来收益变化）、未来市场收益、未来指数长表后，as-of 前 compute_idio_vol/compute_risk_factors/rolling_beta 逐值 1e-12 内不变，正对照未来日期确实改变；market=None 代理路径同样验证\n  - 缺失/退化：停牌缺行使覆盖窗口 NaN（前后窗口与其它股正常）、市场方差 0 全 NaN、市场收益某日缺失使覆盖窗口 NaN（t=24 不受影响，25..44 NaN，45 恢复）；宽表行列顺序/类型正确；输入不可变\n  - compute_risk_factors：默认/多名称/逐值一致、orient=True 乘 -1、annualize 透传、rolling_beta 对拍、异常与空 names 报错\n- `docs/特质波动率因子.md`：定义与公式（滚动带截距 OLS、ddof=0、窗口/NaN 语义、年化选项）、市场来源优先级与等权代理说明、与 library.vol_20 总波动差异、使用示例与 baselines._norm 衔接、测试与反跑命令、fixture 实测样例、已知局限（未做 Fama-French 多因子/行业残差、指数表缺失时为等权代理、不接实盘、不构成投资建议）\n\n## 验收输出\n- `scripts/verify.py tests/test_risk_factors.py tests/test_factors.py tests/test_aux.py` → **20 passed, exit 0**（6 新增 + 14 既有）\n- `python -c \"from liang.factors.risk_factors import compute_idio_vol; assert callable(compute_idio_vol)\"` → exit 0（import ok）\n\n## 反跑验证\n- 临时在模块末尾追加「返回全 NaN 宽表」的 compute_idio_vol 覆盖实现 → `verify.py tests/test_risk_factors.py -x -q` 实测 FAILED `test_idio_vol_matches_naive_double_loop`，exit=1；\n- 恢复原实现后 → `6 passed`，exit=0（命令与实测结果已写入 docs/特质波动率因子.md）。\n\n## 说明\n- 卡面 verify 原为 macOS 路径，已在本机 hive 仓修正为 `G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe` 对应命令（hive commit 1b722210）。\n- 仅改动卡面 paths 内 3 个文件，未改既有价量因子库/回测/撮合/配置/验收文档，未新增第三方依赖。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/factors/risk_factors.py",
+    "tests/test_risk_factors.py",
+    "docs/特质波动率因子.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/特质波动率因子.md",
+    "src/liang/factors/risk_factors.py",
+    "tests/test_risk_factors.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fe5c01d7458c43738005ca8b6c4964c9"
+}
