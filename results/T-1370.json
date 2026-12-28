@@ -1,0 +1,46 @@
+{
+  "task": "T-1370",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1370",
+  "base": "main",
+  "head": "f9eb3e7d567ff58d2a5d6f3f5ad391febb02e55a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T16:11:21+08:00",
+  "finished_at": "2026-12-28T16:17:07+08:00",
+  "duration_s": 346.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_evidence_bundle.py tests/test_proof_page.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 75%]",
+        ".......................                                                  [100%]",
+        "95 passed in 13.46s"
+      ]
+    }
+  ],
+  "summary": "# T-1370 完成摘要：跨实例证据互验最小锚点（导入 + 钉公钥验签）\n\n## 改动点（均在卡面 paths 内）\n\n- `scripts/evidence_bundle.py`：`verify` 新增 `--pubkey <hex>`（钉住期望签名者/实例公钥，归一为小写、必须 64 位 hex）与 `--bundle <file>` 写法（兼容位置参数）；`verify_bundle(..., pubkey=...)` 输出新增 `pinned_pubkey` / `pubkey_ok`。有 `events` 时逐条要求事件 `pubkey` 匹配钉住值且 `comms.events.compute_id` 重算 + `comms.keys.bip340_verify` 通过；公钥不符 → 退出 2；**钉了公钥但无 `events` → 退出 2**（仍如实写「仅快照哈希，无签名事件」，无法归因来源）；`--pubkey` 格式不对 → 退出 3。无 `events` 且未钉公钥仍只报「仅快照哈希，无签名事件」。`export`/`fetch` 的 `--events-file` 不变（只读本地 JSON、不联网抓 relay、不存私钥）。\n- `web/proof.html`：新增「导入本地证据包（跨实例互验）」区（`#importPanel`，在 `<main>` 外始终可见）：`<input type=\"file\" id=\"bundleFile\">` + 纯本地 `FileReader.readAsText` 解析（不上传、不请求外部地址、无 FormData/XHR）；`inspectBundle` 校验 schema 前缀/major（v2 等 →「未知版本…已拒绝」）、必需字段不补造、card.id；展示来源实例 / 生成时间 / schema 版本 / 卡号 / 状态 / 标题 / 交付 commit·result·finished_at / 判据与时间线段数；WebCrypto 计算 `snapshot_sha256` 与 `bundle_sha256` 并分别报「快照哈希匹配/不匹配」「整包哈希匹配/不匹配」，不符 →「哈希不符：证据包内容与记录哈希不一致（可能被篡改，不要采信）」，WebCrypto 缺失 →「未计算…不声称通过」。包内有 `events` 时只提示条数并给出命令行指引 `python scripts/evidence_bundle.py verify --bundle <file> --pubkey <hex>`，**本页不做 BIP340 验签、不给出通过结论、页面不出现「已验签/验签通过」**；无事件时写「仅快照哈希，无签名事件（不冒充链上可信）」。\n- `docs/跨实例证据互验-v1.md`：最小工作流（A 实例导出 → B 实例 proof 导入 / CLI `verify --pubkey`）、信任模型（哈希≠真实性；钉公钥+事件签名才可归因来源；公钥须预先可信获知）、篡改/重放/跨实例卡号冲突边界、与证据包 v1 契约关系、已知限制与后续展望（看板互引留待后续）。\n- `tests/test_evidence_bundle.py`、`tests/test_proof_page.py`：新增 12 + 8 条回归（两套独立测试密钥/两实例同卡号 bundle 各自钉公钥互验通过；错公钥、混事件、钉公钥无事件失败；非法 `--pubkey`；CLI `--bundle --pubkey --json`；`inspectBundle` 与哈希校验的 node 行为测试、假验签文案/删导入入口反例等）。\n\n## 正例 / 反例命令与退出码\n\n- 正例（钉对公钥）：`python scripts/evidence_bundle.py verify --bundle bundle_a.json --pubkey f9308a01…36f9` → 输出「钉住公钥（--pubkey）: f9308a01… 匹配」「签名事件: 已验签 1/1 条通过，失败 0 条」「边界: 快照哈希匹配；1 条签名事件已通过 BIP340 验签，且事件公钥与钉住公钥一致（来源可归因到该公钥）；仍不证明链上已锚定。」→ **exit 0**。\n- 反例（错公钥）：`verify --bundle bundle_a.json --pubkey 0000…0000` → 「钉住公钥…不匹配」「事件公钥与钉住公钥不匹配：events[0]」「来源不可归因到该公钥」→ **exit 2**（事件本身仍 `events_verified=1/1`）。\n- 反例（钉公钥 + 无 events）：`verify --bundle noev.json --pubkey <pk>` → 「签名事件: 无签名事件——仅快照哈希，无签名事件」+「已钉公钥（--pubkey）但证据包没有签名事件…」→ **exit 2**；不钉公钥验同一包 → **exit 0**（只报哈希）。\n- 反例（篡改事件/签名/卡）：`events[0].content` 改 → `events_failed=1`（「事件 id 重算不一致」）**exit 2**；改 `sig`（合法形状）→「BIP340 验签失败」**exit 2**；改 `card` → `snapshot_hash_ok=false` **exit 2**；未知 schema/v2 → **exit 3**；非法 `--pubkey`（`zz`/63 位/非 hex）→ **exit 3**。\n- `--json` 含 `schema_ok / hash_ok / events_verified / events_failed / pubkey_ok / pinned_pubkey / boundary / exit_code` 等字段。\n- 两实例互验：`TEST_SK_A`(instance-a.example) 与 `TEST_SK_B`(instance-b.example) 的 `T-0942` 证据包各自用自己公钥 `verify_bundle(pubkey=…)` → 均 **exit 0**、`pubkey_ok=true`；拿 B 公钥验 A 包 → **exit 2**、`pubkey_ok=false`。\n\n## 信任边界（写入 docs 并在页面/输出体现）\n\n- 哈希只证明快照/整包与该 JSON 一致（完整性），**≠ 真实性**。\n- 只有「**钉公钥（--pubkey）+ 事件签名（BIP340 验签、事件 id 重算一致）**」才能把来源归因到该公钥；**未钉公钥时验签通过不证明发布者身份**，同样不证明链上已锚定。\n- 无签名事件时一律只写「仅快照哈希，无签名事件」；钉了公钥但无事件判不通过（不冒充归因）。\n- 不防重放；跨实例卡号不全局唯一，靠 `source.instance` + 钉住公钥区分；页面不做 BIP340 验签。\n\n## 页面导入行为说明\n\n- 入口：`/proof.html`「导入本地证据包（跨实例互验）」→ `<input type=\"file\" id=\"bundleFile\">`，change 触发 `handleImportFile` → `FileReader.readAsText(file, \"utf-8\")`（纯本地，不上传，无外部请求）→ `renderImportedBundle` → `inspectBundle` 判 schema/必需字段/card.id → 展示 facts 与校验状态（`#importFacts` / `#importStatus`）。\n- 文案：`导入失败：不是合法 JSON 文件（…）`、`导入失败：证据包缺必需字段（不补造）：…`、`未知版本：schema … 不被本页支持（本页只认 hiveteam.evidence-bundle/v1），已拒绝。`、`哈希不符：证据包内容与记录哈希不一致（可能被篡改，不要采信）——…`、`哈希校验：未计算（当前上下文没有 WebCrypto，或不是安全上下文），不做哈希判定，不声称通过。`、`包内没有签名事件：仅快照哈希，无签名事件（不冒充链上可信）。`\n- 含签名事件时：`包内含 N 条签名事件：本页不做 BIP340 验签，不给出通过结论；请用命令行验签：python scripts/evidence_bundle.py verify --bundle <file> --pubkey <hex>（--pubkey 换成你信任的来源实例公钥）。`\n- 页面仍无 `http://`/`https://` 外链、无第三方 JS、无登录（原判据全绿）。\n\n## 验证\n\n```\npython -m pytest -q tests/test_evidence_bundle.py tests/test_proof_page.py\n95 passed in 14.53s\n```\n（另回归 `tests/test_g6_gate.py tests/test_value_page.py` 21 passed。）\n\n## 已知边界 / 遗留\n\n- 跨实例看板互引留待后续；不做平台合并、不做在线拉取；不联网抓 relay、不存私钥；测试密钥固定且仅测试用。\n- 页面无 WebCrypto 时无法算哈希（如实写「未计算」）；页面不做 BIP340 验签（走命令行 `verify --pubkey`）。\n- `docs/G6-验卡页.md` 不在本卡 paths 内未改（其中「由后续卡负责」的跨实例导入已在本卡实现，可在后续文档卡同步）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/evidence_bundle.py",
+    "web/proof.html",
+    "tests/test_evidence_bundle.py",
+    "tests/test_proof_page.py",
+    "docs/跨实例证据互验-v1.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/evidence_bundle.py",
+    "tests/test_evidence_bundle.py",
+    "tests/test_proof_page.py",
+    "web/proof.html",
+    "docs/跨实例证据互验-v1.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0698b5bbb9f4483eb2edbdd6be2473c7"
+}
