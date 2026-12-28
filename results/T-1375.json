@@ -1,0 +1,36 @@
+{
+  "task": "T-1375",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1375",
+  "base": "master",
+  "head": "da593d86e220f232b0c6632d37c2ad8419c2546a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T17:56:22+08:00",
+  "finished_at": "2026-12-28T18:07:20+08:00",
+  "duration_s": 658.4,
+  "verify": [
+    {
+      "cmd": "python3 -c \"from pathlib import Path; p=Path(\\\"packages/boot/app-boot/src/profile.ts\\\").read_text(); assert \\\"declare readonly resolveInstallationEntry?: (name: string) => RuntimeResolutionEntry | undefined\\\" in p; print(\\\"OK\\\")\"",
+      "code": 0,
+      "tail": [
+        "OK"
+      ]
+    }
+  ],
+  "summary": "修复 `ProfileRuntimeResolution` 的类型声明，解决 T-1371 合入后 `build-lib` 的 TS2339。\n\n- 在 `packages/boot/app-boot/src/profile.ts` 的类字段区新增 type-only 声明 `declare readonly resolveInstallationEntry?: (name: string) => RuntimeResolutionEntry | undefined`。\n- 运行时仍由构造器 `Object.defineProperty` 挂载不可枚举方法，行为不变、不发射 JS。\n- 静态检查新声明存在；合入后会在主仓重跑 `freebsd/sync-build-verify.sh` 的 `build-lib` 验证 TS2339 消失。",
+  "error": "",
+  "declared_paths": [
+    "packages/boot/app-boot/src/profile.ts"
+  ],
+  "skills": [],
+  "changed_files": [
+    "packages/boot/app-boot/src/profile.ts"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6f85fd9b3e114cecb530d15333f01cc5"
+}
