@@ -1,0 +1,45 @@
+{
+  "task": "T-1363",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1363",
+  "base": "main",
+  "head": "73cbf34fdd3d75466f95e76ebc59596e958f1141",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T15:53:38+08:00",
+  "finished_at": "2026-12-28T16:16:11+08:00",
+  "duration_s": 1353.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_rc1_session_search.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..........                                                               [100%]",
+        "10 passed in 35.42s"
+      ]
+    }
+  ],
+  "summary": "# T-1363 会话全文搜索核心\n\n- 新增 `src/会话搜索.light`：折叠匹配（NFKC+casefold，按基础字符簇保留原文字段映射）、查询校验（`SESSION_SEARCH_INVALID_QUERY`）、字段口径（默认标题/提示/回复/思考/工具调用，工具结果需 `索引工具结果` 开启；排除 system/合成/原始流分片/结构边界；消息 JSONL 与 V3 事件双形状；session/title 作标题来源；工具调用去重）、排序（权重/整词/邻近/子串/标题内嵌降权/同分按最后更新倒序）、摘要窗口与 UTF-16 高亮区间、范围过滤（global/workspace、include/exclude、origins、limit 20/上限 100、offset）、bigram 倒排候选与全量扫描一致、索引缓存失效与 `驱逐会话`、有界等待（默认 250，`HARNESS_SESSION_SEARCH_WAIT_MS` 可调，非法回落）、流式帧（命中/完成/错误）与 `收集结果`。\n- 改 `src/web服务器.light`：接入 `会话搜索索引`，新增 `GET /api/sessions/search` 与 `/api/sessions/search/stream`（SSE），空查询 400、无/错 token 401，`处理删除会话` 成功后调用 `驱逐会话`。\n- 新增判据 `tests/test_rc1_session_search.py`（10 条）：折叠与校验、字段口径双形状、排名权重与同分、范围过滤与分页、摘要/高亮 UTF-16 切片、缓存失效与驱逐、有界等待与 env、32 会话 bigram 对拍、流式帧与错误、HTTP 接口/鉴权/workspace/DELETE 驱逐。\n- 验证：`python -m pytest -q tests/test_rc1_session_search.py` → 10 passed；回归 `tests/test_T0884_认证令牌.py`、`tests/test_T1306_auto_continue.py`、`tests/test_T1307*.py` → 28 passed。\n- 遗留风险：仅在本机 macOS 验证；其它平台未实测。",
+  "error": "",
+  "declared_paths": [
+    "src/会话搜索.light",
+    "src/web服务器.light",
+    "src/会话查询.light",
+    "tests/test_rc1_session_search.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/会话搜索.light",
+    "tests/test_rc1_session_search.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0f1a42cea2ee4203a20518713db710a9"
+}
