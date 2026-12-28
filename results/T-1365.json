@@ -1,0 +1,56 @@
+{
+  "task": "T-1365",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1365",
+  "base": "main",
+  "head": "fea69f545cacee6ea4e120cf14b1749a15828886",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T16:17:39+08:00",
+  "finished_at": "2026-12-28T16:25:10+08:00",
+  "duration_s": 451.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_rc1_session_search_ui.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 3.82s"
+      ]
+    },
+    {
+      "cmd": "node --check webui/sidebar.js",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1365 侧栏会话全文搜索 UI\n\n- 改 `webui/sidebar.js`：新增搜索状态机（idle/loading/results/empty/error），输入防抖 150ms，`GET /api/sessions/search/stream` SSE 流式读取（`getReader`+`TextDecoder`，按 `\\n\\n` 切帧），请求序号 + AbortController 丢弃迟到帧；无 ReadableStream 时降级一次性 `/api/sessions/search`；`完成(完整=false,进度=建索引)` 显示「仍在建立索引…」；错误帧/HTTP 非 2xx 显示可重试错误态与重试按钮；404/405 降级本地标题过滤；骨架行 3 条；高亮摘要用文本节点 + `<mark class=\"sitem-hit\">`（`摘要.slice(起,止)`，越界/非法区间忽略，不拼 innerHTML）；结果行点击 `onSelect`；结果区与普通列表互斥；刷新/删除后本地移除失效命中且不清搜索词；`clearSearch`/新会话恢复普通列表。\n- 改 `webui/app.js`：新会话按钮捕获处理器调用 `Sidebar.clearSearch()`（配合原逻辑恢复普通列表并清空输入）。\n- 改 `webui/style.css`：新增 `.sitem-result/.sitem-field/.sitem-summary/.sitem-hit/.sitem-skeleton`（同相位脉动）`.sb-search-hint/.sb-search-total/.sitem-retry` 等样式。\n- 改 `webui/index.html`：搜索框占位符/aria-label 改为「搜索会话标题与内容…」。\n- 改 `docs/API参考.md`：补 `GET /api/sessions/search` 与 `/api/sessions/search/stream` 参数、响应、流帧、权重、有界等待、驱逐与侧栏交互说明。\n- 新增 `tests/test_rc1_session_search_ui.py`（6 条）：node 语法检查、静态契约、流式结果/高亮切片/HTML 转义/跳转、迟到帧丢弃、未完整提示/错误帧/重试/HTTP 500、清空恢复/新会话清空/404 降级标题过滤。\n- 验证：`python -m pytest -q tests/test_rc1_session_search_ui.py` → 6 passed；`node --check webui/sidebar.js`、`node --check webui/app.js` 通过；回归 T-0884/T-0826/T-0421/T-1307/T-0454/T-0848 → 45 passed。\n- 遗留：结果行不把命中摘要/查询词写回消息区做滚动定位（已在代码注释写明限制，留待后续卡）。",
+  "error": "",
+  "declared_paths": [
+    "webui/sidebar.js",
+    "webui/app.js",
+    "webui/style.css",
+    "webui/index.html",
+    "docs/API参考.md",
+    "tests/test_rc1_session_search_ui.py",
+    "tests/webui_harness.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/API参考.md",
+    "webui/app.js",
+    "webui/index.html",
+    "webui/sidebar.js",
+    "webui/style.css",
+    "tests/test_rc1_session_search_ui.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6003d71bbde34c17985db1ea0c538de5"
+}
