@@ -1,0 +1,39 @@
+{
+  "task": "T-1379",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1379",
+  "base": "main",
+  "head": "6699a03af654142402b6cf56782cc4b7e44641af",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T22:07:53+08:00",
+  "finished_at": "2026-12-28T22:12:34+08:00",
+  "duration_s": 281.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1379_fde_check.py",
+      "code": 0,
+      "tail": [
+        ".............                                                            [100%]",
+        "13 passed in 7.10s"
+      ]
+    }
+  ],
+  "summary": "# T-1379 交付说明\n\n## 结论\n\n新增只读巡检脚本 `scripts/fde_check.py`（标准库 + 复用 `hive_fde.py`），\n覆盖 5 类 ERROR + 计划缺失/变更记录表 WARN，支持默认文本、`--json`、`--md`、\n`--strict`；只读不写任何卡/文档。判据 13 passed，真实协调仓 exit 0。\n\n## 改动文件\n\n- `scripts/fde_check.py`（新增）\n- `tests/test_T1379_fde_check.py`（新增，13 条用例）\n\n## 检查口径\n\n| 级别 | code | 触发条件 |\n|---|---|---|\n| ERROR | missing_discovery_doc | `discovery_ref`（去 `#锚点`）指向的 `discovery/*.md` 不存在 |\n| ERROR | status_mismatch / missing_doc_status | 卡 `discovery_status` 与文档机读行「当前状态」映射不一致 / 文档缺机读行 |\n| ERROR | series_mismatch / missing_doc_series | 文档「关联任务组」与卡 `series` 缺失或不一致 |\n| ERROR | missing_business_outcome | FDE 卡缺 `business_outcome` |\n| ERROR | signed_without_ref | `discovery_status == signed` 但 `discovery_ref` 为空 |\n| WARN | missing_plan / plan_missing_change_log | 有 FDE 卡关联的组缺 `plans/<组>-plan.md` 或计划缺 `## 变更记录` 表 |\n\n非 FDE 卡不参与；`*_template.md` 不参与；扫描跳过 `tasks/archive/`。\n退出码：ERROR → 1；只有 WARN/全绿 → 0；`--strict` 时 WARN 也返回 1。\n\n## 验收输出\n\n```text\nFDE 一致性巡检：<协调仓>\n卡片扫描 835 张（FDE 卡 0 张）\n结果：全部通过（0 error，0 warn）\nexit=0\n```\n\n`python -m pytest -q tests/test_T1379_fde_check.py` → 13 passed。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_check.py",
+    "tests/test_T1379_fde_check.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_check.py",
+    "tests/test_T1379_fde_check.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "06b93a450fc741f6b099ac00ab9afbd0"
+}
