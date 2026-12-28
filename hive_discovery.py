@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Discovery 生命周期查询与建档（T-1386）：`hive discovery list|show|new` 的数据层。
+
+FDE v0.2 主线 A：把 Discovery 从「手改 Markdown」升级为可查询、可新建的生命周期工具。
+
+- 纯标准库，与 ``hive_series.py`` 同风格；复用 ``hive_fde.parse_discovery_doc``
+  的机读行口径，不改既有判定语义。
+- 只读：``discovery_docs`` / ``load_doc`` / ``list_docs`` / ``show_doc``；
+  唯一写入口：``new_doc``（读 ``discovery/_template.md`` 生成 ``discovery/<组>.md``，
+  已存在则报错不覆盖；提交推送由 ``hive.py`` 的 ``commit_and_push`` 负责）。
+- 组名规则沿用 series slug：``^[a-z0-9][a-z0-9-]{0,31}$``。
+
+对外入口：
+
+    DiscoveryError
+    check_group_slug(value) -> str
+    discovery_docs(root) -> list[Path]
+    load_doc(root, path) -> dict
+    list_docs(root) -> list[dict]
+    show_doc(root, group) -> dict
+    new_doc(root, group, scenario) -> str   # 返回相对协调仓的路径 discovery/<组>.md
+    format_list(rows) -> str
+    format_show(detail) -> str
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import hive_fde
+import hive_series
+
+SERIES_SLUG_RE = hive_series.SERIES_SLUG_RE  # 与 series 同一份正则，避免两处规则漂移
+_GROUP_RULE = hive_series.SERIES_RULE
+
+# list --json / show --json 的稳定字段（顺序即输出顺序）。
+LIST_FIELDS = (
+    "series", "status", "status_raw", "doc_series", "signer",
+    "fde_cards", "plan_exists", "sign_record_exists",
+)
+
+TITLE_PLACEHOLDER = "<客户 / 业务场景名>"
+SERIES_PLACEHOLDER = "<series 名>"
+
+
+class DiscoveryError(ValueError):
+    """组名 / 文档 / 模板不合法，或建档目标已存在。"""
+
+
+def check_group_slug(value) -> str:
+    """校验并归一化 Discovery 组名（与 series slug 同一规则）。"""
+    if isinstance(value, (list, tuple)):
+        if len(value) > 1:
+            raise DiscoveryError("组名只能给一个")
+        value = value[0] if value else None
+    name = "" if value is None else str(value).strip()
+    if not SERIES_SLUG_RE.match(name):
+        raise DiscoveryError(
+            f"非法组名 {name!r}：必须与 series 名同规则，{_GROUP_RULE}")
+    return name
+
+
+def _root(root) -> Path:
+    return Path(root).expanduser().resolve()
+
+
+def discovery_docs(root) -> list:
+    """扫描 ``<协调仓>/discovery/*.md``，跳过 ``_template.md``；按文件名排序。"""
+    ddir = _root(root) / "discovery"
+    if not ddir.is_dir():
+        return []
+    out = []
+    for p in sorted(ddir.glob("*.md")):
+        if not p.is_file() or p.name == "_template.md":
+            continue
+        out.append(p)
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# 卡片 / 计划 / 签字记录
+# --------------------------------------------------------------------------- #
+def parse_frontmatter(text: str) -> dict:
+    """轻量 frontmatter 解析（只需标量字段，不依赖第三方库）。"""
+    lines = str(text or "").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    out: dict = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        if ":" not in line or line.lstrip().startswith("#"):
+            continue
+        key, val = line.split(":", 1)
+        key = key.strip()
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        if key:
+            out[key] = val
+    return out
+
+
+def _card_files(root) -> list:
+    """``tasks/*.md``、``tasks/<project>/*.md``（含更深层）；跳过 ``tasks/archive/``。"""
+    tasks_dir = _root(root) / "tasks"
+    if not tasks_dir.is_dir():
+        return []
+    out = []
+    for p in sorted(tasks_dir.rglob("*.md")):
+        if not p.is_file():
+            continue
+        try:
+            rel = p.relative_to(tasks_dir)
+        except ValueError:
+            continue
+        if "archive" in rel.parts:
+            continue
+        out.append(p)
+    return out
+
+
+def _load_cards(root) -> list:
+    cards = []
+    for p in _card_files(root):
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        data = parse_frontmatter(text)
+        if not data:
+            continue
+        data.setdefault("id", p.stem)
+        cards.append(data)
+    return cards
+
+
+def _card_tid(card: dict) -> str:
+    return str(card.get("id") or "").strip()
+
+
+def _card_matches_doc(card: dict, group: str, doc_rel: str) -> bool:
+    """FDE 卡是否关联本文档：discovery_ref 指向本文档；无 ref 时退化为 series==组。"""
+    ref = str(card.get("discovery_ref") or "").strip()
+    if ref:
+        doc_part = ref.split("#", 1)[0].strip().replace("\\", "/")
+        return doc_part == doc_rel
+    return str(card.get("series") or "").strip() == group
+
+
+def _fde_cards_for(root, group: str, doc_rel: str) -> list:
+    out = []
+    for card in _load_cards(root):
+        if not hive_fde.is_fde_card(card):
+            continue
+        if _card_matches_doc(card, group, doc_rel):
+            out.append(_card_tid(card))
+    return sorted(t for t in out if t)
+
+
+_CHANGE_HEADER_RE = re.compile(
+    r"^\s*\|\s*日期\s*\|\s*变化\s*\|\s*原因\s*\|\s*影响\s*\|\s*$", re.MULTILINE)
+
+
+def count_plan_changes(root, group: str) -> tuple:
+    """返回 ``(plan_exists, change_count)``；只数 ``## 变更记录`` 表的数据行。"""
+    plan = _root(root) / "plans" / f"{group}-plan.md"
+    if not plan.is_file():
+        return False, 0
+    try:
+        text = plan.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return True, 0
+    m = re.search(r"^##\s*变更记录\s*$", text, re.MULTILINE)
+    if not m:
+        return True, 0
+    tail = text[m.end():]
+    nxt = re.search(r"^##\s+\S", tail, re.MULTILINE)
+    section = tail[:nxt.start()] if nxt else tail
+    if not _CHANGE_HEADER_RE.search(section):
+        return True, 0
+    count = 0
+    for line in section.splitlines():
+        s = line.strip()
+        if not s.startswith("|"):
+            continue
+        if _CHANGE_HEADER_RE.match(s):
+            continue
+        cells = [c.strip() for c in s.strip("|").split("|")]
+        if not cells or all(set(c) <= set("-: ") for c in cells):
+            continue
+        if cells[0] == "日期":
+            continue
+        count += 1
+    return True, count
+
+
+def read_sign_record(root, group: str) -> dict | None:
+    """读 ``discovery/<组>.sign.json`` 概要：events 数 + 最近事件 action/at/signer。"""
+    path = _root(root) / "discovery" / f"{group}.sign.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {"events": 0, "latest": None, "error": str(exc)}
+    events = data.get("events") if isinstance(data, dict) else None
+    if not isinstance(events, list):
+        events = []
+    latest = None
+    if events and isinstance(events[-1], dict):
+        ev = events[-1]
+        latest = {
+            "action": str(ev.get("action") or ""),
+            "at": str(ev.get("at") or ""),
+            "signer": str(ev.get("signer") or ""),
+        }
+    out = {"events": len(events), "latest": latest}
+    if isinstance(data, dict) and data.get("schema"):
+        out["schema"] = str(data.get("schema"))
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# 8 字段表格
+# --------------------------------------------------------------------------- #
+def parse_field_rows(text: str) -> list:
+    """解析 Discovery 文档「字段说明」表格里的 ``| 字段 | 内容 | …`` 行。
+
+    有 ``## 字段说明`` 二级节时只解析该节（避免把 v0.2 可选的业务术语表等
+    其它表格误认成 8 字段）；没有该节时退回全文档表格行。
+    返回 ``[{"field": 字段名, "content": 第二列原文}, ...]``。
+    """
+    raw = str(text or "")
+    m = re.search(r"^##\s*字段说明\s*$", raw, re.MULTILINE)
+    scope = raw
+    if m:
+        tail = raw[m.end():]
+        nxt = re.search(r"^##\s+\S", tail, re.MULTILINE)
+        scope = tail[:nxt.start()] if nxt else tail
+    out = []
+    for line in scope.splitlines():
+        s = line.strip()
+        if not s.startswith("|"):
+            continue
+        cells = [c.strip() for c in s.strip("|").split("|")]
+        if len(cells) < 2:
+            continue
+        head = cells[0]
+        if not head or head == "字段":
+            continue
+        if all(set(c) <= set("-: ") for c in cells):
+            continue
+        out.append({"field": head, "content": cells[1]})
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# 读取 / 汇总
+# --------------------------------------------------------------------------- #
+def load_doc(root, path) -> dict:
+    """解析一份 Discovery 文档 + 关联统计，返回明细字典（show --json 的基础）。"""
+    root_p = _root(root)
+    p = Path(path)
+    if not p.is_absolute():
+        p = root_p / p
+    try:
+        text = p.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        raise DiscoveryError(f"Discovery 文档读不到：{p}（{exc}）") from exc
+    group = p.stem
+    doc_rel = f"discovery/{p.name}"
+    machine = hive_fde.parse_discovery_doc(text)
+    fde_tids = _fde_cards_for(root_p, group, doc_rel)
+    plan_exists, plan_changes = count_plan_changes(root_p, group)
+    sign_record = read_sign_record(root_p, group)
+    detail = {
+        "series": group,
+        "doc": doc_rel,
+        "status": machine.get("status", ""),
+        "status_raw": machine.get("status_raw", ""),
+        "doc_series": machine.get("series", ""),
+        "signer": machine.get("signer", ""),
+        "fde_cards": len(fde_tids),
+        "plan_exists": bool(plan_exists),
+        "sign_record_exists": sign_record is not None,
+        "card_ids": fde_tids,
+        "plan_changes": int(plan_changes),
+        "sign_record": sign_record,
+        "machine": dict(machine),
+        "fields": parse_field_rows(text),
+    }
+    return detail
+
+
+def _list_row(detail: dict) -> dict:
+    row = {k: detail[k] for k in LIST_FIELDS}
+    row["doc"] = detail["doc"]
+    return row
+
+
+def list_docs(root) -> list:
+    """所有正式 Discovery 文档的列表行（按组名排序）。"""
+    rows = []
+    for p in discovery_docs(root):
+        rows.append(_list_row(load_doc(root, p)))
+    rows.sort(key=lambda r: r["series"])
+    return rows
+
+
+def show_doc(root, group) -> dict:
+    """单组详情；文档不存在抛 DiscoveryError。"""
+    name = check_group_slug(group)
+    path = _root(root) / "discovery" / f"{name}.md"
+    if not path.is_file():
+        raise DiscoveryError(f"没有 Discovery 文档：discovery/{name}.md")
+    return load_doc(root, path)
+
+
+# --------------------------------------------------------------------------- #
+# 建档
+# --------------------------------------------------------------------------- #
+def new_doc(root, group, scenario) -> str:
+    """按 ``discovery/_template.md`` 生成 ``discovery/<组>.md``；已存在报错不覆盖。
+
+    返回相对协调仓的路径（POSIX 风格，如 ``discovery/demo-group.md``）。
+    """
+    name = check_group_slug(group)
+    scene = " ".join(str(scenario or "").split())
+    if not scene:
+        raise DiscoveryError("--scenario 不能为空：请给出业务场景名")
+    root_p = _root(root)
+    tpl = root_p / "discovery" / "_template.md"
+    if not tpl.is_file():
+        raise DiscoveryError("缺少模板 discovery/_template.md，无法新建 Discovery 文档")
+    dst = root_p / "discovery" / f"{name}.md"
+    if dst.exists():
+        raise DiscoveryError(
+            f"Discovery 文档已存在：discovery/{name}.md（不覆盖已有文档）")
+    text = tpl.read_text(encoding="utf-8", errors="replace")
+    if TITLE_PLACEHOLDER not in text or SERIES_PLACEHOLDER not in text:
+        raise DiscoveryError(
+            "discovery/_template.md 缺少占位符 "
+            f"{TITLE_PLACEHOLDER} 或 {SERIES_PLACEHOLDER}，无法生成新文档")
+    # 换行归一成 LF（fde.sign/v1 的 doc_sha256 按字节计算，Windows 下也须一致）。
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = text.replace(TITLE_PLACEHOLDER, scene)
+    text = text.replace(SERIES_PLACEHOLDER, name)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(text.encode("utf-8"))
+    return f"discovery/{name}.md"
+
+
+# --------------------------------------------------------------------------- #
+# 文本输出
+# --------------------------------------------------------------------------- #
+def _yes_no(flag) -> str:
+    return "有" if flag else "无"
+
+
+def format_list(rows: list) -> str:
+    if not rows:
+        return "（discovery/ 下没有正式 Discovery 文档）"
+    lines = ["组\t状态\t关联任务组\t签字人\tFDE卡\t计划\t签字记录"]
+    for r in rows:
+        status = r.get("status") or "未知"
+        label = f"{r.get('status_raw') or '（空）'}（{status}）"
+        lines.append("\t".join([
+            str(r.get("series") or "—"),
+            label,
+            str(r.get("doc_series") or "—"),
+            str(r.get("signer") or "—"),
+            str(r.get("fde_cards", 0)),
+            _yes_no(r.get("plan_exists")),
+            _yes_no(r.get("sign_record_exists")),
+        ]))
+    return "\n".join(lines)
+
+
+def format_show(detail: dict) -> str:
+    status = detail.get("status") or "未知"
+    rec = detail.get("sign_record")
+    if rec is None:
+        rec_text = "无"
+    elif rec.get("error"):
+        rec_text = f"存在但解析失败（{rec.get('error')}）"
+    else:
+        latest = rec.get("latest") or {}
+        if latest:
+            rec_text = (f"events={rec.get('events', 0)}，最近 "
+                        f"{latest.get('action') or '—'} @{latest.get('at') or '—'} "
+                        f"by {latest.get('signer') or '—'}")
+        else:
+            rec_text = f"events={rec.get('events', 0)}（无事件）"
+    lines = [
+        f"Discovery 文档：{detail.get('doc')}（组 {detail.get('series')}）",
+        f"当前状态：{detail.get('status_raw') or '（空）'}（{status}）",
+        f"关联任务组：{detail.get('doc_series') or '—'}",
+        f"业务负责人签字：{detail.get('signer') or '—'}",
+        f"FDE 卡：{detail.get('fde_cards', 0)} 张"
+        + (f"（{'、'.join(detail.get('card_ids') or [])}）"
+           if detail.get("card_ids") else ""),
+        f"计划：{'plans/' + str(detail.get('series')) + '-plan.md' if detail.get('plan_exists') else '无'}"
+        f"，变更记录 {detail.get('plan_changes', 0)} 条",
+        f"签字记录："
+        f"{'discovery/' + str(detail.get('series')) + '.sign.json，' if detail.get('sign_record_exists') else ''}"
+        f"{rec_text}",
+        "",
+        "机读行：",
+        f"> 当前状态：{detail.get('status_raw') or '（空）'}",
+        f"> 关联任务组：{detail.get('doc_series') or '（空）'}",
+        f"> 业务负责人签字：{detail.get('signer') or '（空）'}",
+        "",
+        "8 字段表格：",
+    ]
+    fields = detail.get("fields") or []
+    if fields:
+        for item in fields:
+            lines.append(f"| {item.get('field')} | {item.get('content')} |")
+    else:
+        lines.append("（未解析到 | 字段 | 内容 | 行）")
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":  # pragma: no cover —— 手工排查用
+    import sys
+    root = sys.argv[1] if len(sys.argv) > 1 else "."
+    print(format_list(list_docs(root)))
