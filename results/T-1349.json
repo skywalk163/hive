@@ -1,0 +1,55 @@
+{
+  "task": "T-1349",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1349",
+  "base": "main",
+  "head": "462193ff3d4ef048d6681313c345c78def32f362",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T09:32:30+08:00",
+  "finished_at": "2026-12-28T10:13:12+08:00",
+  "duration_s": 2442.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_shadow_review.py tests/test_external_trial_kit.py",
+      "code": 0,
+      "tail": [
+        ".........................................                                [100%]",
+        "41 passed in 54.42s",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-1349 完成摘要（beacon 影子期复跑 + 真人外部试测台账）\n\n- 影子期复跑（只读）：`python scripts/shadow_review.py --json` 在 fb98 实跑（2026-12-28T01:49Z）：预算 enforce=true（enforce）、知识注入 off；真实快照（Windows 数据根 2026-12-26T05:31Z，任务卡记录 2026-12-28 复跑同）知识注入 85.09h/336h（差 250.91h）、4/14 夜、333 条/999 次候选引用、误拆样本 0（ok=null）、网关 mock-chat:18099（mock=true/restored=false）；结论仍为 `insufficient_data_rerun`（no-go，继续观察/数据不足）。\n- 本机 fb98 无 `.beacon-data`/真实影子日志：实跑 budget/knowledge 日志均 exists=false、0h、0 夜，缺 `knowledge_shadow_log_missing_or_empty`；并修正 `scripts/shadow_review.py` 回退 `config/beacon.example.yaml` 时误报 `restored=true` 的问题（现 `source_is_example=true/restored=false` + `gateway_config_missing_or_example`）。本机 0h 仅表示本机无日志，不代表真实累计归零。\n- 真人外部试测：未执行（无真人到场），状态保持 `pending_human_trial`；真实阻塞：fb98 无头环境没有 1 位非开发者真人试测者/真人浏览器，需引导者在隔离演示控制台前组织 30–45 分钟试测并填写反馈模板；agent 不冒充真人、不编造反馈。\n- 开测前自检（非真人试测）：在 fb98 以临时隔离数据根启动控制台（8080 被其他服务占用，改用空闲端口 56017），`external_trial_check.py --base-url http://127.0.0.1:56017 --json` → `ok=true`（5/5），检查后已关闭服务。\n- 台账：新增 `docs/external-trial/试测台账.md`（状态 `pending_human_trial`、试测次数 0、阻塞原因与下一步、自检记录、脱敏确认）；`docs/external-trial/试测手册.md` 与 `反馈模板.md` 同步指向台账并保持 `pending_human_trial`。\n- 文档：`docs/shadow-review-20261226.md` 追加第 6 节 2026-12-28 复跑记录与放行条件逐条判定（no-go）；`docs/runbook.md` §9 补示例配置口径与复跑/台账索引。\n- 测试：`tests/test_shadow_review.py`、`tests/test_external_trial_kit.py` 补最小回归（示例配置不算网关恢复、复跑记录保留历史数字并如实 no-go、台账保持 pending/无伪造/无令牌形态）；`python -m pytest -q tests/test_shadow_review.py tests/test_external_trial_kit.py` → 41 passed。\n- 脱敏确认：新增/修改文档不含真实令牌、密钥、Cookie 或他人隐私，只有化名占位与本机回环地址。\n- 边界声明：未改任何开关/配置/阈值（336h / 14 夜 / 5% 及 budget `enforce=true`、`KNOWLEDGE_INJECT_ENABLED` off 均保持原样），未把 mock/示例/内部模拟计入真实时长。\n- 遗留风险：Windows 真实数据根本机不可达，真实影子日志复跑需在 Windows 值守机再次执行；真人试测待用户/引导者组织。",
+  "error": "",
+  "declared_paths": [
+    "scripts/shadow_review.py",
+    "tests/test_shadow_review.py",
+    "scripts/external_trial_check.py",
+    "tests/test_external_trial_kit.py",
+    "docs/shadow-review-20261226.md",
+    "docs/external-trial/试测手册.md",
+    "docs/external-trial/反馈模板.md",
+    "docs/external-trial/试测台账.md",
+    "docs/external-trial/邀请文案.md",
+    "docs/runbook.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/external-trial/反馈模板.md",
+    "docs/external-trial/试测手册.md",
+    "docs/runbook.md",
+    "docs/shadow-review-20261226.md",
+    "scripts/shadow_review.py",
+    "tests/test_external_trial_kit.py",
+    "tests/test_shadow_review.py",
+    "docs/external-trial/试测台账.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3156589107294f85a2d0710740960576"
+}
