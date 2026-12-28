@@ -1,0 +1,39 @@
+{
+  "task": "T-1395",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1395",
+  "base": "main",
+  "head": "f422cc773546d5d0e204c33c32c244d06dce7508",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T07:36:18+08:00",
+  "finished_at": "2026-12-29T07:40:59+08:00",
+  "duration_s": 281.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1395_template_v2.py tests/test_T1376_fde_templates.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]",
+        "15 passed in 3.77s"
+      ]
+    }
+  ],
+  "summary": "# T-1395 交付说明\n\n## 结论\n\n`discovery/_template.md` 增补 v0.2 的 4 个**可选**二级节（业务术语表 / 组织与干系人 / 合规红线 / 数据 quirks），\n每节注明「可选：缺失不影响签字门禁与巡检」；v0.1 的 8 字段表格、三行机读行与占位符原样保留，\n老文档与无新节文本的解析/巡检结果不变。判据 `tests/test_T1395_template_v2.py` 8 passed，\n`tests/test_T1376_fde_templates.py` 7 passed（合计 15 passed）。\n\n## 改动文件\n\n- `discovery/_template.md`：末尾新增 4 个可选节（+28 行），其余内容未动。\n- `tests/test_T1395_template_v2.py`：7 条用例（模板 4 节 + 固定表头 + 可选注记 + v0.1 形状保持 + 反证；\n  旧文档解析不变；带/不带新节解析一致；fde_check 对无新节旧文档 0 error / 0 warn；真实协调仓 exit 0）。\n\n## 新增 4 节片段\n\n```md\n## 业务术语表\n\n> 可选：缺失不影响签字门禁与巡检。\n\n| 术语 | 含义 | 业务方说法 |\n|---|---|---|\n| （示例）进度同步 | 每周把各组卡片状态汇总成三问答案 | 「这批任务到底做到哪了」 |\n\n## 组织与干系人\n\n> 可选：缺失不影响签字门禁与巡检。\n\n| 姓名 | 角色 | 关注点 |\n|---|---|---|\n| （示例）张三 | 业务负责人 | 每周进度同步前少做手工核对 |\n\n## 合规红线\n\n> 可选：缺失不影响签字门禁与巡检。\n\n- （示例）不把真实客户姓名、联系方式等个人敏感信息写入本文件或业务记忆快照。\n\n## 数据 quirks\n\n> 可选：缺失不影响签字门禁与巡检。\n\n- （示例）任务卡状态以协调仓 `tasks/` 下的 `state` 字段为准，看板快照可能滞后一个刷新周期。\n```\n\n## 验收\n\n- `python -m pytest -q tests/test_T1395_template_v2.py tests/test_T1376_fde_templates.py` → 15 passed。\n- 未改 `plans/_template.md`、`discovery/internal-light.md`、`discovery/fde-v02.md`、`hive_fde.py`、`scripts/fde_check.py`。\n- `discovery/_template.md` 保持 LF 行尾（文件中 CRLF=0）。",
+  "error": "",
+  "declared_paths": [
+    "discovery/_template.md",
+    "tests/test_T1395_template_v2.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "discovery/_template.md",
+    "tests/test_T1395_template_v2.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "533bfbc4602b4a879351752efe1590f5"
+}
