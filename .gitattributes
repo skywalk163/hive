@@ -5,3 +5,9 @@
 *.ps1   text eol=crlf
 *.yml   text eol=lf
 *.yaml  text eol=lf
+
+# FDE 签字记录 fde.sign/v1 的 doc_sha256 按文件字节计算：Discovery / 计划文档
+# 在 Windows（core.autocrlf=true）checkout 后也必须是 LF，否则签字校验误报「被篡改」。
+discovery/*.md    text eol=lf
+discovery/*.json  text eol=lf
+plans/*.md        text eol=lf
