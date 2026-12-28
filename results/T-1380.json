@@ -1,0 +1,46 @@
+{
+  "task": "T-1380",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1380",
+  "base": "main",
+  "head": "5a69150023737966d50d50f663ba168e18db945a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T21:30:11+08:00",
+  "finished_at": "2026-12-28T21:30:55+08:00",
+  "duration_s": 44.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1380_fde_projection.py tests/test_public_projection.py tests/test_dashboard_api.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 87%]",
+        "..........                                                               [100%]",
+        "82 passed in 4.34s"
+      ]
+    }
+  ],
+  "summary": "# T-1380 完成摘要：对外投影白名单 + /api/summary 透传 FDE 字段并统计系列阻塞数\n\n## 做了什么\n\n- `scripts/public_projection.py`：\n  - `PUBLIC_CARD_FIELDS` 新增 `discovery_status` / `business_outcome` / `demo_ref` / `blocked_reason`（逐项写明业务视图/徽章公开理由，并新增 `FDE_PUBLIC_FIELDS` 常量）。\n  - `project_card()` 对 4 个字段「有值才写」：`discovery_status` 去空白透出；`business_outcome` / `demo_ref` / `blocked_reason` 先走 `sanitize_text()`（路径/内网 IP/内部机器名替换 `[已脱敏]`），不会因一条路径触发 `PublicLeakError` 把整卡丢进 `projection_skipped`；老卡/未声明 FDE 的卡一个键都不加。\n- `contracts/public-card.schema.json`：同步新增 4 个属性（`discovery_status` enum = unreferenced/pending/signed/expired；`business_outcome` maxLength 2000；`demo_ref` maxLength 512；`blocked_reason` maxLength 200），与白名单逐键相等。\n- `scripts/dashboard_api.py`：\n  - `aggregate()` 的 series 聚合每项新增 `blocked`（该系列中 `blocked_reason` 非空 或 `state == \"blocked\"` 的卡数），既有字段与数值不变。\n  - `/api/tasks.json` 卡片行透出 4 字段（有值才写，老卡输出键集合不变）。\n- `tests/test_T1380_fde_projection.py`：覆盖 FDE 卡在 `/api/summary` cards 与单卡详情字段正确、business_outcome/demo_ref 含 `C:\\...`/内网 IP/机器名时脱敏且整卡不被跳过、series `blocked` 计数（含 blocked_reason 卡与 state=blocked 卡）、老卡无新键、`/api/tasks.json` 有值才写、白名单外字段（含 discovery_ref）仍被丢弃、schema 与白名单一致。\n\n## 验证\n\n- `python -m pytest -q tests/test_T1380_fde_projection.py tests/test_public_projection.py tests/test_dashboard_api.py` → 82 passed。\n- 关键断言：脱敏后 `\"[已脱敏]\" in row[\"business_outcome\"]` 且 `projection_skipped_total == 0`；series `internal-light` total=3 / blocked=2（blocked_reason 卡 + state=blocked 卡）；老卡 keys 精确等于原有 10 键。\n\n## 没做 / 风险\n\n- 未改 `web/dashboard.html`（T-1381/T-1383 负责）、未新增写接口；`discovery_ref` 不在公开白名单内（仅内部字段，公开层只用 discovery_status/business_outcome/demo_ref/blocked_reason）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/public_projection.py",
+    "scripts/dashboard_api.py",
+    "contracts/public-card.schema.json",
+    "tests/test_T1380_fde_projection.py",
+    "tests/test_public_projection.py",
+    "tests/test_dashboard_api.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "contracts/public-card.schema.json",
+    "scripts/dashboard_api.py",
+    "scripts/public_projection.py",
+    "tests/test_T1380_fde_projection.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fb162a4eabc0499b9dd158de874a7da9"
+}
