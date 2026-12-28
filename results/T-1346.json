@@ -1,0 +1,49 @@
+{
+  "task": "T-1346",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1346",
+  "base": "main",
+  "head": "9d2a9ef0b0461176d8c8e309db080c1d76f285ff",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T07:36:42+08:00",
+  "finished_at": "2026-12-28T08:00:39+08:00",
+  "duration_s": 1437.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T0638_*.py tests/test_T0644_*.py tests/test_T1346_*.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....................                                                     [100%]",
+        "20 passed in 29.71s"
+      ]
+    }
+  ],
+  "summary": "# T-1346 交付说明：lightharness 供应商增删链路 7 项缺陷修复\n\n## 结论与验证\n\n- 修改文件仅限契约 paths：`src/web服务器.light`、`src/模型目录.light`、`webui/settings.js`、`tests/test_T0644_提供商删除.py`、新增 `tests/test_T1346_供应商增删修复.py`。\n- 验收命令（Windows 下用等价精确文件名执行，`cmd.exe` 不展开 `*.py`）：\n  `python -m pytest -q tests/test_T0638_添加提供商.py tests/test_T0644_提供商删除.py tests/test_T1346_供应商增删修复.py`\n  → **20 passed in 40.58s**（T-1346 单文件 4 passed；相关回归 T0645/T0875/T0878/T0880/T1153 共 30 passed）。\n- 另用 hive 的 `hive_compat.py run` 包装执行卡面原样通配命令（临时 pytest 插件展开 Windows 通配）→ **RC=0，20 passed**；代码本身未引入测试依赖。\n\n## 7 项缺陷修复点\n\n1. **P0 UI 删除链路**：`webui/settings.js::renderModelHtml` 改为逐行调用 `渲染提供商行(p, true)`，统一输出 `settings-model-provider settings-provider-row` 与 `settings-provider-del settings-model-del-btn`；`渲染提供商行` 输出「删除中…」disabled 与行内 `settings-provider-error`；`onContentClick` 分派兼容两套类名，`onProviderDelete` 行查找兼容 `.settings-provider-row, .settings-model-provider`。\n2. **P0 保留路由统一**：`src/模型目录.light` 新增唯一权威 `保留路由表 = [\"deepseek-official\",\"deepseek-account\"]`、`是保留路由`、`取保留路由表` 并导出；`src/web服务器.light::处理保存提供商` 的既有路由改用 `模型目录.取保留路由表()`，添加/编辑命中保留路由直接 400「内置提供商不可删除」；`处理删除提供商` 与 `模型目录.本仓可删除判定` 统一按保留路由表处理，`deepseek-account` 仅允许清理 providers.json 中已声明且活动的历史残留行（GET 标 `可删除=真`，DELETE 可删），无残留仍 400。\n3. **P0 显式当前 provider**：`src/web服务器.light` 新增 `<根>/current-provider.json`（`读当前提供商/写当前提供商/是当前提供商`）；`处理保存提供商` 在设为当前与编辑当前供应商时同步记录/更新路由与模型，并同步 `.env`、内存客户端、`provider-keys.json`；`处理删除提供商` 用 `是当前提供商` 判定当前来源并回退内置、清空显式路由；`处理保存提供商` 响应返回实际切换的 `当前模型`，前端 `提交提供商` 用响应模型名并把空模型回退口径对齐为 `deepseek-flash`。\n4. **P1 内置回退端点**：`src/web服务器.light` `内置回退端点` 改为 `https://api.deepseek.com/chat/completions`，删除当前供应商时 `.env` 回退写入、内存客户端和配置元数据统一使用完整端点；同步更新 `tests/test_T0644_提供商删除.py` 的期望值与运行期断言。\n5. **P1 端点规范化**：新增 `规范化端点`（复用导出的 `模型目录.去尾斜杠`，补 `/chat/completions` 前先去除尾斜杠）；`处理保存提供商`、`处理保存配置`、`处理保存模型配置`、自定义 provider 请求端点、`是当前来源` 端点比较全部走同一规范化，避免 `//chat/completions`。\n6. **P2 换行注入**：`src/web服务器.light` 新增 `含控制字符`，`处理保存提供商` 在写入前对 `apiKey`、模型 ID、显示名 逐字 400 拒绝（「API 密钥/模型 ID/显示名称不得包含换行或控制字符」）；重写 `清理环境文本`：OPENAI_* 三键去重保留最后一次规范行、清除含控制字符脏行，同时保留无关行（KEEP_ME 等）。\n7. **测试**：新增 `tests/test_T1346_供应商增删修复.py`，用真实 `renderModelHtml` 输出 + 真实 `onContentClick` 点击分派（node 驱动）验证 DELETE 请求、删除中禁用态、行内错误；服务端真服务覆盖空模型列表设为当前后删除回退、编辑当前供应商后删除、保留路由添加/编辑拦截、deepseek-account 残留清理、尾斜杠 baseURL、换行/控制字符 400 与 `.env` 残留清理；更新 `tests/test_T0644_提供商删除.py` 内置回退端点期望（静态断言 `全局服务.处理删除提供商` 当前基线已对齐并保留）。\n\n## 未测边界\n\n- 真实浏览器 DOM 渲染未起浏览器，仅以 node + 轻量假元素驱动真实 `renderModelHtml` / `onContentClick`；CSS 视觉布局不在本卡范围。\n- 未做真实外部网络请求（测试均为本地回环/mock）；provider 协议仅沿用既有 openai-completions 校验。\n- 历史 `.env` 中不含控制字符的任意未知键注入行无法与用户自定义键区分，清理策略仅规范 OPENAI_* 三键、精确凭据行及控制字符脏行，无关行保留。",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "src/模型目录.light",
+    "webui/settings.js",
+    "tests/test_T0638_添加提供商.py",
+    "tests/test_T0644_提供商删除.py",
+    "tests/test_T1346_供应商增删修复.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/模型目录.light",
+    "tests/test_T0644_提供商删除.py",
+    "webui/settings.js",
+    "tests/test_T1346_供应商增删修复.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6f3af479664f4e9eb25056e60a42c39b"
+}
