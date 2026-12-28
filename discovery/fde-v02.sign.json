@@ -1,0 +1,18 @@
+{
+  "schema": "fde.sign/v1",
+  "series": "fde-v02",
+  "doc": "discovery/fde-v02.md",
+  "events": [
+    {
+      "seq": 1,
+      "action": "sign",
+      "signer": "skywalk",
+      "role": "项目负责人",
+      "at": "2026-12-28T23:03:22+08:00",
+      "note": "批准 R232 FDE v0.2 计划并发布试点组 fde-v02（29 张卡）",
+      "doc_sha256": "3170d7af120354c962ad2e7c6240e3b5b5b129c4da9814e79221460c33e18cda",
+      "prev_hash": "",
+      "hash": "deab85b158f99d016a25002ea6335d8d8a33fb99b26c471f3bad0da8403d1c11"
+    }
+  ]
+}
