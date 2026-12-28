@@ -1,0 +1,45 @@
+{
+  "task": "T-1347",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1347",
+  "base": "main",
+  "head": "d2234ed586a6f4a86147b2a5a1a601a6c22819e4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T09:06:46+08:00",
+  "finished_at": "2026-12-28T09:19:41+08:00",
+  "duration_s": 775.4,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_columnar_parity.py tests/test_pit_real_import.py tests/test_pit_integration.py",
+      "code": 0,
+      "tail": [
+        "..........................                                               [100%]"
+      ]
+    },
+    {
+      "cmd": "env PYTHONPATH=src /Users/skywalk/py312/bin/python -c \"from liang.data.columnar import load_daily_frame; import inspect; assert callable(load_daily_frame)\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1347 完成摘要\n\n- 新增 `src/liang/data/columnar.py`（纯新增只读模块）：提供 `scan_daily(...)` → `pl.LazyFrame` 与 `load_daily_frame(...)` → `pl.DataFrame` 两个统一入口；参数覆盖 `cfg/home/data_dir`、`start/end`、`codes`、`pit_filter`（复用 `pit.query_constituents(strict=True)` 的严格 as-of 语义，支持直接传快照 DataFrame）、`pit_index_code`、`adjust`（none/raw 或 hfq/adj/adjusted/True）、`columns`、`source/table`。\n- 统一 Arrow schema：`date: Date`、`code: Utf8`、`open/high/low/close/pre_close/volume/amount/turnover/adj_factor: Float64`、`is_st: Boolean`，与 `store.DAILY_COLUMNS` 一一对应；代码归一 6 位、`adjust_factor` 别名映射、`pre_close` 缺失按同股上一交易日 close 补（不使用未来数据）。\n- 数据源支持 Parquet（默认 `<root>/data/raw/daily/*.parquet`，谓词下推）、CSV（强制字符串后规范类型，兼容 `adjust_factor`/交易所前后缀代码）、DuckDB 只读单文件（`table=` 表名，默认 daily）；不修改原始数据文件。\n- 复权口径与 `store.apply_adj_prices` 完全一致（OHLC+pre_close × adj_factor，缺失按 1.0，adj_factor→1.0，幂等），测试验证 600000 除权日不复权 -51.2% vs 后复权 -2.4% 连续。\n- 缺依赖/缺数据：模块缺 polars 仍可 import，调用入口抛清晰 `ImportError`（不回退 pandas/合成数据）；无日线文件抛 `DailyDataNotFound(FileNotFoundError)`，明确拒绝 synthetic 兜底并断言不写任何文件。\n- PIT 无未来函数：严格 as-of（快照日 <= 交易日最近一期，多指数并集，早于首快照为空）；测试断言改变 as-of 日之后快照时，截至 as-of 日的过滤结果逐字节不变。\n- 新增 `tests/test_columnar_parity.py`（10 用例，tmp_path 全离线快速）：schema/行数/日期索引与 `store.read_daily` 逐列 1e-9 对拍；start/end/codes/columns；复权价对拍+除权跳变+幂等；完整网格收益率对拍（停牌缺日为 NaN、不跳空）；PIT 与 `pit.query_constituents(strict=True)` 逐日对拍+严格 as-of+未来快照不变；缺文件报错且不生成 synthetic；缺 polars 清晰 ImportError；CSV/DuckDB 统一 schema 对拍；复权+PIT 组合对拍；原始文件读取前后 SHA-256 不变。\n- 新增 `docs/列式数据层.md`：schema、参数、与现有 pandas/DuckDB 路径逐项口径对应、PIT 严格 as-of 与复权处理、CSV/Parquet/DuckDB 来源说明、实测性能（300×300 确定性合成基准输入，macOS x86_64 / py3.12.9 / polars 2.2.0 / pandas 2.2.3 / duckdb 1.3.0，3 次中位数：pandas.read_daily 0.333s/151.0MB；polars raw 0.206s/205.9MB；hfq 0.268s/213.5MB；start/end+codes=30 0.066s/141.8MB；pit_filter 0.369s/222.8MB；仅实测不承诺倍数）、已知限制、复现命令。\n- 验证（macOS 平台适配后）：`python scripts/verify.py tests/test_columnar_parity.py tests/test_pit_real_import.py tests/test_pit_integration.py` 26 passed；`PYTHONPATH=src python -c \"from liang.data.columnar import load_daily_frame; import inspect; assert callable(load_daily_frame)\"` 通过。\n- 平台适配说明：本机 py312 环境未 editable 安装 liang，verify #2 原样 `python -c \"from liang.data.columnar ...\"` 会报 ModuleNotFoundError: liang（与本卡产物无关的环境差异）；以 `PYTHONPATH=src` 指向 worktree src 执行同一检查通过。polars 2.2.0 为本机新安装依赖（未改仓库 pyproject.toml，符合只改卡面 paths 红线）。\n- 遗留/风险：只支持日线、不复权/后复权（不提供前复权）；PIT 过滤为 Python 逐交易日 bisect 求 as-of 允许表（未缓存/未向量化），大批交易日时线性增长；columns 子集在规范化后裁剪，Parquet 扫描未做列剪枝；未接入回测/策略（本卡仅数据层，因子引擎见 T-1348）；性能数字仅代表合成基准样本实测，不代表真实行情规模或收益。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/data/columnar.py",
+    "tests/test_columnar_parity.py",
+    "docs/列式数据层.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/列式数据层.md",
+    "src/liang/data/columnar.py",
+    "tests/test_columnar_parity.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fe57d16de8b54754af99b233c7030296"
+}
