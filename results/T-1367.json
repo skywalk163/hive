@@ -1,0 +1,41 @@
+{
+  "task": "T-1367",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1367",
+  "base": "main",
+  "head": "b012509c19272fb25fb99d28641e6d421a65872a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T16:01:44+08:00",
+  "finished_at": "2026-12-28T16:08:37+08:00",
+  "duration_s": 413.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_proof_page.py",
+      "code": 0,
+      "tail": [
+        "............................                                             [100%]",
+        "28 passed in 1.11s"
+      ]
+    }
+  ],
+  "summary": "# T-1367 完成摘要：验卡页独立可读升级 + 证据包 JSON 下载\n\n## 改动点\n\n- `web/proof.html`：\n  - 新增 `#howtoPanel`「怎么读这一页」：非技术话术四行（谁领的 / 交了什么 / 判据怎么过 / 缺段原因，`renderReadable` 从同一份 `/api/card/<tid>` 快照动态填充，缺段沿用「该卡无此段记录」「接口未给领取时刻」原话），加「这张卡证明了什么、没证明什么」两条（哈希只证明本次快照未被改、**不证明链上事件与签名**；无签名事件、不冒充链上可信）。\n  - 新增 `#bundlePanel`「下载证据包 JSON」按钮（`#downloadBundle`）：**纯浏览器内组装** `hiveteam.evidence-bundle/v1`，字段与 `contracts/evidence-bundle.schema.json` 对齐（`schema/generated_at/source/card/timeline/verify/delivery/hashes`；`card` 用原始 `raw` 快照不补造；`timeline` 由 `timelineData` 派生四段 `{step,at,actor,missing,note}`；`verify`/`delivery.verify` 归一为 `{cmd,code}`；不含 `events`）。文件名 `hiveteam-evidence-<卡号>.json`，`Blob` + `createObjectURL` + `<a download>` 下载。\n  - 哈希口径与页面既有 `canonical()` 一致：`snapshot_sha256 = SHA-256(canonical(raw))`；`bundle_sha256 = SHA-256(canonical(bundle 且 hashes.bundle_sha256=\"\"))`（与 `scripts/evidence_bundle.py` 的 `compute_bundle_hash` 一致，可被 `verify` 复算通过）。\n  - 保留既有全部缺段文案与 `timeline_scope` 逻辑、`cache: \"no-store\"`、同源取数、单文件、离线错误提示；不引登录/外部 CDN/第三方 JS；不做跨实例导入。\n- `tests/test_proof_page.py`：新增 `check_independent_read` 与 16 条判据/反例（含删关键声明、删下载按钮、插入登录 fetch、插入外部脚本均变红；field 与契约 required 对齐；`timelineData`/`buildBundle` 缺段不补造、无硬编码假哈希、不伪造 events；node `--check` 语法；node 实跑 `buildBundle` 产出的包交给 Python `evidence_bundle.verify_bundle` 验出 exit 0，缺段快照不补造，WebCrypto 降级包 exit 3）。\n- `docs/G6-验卡页.md`：新增 §5「独立可读与证据包下载（T-1367）」（5.1 独立可读表、5.2 导出字段表、5.3 哈希口径与 WebCrypto 降级、5.4 与 `docs/证据包-v1.md` 的关系），§6 已知限制补 3 条。\n\n## 导出字段示例（浏览器内组装，示意）\n\n```json\n{\n  \"schema\": \"hiveteam.evidence-bundle/v1\",\n  \"generated_at\": \"2026-12-28T08:12:34.567Z\",\n  \"source\": {\"instance\": \"hiveteam.example\", \"base_url\": \"https://hiveteam.example\", \"endpoint\": \"/api/card/T-0942\", \"fetched_at\": \"...\", \"data_generated_at\": \"2026-12-28T07:30:00+08:00\", \"data_time_source\": \"api-card.updated_at\"},\n  \"card\": {\"...\": \"/api/card/<tid> 原始公开快照原样（含 timeline_scope）\"},\n  \"timeline\": [{\"step\": \"created\", \"at\": \"...\", \"actor\": \"\", \"missing\": false, \"note\": \"\"}, {\"step\": \"claimed\", \"at\": \"\", \"actor\": \"agent-abc123\", \"missing\": false, \"note\": \"接口未给领取时刻\"}, {\"step\": \"submitted\", \"at\": \"\", \"actor\": \"agent-abc123\", \"missing\": false, \"note\": \"commit a1b2c3d4e5f6…\"}, {\"step\": \"finished\", \"at\": \"...\", \"actor\": \"agent-abc123\", \"missing\": false, \"note\": \"\"}],\n  \"verify\": [{\"cmd\": \"python -m pytest -q tests/x.py\", \"code\": 0}],\n  \"delivery\": {\"state\": \"done\", \"result\": \"done\", \"result_summary\": \"…\", \"commit\": \"a1b2…\", \"verify\": [{\"cmd\": \"…\", \"code\": 0}], \"finished_at\": \"…\"},\n  \"hashes\": {\"algorithm\": \"sha256\", \"canonicalization\": \"hiveteam.canonical-json/v1\", \"snapshot_sha256\": \"<64hex>\", \"bundle_sha256\": \"<64hex>\"}\n}\n```\n\n（无 `events` 字段：页面不产生签名事件。测试里 node 用同一 `canonical` 逻辑算出哈希后，Python `verify_bundle` 返回 `exit_code=0`、`events_present=false`。）\n\n## WebCrypto 降级说明\n\n- `crypto.subtle` 不可用（非安全上下文等）时：`snapshot_sha256` 与 `bundle_sha256` **如实留空串**（页面上方哈希区写「未计算」），下载仍可用（原始 JSON + 派生字段照常），`#bundleHint` 写明「hashes 未计算，如实留空」；绝不填假哈希。该降级包再喂 `verify` 判契约不合法（exit 3），不会被当成通过。\n- 页面按钮置灰/禁用？未禁用（仍允许带走原始 JSON，符合卡面「或仍允许下载原始 JSON」）。\n\n## 测试输出\n\n```\npython -m pytest -q tests/test_proof_page.py\n28 passed in 1.39s\n```\n（另跑 `tests/test_proof_page.py tests/test_evidence_bundle.py` 78 passed。）\n\n## 遗留 / 边界\n\n- 跨实例导入与 `--pubkey` 钉公钥验签留给 T-1370；页面仍不验证链上签名。\n- `verify` 只保证与 `docs/证据包-v1.md` 契约同口径；如契约升 v2，本页需同步升级 `buildBundle` 的 `schema` 常量。",
+  "error": "",
+  "declared_paths": [
+    "web/proof.html",
+    "tests/test_proof_page.py",
+    "docs/G6-验卡页.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/G6-验卡页.md",
+    "tests/test_proof_page.py",
+    "web/proof.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "372a2053f3c6475286ee79f01051dfce"
+}
