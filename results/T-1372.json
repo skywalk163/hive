@@ -1,0 +1,45 @@
+{
+  "task": "T-1372",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1372",
+  "base": "main",
+  "head": "433e1ca87ca3b3b3699222587f1fa26290ed41fa",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T17:07:39+08:00",
+  "finished_at": "2026-12-28T17:12:06+08:00",
+  "duration_s": 267.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_try_page.py tests/test_sandbox_claim.py",
+      "code": 0,
+      "tail": [
+        ".............................                                            [100%]",
+        "29 passed in 2.27s"
+      ]
+    }
+  ],
+  "summary": "# T-1372 完成摘要：沙箱演示编号去冲突（DEMO-01..03 专用号段）\n\n## 改动点（均在卡面 paths 内）\n\n- `scripts/dashboard_api.py`：`SANDBOX_TASKS` 键改为 `DEMO-01` / `DEMO-02` / `DEMO-03`（保留原标题与 `submit_shape`），注释说明「演示专用号段，不对应真实卡（T-1360 踩坑）」；`issue()` 的 `bad_task` 拒绝提示改为 `tid 只接受预置演示编号（不对应真实卡）：DEMO-01 / DEMO-02 / DEMO-03`；旧 `T-0941/T-0942/T-0943` 不再在表内，一律 `400 bad_task` 拒绝。\n- `web/try.html`：`TASKS` 的 `tid` 改为 `DEMO-01..03`；任务卡 `tid` 文案、接活凭证「任务」行、回放凭证「任务」行都带「演示编号，不对应真实卡」；新增 `#demoIdNote` 说明「DEMO-01 ~ DEMO-03 是沙盒专用演示号段，不是真实任务卡（真实卡号是 T-xxxx，两者不通用）」；既有演示声明、服务端签发/离线降级、哈希降级、24h 过期、回放、无外部资源等全部保留；页面已无 `T-\\d{4}` 真实卡号格式残留。\n- `docs/G6-五分钟闭环.md`：§1 第 3 条、§1.1 服务端签发、已知限制均改为 `DEMO-01 ~ DEMO-03`，写明原因（真实 `T-` 号段归协调仓，演示编号不占用、不对应真实卡，T-1360 踩坑；旧号 `T-0941 / T-0942 / T-0943` 一律 `400 bad_task`）。\n- `tests/test_try_page.py`：卡号正则/样例改 `DEMO-\\d{2}`，新增「演示编号」「不对应真实卡」诚实标注断言与「页面不得出现 `T-\\d{4}`」断言；新增反例（把 `DEMO-01` 改回 `T-0941` 变红、删诚实标注变红、删一张卡变红）。\n- `tests/test_sandbox_claim.py`：示例 `tid` 全量改 `DEMO-01..03`；新增 `test_demo_ids_are_dedicated_demo_range`、`test_old_real_card_ids_are_rejected_as_bad_task`、`test_http_old_real_card_id_is_400`。\n\n## 新旧编号对照\n\n| 新演示编号（专用，不对应真实卡） | 标题 | 旧编号（已拒） |\n|---|---|---|\n| `DEMO-01` | 修复一个测试缺口 | `T-0941`（线上是 lightharness 真实卡，T-1360 冲突点） |\n| `DEMO-02` | 补一份文档漂移 | `T-0942` |\n| `DEMO-03` | 给看板加一条空态提示 | `T-0943` |\n\n## 旧号被拒输出（实测）\n\n```\nT-0941 -> 400 {'error': 'bad_task', 'code': 400, 'detail': 'tid 只接受预置演示编号（不对应真实卡）：DEMO-01 / DEMO-02 / DEMO-03'}\nDEMO-01 -> 201 issued= True payload.tid= DEMO-01 title= 修复一个测试缺口\nDEMO-02 -> 201 issued= True payload.tid= DEMO-02 title= 补一份文档漂移\nDEMO-03 -> 201 issued= True payload.tid= DEMO-03 title= 给看板加一条空态提示\n```\n\n## 测试输出\n\n```\npython -m pytest -q tests/test_try_page.py tests/test_sandbox_claim.py\n29 passed in 2.02s\n```\n（回归 `tests/test_dashboard_api.py` 54 passed。）\n\n## 确认无真实卡号残留\n\n- `web/try.html`：`re.findall(r\"T-\\d{4}\", text)` → `[]`（预置任务、凭证、回放、文案均无真实卡号）。\n- `scripts/dashboard_api.py`：`SANDBOX_TASKS` 键为 `DEMO-01..03`（无 `T-\\d{4}` 键）；仅注释里保留「旧 T-0941 撞上真实卡」的历史说明，不参与签发。\n- `docs/G6-五分钟闭环.md`：只在说明「旧号被拒 / T-1360 踩坑」处出现旧号字样；正文口径为 `DEMO-01~03`。\n- 未改 `docs/AI模拟外部试测-记录.md`（历史记录）与真实卡号规则/协调仓；沙盒仍不写盘、不写 hive 账本、不碰 relay。",
+  "error": "",
+  "declared_paths": [
+    "web/try.html",
+    "scripts/dashboard_api.py",
+    "tests/test_try_page.py",
+    "tests/test_sandbox_claim.py",
+    "docs/G6-五分钟闭环.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/G6-五分钟闭环.md",
+    "scripts/dashboard_api.py",
+    "tests/test_sandbox_claim.py",
+    "tests/test_try_page.py",
+    "web/try.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "507da2d736694197b62d402ef70874d2"
+}
