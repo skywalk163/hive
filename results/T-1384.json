@@ -1,0 +1,34 @@
+{
+  "task": "T-1384",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1384",
+  "base": "main",
+  "head": "a5951003b56568139d0a4adba00b5772c9f2cd3c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T21:49:42+08:00",
+  "finished_at": "2026-12-28T21:51:22+08:00",
+  "duration_s": 100.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1380_fde_projection.py tests/test_T1381_board_group_view.py tests/test_T1382_business_view.py tests/test_T1383_business_ui.py tests/test_public_projection.py tests/test_dashboard_api.py tests/test_dashboard_html.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 51%]",
+        "....................................................................     [100%]",
+        "140 passed in 5.37s"
+      ]
+    }
+  ],
+  "summary": "# T-1384 收尾核验摘要：FDE 落地 + 业务视图系列全链路回归 + 反证（只核验，不改业务代码）\n\n## 核验范围\n\n- 仓库：hiveteam main（T-1380/T-1381/T-1382/T-1383 已合入，head a595100）。\n- 未修改任何业务代码（`git status --short` 为空）；仅本 `.hive/summary.md` 记录证据。\n\n## 1) 全量回归（通过）\n\n命令（worktree 内）：\n`python -m pytest -q tests/test_T1380_fde_projection.py tests/test_T1381_board_group_view.py tests/test_T1382_business_view.py tests/test_T1383_business_ui.py tests/test_public_projection.py tests/test_dashboard_api.py tests/test_dashboard_html.py`\n结果：`140 passed in 6.84s`（T-1380 投影与 /api/summary 透传、T-1381 按组折叠+徽章、T-1382 数据层/接口、T-1383 业务页面 + 既有投影/接口/HTML 回归全绿）。\n\n## 2) 端到端走查（临时目录脚本，通过）\n\n- 临时协调仓样本：`discovery/internal-light.md`（已签字）+ `plans/internal-light-plan.md` + 5 张多状态卡（signed+done+demo、running/pending、done 无 demo、阻塞带「等待 Discovery 签字」、state=blocked 带「依赖未满足」）。\n- `business_view.build_business_view` 正常路径：`{\"三问-假设\": true, \"三问-最小实验\": true, \"三问-预计结论\": true, \"明确不做-常驻数据\": true, \"阻塞置顶-needs_you\": true, \"阻塞映射-业务语言\": true, \"done无demo不进ready\": true}`；`out_of_scope` 合并 Discovery+计划共 4 条（常驻区数据）。\n- 真实 HTTP：`GET /api/business` → 200 `group=None groups=1`；`GET /api/business?series=internal-light` → 200 `ready=['T-1401'] pending=['T-1403'] blocked=[('T-1404',True),('T-1405',False)] out_of_scope=4`；`GET /api/business?series=ghost` → 200 结构化空态 `missing=['discovery/ghost.md','plans/ghost-plan.md']`（缺文档不 500、不编造）。\n\n## 3) 反证（全部通过）\n\n- 反证 1（去掉 `demo_ref`）：`T-1401` 的 `demo_ref` 置空后 → `ready=[]`、`pending_demo=['T-1401','T-1403']`，**PASS**（done 无 demo 不进「已能用」）。\n- 反证 2（未签字 FDE 卡）：`blocked_reason=\"等待 Discovery 签字\"` → `business_reason=\"等待业务负责人确认问题\"`、`needs_you=true`、`needs_you_label=\"需要您确认\"`，**PASS**（阻塞文案已翻译为业务语言且需业务方动作标记正确）。\n- 反证 3（脱敏）：`business_outcome` 含 `C:\\Users\\skywalk\\secret\\data.xlsx`、`192.168.1.9`、`doubao-win` → 输出含 `[已脱敏]`，泄漏列表 `[]`，**PASS**（绝不原样输出）。\n\n## 4) 结论与遗留\n\n- 通过项：全量回归 140 passed；端到端三问/明确不做/阻塞置顶/needs_you/done 无 demo 不进 ready/缺文档空态/脱敏全部通过；反证 3 项全部符合预期。口径与 `docs/业务视图.md`、`config/business-status-map.json` 一致。\n- 未通过项：无（业务本系列）。\n- 非阻塞备注（既有接口输入假设，非本系列引入）：直接用缺 `finished_at` 的极简卡 dict 喂 `/api/summary` 的 `aggregate()` 会 `KeyError: 'finished_at'`；真实 `hive status --json` 卡片带该字段，故不影响业务视图验收。复现：`StaticStatus([{\"id\":\"T-1\",\"state\":\"done\",...无 finished_at}])` → `aggregate` 第 1433 行。影响面仅 `/api/summary` 聚合的非标准卡输入；`/api/business` 自身不读 `finished_at`。\n- 遗留：无阻塞项；业务视图定位为按需只读快照（非实时），已在文档风险边界写明。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2810990d5e5b4353ac6f5fb8474eaed0"
+}
