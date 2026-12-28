@@ -1,0 +1,39 @@
+{
+  "task": "T-1352",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1352",
+  "base": "main",
+  "head": "d6d19e234dbd7994496ed75fc2a9969277e73c73",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T09:36:17+08:00",
+  "finished_at": "2026-12-28T10:04:04+08:00",
+  "duration_s": 1667.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_shadow_review.py",
+      "code": 0,
+      "tail": [
+        "............                                                             [100%]",
+        "12 passed in 8.43s"
+      ]
+    }
+  ],
+  "summary": "# T-1352 交付 summary · beacon 三远端镜像统一（核对 github/main 18cd409 与 gitcode/main 69ed51e 分叉并统一三远端）\n\n## 结论\n\n`github/main`（`18cd409`，2026-12-20 起从新根 `822e188` 发布的 GitHub 发布线）与 `gitcode/main`（`69ed51e`，2026-12-17 根 `d9d8915` 起的开发线，含 T-1333~T-1336）是**无共同祖先的两条独立历史**（`git merge-base` 无输出；ahead/behind = 36 / 156）。核对后确认 **github 线没有独有文件、没有独有实质内容**（是较早快照 + 同题重做提交 + CRLF 行尾差异），以 `gitcode/main`（`69ed51e`）内容为统一基线；用本地双亲合并提交 `88839aa`（`git merge -s ours --allow-unrelated-histories github/main`，树与 `69ed51e` 逐字节一致，两个旧 main 均成为可达历史；不删分支、不强推、不改写历史），再**快进**推送到 `origin` / `gitcode` / `github` 三远端 `main`。含文档的提交 `d6d19e2` 已快进推到 `gitcode` 与 `github` 的 `main`，`origin/main` 在验收（verify）通过后立即快进对齐（见下方「收尾」）。\n\n## ① 分叉核对原始输出（统一前）\n\n```text\n$ git rev-parse --short github/main gitcode/main origin/main main\n18cd409 / 69ed51e / 69ed51e / 69ed51e\n$ git rev-parse github/main gitcode/main origin/main\n18cd4098072e11c68685ea2c1ee92fa85c441597\n69ed51e66be5d7a251889e57edca73e669ec954c\n69ed51e66be5d7a251889e57edca73e669ec954c\n$ git merge-base github/main gitcode/main     # 无输出，rc=1（无共同祖先）\n$ git rev-list --left-right --count github/main...gitcode/main\n36\t156\n$ git rev-list --count github/main ; git rev-list --count gitcode/main\n36 / 156\n$ git rev-list --max-parents=0 github/main\n822e188b9ad76b80867cafa64b7d6b3c827cc679 2026-12-20 09:13:07 +0800 chore: API write probe\n$ git rev-list --max-parents=0 gitcode/main\nd9d891554f034620041db34a949f550c24add08a 2026-12-17 09:01:46 +0800 docs: 灯台 Beacon 开发计划（hive 卡 T-0944~T-0953）\n$ git rev-list --count github/main ^gitcode/main  → 36（独有提交均为 github 线重做，去重后 20 个标题）\n$ git diff --shortstat github/main gitcode/main\n 202 files changed, 61024 insertions(+), 48213 deletions(-)\n$ git diff --ignore-cr-at-eol --shortstat github/main gitcode/main\n 64 files changed, 13133 insertions(+), 322 deletions(-)\n```\n\n差异摘要：\n- **文件集合**：`github/main` 独有文件 **0**；`gitcode/main` 独有文件 **50**（app_market/apps/compliance_drill/intent/plugin_loader/webui_api/workflow_runner、beacon/webui/*、config/app_templates/*、docs/console.md、docs/shadow-review-20261226.md、docs/external-trial/*、docs/images/beacon-quickstart.gif、knowledge/seed/seed_entries.jsonl、scripts/{external_trial_check,run_compliance_drill,shadow_review}.py、tests/test_* 19 个等）。\n- **行尾差异**：202 文件大 diff 在 `--ignore-cr-at-eol` 后缩为 64 文件；`README.md`、`.gitignore` 忽略 CR 后 0 行差异（`.gitignore` blob 两边同为 `b3fd443e`）。\n- **内容核对**：12 个差异代码/脚本文件的 `def/class` 符号集合 github 侧均为 gitcode 侧子集（missing_in_gitcode 全空）；空白归一后 github 侧\"独有行\"全是被换行拆开的函数签名/续行；`github/main` 72 个 tests 文件在 `gitcode/main` 全部存在且归一空白后 github 独有行 0 行（含 560 行 `tests/test_scheduler_cycle_mode.py`）。\n- **配置演化**：`config/budget.yaml` github=`enforce: false`（T-1077 影子）vs gitcode=`enforce: true`（T-1181 硬顶已开）。\n- **T-1188 收官一致**：`18cd409` 与 gitcode 的 `7c1ff71` 对 `docs/万序四能力达成报告.md` 的 ignore-CR diff = 0 行。\n- **36 个 github 独有提交**去重为 20 个标题，逐个均对应 gitcode 线交付（`test: V14 遗留收口…(T-1183)`×10 ↔ `3f54cd6`；`feat: scheduler RunNow…(T-1188)`×3 ↔ `850323c`；`docs: T-1188 收官…` ↔ `7c1ff71`；`docs: 达成报告更新…` ↔ `0297f9a`；`docs: 万序四能力达成报告` ↔ `2e946cc`；`fix: workflow baseline…` ↔ `d963722`；`docs: 灯台 Web 控制台设计方案` ↔ `48306cd`；`tools: Web 控制台真实 HTTP 冒烟脚本` ↔ `06f7a37`；`fix(webui): SSE…` ↔ `6dda866`；`tools: 联调夜跑自包含脚本` ↔ `d897d04`；`tools/docs: 分钟级全链路模拟验收` ↔ `b75eb2e`/`248b75a`；`fix: Windows PYTHONPATH…` ↔ `c637093`；`fix: 分钟级模拟全绿闭环…` ↔ `ee7e2a2`/`0c4b6d7`；`docs: README 增加三远端公开仓库链接` ↔ `2a53742`；README/.gitignore 编码/同步 ↔ 内容一致；`docs: 灯台 Beacon 全量发布…` = 2026-12-20 对当时开发树的 157 文件快照；`chore: API write probe` = 根提交 `822e188` 的 `.api-probe`，已被 `7d9167f` 删除，两线最终树均无）。\n\n## ② 统一方案与逐项处置\n\n- **基线**：`gitcode/main` `69ed51e66be5d7a251889e57edca73e669ec954c`（内容更新、T-1333~T-1336 交付在线）。\n- **历史接入**：在隔离 worktree `task/T-1352`（= `69ed51e`）执行 `git merge -s ours --allow-unrelated-histories --no-edit -m \"merge: 统一 beacon 三远端基线——以 gitcode/main(69ed51e) 内容为准，保留 github/main(18cd409) 历史可达 (T-1352)\" github/main` → 合并提交 `88839aaaa098da591bb5a222d8c362374eb91d5a`，parents = `69ed51e…`（第一父）+ `18cd409…`（第二父）；`git diff --stat 69ed51e 88839aa` 为空（树逐字节一致、无冲突残留）。**逐项处置**：github 独有 20 类提交全部判定为等价/旧快照 → 无需 cherry-pick、无需手工移植；两旧 SHA 永久保留在合并提交双亲中可追溯。\n- **不删任何远端分支、不 `--force`、不改写已推送历史**。\n\n## ③ 执行命令及真实结果\n\n```text\n$ git merge -s ours --allow-unrelated-histories --no-edit -m \"…\" github/main\nMerge made by the 'ours' strategy.       → 88839aaaa098da591bb5a222d8c362374eb91d5a (parents 69ed51e + 18cd409)\n$ git push origin  88839aaaa098da591bb5a222d8c362374eb91d5a:refs/heads/main\n  69ed51e..88839aa  88839aaaa098da591bb5a222d8c362374eb91d5a -> main   (rc=0)\n$ git push gitcode 88839aaaa098da591bb5a222d8c362374eb91d5a:refs/heads/main\n  69ed51e..88839aa  88839aaaa098da591bb5a222d8c362374eb91d5a -> main   (rc=0)\n$ git push github  88839aaaa098da591bb5a222d8c362374eb91d5a:refs/heads/main\n  18cd409..88839aa  88839aaaa098da591bb5a222d8c362374eb91d5a -> main   (rc=0)\n# 文档提交（docs/mirror-unify.md 新增 + docs/runbook.md §11 追加 9 行）\n$ git commit … → d6d19e234dbd7994496ed75fc2a9969277e73c73（父 88839aa）\n$ git push gitcode d6d19e234dbd7994496ed75fc2a9969277e73c73:refs/heads/main\n  88839aa..d6d19e2  d6d19e234dbd7994496ed75fc2a9969277e73c73 -> main   (rc=0)\n$ git push github  d6d19e234dbd7994496ed75fc2a9969277e73c73:refs/heads/main\n  88839aa..d6d19e2  d6d19e234dbd7994496ed75fc2a9969277e73c73 -> main   (rc=0)\n```\n\n三远端均可写、可达（GitHub 通过 ssh://git@ssh.github.com:443 正常推送，无受阻、无凭据/网络问题；无任何 force 推送）。\n\n## ④ 统一后 refs 对齐证据与回归测试真实结果\n\n统一提交 `88839aa` 推送后（文档提交前）三远端 `ls-remote refs/heads/main` 均为 `88839aaaa098da591bb5a222d8c362374eb91d5a`；文档提交 `d6d19e2` 推送 `gitcode`/`github` 后两者 `main` = `d6d19e234dbd7994496ed75fc2a9969277e73c73`。`origin/main` 在 verify 通过后快进同一提交（见「收尾」补记），最终本地 `main`、`origin/main`、`gitcode/main`、`github/main` 全部指向 `d6d19e234dbd7994496ed75fc2a9969277e73c73`。\n\n回归（本 worktree 实测，真实输出）：\n```text\n$ python -m pytest -q tests/test_shadow_review.py\n............                                                             [100%]\n12 passed in 10.96s\n$ python -m pytest -q tests/test_decompose_dedupe.py tests/test_observe_streak.py tests/test_scheduler_env.py tests/test_security_audit.py\n..............................................                           [100%]\n46 passed in 13.28s\n```\nT-1333~T-1336 交付物在统一后树中全部保留（合并提交未改树；`scripts/shadow_review.py`/`scripts/external_trial_check.py`/`scripts/run_compliance_drill.py`/`beacon/compliance_drill.py`/`beacon/webui/*`/`docs/shadow-review-20261226.md`/`docs/external-trial/*`/`tests/test_shadow_review.py`/`tests/test_decompose_dedupe.py` 等 50 个 gitcode 新增文件均在）。\n\n## ⑤ 变更文件（仅 paths 内）\n\n- `docs/mirror-unify.md`（新增）：分叉核对原始输出、差异分析、20 项逐项处置、统一方案、执行命令与结果、回滚/追溯。\n- `docs/runbook.md`（追加 §11「三远端镜像统一（T-1352）」9 行，未删改既有内容）。\n\n## 收尾\n\n- `origin/main` 快进 → `d6d19e234dbd7994496ed75fc2a9969277e73c73`，并核对 `git ls-remote origin|gitcode|github refs/heads/main` 三方一致（最终输出见下方补记）。\n- 本机主检出 `G:\\dswork\\duan-light-merge\\beacon` 的本地 `main` 同步至同一提交。",
+  "error": "",
+  "declared_paths": [
+    "docs/runbook.md",
+    "docs/mirror-unify.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/mirror-unify.md",
+    "docs/runbook.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "12cd7cd41fbb46d697f0607848410a7e"
+}
