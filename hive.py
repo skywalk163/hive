@@ -350,6 +350,12 @@ try:
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_series = None  # type: ignore[assignment]
 
+# FDE 字段与 Discovery 签字口径（T-1377）：唯一真源，可选依赖。
+try:
+    import hive_fde
+except ImportError:  # pragma: no cover - 只在残缺部署上走到
+    hive_fde = None  # type: ignore[assignment]
+
 DEFAULT_MAX_PER_REPO = 1
 # 一张卡最多被看门狗**自动**回收几次；超了就转 blocked 退出流水线，不再无限重派。
 # 0 = 一次都不许自动重派（首次判死即 blocked）。人工显式 `hive retry` 不受此限。
@@ -5110,6 +5116,8 @@ class Hive:
             "repo": str(card.get("repo") or ""),
             "priority": str(card.get("priority") or ""),
             **series_row_fields(card),
+            # T-1377：FDE 卡附加字段 + discovery_ok/blocked_reason；老卡不加键。
+            **(hive_fde.fde_row_fields(card) if hive_fde is not None else {}),
             # 机器硬条件（T-0600）：只读展示。老卡没有该字段 → {} / ""，
             # 别的列一个字都不变（`task list` 的文本输出也不显示这两列）。
             "machine": machine_requirements_of(card),
@@ -8939,6 +8947,8 @@ class Hive:
                 "repo": c.get("repo") or "",
                 # T-0606：项目/系列只读字段，老卡不出现这些键（输出不变）。
                 **series_row_fields(c),
+                # T-1377：FDE 卡附加字段 + discovery_ok/blocked_reason；老卡不加键。
+                **(hive_fde.fde_row_fields(c) if hive_fde is not None else {}),
                 "priority": c.get("priority") or "",
                 "depends_on": c.get("depends_on") or [],
                 "claim": f"{claim.get('agent')}@{claim.get('claimed_at', '')[5:16]}"
@@ -12142,6 +12152,21 @@ def cmd_task(args) -> None:
             "\n修法：把可执行命令留在 verify，口径说明移到 body；"
             "确需人工口径判据请加 --verify-prose（卡面会留 verify_prose: true，"
             "让总控一眼看出不是机器判据）。")
+    # T-1377：FDE 字段（只显式提供才写；只给 ref 默认 pending；signed 无 ref 拒绝）。
+    fde_fields: dict = {}
+    _fde_args = {
+        "discovery_ref": getattr(args, "discovery_ref", None),
+        "discovery_status": getattr(args, "discovery_status", None),
+        "business_outcome": getattr(args, "business_outcome", None),
+        "demo_ref": getattr(args, "demo_ref", None),
+    }
+    if any(str(v or "").strip() for v in _fde_args.values()):
+        if hive_fde is None:
+            raise HiveError("缺少 hive_fde.py：把它拷到 hive.py 同目录再试")
+        try:
+            fde_fields = hive_fde.build_new_card_fde_fields(**_fde_args)
+        except hive_fde.FdeError as e:
+            raise HiveError(str(e)) from e
     draft = {
         "paths": paths, "verify": verify_cmds,
         "needs": needs, "depends_on": args.depends or [],
@@ -12159,6 +12184,7 @@ def cmd_task(args) -> None:
         "depends_on": args.depends or [], "fresh": False, "lease_minutes": lease,
         "timeout_minutes": timeout, "created": iso(),
         "max_retries": args.max_retries,
+        **fde_fields,
     }
     if args.complexity:
         card["complexity"] = args.complexity
@@ -14276,6 +14302,17 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--series-role", dest="series_role", choices=SERIES_ROLE_CHOICES,
                    help="new 用：系列内角色 main/verify/docs/followup（缺省 main）；"
                         "verify 卡全部 done 才算系列完成")
+    s.add_argument("--discovery-ref", dest="discovery_ref", metavar="discovery/<名>.md",
+                   help="new 用：FDE Discovery 文档引用（只允许相对路径 "
+                        "discovery/<名>.md，可带 #锚点）；只给 ref 默认 discovery_status=pending")
+    s.add_argument("--discovery-status", dest="discovery_status",
+                   metavar="{unreferenced,pending,signed,expired}",
+                   help="new 用：Discovery 签字状态枚举（缺省：给了 ref 则 pending）；"
+                        "signed 必须同时提供 --discovery-ref")
+    s.add_argument("--business-outcome", dest="business_outcome",
+                   help="new 用：业务方可感知的结果描述（FDE 卡）")
+    s.add_argument("--demo-ref", dest="demo_ref",
+                   help="new 用：可演示结果链接或路径（业务视图「已验证可用」必须非空）")
     s.add_argument("--apply", action="store_true",
                    help="retime 才用：真正写回卡面（默认只预演）")
     s.add_argument("--id")
