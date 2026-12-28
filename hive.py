@@ -1140,6 +1140,9 @@ class StoreCallError(HiveError):
         if self.kind == "deps":
             return (f"{tid} 领取失败：依赖未完成，不能开工。{self}；"
                     f"确需强领用 --force-deps（人工入口，自动循环不允许）。")
+        if self.kind == "fde":
+            return (f"{tid} 领取失败：{self}。Discovery 未签字，卡仍然 ready，"
+                    f"不会派发 / 领取。")
         if self.kind == "machine":
             why = "；".join(self.reasons) if self.reasons else str(self)
             return (f"{tid} 领不了：这台机器不满足卡面的机器硬条件（{why}）。"
@@ -6213,6 +6216,13 @@ class Hive:
             if limit and len(plan) >= limit:
                 skipped.append((c["id"], f"超出本次 --limit {limit}"))
                 continue
+            # T-1378：FDE 卡 Discovery 未签字直接跳过（不推送、不算失败、不占租约）。
+            _fde_reason = (hive_fde.fde_block_reason(c)
+                           if hive_fde is not None else "")
+            if _fde_reason:
+                skipped.append((c["id"], _fde_reason))
+                log(f"{c['id']} 未通过 Discovery 签字门禁，跳过派发：{_fde_reason}")
+                continue
             # T-0220：连续派发无人领取的卡不再自动派，交给人工判断（见 watchdog）。
             miss = _int_or_zero(c.get("dispatch_miss"))
             if miss >= DISPATCH_MISS_BLOCK_AT:
@@ -10246,6 +10256,9 @@ class Worker:
                 # T-0604：项目闸门先于依赖解析 —— 别组的卡连 depend 都不看。
                 if self._project_skip(tid, card):
                     continue
+                # T-1378：FDE 卡 Discovery 未签字 → 跳过（只跳过，不改卡状态）。
+                if self._fde_skip(tid, card):
+                    continue
                 if self._dep_gate(tid, card):
                     continue
                 out.append((tid, card))
@@ -10273,10 +10286,23 @@ class Worker:
             # T-0604：人工 assign 了跨项目卡也要在这里被挡下，给出可操作原因。
             if self._project_skip(tid, card):
                 continue
+            # T-1378：FDE 卡 Discovery 未签字 → 跳过（只跳过，不改卡状态）。
+            if self._fde_skip(tid, card):
+                continue
             if self._dep_gate(tid, card):
                 continue
             out.append((tid, card))
         return out
+
+    def _fde_skip(self, tid: str, card: dict) -> bool:
+        """T-1378：FDE 卡未签字就跳过派发/领取（只跳过，绝不改卡状态）。"""
+        reason = (hive_fde.fde_block_reason(card)
+                  if hive_fde is not None else "")
+        if not reason:
+            return False
+        log(f"{tid} 未通过 Discovery 签字门禁，跳过领取"
+            f"（不 push claim、不建 worktree）：{reason}")
+        return True
 
     def _project_skip(self, tid: str, card: dict) -> bool:
         """项目不符就跳过（只跳过领取，绝不改卡状态）。"""
@@ -10412,6 +10438,20 @@ class Worker:
         except HiveError:
             card_for_gate = None       # 读不到卡就交给后面的既有路径报错
         if card_for_gate:
+            # T-1378：Discovery 签字门禁（锁前、纯读、零副作用）。FDE 卡未签字
+            # （discovery_ref 为空 / pending / expired / unreferenced）拒绝领取；
+            # 老卡没有 FDE 字段，fde_block_reason 恒为空串，行为不变。
+            # 不建 worktree、不 push claim、不写租约/占位、不消耗重试。
+            fde_reason = (hive_fde.fde_block_reason(card_for_gate)
+                          if hive_fde is not None else "")
+            if fde_reason:
+                log(f"{tid} 未通过 Discovery 签字门禁，拒绝领取"
+                    f"（不 push claim、不建 worktree）：{fde_reason}")
+                self.last_claim_error = StoreCallError(
+                    f"{fde_reason}（FDE 卡需 discovery_ref 非空且 "
+                    f"discovery_status=signed）",
+                    kind="fde", code="E_FDE_UNSIGNED")
+                return False
             # `getattr` 而不是 `self.cfg`：有些测试（和将来的轻量调用方）用
             # `object.__new__(Worker)` 只挂 `name` / `h`，没有跑过 `__init__`。
             # 预检是只读前置检查，不该因为夹具少挂一个属性就把领取路径打断。
@@ -11495,6 +11535,9 @@ class Worker:
             # T-0604：项目闸门与机器预检同级，都是「锁前纯读」。顺序上先判
             # 项目，别组卡不必再跑机器条件匹配。
             if self._project_skip(tid, card):
+                continue
+            # T-1378：Discovery 签字门禁同层（锁前纯读）；未签字 FDE 卡跳过。
+            if self._fde_skip(tid, card):
                 continue
             ok, reasons = machine_preflight(card, agent)
             if ok:
