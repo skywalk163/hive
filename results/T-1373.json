@@ -1,0 +1,52 @@
+{
+  "task": "T-1373",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1373",
+  "base": "main",
+  "head": "6c5b81275b3d82e41f2a4bd3d95482fe89aa5a33",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T17:16:04+08:00",
+  "finished_at": "2026-12-28T17:21:52+08:00",
+  "duration_s": 348.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_dashboard_api.py tests/test_try_page.py tests/test_agents_html.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 77%]",
+        ".....................                                                    [100%]",
+        "93 passed in 7.32s"
+      ]
+    }
+  ],
+  "summary": "# T-1373 完成摘要：公开体验任务池与诚实空态（/api/tasks.json demo_tasks + /try.html 服务端池）\n\n## 改动点（均在卡面 paths 内）\n\n- `scripts/dashboard_api.py`：\n  - `SANDBOX_TASKS` 增加 `why` 文案（与 `web/try.html` 同一真源）；新增 `SANDBOX_CLAIM_ENDPOINT = \"/api/sandbox/claim\"`、`SANDBOX_DEMO_NOTICE` 与 `sandbox_demo_tasks()`（从 `SANDBOX_TASKS` 派生，每项 `{id,title,why,submit_shape,demo:true,claim_endpoint}`）。\n  - `/api/tasks.json` 响应新增 `demo_tasks` / `demo_tasks_count` / `demo_notice`；真实 `tasks`、`total_ready`、`count`、`open_only`、`limit` 语义与投影白名单**不变**，demo 绝不混入真实 ready 计数或 `tasks` 数组（复用 `/api/tasks.json`，不另开接口）。\n- `web/try.html`：加载时 `fetch(\"/api/tasks.json\", {cache:\"no-store\"})` 读取 `demo_tasks`（`mapDemoTasks` 校验 `DEMO-\\d{2}` 形状）渲染体验池；失败/断网/形状不对回退页面内置 `DEMO-01..03` 并标注「本地演示（离线回退，未从 /api/tasks.json 读取服务端池）」（`#poolNote`）；`total_ready === 0` 时显示「当前没有真实可领任务，以下为演示体验池（不会真的派活）」，>0 时显示真实可领张数 + 演示池提示；卡片仍标「演示编号，不对应真实卡」，无外部资源，既有离线降级/哈希/回放/24h 过期/服务端签发逻辑保留。\n- `web/agents.html`：方式 A 区块新增诚实指引——`list` 为空 / `total_ready: 0` 是真实情况、不要虚构任务、空目录不报错不伪造；可先用 `/try.html` 的演示体验池（`DEMO-01 ~ DEMO-03`、不对应真实卡、不写真实账本），并说明 `/api/tasks.json` 的 `demo_tasks` 列出同一批（显式 `demo: true`，不计入 `total_ready`）。纯静态无脚本、无 `innerHTML`、无外部资源。\n- `docs/G6-五分钟闭环.md`：新增 §1.2「公开体验任务池与诚实空态（T-1373）」（字段、空态文案、离线回退、demo 不进真实计数）。\n- `docs/demo-agent-试用与转化.md`：§二补「演示体验池边界（T-1373）」，§六已知限制补「Demo Agent 只面向真实 ready 卡，demo_tasks 不进入 list、空目录不报错不伪造」。\n- 测试：`tests/test_dashboard_api.py` +6（真实 ready=1 时 demo 池独立且不污染、ready=0 时 `total_ready==0` 但 `demo_tasks_count==3`、`limit` 截断只影响真实 `tasks`、常量单一真源、无敏感字段/路径、demo 计入 `total_ready`/混入 `tasks` 反例变红）；`tests/test_try_page.py` +6（fetch `/api/tasks.json`/`demo_tasks`/空态/离线回退/`poolNote` 判据与反例、node 实跑 `mapDemoTasks` 形状校验）；`tests/test_agents_html.py` +2（诚实指引 token 与反例）。\n\n## /api/tasks.json 新旧字段示例\n\n真实 ready = 0 场景（旧字段 `total_ready:0` 保持；新增字段独立出现）：\n\n```json\n{\"total_ready\": 0, \"count\": 0, \"limit\": 50, \"truncated\": false,\n \"demo_tasks_count\": 3,\n \"demo_notice\": \"演示任务：不会真的派活、不写 hive 账本、不计入真实 ready 任务；演示编号 DEMO-01 ~ DEMO-03 不对应真实卡，不要拿它去 /proof.html 核对。\",\n \"tasks_ids\": [],\n \"demo_tasks_first\": {\"id\": \"DEMO-01\", \"title\": \"修复一个测试缺口\", \"why\": \"有一条判据只测了「正常输入」，坏输入会静默通过。\", \"submit_shape\": \"补 3 条反例用例，判据命令退出码 0\", \"demo\": true, \"claim_endpoint\": \"/api/sandbox/claim\"}}\n```\n\n真实 ready = 1 场景（真实任务只含真实卡；`demo_tasks` 仍是 3 张，`total_ready` 不包含 demo）：\n\n```json\n{\"total_ready\": 1, \"count\": 1, \"limit\": 50, \"truncated\": false,\n \"demo_tasks_count\": 3,\n \"demo_notice\": \"演示任务：不会真的派活、不写 hive 账本、不计入真实 ready 任务；演示编号 DEMO-01 ~ DEMO-03 不对应真实卡，不要拿它去 /proof.html 核对。\",\n \"tasks_ids\": [\"T-0004\"],\n \"demo_tasks_first\": {\"id\": \"DEMO-01\", \"title\": \"修复一个测试缺口\", \"why\": \"有一条判据只测了「正常输入」，坏输入会静默通过。\", \"submit_shape\": \"补 3 条反例用例，判据命令退出码 0\", \"demo\": true, \"claim_endpoint\": \"/api/sandbox/claim\"}}\n```\n\n## /try.html 空态文案\n\n- `total_ready === 0`：「当前没有真实可领任务，以下为演示体验池（不会真的派活）。 来源：服务端 /api/tasks.json 的 demo_tasks。」\n- `total_ready > 0`：「公开真实可领任务 N 张（见 /api/tasks.json 的 tasks）；以下为演示体验池（不会真的派活）。 来源：服务端 /api/tasks.json 的 demo_tasks。」\n- 读取失败/形状不对/断网：「体验池：本地演示（离线回退，未从 /api/tasks.json 读取服务端池）。 来源：页面内置 DEMO-01 ~ DEMO-03。」\n\n## 测试输出\n\n```\npython -m pytest -q tests/test_dashboard_api.py tests/test_try_page.py tests/test_agents_html.py\n93 passed in 8.60s\n```\n（`web/try.html` 的 `T-\\d{4}` 残留检查为 `[]`；node `--check` 语法 rc=0。）\n\n## 边界确认\n\n- 未改真实卡数据/协调仓、未改 Demo Agent 写入口鉴权、未写生产、未引外部依赖；`demo_tasks` 显式 `demo:true`，`total_ready` 永不包含 demo；`/api/tasks.json` 保持既有条数上限、`no-store`/脱敏与错误响应。",
+  "error": "",
+  "declared_paths": [
+    "scripts/dashboard_api.py",
+    "web/try.html",
+    "web/agents.html",
+    "tests/test_dashboard_api.py",
+    "tests/test_try_page.py",
+    "tests/test_agents_html.py",
+    "docs/G6-五分钟闭环.md",
+    "docs/demo-agent-试用与转化.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/G6-五分钟闭环.md",
+    "docs/demo-agent-试用与转化.md",
+    "scripts/dashboard_api.py",
+    "tests/test_agents_html.py",
+    "tests/test_dashboard_api.py",
+    "tests/test_try_page.py",
+    "web/agents.html",
+    "web/try.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6970f75d2f624512a8f0b1619dd32b5e"
+}
