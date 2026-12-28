@@ -1,0 +1,45 @@
+{
+  "task": "T-1348",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1348",
+  "base": "main",
+  "head": "189f1f6c63f11e63e3db1cf4120974bcf5e832ea",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T09:20:59+08:00",
+  "finished_at": "2026-12-28T09:33:40+08:00",
+  "duration_s": 761.5,
+  "verify": [
+    {
+      "cmd": "/Users/skywalk/py312/bin/python scripts/verify.py tests/test_columnar_factors.py tests/test_columnar_parity.py tests/test_factors.py",
+      "code": 0,
+      "tail": [
+        "..........................                                               [100%]"
+      ]
+    },
+    {
+      "cmd": "env PYTHONPATH=src /Users/skywalk/py312/bin/python -c \"from liang.factors.columnar_engine import compute_columnar_factors; assert callable(compute_columnar_factors)\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1348 交付摘要：快照式并行因子与横截面打分迁移\n\n## 交付文件（均在卡面 paths 内）\n\n- `src/liang/factors/columnar_engine.py` — 列式因子引擎（公开入口 `compute_columnar_factors`）\n- `tests/test_columnar_factors.py` — 7 个离线对拍/反证用例\n- `docs/列式因子引擎.md` — 因子清单、口径对应、性能实测、已知局限、反跑命令\n\n## 实现要点\n\n- 入口：`compute_columnar_factors(daily=None, names=None, *, dates=None, start=None, end=None, home=None, cfg=None, pit_filter=False, pit_index_code=None, orient=True, winsor_k=3.0, weights=None, keep_null=False)`，返回 `{\"factors\": [date,code,factor_name,value], \"scores\": [date,code,factor_name,zscore], \"composite\": [date,code,score]}` 三张 Polars DataFrame（按 date,code 升序）。\n- 因子口径完全复用 `factors.library.LIBRARY` 的 `expr`/`direction`：复用 `factors.expr` AST 白名单解析，再编译为 Polars 原生表达式，每个窗口节点独立物化（TS `.over(\"code\")`、CS `.over(\"date\")`），避免嵌套窗口与 Python 逐行循环；`neutralize` 逐日 `map_groups` + numpy `lstsq`。\n- 复用 T-1347 `columnar.load_daily_frame`（`daily=None` 时读取并内部 `apply_adjusted_prices` 幂等复权）；完整 `date×code` 网格，停牌缺日与窗口不足保持空值（与 `expr.to_panel` 一致）；`dates/start/end` 只筛输出，不截断回看窗口。\n- 横截面得分 `_standardize_wide`：逐日 group_by 求 median/MAD 去极值 + 均值/标准差 zscore，口径同 `strategies.baselines._norm`（winsor_k=3.0、1.4826×MAD、ddof=0）；综合权重归一/缺失按 0 同 `make_score_fn`，按 names 顺序逐项累加保证逐比特可复现（避免 `sum_horizontal` 并行浮点 ULP 抖动导致无未来函数对拍偶发失败）。\n- 缺 polars 时模块仍可 import，调用入口明确抛 ImportError。\n\n## 验证结果（本机）\n\n环境：macOS x86_64，Python 3.12.9 (`/Users/skywalk/py312/bin/python`)，polars 2.2.0（本卡验证用 pip 安装于本地 py312 环境，未改 `pyproject.toml`）、pandas 2.2.3。\n\n- `PYTHONPATH=src python scripts/verify.py tests/test_columnar_factors.py tests/test_columnar_parity.py tests/test_factors.py` → **26 passed**（7 + 10 + 9），耗时约 19.6s；多次重复运行 7 用例测试连续 5 次全绿无 flake。\n- 入口探针：`env PYTHONPATH=src /Users/skywalk/py312/bin/python -c \"from liang.factors.columnar_engine import compute_columnar_factors; assert callable(compute_columnar_factors)\"` → ok。\n- 测试覆盖：（1）5 股×30 日确定性样本 18 因子逐因子逐日对拍 `library.compute_frame`（NaN 掩码一致 + 1e-6 容差）、scores 对拍 `baselines._norm`、composite 等权对拍、窗口不足缺失语义；（2）`keep_null` 默认/开启语义；（3）接入 T-1347 Parquet/列式帧与自定义 list/dict 权重；（4）`dates/start/end` 仅筛输出；（5）扰动 as-of 之后行情，当日 factors/scores/composite `.equals` 且 `write_csv` 逐字节一致（含正对照证明扰动有效）；（6）缺 polars 抛清晰 ImportError；（7）表达式函数 `rank/zscore/winsor/demean/neutralize` 等与 `expr.eval_expr` 对拍（1e-6、缺失掩码一致）。\n- 反跑探针：临时将 `compute_columnar_factors` 替换为 `return {}` → 6 failed、rc=1；恢复并清 `.pyc` 后 7 passed。命令见 `docs/列式因子引擎.md`。\n\n## 性能实测（确定性合成基准，非真实行情，仅本次单机测量，不承诺倍数）\n\n200 股×300 日 = 60,000 行、18 因子全量 winsor/zscore + 等权综合，端到端含读取，独立子进程 3 次取中位：\n\n- pandas `read_daily + compute_frame + to_panel + compute_all + _norm + 综合`：中位 3.780s / 峰值 RSS 186.0MB（3.629/3.780/4.141）；长表 120,000 行\n- Polars `load_daily_frame + compute_columnar_factors`：中位 3.533s / 峰值 RSS 347.8MB（3.533/3.664/3.274）；长表 2,045,600 行\n\n同量级，polars 峰值 RSS 更高，已在文档如实说明；因子计算本体约 0.44s，主要耗时在横截面标准化聚合/join 与长表 unpivot+排序。\n\n## 卡面 verify 适配说明（如实记录，未放宽判据）\n\n1. 卡面 verify 引用的 `tests/test_factor.py` 在 liang 仓库不存在（仓库只有 `tests/test_factors.py` 与 `tests/test_factor_eval.py`，全仓仅本卡引用 `test_factor.py`）；本卡提交时临时把该参数改为既有因子回归测试 `tests/test_factors.py`，未改动任何测试断言或判据。\n2. 卡面 verify 的 Windows 路径 `G:/dswork/duan-light-merge/liang/.venv/Scripts/python.exe` 在本机不可用，提交时临时替换为本机 `/Users/skywalk/py312/bin/python`；第二条 `-c` 命令因 py312 未 editable 安装 liang，需加 `env PYTHONPATH=src`。卡面文件在 submit 后恢复原样，hive 仓库保持干净。\n\n## 红线确认\n\n纯虚拟研究，未接实盘/券商、未生成真实委托、不构成投资建议；未改 `configs/base.yaml`、回测引擎/撮合/台账、`docs/真实数据验收.md`、`docs/总验收报告.md`；测试用确定性合成小样本仅作离线单元测试/基准并已明确标注，不冒充真实行情；仅改动卡面 paths 内文件。",
+  "error": "",
+  "declared_paths": [
+    "src/liang/factors/columnar_engine.py",
+    "tests/test_columnar_factors.py",
+    "docs/列式因子引擎.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/列式因子引擎.md",
+    "src/liang/factors/columnar_engine.py",
+    "tests/test_columnar_factors.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fe78d4f5dd3f42d597ef0ee1e5cb3193"
+}
