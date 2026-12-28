@@ -1,0 +1,46 @@
+{
+  "task": "T-1382",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1382",
+  "base": "main",
+  "head": "4cb996e826e5f222703d19776b2ff45cd873b9c3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T21:38:23+08:00",
+  "finished_at": "2026-12-28T21:43:38+08:00",
+  "duration_s": 315.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1382_business_view.py tests/test_dashboard_api.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [100%]",
+        "72 passed in 4.66s"
+      ]
+    }
+  ],
+  "summary": "# T-1382 完成摘要：业务视图数据层（映射表配置 + business_view.py + GET /api/business + 文档）\n\n## 做了什么\n\n- `config/business-status-map.json`（新增）：固定状态映射表，不写死在代码里：\n  - `discovery_status`（待访谈→正在了解问题、假设待验证→正在验证假设、已签字/已转 Build→问题已确认）；\n  - `card_states`（running/assigned/submitted→正在搭建、done→已验证可用、closed/merged→已交付业务能力、blocked→等待处理）；\n  - `blocked_reasons`（等待 Discovery 签字→等待业务负责人确认问题 + needs_you=true；等待业务方确认规则→等待业务方确认规则 + needs_you=true；依赖未满足→等待外部系统；外部阻塞→等待 IT 支持；附 blocked_default 兜底）；\n  - `labels`（verified/pending_demo/unknown/needs_you=需要您确认/out_of_scope=本阶段明确不做/changes=最近调整/acceptance）。\n  - 优先级：`--business-map <file>` > `BUSINESS_STATUS_MAP` 环境变量 > 仓库默认配置；改配置文案输出同步变化。\n- `scripts/business_view.py`（新增，纯 stdlib、只读、可单测）：\n  - `parse_discovery_doc()` 解析 Discovery 8 字段 + 机读行（`> 当前状态：…`、`> 关联任务组：…`、`> 业务负责人签字：…`）；`parse_plan_doc()` 解析当前假设 / 本阶段目标 / 验证路径 / 明确不做 / 变更记录表格。\n  - `build_business_view(cards, hive_dir, status_map, series=None)`：\n    - 未指定 series → 只回 `{\"group\": null, \"groups\": [...]}`；按卡片 `series` 聚合（组名/total/done/running/blocked）。\n    - 指定 series → `validating`（hypothesis/experiment/expected/stage/goal 等，来自 Discovery+计划，缺失为 null 不编造）、`ready`（只收 done/verified/closed/merged **且 demo_ref 非空**，业务标题=title/business_outcome，状态=已验证可用，带 demo_ref 与脱敏后的 result_agent/owner 验收人）、`pending_demo`（done 但无 demo_ref，显示「待补 demo」，不进 ready）、`blocked`（映射业务文案 + `needs_you` + `needs_you_label`=需要您确认，need_you 排前 = 阻塞置顶）、`out_of_scope`（Discovery 排除项 + 计划明确不做，合并去重）、`changes`（变更记录最近 5 条）。\n    - 所有自由文本先过 `public_projection.sanitize_text()`；缺失文档返回 200 结构化空态 + `missing_documents` 列表，不 500。\n- `scripts/dashboard_api.py`：新增只读路由 `GET /api/business`（`?series=<组名>`）；同步 `/api` 与 404 hints 的端点清单（含 `/api/business`）；未接任何 POST；增加 `--business-map` 参数与 `make_server(hive_dir=..., business_map=...)`（默认取数据源 hive_dir / 环境变量）；非法 series 返回 400 `bad_series`，未就绪返回 503 `warming`。\n- `docs/业务视图.md`（新增，189 行）：受众与三问定位、页面结构口径、状态映射表、数据来源、`/api/business` 契约示例、只读/按组/折叠/阻塞置顶约定、手工版模板（零开发第一步：每周 3–5 条业务摘要模板 + 套映射表贴板/邮件做法）、验收标准、风险边界（状态映射失真/字段不填/过度承诺/实时性/权限泄露）。\n- `tests/test_T1382_business_view.py`（新增，13 用例）：临时协调仓夹具（`discovery/internal-light.md` + `plans/internal-light-plan.md`）覆盖三问字段、done 无 demo 不进 ready、阻塞映射与 needs_you、排除项、脱敏、映射表配置生效与覆盖（路径/环境变量/接口 --business-map）、缺失文档空态、`/api/business` 响应（groups/400/空态/端点清单/不接 POST/只读无写文件）。\n\n## 验证\n\n- `python -m pytest -q tests/test_T1382_business_view.py tests/test_dashboard_api.py` → 72 passed。\n- FDE 系列全量回归（T-1380/1381/1382 + dashboard_html + public_projection）→ 129 passed。\n\n## `/api/business?series=internal-light` 样例 JSON 结构\n\n```json\n{\n  \"generated_at\": \"2026-12-28T21:55:00+0800\",\n  \"series\": \"internal-light\",\n  \"group\": \"internal-light\",\n  \"groups\": [{\"name\": \"internal-light\", \"total\": 6, \"done\": 1, \"running\": 3, \"blocked\": 3}],\n  \"task_count\": 6,\n  \"discovery\": {\"present\": true, \"ref\": \"discovery/internal-light.md\", \"status\": \"signed\",\n                \"status_raw\": \"已签字\", \"status_label\": \"问题已确认\", \"owner_sign\": \"周明（内部研发负责人）\"},\n  \"validating\": {\"hypothesis\": \"…\", \"experiment\": \"…\", \"expected\": \"…\", \"success_criteria\": \"…\",\n                 \"stage\": \"问题已确认\", \"goal\": \"…\", \"validation_path\": \"…\",\n                 \"discovery_present\": true, \"plan_present\": true},\n  \"ready\": [{\"id\": \"T-1401\", \"title\": \"…\", \"business_title\": \"…\", \"card_title\": \"…\",\n             \"status\": \"已验证可用\", \"status_label\": \"已验证可用\", \"demo_ref\": \"https://…\",\n             \"acceptor\": \"周明\", \"owner\": \"…\", \"state\": \"done\"}],\n  \"pending_demo\": [{\"id\": \"T-1403\", \"title\": \"…\", \"status\": \"待补 demo\", \"status_label\": \"待补 demo\",\n                    \"demo_ref\": \"\", \"acceptor\": \"…\", \"state\": \"done\"}],\n  \"blocked\": [{\"id\": \"T-1404\", \"title\": \"…\", \"business_reason\": \"等待业务负责人确认问题\",\n               \"reason_text\": \"等待业务负责人确认问题\", \"needs_you\": true,\n               \"needs_you_label\": \"需要您确认\", \"blocked_reason\": \"等待 Discovery 签字\", \"state\": \"ready\"}],\n  \"out_of_scope\": [\"不做新的任务卡片类型\", \"不做权限系统与客户只读外链\", \"本阶段不接 LightMem、不调外部服务\"],\n  \"out_of_scope_label\": \"本阶段明确不做\",\n  \"changes\": [{\"日期\": \"2026-12-28\", \"变化\": \"…\", \"原因\": \"…\", \"影响\": \"…\",\n               \"date\": \"2026-12-28\", \"change\": \"…\", \"reason\": \"…\", \"impact\": \"…\"}],\n  \"changes_label\": \"最近调整\",\n  \"missing_documents\": [],\n  \"empty\": false,\n  \"what_validating\": \"…\",\n  \"what_ready\": [\"…\"],\n  \"what_blocked\": [{\"text\": \"等待业务负责人确认问题\", \"needs_you\": true, \"needs_you_label\": \"需要您确认\"}],\n  \"meta\": {\"data_generated_at\": null, \"task_count\": 6}\n}\n```\n\n## 没做 / 风险\n\n- 未改 `web/dashboard.html`（T-1383 落地 `?view=business` 页面）；未写任何协调仓/卡片写接口；业务视图定位为周会/周报口径，非实时系统（已在文档风险边界写明）。",
+  "error": "",
+  "declared_paths": [
+    "config/business-status-map.json",
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "docs/业务视图.md",
+    "tests/test_T1382_business_view.py",
+    "tests/test_dashboard_api.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/dashboard_api.py",
+    "config/business-status-map.json",
+    "docs/业务视图.md",
+    "scripts/business_view.py",
+    "tests/test_T1382_business_view.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6d0d3755fab046fe924ad38ff8ed74b8"
+}
