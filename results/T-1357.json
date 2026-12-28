@@ -1,0 +1,53 @@
+{
+  "task": "T-1357",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1357",
+  "base": "main",
+  "head": "8ee15c5b98f6146e0c863e8b4376d7008e225ba6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T13:07:15+08:00",
+  "finished_at": "2026-12-28T13:38:19+08:00",
+  "duration_s": 1864.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_build_short_solutions.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/build_short_solutions.py --selftest",
+      "code": 0,
+      "tail": [
+        "  [OK] close_supervision_gain: actual=5.684 target=1.5",
+        "  [OK] max_unique_reuse: actual=27.26 target=30",
+        "next_step=E0–E2 全部过线，可进入单变量 SCNet 训练闸门（另开卡，本卡不提交作业）",
+        "wrote G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1357\\reports\\short_solutions_summary_2026-12.json",
+        "wrote G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1357\\reports\\短解合成_离线理论评测_2026-12.md"
+      ]
+    }
+  ],
+  "summary": "# T-1357 交付摘要：LightPrism 短解合成与离线理论评测（E0–E2，零 GPU）\n\n## 做了什么\n1. 新增 `scripts/build_short_solutions.py`：按 L0 12 个题族 × 5 种语法骨架参数化合成短解，逐条经真 `InProcChecker`（LightParser→PythonCodeGenerator→exec）验证，用训练实际词表 `data/unified/vocab_4096.json`（2902 token）量长度，按 `ast_hash` + 5-gram 字面零交集去污染，输出 E1 理论剂量与 E2 口径核对、13 项预注册判据对账。\n2. 新增 `tests/test_build_short_solutions.py`（7 例，涵盖题族/确定性、指纹与去污染、分位数、真 checker、参考解 60/60、端到端快跑、门禁常量）。\n3. 产出 `reports/短解合成_离线理论评测_2026-12.md` 与 `reports/short_solutions_summary_2026-12.json`（含 3960 条逐条样本，4.48 MB）。\n\n## 关键实测（全部 CPU 离线，未提交任何 SCNet 作业）\n- 候选 4388 条 → 唯一保留 **3960** 条（每族 330），真验证 3960/4107 = **96.42%**；淘汰 verify_fail 147 / pollute_ngram 132 / dup_ast 148 / pollute_ast 1。\n- 长度 p10=27 / **p50=43** / p90=63 / max=113，≤64 token 占比 91.54%；骨架组 212 个，最大单骨架 3.06%。\n- 对 ladder 220 题指纹：**AST 命中 0、5-gram 字面命中 0**（比仓库 T-0577 的 0.50 覆盖率线更严）。\n- E1（20M token / 306 步 / 25% 短桶）：短解均长 46.45 token，约 107,943 次曝光 / 3960 条唯一解 = 每条约 27.26 次（≤30）；`</CODE>` 监督密度 0.001091→0.006201，提升 **5.68×**（≥1.5×）。\n- E2：L0 参考解 60/60 与 expect 逐字一致；子进程 `light ai check --json --run` 12/12（每族 1 条）对拍通过；词表路径与 T-0620 一致。\n- **13/13 判据 pass → verdict=pass**：E0–E2 过线，可进入单变量 SCNet 训练闸门（另开卡；本卡不提交作业）。\n\n## 验证\n`python -m pytest -q tests/test_build_short_solutions.py` → 7 passed, rc=0；\n`python -X utf8 scripts/build_short_solutions.py --selftest` → verdict=pass, rc=0, 104.8s。\n\n## 风险与边界\n- 合成数据来自 12 个 L0 题族模板，是面向「46 token 量级收尾」的定向监督，不是通用代码能力语料；未并入训练、未改评测/checker/解码/G2 门槛。\n- `reuse_per_unique=27.26` 贴近 30× 上限，后续若要提高短桶占比需继续扩充唯一解；E1 只是一阶剂量核算，真实收尾须等后续单变量 GPU 实验验证。\n- 脚本默认 `light_root=G:\\dswork\\duan-light-merge\\light-merge`（本机路径），在其它机器需传 `--light-root`。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_short_solutions.py",
+    "tests/test_build_short_solutions.py",
+    "reports/短解合成_离线理论评测_2026-12.md",
+    "reports/short_solutions_summary_2026-12.json"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/short_solutions_summary_2026-12.json",
+    "reports/短解合成_离线理论评测_2026-12.md",
+    "scripts/build_short_solutions.py",
+    "tests/test_build_short_solutions.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b4df48a5c121443386c914ead04ca91d"
+}
