@@ -1,0 +1,42 @@
+{
+  "task": "T-1361",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1361",
+  "base": "main",
+  "head": "b19f486eb52c7de9f7ca65608cb44d0338e4c17a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T15:51:43+08:00",
+  "finished_at": "2026-12-28T15:52:10+08:00",
+  "duration_s": 27.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_rc1_delta_list.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 2.76s"
+      ]
+    }
+  ],
+  "summary": "（人工 submit，未写 summary）",
+  "error": "",
+  "declared_paths": [
+    "docs/功能对标/0.4.0-rc.1增量清单.md",
+    "tests/test_rc1_delta_list.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/功能对标/0.4.0-rc.1增量清单.md",
+    "tests/test_rc1_delta_list.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4dcd49eada974b6a94697317d35c40bb"
+}
