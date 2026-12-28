@@ -1,0 +1,42 @@
+{
+  "task": "T-1383",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1383",
+  "base": "main",
+  "head": "a5951003b56568139d0a4adba00b5772c9f2cd3c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T21:45:03+08:00",
+  "finished_at": "2026-12-28T21:48:15+08:00",
+  "duration_s": 193.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1383_business_ui.py tests/test_dashboard_html.py",
+      "code": 0,
+      "tail": [
+        "....................................                                     [100%]",
+        "36 passed in 0.99s"
+      ]
+    }
+  ],
+  "summary": "# T-1383 完成摘要：业务视图页面 ?view=business（按组进入 + 一屏三问 + 明确不做常驻 + 只读折叠）\n\n## 做了什么\n\n- `web/dashboard.html`：\n  - `?view=business`（支持 `&series=<组名>` 深链）识别：`isBusinessView()` / `bizSeriesFromUrl()`；`boot()` 命中后直接走 `initBusinessView()` 并 return，隐藏原 `.wrap` 工程看板，显示独立 `#businessApp` 容器，不影响原平铺/按组视图 DOM 与逻辑。\n  - 业务视图只读独立渲染：只调 `GET /api/business`（`loadBusinessGroups()` 取 groups，`loadBusiness(series)` 带 `?series=` 取三问数据；切换组用 `history.replaceState` 写 `?view=business&series=`），无任何 POST/写接口、无领取/提交/签字/编辑控件、不展示 commit/token/覆盖率等工程噪音。\n  - 页面结构：顶栏（业务视图 / 只读 / 返回工程看板）；按组选择 `#bizGroupPicker`（组名 + 任务数 + 阻塞数）；组头 `#bizGroupTitle` 组名、`#bizStage` 阶段、`#bizNextConfirm` 下次确认（有则显示）；一屏三问：**正在验证什么** `#bizQValidating`（假设/最小实验/预计结论，无则「暂无」）、**已经能用什么** `#bizQReady`（ready 结果卡用默认折叠的 `<details class=\"biz-result-card\">`，摘要显示业务标题+已验证可用+验收人，点开看业务结果与 `a.biz-demo-link` 可点击 demo，`target=_blank` + `rel=noopener noreferrer`，拒绝 javascript:/data:）、**卡在等谁** `#bizQBlocked`（`needs_you=true` 排前 + `span.biz-needs-you`「需要您确认」）；`pending_demo` 单独列在 `#bizPendingWrap` 并标「待补 demo」，不混入 ready。\n  - **本阶段明确不做** `#bizOutOfScope`（`data-persistent=\"true\"`）：常驻 section、不折叠、不放进 `<details>`；**最近调整** `#bizChanges` 为默认折叠 details；接口读不到时给友好空态文案。\n- `docs/业务视图.md`：追加第 10 节「页面 URL 参数与结构（T-1383）」。\n- `tests/test_T1383_business_ui.py`（新增）：纯文本/结构自检覆盖 `?view=business`/`&series=` 识别、三问区块与固定文案/标识、「需要您确认」/blocked 置顶、「待补 demo」单列、折叠交互钩子、demo 链接安全渲染、只读无写控件/无写接口、只调 `/api/business`、不破坏既有看板 DOM、docs 增量。\n\n## 验证\n\n- `python -m pytest -q tests/test_T1383_business_ui.py tests/test_dashboard_html.py` → 36 passed。\n- FDE 系列全量回归（T-1380/1381/1382/1383 + public_projection + dashboard_api + dashboard_html）→ 140 passed。\n\n## 遗留 / 风险\n\n- 业务视图不接 SSE/自动刷新，按需读一次 `/api/business`（周会/周报口径的只读快照）；未改后端接口/投影行为（T-1380/T-1382 已落）。",
+  "error": "",
+  "declared_paths": [
+    "web/dashboard.html",
+    "docs/业务视图.md",
+    "tests/test_T1383_business_ui.py",
+    "tests/test_dashboard_html.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/业务视图.md",
+    "web/dashboard.html",
+    "tests/test_T1383_business_ui.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "57fc34106a7d47b6885e1d1bbec85ba6"
+}
