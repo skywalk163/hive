@@ -1,0 +1,45 @@
+{
+  "task": "T-1409",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1409",
+  "base": "main",
+  "head": "4eae4ef2c38605ad493d52ae99625471875abe0a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T09:08:10+08:00",
+  "finished_at": "2026-12-29T09:23:43+08:00",
+  "duration_s": 933.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_fde_memory_privacy.py tests/test_fde_memory.py tests/test_fde_memory_from_discovery.py",
+      "code": 0,
+      "tail": [
+        "...............................................                          [100%]",
+        "47 passed in 15.63s"
+      ]
+    }
+  ],
+  "summary": "# T-1409 交付说明\n\n## 做了什么\n\n### 1. `scripts/fde_memory.py` 补隐私脱敏校验（纯标准库，口径对齐 hiveteam `scripts/public_projection.py`）\n\n- 泄漏形状（`_LEAK_PATTERNS`）：POSIX 绝对路径 `/(home|Users|root)/`、Windows 绝对路径 `<盘符>:\\`、\n  内网地址 `192.168.` / `10.` / `172.16-31.`、疑似密钥（`api_key`/`secret`/`password`/`token`/`bearer` 后跟值、\n  `sk-…`、`ghp_…`、`nsec1…`）；\n- 内部机器名：默认清单与 hiveteam `DEFAULT_INTERNAL_NAMES` 一致（`skywalk, doubao-win, doubao-win10,\n  scnet-win, workbuddy, fb98-dsh, fb88-dsh, mac-trae, trae-win`），可用 env `FDE_MEMORY_INTERNAL_NAMES`\n  （逗号分隔）覆盖；匹配用 `(?<![\\w.-])名字(?![\\w.-])` 边界、且名字长度 ≥4 才参与（与 hiveteam 同口径），\n  避免把 `fb98-dshx` 这类复合词误判；\n- 64 位 hex 只在**键名像密钥**（`secret|private|passwd|password|token|nsec|_key$|keyfile`）时才算泄漏\n  （对齐 hiveteam `assert_public`）；普通校验和形态的 64 hex 不误报；\n- `check <文件> [--strict]`：非 strict 仍是 WARN（T-1407 行为一字不改，退出 0）；`--strict` 命中即 **ERROR**\n  并逐条列出字段路径（如 `compliance_redlines[0] 含内部机器名：doubao-win`），退出 1。空数组在 strict 下\n  仍计入失败（T-1407 口径合并保留）；\n- `redact <文件> [--out <副本>] [--force]`：输出脱敏副本（命中替换 `[已脱敏]`），默认路径\n  `<组>.memory.json → <组>.redacted.json`；**永不写原文件**（`--out` 指向原文件直接拒绝非零），副本已存在需\n  `--force`；脱敏对 dict 键名像密钥的 64 hex 值同样打码。\n\n### 2. 演练样例 `examples/fde-memory/`\n\n- `internal-light.memory.json`：`fde.memory/v1`，与 `discovery/internal-light.md` 口径一致（术语 3、干系人 3、\n  合规红线 3、数据 quirks 3、阶段历史 2），全部脱敏、无内部路径 / 机器名 / 密钥，`check --strict` 通过；\n- `README.md`：说明用途（离线演示 hiveteam 业务视图术语表 T-1403 读取侧；上线前自检模板）、三条示例命令、\n  以及边界（redact 只打码已知形状，不替代人工复核）。\n\n### 3. `tests/test_fde_memory_privacy.py`（新增，23 条）\n\n9 类泄漏形状各跑一遍：`check --strict` 非零且 ERROR 里带字段路径、非 strict 只 WARN 且退出 0；干净快照 strict 通过；\n默认机器名清单与 hiveteam 对齐；env 覆盖生效（覆盖后原机器名不再报、新名字报）；长短名与边界（`ab` 太短、\n`fb98-dshx` 不算）；64 hex 键名规则与「裸 64 hex 不误报」；`redact` 写副本且原文件一字未改、脱敏后 `find_leaks` 为空、\n结构仍合法并过 strict、干净内容原样保留；`--out` 生效 / 副本已存在拒绝 / `--force` 覆盖 / 拒绝原地覆盖 / 缺文件拒绝；\n样例文件过 `check --strict`、不含敏感字面、README 存在且提到 hiveteam 与 `check --strict`；样例 `export --md` 可用；\nstrict 下空数组仍失败。\n\n## 判据\n\n```\npython -m pytest -q tests/test_fde_memory_privacy.py tests/test_fde_memory.py tests/test_fde_memory_from_discovery.py\n```\n\n- 0.88 FreeBSD 15.1（Python 3.12.13 / pytest 8.4.2，即卡片 verify 执行环境）：**47 passed**（14.64s）\n- 本机 Windows（Python 3.13 / pytest 9.2.0）：47 passed\n\n## 证据：`check --strict` 输出\n\n样例（干净，应通过）：\n\n```\n[OK] examples/fde-memory/internal-light.memory.json（strict=on）\n  校验通过（无结构错误 / 空项 / 隐私线索）\n```\n\n故意做脏的同一份样例（植入 4 类泄漏）：\n\n```\n[FAIL] /tmp/t1409/internal-light.memory.json（strict=on）\n  ERROR: compliance_redlines[0] 含内部路径：/home/\n  ERROR: compliance_redlines[0] 含内部机器名：doubao-win\n  ERROR: data_quirks[0] 含内网 IP：192.168.1.5\n  ERROR: history[1].token 含凭据/密钥：aaaaaaaaaaaaaaaa…\n```\n\n`redact` 出副本并按 `<组>.memory.json` 命名后再校验 → 通过，原文件仍是脏版（未被写）：\n\n```\n已输出脱敏副本：/tmp/t1409/share/internal-light.memory.json（命中 4 处）\n  - compliance_redlines[0]：内部路径\n  - compliance_redlines[0]：内部机器名\n  - data_quirks[0]：内网 IP\n  - history[1].token：凭据/密钥\n\n[OK] /tmp/t1409/share/internal-light.memory.json（strict=on）\n  校验通过（无结构错误 / 空项 / 隐私线索）\n```\n\n脱敏后正文示例：`\"客户目录在 [已脱敏]alice/dswork，由 [已脱敏] 执行\"`、`\"服务在 [已脱敏] 上\"`、`\"token\": \"[已脱敏]\"`。\n（`/home/` 前缀整体打码、`alice/dswork` 残留是 hiveteam `sanitize_text` 的替换语义：只替换命中的形状本身，\n不是漏打码——残留部分不匹配任何泄漏规则。）\n\n## 依赖与边界\n\n- 本卡依赖 T-1408（未合并时其代码/判据不在 main 上）：T-1409 工作树基于 `main`（3c817d6），先把 `task/T-1408`\n  （69c2d25）**快进合并**进本分支，`from-discovery` 与 `tests/test_fde_memory_from_discovery.py` 才可跑；\n  合并只带入 T-1408 已提交内容，本卡自己的改动仍只在 paths 内（`scripts/fde_memory.py`、`examples/fde-memory`、\n  `tests/test_fde_memory_privacy.py`）。\n- 未改 hiveteam 仓库、未写真实协调仓 `discovery/*`、未引入第三方依赖。\n- `docs/fde-memory.md` 不在本卡 paths 内，未改（`redact` / strict 泄漏口径的文档说明建议后续卡补）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "examples/fde-memory",
+    "tests/test_fde_memory_privacy.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_fde_memory_from_discovery.py",
+    "examples/fde-memory/README.md",
+    "examples/fde-memory/internal-light.memory.json",
+    "tests/test_fde_memory_privacy.py"
+  ],
+  "out_of_paths": [
+    "tests/test_fde_memory_from_discovery.py"
+  ],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "36967ee2a250425ba02ab7bcd2aca9da"
+}
