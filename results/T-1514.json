@@ -1,0 +1,39 @@
+{
+  "task": "T-1514",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1514",
+  "base": "main",
+  "head": "99c144b51736301e525ab218299b8aa070fa6340",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:42:01+08:00",
+  "finished_at": "2026-12-30T07:45:30+08:00",
+  "duration_s": 209.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1514_fde_memory_merge_snapshots.py tests/test_T1435_fde_memory_diff.py",
+      "code": 0,
+      "tail": [
+        "..............                                                           [100%]",
+        "14 passed in 1.57s"
+      ]
+    }
+  ],
+  "summary": "# T-1514 summary\n\n## 做了什么\n- `scripts/fde_memory.py` 新增 `merge <base> <theirs> --out FILE [--prefer base|theirs] [--force] [--dry-run] [--json]`：\n  - 两份输入都必须是合法 `fde.memory/v1`（`load_snapshot` 校验，非法/缺文件报错非零）；\n  - 列表字段（glossary/stakeholders/compliance_redlines/data_quirks/history）按自然键（`_diff_key`：term 忽略大小写 / name / 文本 / date+summary）去重合并：保留 base 顺序，再追加 theirs 中 base 没有的新条目；同键但内容不同的条目保留 base 版本（不进标量 conflicts）；\n  - 标量字段（schema 以外的顶层非列表字段，如 updated_at / series）两端不同即记冲突 `{\"field\",\"base\",\"theirs\",\"chosen\"}`，按 `--prefer base|theirs`（缺省 base）取值；\n  - 报告：`{\"path\",\"written\",\"action\",\"added\",\"kept_base\",\"kept_theirs\",\"conflicts\",\"sha256\"}`（added/kept_base/kept_theirs 为按字段计数 dict；action ∈ written/unchanged/dry_run；sha256 为合并结果字节）；`--out` 已存在且内容不同需 `--force`，同内容 `unchanged` 不重写；`--dry-run` 不写盘；\n  - 非法 `--prefer` 由 argparse 拒绝（exit 2），纯函数 `merge_snapshots()` 抛 `FdeMemoryError`。\n- 新增核心函数：`merge_snapshots()`（纯函数，不改入参）、`merge_snapshot_files()`、常量 `MERGE_SNAPSHOT_PREFER`；未改动既有 from-discovery/diff 等逻辑。\n- 新增 `tests/test_T1514_fde_memory_merge_snapshots.py`（7 个用例：无冲突去重合并、列表同键保留 base、标量冲突 prefer base/theirs、--force/unchanged、--dry-run、非法输入与 prefer 拒绝、纯函数不改入参）。\n\n## 改了哪些文件\n- `scripts/fde_memory.py`\n- `tests/test_T1514_fde_memory_merge_snapshots.py`（新增）\n\n## 验证结果\n- 卡面 verify：`python -m pytest -q tests/test_T1514_fde_memory_merge_snapshots.py tests/test_T1435_fde_memory_diff.py` → **14 passed**（rc=0）。\n- 回归：14 个 fde_memory 测试文件（含 T-1513）→ **130 passed**。\n\n关键命令输出（演示）：\n\n```\n$ python scripts/fde_memory.py merge <base>/fde-v02.memory.json <theirs>/fde-v02.memory.json --out out/fde-v02.memory.json --json\n{\n  \"path\": \".../out/fde-v02.memory.json\",\n  \"written\": true, \"action\": \"written\",\n  \"added\": {\"glossary\": 1, \"stakeholders\": 0, \"compliance_redlines\": 0, \"data_quirks\": 1, \"history\": 0},\n  \"kept_base\": {\"glossary\": 1, \"stakeholders\": 1, \"compliance_redlines\": 1, \"data_quirks\": 1, \"history\": 1},\n  \"kept_theirs\": {\"glossary\": 2, \"stakeholders\": 1, \"compliance_redlines\": 1, \"data_quirks\": 2, \"history\": 1},\n  \"conflicts\": [{\"field\": \"updated_at\", \"base\": \"2026-12-28T21:00:00+08:00\", \"theirs\": \"2026-12-29T09:30:00+08:00\", \"chosen\": \"2026-12-28T21:00:00+08:00\"}],\n  \"sha256\": \"f0e4c49d32a7903224b65d87bd920b625f1478040a2ffa64c7e606e69f3ea0f3\"\n}\n\n$ ... merge ... --out out2/fde-v02.memory.json --prefer theirs\n已合并：.../out2/fde-v02.memory.json（追加 2 条，冲突 1 个，sha256=4b28a285...）\n\n$ ... merge ... --out out/fde-v02.memory.json   # 再跑一次同输入\n未变更（内容一致）：.../out/fde-v02.memory.json\n```\n\n合并结果 `fde_memory check <out> --strict --json` → ok=true（errors/warnings 均空）。\n\n## 卡在哪 / 遗留风险\n无。未改其它任务卡与 agents 配置，未写入任何 token/密钥，离线可验证。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1514_fde_memory_merge_snapshots.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1514_fde_memory_merge_snapshots.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "bff18ea3e4ab4ee299ff7062ecf04ea3"
+}
