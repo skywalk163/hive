@@ -1,0 +1,51 @@
+{
+  "task": "T-1490",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1490",
+  "base": "main",
+  "head": "11e6ca62b748f0cb4f621adf69cf6f0c5a5777c2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T00:08:56+08:00",
+  "finished_at": "2026-12-30T01:09:00+08:00",
+  "duration_s": 3604.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_verify_syn25c.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/verify_syn25c.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1490 SYN25-C: L0 counts_toward=47/60 L1 semantic_ok=0/60 L1 check_pass=30/60 g2={'L0_min': 51, 'L1_min': 15, 'L0_pass': False, 'L1_pass': False, 'pass': False}"
+      ]
+    }
+  ],
+  "summary": "# T-1490 Summary — SYN25-C 单变量真训（G2 前置）\n\n- 在 OpenI C500（1×MetaX C500 64GB）按预注册完成 SYN25-C 单次训练：数据 sha `ecded033…`（35,325 行，短解 8,831，长池 26,494）、base ckpt sha `c5ec3971…`（step 3663）预检全部通过。\n- 续训 306 step（3663→3969，20,054,016 token），wall elapsed 2802.2 s（训练循环 2626.9 s）；loss 步 3664 0.37498 → 步 3969 0.30607（306 步均值 0.28988，末 50 步均值 0.27720）；模型 sha256 `8347fc97604b799ad95885ff90507896bd06f16852a6ff6a1d3a7520e7197052`。\n- 同驱动全量 L0 60 + L1 60 评测（480、贪心、constrain_structure、max_same_token_run=0、InProcChecker + 10s SIGALRM）：L0 `counts_toward=47/60`（truncated 13）、L1 `semantic_ok=0/60`、`check_pass=30`、`truncated=5`、`check_timeout=0`。\n- **主判据 FAIL**：L0 47<51 且 L1 0<15；如实记录，不追加第二次训练、不改阈值/题面/checker/守卫、不追加变量、不重挑 seed、不解锁 T-0580。\n- 次级诊断：L1 输出含 `段落` 25/60、含 `遍历` 21/60（基线 0/5 坏形式、SYN50 0/0），形态提升但未转成语义正确；60/60 互斥归因：运行期 NameError 25、截断 ParseError 5、check_pass 但模板/常量硬编码 30（其中模板复用 21、纯常量 9）。\n- 产物：`reports/SYN25C短解真训_2026-12.md`、`reports/t1358_syn25c_g2_eval_2026-12.json`、`reports/t1358_syn25c_train.log`、`scripts/verify_syn25c.py`、`tests/test_verify_syn25c.py`。\n- 本地验收：`python -m pytest -q tests/test_verify_syn25c.py` 9 passed；`python scripts/verify_syn25c.py --selftest` 输出 `SELFTEST OK T-1490 SYN25-C`。\n- 下一步：本轮单变量负结果；由 owner 另开新卡重新预注册，本卡不自动启动追加训练。",
+  "error": "",
+  "declared_paths": [
+    "scripts/verify_syn25c.py",
+    "tests/test_verify_syn25c.py",
+    "reports/SYN25C短解真训_2026-12.md",
+    "reports/t1358_syn25c_g2_eval_2026-12.json",
+    "reports/t1358_syn25c_train.log"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/SYN25C短解真训_2026-12.md",
+    "reports/t1358_syn25c_g2_eval_2026-12.json",
+    "reports/t1358_syn25c_train.log",
+    "scripts/verify_syn25c.py",
+    "tests/test_verify_syn25c.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e08725ca02194c9db64ea1e4640ad00d"
+}
