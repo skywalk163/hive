@@ -1,0 +1,39 @@
+{
+  "task": "T-1396",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1396",
+  "base": "main",
+  "head": "d03c8673e798ea99d825e09fae933451d1036282",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T07:24:36+08:00",
+  "finished_at": "2026-12-29T07:25:10+08:00",
+  "duration_s": 34.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1396_business_share.py",
+      "code": 0,
+      "tail": [
+        "................                                                         [100%]",
+        "16 passed in 0.23s"
+      ]
+    }
+  ],
+  "summary": "# T-1396 完成摘要：scripts/business_share.py 按组只读分享令牌（mint / verify / revoke / list / 审计）\n\n## 做了什么\n\n- 新增 `scripts/business_share.py`（纯标准库，CLI + 可 import API）：\n  - 令牌格式 `bs_<b64url(payload_json)>.<b64url(hmac_sha256)>`；payload `{\"kid\":\"bs1\",\"role\":\"reader\",\"series\",\"iat\",\"exp\",\"jti\",\"label\"}`；`role` 只允许 `reader`；`series` 校验 `^[a-z0-9][a-z0-9-]{0,31}$`。\n  - 密钥优先级：`HIVE_BUSINESS_SHARE_SECRET` > `HIVE_BUSINESS_SHARE_SECRET_FILE` 文件内容 > `~/.hive/business_share_secret`；都没有抛 `BusinessShareError(\"no_secret\")`（无内置默认密钥）；短于 16 字节的弱密钥拒绝。\n  - TTL：`--minutes` 默认 10080（7 天）、上限 43200（30 天）；≤0 / 非整数 / 超上限拒绝；`mint(..., now=)` 可注入时间。\n  - API：`mint` / `verify`（失败抛 `BusinessShareError(reason)`，reason ∈ `bad_format` / `bad_signature` / `expired` / `revoked` / `bad_role` / `bad_series` / `no_secret`）/ `revoke`（台账找不到 jti 报 `not_found`）/ `list_shares` / `init_secret` / `load_secret`。\n  - 台账：`HIVE_BUSINESS_SHARE_LEDGER` 或 `~/.hive/business_shares.json`，schema `hiveteam.business-shares/v1`，记录 `jti/series/label/iat/exp/revoked_at/revoked_by`（原子写临时文件再 replace）。\n  - 审计：`HIVE_BUSINESS_SHARE_AUDIT` 或 `~/.hive/business_share_audit.jsonl`，`verify` 成功 / 失败都追加一行 `{\"at\",\"jti\",\"series\",\"ok\",\"reason\"}`（`audit=False` 可关）。\n  - CLI：`init-secret [--path]`（0600，已存在不覆盖）、`mint --series [--minutes] [--label] [--by] [--json]`、`verify <token> [--json]`（成功 exit 0 打印 payload；失败 exit 2 + 明确 reason）、`revoke <jti> [--by]`、`list [--json]`。\n- 新增 `tests/test_T1396_business_share.py`：16 条用例，`tmp_path` + `monkeypatch.setenv` 隔离密钥 / 台账 / 审计。\n\n## 验证\n\n- `python -m pytest -q tests/test_T1396_business_share.py` → `16 passed`。\n- 未改 `scripts/guest_token.py`（单卡 `hk_` 令牌保持原样）；未引第三方依赖；未写业务数据。\n\n## 关键输出（token 已打码，临时台账/审计目录）\n\n```text\n$ python scripts/business_share.py mint --series fde-v02 --minutes 60 --label \"客户演示\" --json\n{\n  \"token\": \"bs_eyJleHAiO…FMPMRadk\",\n  \"jti\": \"bs_25e49cbf951502e3\",\n  \"series\": \"fde-v02\",\n  \"iat\": 1798500154,\n  \"exp\": 1798503754,\n  \"label\": \"客户演示\"\n}\n$ python scripts/business_share.py verify <token> --json\n{\"ok\": true, \"payload\": {\"kid\":\"bs1\",\"role\":\"reader\",\"series\":\"fde-v02\",\"jti\":\"bs_25e49cbf951502e3\",\"iat\":1798500154,\"exp\":1798503754,\"label\":\"客户演示\"}}\n$ python scripts/business_share.py revoke bs_25e49cbf951502e3 --by demo-ops\n已撤销：jti=bs_25e49cbf951502e3 series=fde-v02 revoked_at=2026-12-28T23:22:34Z\n$ python scripts/business_share.py verify <token> --json   # exit 2\n{\"ok\": false, \"reason\": \"revoked\", \"error\": \"revoked: 令牌已撤销（jti=bs_25e49cbf951502e3，at=2026-12-28T23:22:34Z）\"}\n$ cat audit.jsonl\n{\"at\":\"2026-12-28T23:22:34Z\",\"jti\":\"bs_25e49cbf951502e3\",\"series\":\"fde-v02\",\"ok\":true,\"reason\":\"ok\"}\n{\"at\":\"2026-12-28T23:22:34Z\",\"jti\":\"bs_25e49cbf951502e3\",\"series\":\"fde-v02\",\"ok\":false,\"reason\":\"revoked\"}\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_share.py",
+    "tests/test_T1396_business_share.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_share.py",
+    "tests/test_T1396_business_share.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ce6afe1de5674586bfaa147956cf0282"
+}
