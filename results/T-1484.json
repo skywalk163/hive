@@ -1,0 +1,55 @@
+{
+  "task": "T-1484",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1484",
+  "base": "main",
+  "head": "7ec6ac62ca212f553c24200109b11917c0910510",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T18:05:15+08:00",
+  "finished_at": "2026-12-29T18:09:44+08:00",
+  "duration_s": 269.8,
+  "verify": [
+    {
+      "cmd": "python scripts/shadow_rescore_t1358.py",
+      "code": 0,
+      "tail": [
+        "  \"semantic_rate\": 0.0,",
+        "  \"blank_ratio_mean\": 0.4409",
+        " },",
+        " \"shadow_passed\": 5",
+        "}"
+      ]
+    }
+  ],
+  "summary": "# T-1484 完成摘要\n\n- 做了什么：按 owner 签认的复核后判据（D1-B/D2-B）对 T-1358 冻结 SYN 产物做正式复验（零新增训练），补 L1 30 题语义护栏，补平台记录；产出正式复验报告。\n- 改了哪些文件：`reports/T-1358复验_2026-12.md`（新增）；`reports/短解真训_2026-12.md`（§9 平台记录更新：983034 排队无效已停止删除，证明 OpenI DCU Z100L TRAIN 不可用）。\n- 跑了什么验证：`python scripts/shadow_rescore_t1358.py` → exit 0，`reproduction_ok=true`，`shadow_passed=5`（D1-B 非循环 gold 超额 +0.16pp ≤ +2pp；D2-B 骨架唯一 12 ≥ gold 6；L1 语义 0/30）。\n- 关键结论：复核后判据 5/5 通过（新卡口径；D3 不追溯，T-1358 官方仍为未通过 3/5）；L1 语义 0/30 不高于 S3 参考 0%，距 G2 的 15/60 仍远；S3/S3W/LB 逐题输出缺失，D1-B/D2-B 阈值目前仅锚定 gold。\n- 遗留风险：基线交叉校准缺口（C500 容器与仓库均无 S3/S3W/LB 逐题输出/权重）；OpenI DCU Z100L 环境不可用；C500 容器内 3GB `model_SYN.pt` 未转存，停 982396 前需处理。",
+  "error": "",
+  "declared_paths": [
+    "reports/T-1358_shadow_rescore_2026-12.md",
+    "reports/T-1358_判据复核单_2026-12.md",
+    "reports/短解真训_2026-12.md",
+    "reports/t1358_shadow_outputs_2026-12.json",
+    "reports/t1358_shadow_rescore_2026-12.json",
+    "scripts/shadow_rescore_t1358.py",
+    "reports/T-1358复验_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/短解真训_2026-12.md",
+    "reports/T-1358复验_2026-12.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "paths_amended": {
+    "added": [
+      "reports/T-1358复验_2026-12.md"
+    ],
+    "removed": [],
+    "at": "2026-12-29T18:09:50+08:00",
+    "by": "doubao-win10"
+  },
+  "lease_id": "8cbd05468c6f4d0399db11c392cdd12f"
+}
