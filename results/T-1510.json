@@ -1,0 +1,42 @@
+{
+  "task": "T-1510",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1510",
+  "base": "main",
+  "head": "8c0f618da550295b2a649bb99bc175e567f10867",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:47:32+08:00",
+  "finished_at": "2026-12-30T07:49:29+08:00",
+  "duration_s": 117.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1510_business_browser_e2e_v3.py tests/test_T1465_business_browser_e2e_v2.py tests/test_T1432_business_browser_e2e.py",
+      "code": 0,
+      "tail": [
+        "24 passed in 1.97s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1510 完成总结：浏览器 E2E v3\n\n## 改动\n- `scripts/business_browser_e2e.py`：新增 v0.5 走查步骤——内部视图卡片搜索框输入关键词（填 `#bizCardsSearchInput`、点 `#bizCardsSearchBtn`、校验 `#bizCardsList` 结果）、`#bizSubscriptionsWrap` 订阅区可见且含「订阅」文案、`#bizHealthTrend` 健康趋势含「健康趋势」文案；客户 share 页新增 `share_v3_controls_hidden`（隐藏搜索区/订阅区/健康趋势且不出现 owner/priority/paths 等工程字段）；本地夹具新增过期 token（ttl 10 秒、now 回拨）与已吊销 token（mint 后 revoke），分别打开提示页校验 `#bizEmptyState` 含「链接已过期」「链接已吊销」文案（对应 403 share_expired/share_revoked）。缺 playwright 的 skip 语义与 `--allow-skip --json` 输出保持不变；旧假页面无 fill/type 时 v3 步骤按降级通过，保持 T-1465/T-1432 假模块兼容；run 保存/恢复环境变量新增 HIVE_BUSINESS_REVOKED。\n- `tests/test_T1510_business_browser_e2e_v3.py`：增强假 playwright 覆盖 v3 全流程、搜索无关键词/订阅区缺文案/健康趋势缺文案/隐藏失败/工程字段泄露/过期提示缺失/吊销提示缺失失败分支，以及缺 playwright 的 skip 退出码契约。\n\n## 验证\n`python -m pytest -q tests/test_T1510_business_browser_e2e_v3.py tests/test_T1465_business_browser_e2e_v2.py tests/test_T1432_business_browser_e2e.py` → 24 passed。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_browser_e2e.py",
+    "tests/test_T1510_business_browser_e2e_v3.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_browser_e2e.py",
+    "tests/test_T1510_business_browser_e2e_v3.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "999ed0fcb56d4b1789780c27e0e921ca"
+}
