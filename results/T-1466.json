@@ -1,0 +1,48 @@
+{
+  "task": "T-1466",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1466",
+  "base": "main",
+  "head": "876d2b5259969df519c299b9ddba9f5e3d955ec5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:45:33+08:00",
+  "finished_at": "2026-12-29T17:52:19+08:00",
+  "duration_s": 406.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1466_deploy_v04.py tests/test_T1404_deploy_files.py tests/test_T1406_post_release_business.py tests/test_post_release_verify.py tests/test_T1433_deploy_v03.py",
+      "code": 0,
+      "tail": [
+        "42 passed in 127.43s (0:02:07)",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1466 摘要：部署与发布核验 v0.4\n\n## 结果\n- `deploy/incremental.sh`：按 `scripts/dashboard_api.py` 本地 import 闭包核对，v0.4 未新增独立运行时模块（健康/历史/审计导出/租户/卡片/分享统计均在 `business_view.py` + `dashboard_api.py`）；新增运维脚本 `scripts/business_audit_prune.py` 列入 `FILES` 并补 `targets_for()` 落点 `$API_DIR/scripts/business_audit_prune.py`；既有 FILES 与目录 `mkdir -p` 兼容保持不变。\n- `scripts/post_release_verify.py`：新增只读检查 `check_business_health`（`GET /api/business/health?series=<组>` → 200、`schema == \"hiveteam.business-health/v1\"`、含 `status` 键；ok/warn 均通过），纳入 `evaluate()` 的 checks；`StubState` 增加 `business_health` / `business_health_status` 与 stub 路由；`--selftest` 新增 `/api/business/health 缺失` 红例与 warn 绿例，共 12 例。\n- `docs/业务视图-上线清单.md`：上线前补全 v0.4 回归测试与新增能力/台账路径说明；部署段补 v0.4 落点核对（audit_prune、dashboard.html 双副本、tenants.json）；上线后补 `business_health` 检查说明、v0.4 只读接口抽查命令与 E2E 可选走查；回滚段补周报/审计清理不可逆与 health 兼容说明。\n- 新增 `tests/test_T1466_deploy_v04.py`：静态闭包校验 FILES + targets_for、v0.4 脚本落点、bash 语法与 mkdir、selftest 红绿文案、报告 checks 含 business_health、缺失 404 变红、schema/status 结构失败、上线清单覆盖 v0.4 关键词。\n- 最小增量更新 `tests/test_post_release_verify.py` 的 checks 名单断言加入 `business_health`。\n\n## 验收命令与输出\n- `/Users/skywalk/py311/bin/python -m pytest -q tests/test_T1466_deploy_v04.py tests/test_T1404_deploy_files.py tests/test_T1406_post_release_business.py tests/test_post_release_verify.py tests/test_T1433_deploy_v03.py`\n  - `42 passed in 117.88s`\n- `/Users/skywalk/py311/bin/python scripts/post_release_verify.py --selftest`\n  - 输出末行：`[post_release_verify] selftest 全过：该绿的绿、该红的红（12 例）`\n  - 含：`PASS  selftest 11/12：/api/business/health 缺失（rc=1）`、`PASS  selftest 12/12：/api/business/health warn 仍算通过（rc=0）`\n\n## 边界\n- 未执行真实部署、未连线上；未改业务 API 输出；判据文件名用本卡号。",
+  "error": "",
+  "declared_paths": [
+    "deploy/incremental.sh",
+    "scripts/post_release_verify.py",
+    "docs/业务视图-上线清单.md",
+    "tests/test_T1466_deploy_v04.py",
+    "tests/test_post_release_verify.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "deploy/incremental.sh",
+    "docs/业务视图-上线清单.md",
+    "scripts/post_release_verify.py",
+    "tests/test_post_release_verify.py",
+    "tests/test_T1466_deploy_v04.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ede12b9bc1b644268e5e949a53fcda7e"
+}
