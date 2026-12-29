@@ -376,6 +376,10 @@ except ImportError:  # pragma: no cover - 只在残缺部署上走到
 
 # 一页 FDE 简报（T-1420）：`hive fde brief <组>`，可选依赖。
 try:
+    import hive_fde_checklist
+except ImportError:  # pragma: no cover - 残缺部署时降级
+    hive_fde_checklist = None  # type: ignore[assignment]
+try:
     import hive_fde_brief
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_fde_brief = None  # type: ignore[assignment]
@@ -13032,7 +13036,24 @@ def cmd_fde(args) -> None:
                 raise HiveError(f"写入 --out 失败：{e}") from e
         sys.stdout.write(text)
         return
-    raise HiveError(f"未知 fde 动作：{action}（支持 brief <组> / brief --all）")
+    if action == "checklist":
+        if hive_fde_checklist is None:
+            raise HiveError("缺少 hive_fde_checklist.py：把它拷到 hive.py 同目录再试")
+        group = (str(getattr(args, "group", "") or "").strip()
+                 or str(getattr(args, "group_opt", "") or "").strip())
+        try:
+            data = hive_fde_checklist.build_checklist(h.dir, group)
+        except hive_fde_checklist.ChecklistError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        else:
+            print(hive_fde_checklist.format_checklist(data))
+        if not data.get("ok"):
+            raise SystemExit(1)
+        return
+    raise HiveError(
+        f"未知 fde 动作：{action}（支持 brief <组> / brief --all / checklist <组>）")
 
 
 DRAFT_TEMPLATE = """---
@@ -15060,10 +15081,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="new/assign/remove 用：series 列表（空格分隔）")
     s.set_defaults(func=cmd_tenant)
 
-    s = sub.add_parser("fde", help="FDE 视图：brief [<组>|--all] 一页 FDE 简报（只读，fde.brief/v1 / fde.brief.all/v1）")
-    s.add_argument("action", choices=["brief"], nargs="?", default="brief",
-                   help="brief <组> 一页 FDE 简报（缺省）")
-    s.add_argument("group", nargs="?", help="brief 用：Discovery 组名（--all 时可省）")
+    s = sub.add_parser("fde", help="FDE 视图：brief 一页 FDE 简报 / checklist <组> 交付前清单（只读）")
+    s.add_argument("action", choices=["brief", "checklist"], nargs="?", default="brief",
+                   help="brief <组> 一页 FDE 简报（缺省）/ checklist <组> 交付前检查清单")
+    s.add_argument("group", nargs="?", help="brief/checklist 用：Discovery 组名（brief --all 时可省）")
+    s.add_argument("--group", dest="group_opt", help="checklist 用：Discovery 组名（可选写法）")
     s.add_argument("--all", action="store_true", dest="all_groups",
                    help="brief 用：汇总 discovery/ 下所有正式组（--json 为 fde.brief.all/v1）")
     s.add_argument("--out", help="brief 用：把最终输出 UTF-8 写入 FILE（父目录不存在自动建）")
