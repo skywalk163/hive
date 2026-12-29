@@ -12741,6 +12741,40 @@ def cmd_discovery(args) -> None:
                   f"provider={item.get('provider')}；signer={item.get('signer')}；"
                   f"proof={item.get('proof')}；记录 {r['attest_json']}")
             return
+        if sub == "sign":
+            try:
+                r = hive_discovery.attest_sign(
+                    h.dir, name, getattr(args, "signer", "") or "",
+                    getattr(args, "role", "") or "",
+                    getattr(args, "key_file", "") or "",
+                    at=getattr(args, "at", "") or "",
+                    note=getattr(args, "note", "") or "")
+            except hive_discovery.DiscoveryError as e:
+                raise HiveError(str(e)) from e
+            paths = [r["attest_json"]]
+            for p in (r.get("proof"),):
+                if p and p not in paths:
+                    paths.append(p)
+            h.commit_and_push(f"discovery: attest sign {r['series']}", paths)
+            item = r.get("attest") or {}
+            print(f"已签发外部签署凭证（local-hmac）：组 {r['series']}；"
+                  f"seq={item.get('seq')}；provider={item.get('provider')}；"
+                  f"signer={item.get('signer')}；algorithm={r.get('algorithm')}；"
+                  f"proof={r.get('proof')}；记录 {r['attest_json']}")
+            return
+        if sub == "verify":
+            try:
+                r = hive_discovery.attest_verify(
+                    h.dir, name, key_file=getattr(args, "key_file", "") or None)
+            except hive_discovery.DiscoveryError as e:
+                raise HiveError(str(e)) from e
+            if getattr(args, "json", False):
+                print(json.dumps(r, ensure_ascii=False, indent=2))
+            else:
+                print(hive_discovery.format_attest_verify(r))
+            if not r.get("ok"):
+                raise SystemExit(1)
+            return
         if sub == "show":
             try:
                 r = hive_discovery.attest_show(h.dir, name)
@@ -12752,7 +12786,7 @@ def cmd_discovery(args) -> None:
             print(hive_discovery.format_attest(r))
             return
         raise HiveError(
-            f"未知 discovery attest 子动作：{sub!r}（支持 add / show）")
+            f"未知 discovery attest 子动作：{sub!r}（支持 add / sign / verify / show）")
     raise HiveError(f"未知 discovery 动作：{action}")
 
 
@@ -14843,27 +14877,29 @@ def build_parser() -> argparse.ArgumentParser:
                    help="append-change 用：只打印改后内容，不写盘")
     s.set_defaults(func=cmd_plan)
 
-    s = sub.add_parser("discovery", help="Discovery 文档生命周期：list / show / new / sign / expire / renew / diff / attest（FDE v0.2/v0.3）")
+    s = sub.add_parser("discovery", help="Discovery 文档生命周期：list / show / new / sign / expire / renew / diff / attest（FDE v0.2/v0.3/v0.4）")
     s.add_argument("action", choices=["list", "show", "new", "sign", "expire", "renew", "diff", "attest"], nargs="?", default="list",
                    help="list 列表（缺省）/ show <组> 单组详情 / new <组> --scenario 建档 / "
                         "sign <组> --by --role 签字 / renew <组> --by --role 续签 / "
                         "diff <组> 字段级变更对比 / expire <组> --reason 过期 / "
-                        "attest add|show <组> 外部签署凭证")
+                        "attest add|sign|verify|show <组> 外部签署凭证")
     s.add_argument("group", nargs="?", help="show/new/sign/expire/renew/diff/attest 用：Discovery 组名（同 series slug）")
-    s.add_argument("target", nargs="?", help="attest add/show 用：attest 子动作后的 Discovery 组名")
-    s.add_argument("--json", action="store_true", help="list/show 用：输出 JSON")
+    s.add_argument("target", nargs="?", help="attest add/sign/verify/show 用：attest 子动作后的 Discovery 组名")
+    s.add_argument("--json", action="store_true", help="list/show/diff/attest verify 用：输出 JSON")
     s.add_argument("--scenario", help="new 用：业务场景名（替换模板标题占位）")
     s.add_argument("--by", help="sign/renew/expire 用：签字人姓名或操作人")
-    s.add_argument("--role", help="sign/renew 用：签字人角色")
-    s.add_argument("--note", help="sign/renew 用：可选说明")
+    s.add_argument("--role", help="sign/renew/attest sign 用：签字人角色")
+    s.add_argument("--note", help="sign/renew/attest sign 用：可选说明")
     s.add_argument("--cosigner", action="append", default=None,
                    metavar="姓名:角色",
                    help="sign/renew 用：会签人（可多次，如 --cosigner 李四:交付负责人）")
     s.add_argument("--reason", help="expire 用：过期原因")
     s.add_argument("--provider", help="attest add 用：凭证提供方标签（如 local-hmac）")
-    s.add_argument("--signer", help="attest add 用：外部签署人姓名")
+    s.add_argument("--signer", help="attest add/sign 用：外部签署人姓名")
     s.add_argument("--file", help="attest add 用：凭证文件（相对协调仓路径）")
-    s.add_argument("--at", help="attest add 用：签署时间 ISO8601（缺省当前时间）")
+    s.add_argument("--at", help="attest add/sign 用：签署时间 ISO8601（缺省当前时间）")
+    s.add_argument("--key-file", dest="key_file",
+                   help="attest sign/verify 用：HMAC key 文件（协调仓内相对路径）")
     s.set_defaults(func=cmd_discovery)
 
     s = sub.add_parser("contract", help="签约台账（fde.contract/v1）：list / show / new / status")
