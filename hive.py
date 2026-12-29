@@ -376,6 +376,10 @@ except ImportError:  # pragma: no cover - 只在残缺部署上走到
 
 # 一页 FDE 简报（T-1420）：`hive fde brief <组>`，可选依赖。
 try:
+    import hive_fde_risk
+except ImportError:  # pragma: no cover - 残缺部署时降级
+    hive_fde_risk = None  # type: ignore[assignment]
+try:
     import hive_fde_brief
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_fde_brief = None  # type: ignore[assignment]
@@ -13032,7 +13036,32 @@ def cmd_fde(args) -> None:
                 raise HiveError(f"写入 --out 失败：{e}") from e
         sys.stdout.write(text)
         return
-    raise HiveError(f"未知 fde 动作：{action}（支持 brief <组> / brief --all）")
+    if action == "risk":
+        if hive_fde_risk is None:
+            raise HiveError("缺少 hive_fde_risk.py：把它拷到 hive.py 同目录再试")
+        out_file = str(getattr(args, "out", "") or "").strip()
+        only_group = str(getattr(args, "group_opt", "") or "").strip()
+        if not only_group and not getattr(args, "all_groups", False):
+            only_group = str(getattr(args, "group", "") or "").strip()
+        report = hive_fde_risk.build_risk_report(
+            h.dir, only_group=only_group or None)
+        if getattr(args, "json", False):
+            text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+        else:
+            text = hive_fde_risk.format_risk(report)
+        if out_file:
+            try:
+                out_path = Path(out_file).expanduser()
+                if out_path.parent and not out_path.parent.exists():
+                    out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_bytes(text.encode("utf-8"))
+            except OSError as e:
+                raise HiveError(f"写入 --out 失败：{e}") from e
+        sys.stdout.write(text if text.endswith("\n") else text + "\n")
+        if hive_fde_risk.has_high_risk(report):
+            raise SystemExit(1)
+        return
+    raise HiveError(f"未知 fde 动作：{action}（支持 brief <组> / brief --all / risk）")
 
 
 DRAFT_TEMPLATE = """---
@@ -15060,13 +15089,14 @@ def build_parser() -> argparse.ArgumentParser:
                    help="new/assign/remove 用：series 列表（空格分隔）")
     s.set_defaults(func=cmd_tenant)
 
-    s = sub.add_parser("fde", help="FDE 视图：brief [<组>|--all] 一页 FDE 简报（只读，fde.brief/v1 / fde.brief.all/v1）")
-    s.add_argument("action", choices=["brief"], nargs="?", default="brief",
-                   help="brief <组> 一页 FDE 简报（缺省）")
-    s.add_argument("group", nargs="?", help="brief 用：Discovery 组名（--all 时可省）")
+    s = sub.add_parser("fde", help="FDE 视图：brief [<组>|--all] 一页 FDE 简报；risk 跨组风险清单（只读）")
+    s.add_argument("action", choices=["brief", "risk"], nargs="?", default="brief",
+                   help="brief <组> 一页 FDE 简报（缺省）/ risk 跨组风险清单")
+    s.add_argument("group", nargs="?", help="brief/risk 用：Discovery 组名（--all 时可省）")
+    s.add_argument("--group", dest="group_opt", help="risk 用：只体检该 Discovery 组")
     s.add_argument("--all", action="store_true", dest="all_groups",
-                   help="brief 用：汇总 discovery/ 下所有正式组（--json 为 fde.brief.all/v1）")
-    s.add_argument("--out", help="brief 用：把最终输出 UTF-8 写入 FILE（父目录不存在自动建）")
+                   help="brief/risk 用：汇总 discovery/ 下所有正式组")
+    s.add_argument("--out", help="brief/risk 用：把最终输出 UTF-8 写入 FILE（父目录不存在自动建）")
     s.add_argument("--json", action="store_true", help="输出结构化 JSON（fde.brief/v1 或 fde.brief.all/v1）")
     s.set_defaults(func=cmd_fde)
 
