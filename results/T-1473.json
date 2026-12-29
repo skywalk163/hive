@@ -1,0 +1,42 @@
+{
+  "task": "T-1473",
+  "agent": "raccoon-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1473",
+  "base": "main",
+  "head": "4ae7887027c2feb224999b16c4670e99fa506cfc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T19:04:52+08:00",
+  "finished_at": "2026-12-29T19:15:43+08:00",
+  "duration_s": 651.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1473_demo_hub.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-1473 工作说明\n\n- 新增 `scripts/demo_hub.py`（纯标准库、只读、离线）：`--root` 可重复（至少一个，不存在报错非零）；扫描各 root 的 `demo.json`（跳过 `.git`/`node_modules`/`__pycache__`/`.venv`，最大深度默认 4），按 root+dir 排序。\n- 缺省生成静态 HTML（`--out` 落盘或 stdout）：标题「Demo Hub」，展示 name/description/root/相对目录/manifest 相对链接，所有动态文本 HTML 转义，不含外部脚本/外链 CDN。\n- `--json` 输出 `demo.hub/v1`：`{\"schema\",\"roots\",\"count\",\"demos\":[{\"name\",\"description\",\"root\",\"dir\",\"manifest\",\"ok\",\"errors\"}]}`；坏 manifest 也列出（ok:false + errors）不中断；无 demo 时 count=0 正常输出 HTML/JSON。\n- 新增 `tests/test_T1473_demo_hub.py`：多 root JSON/排序/ok、HTML 转义与无外链、`--out`/空目录、缺 root 报错、跳过目录与最大深度，共 5 用例。\n- 验证：`python -m pytest -q tests/test_T1473_demo_hub.py` → 5 passed；`python scripts/demo_hub.py --root examples --json` → count=1（fde_demo, ok=true）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_hub.py",
+    "tests/test_T1473_demo_hub.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/demo_hub.py",
+    "tests/test_T1473_demo_hub.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0811a56f9aa94e43b73bd59e3345b8ae"
+}
