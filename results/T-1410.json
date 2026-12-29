@@ -1,0 +1,48 @@
+{
+  "task": "T-1410",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1410",
+  "base": "main",
+  "head": "ad16003015094f101de958158c4cd2cac9a40163",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T07:34:56+08:00",
+  "finished_at": "2026-12-29T07:40:34+08:00",
+  "duration_s": 338.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1410_fde_demo_doc.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 2.06s"
+      ]
+    }
+  ],
+  "summary": "# T-1410 完成摘要：可演示 Demo 约定 + examples/fde_demo/ 离线标准件（模拟大模型，不烧 token）\n\n## 做了什么\n\n- 新增 `docs/可演示Demo约定.md`：定义「可演示 demo」最小标准（离线可重复、默认 `scripts/模拟大模型.py`、不读真实 key / 不烧 token / 不连外网、一条命令可跑、可判定冒烟=退出码+固定标记/HTTP 探测、manifest `demo.json`、不依赖真实凭据、端口只用回环且默认 `0`/环境变量）；`demo.json` 字段表 `{\"name\",\"description\",\"cmd\",\"smoke\",\"timeout_s\"}`；`demo_ref` 指向规则（仓库内相对路径 → demo 目录或 manifest，`demo_smoke.py` 可校验）；边界（仅演示/验收，不等于生产部署）。\n- 新增 `examples/fde_demo/` 离线标准件：\n  - `demo.json`：`name=fde-business-view-demo`、`cmd=[\"python\",\"run_demo.py\"]`、`smoke=[\"python\",\"run_demo.py\",\"--smoke\"]`、`timeout_s=40`；\n  - `run_demo.py`（Python 入口，纯标准库）：启动 `scripts/模拟大模型.py --port 0` → 读 `MOCK_LLM_LISTENING` 回环地址 → GET `/healthz` 确认 `mock-chat` → 用占位密钥 `mock-key` + 回环 `HARNESS_ENDPOINT` 跑 `运行.py examples/fde_demo/business_view_demo.light` → 校验固定标记 → 清理子进程；\n  - `business_view_demo.light`：光明脚本，真实 lightharness 代理循环（客户端/会话/代理循环）发一轮「业务三问」，后端是模拟大模型；成功打印 `DEMO_OK fde_business_view_demo`，失败打印 `DEMO_FAIL`；\n  - `expected.txt`：固定标记 `DEMO_OK fde_business_view_demo`；\n  - `README.md`：起法、冒烟命令、预期输出/标记、限制、文件清单。\n- 新增 `tests/test_T1410_fde_demo_doc.py`（静态断言）：约定文档关键约定齐全；`demo.json` 字段齐全合法；README/expected.txt/入口脚本存在；命令不含真实 key/外网 URL；引用文件存在；入口脚本离线/回环/端口 0/占位 key 检查。\n\n## 验证\n\n- `python -m pytest -q tests/test_T1410_fde_demo_doc.py` → `7 passed`。\n- 本机实测冒烟（`examples/fde_demo` 目录下，9.8s，exit 0）：\n\n```text\n$ cat examples/fde_demo/demo.json\n{\n  \"name\": \"fde-business-view-demo\",\n  \"description\": \"FDE 业务视图三问离线演示：本机模拟大模型 + lightharness 代理循环跑 .light，不连外网、不消耗真实 token\",\n  \"cmd\": [\"python\", \"run_demo.py\"],\n  \"smoke\": [\"python\", \"run_demo.py\", \"--smoke\"],\n  \"timeout_s\": 40\n}\n\n$ cd examples/fde_demo && python run_demo.py --smoke\n模拟大模型：本机回环，离线确定性回复，不消耗真实 token\nDEMO_OK fde_business_view_demo\n(exit 0，real 9.756s)\n```\n\n完整模式输出带 `[fde_demo] 模拟大模型已就绪：http://127.0.0.1:<port>`、`发送消息`、`轮次结束: completed`、`离线链路完成`，最后同样输出固定标记 `DEMO_OK fde_business_view_demo`（实测 8.6s，exit 0）。未改 `运行.py` / 核心源码 / `scripts/模拟大模型.py`；未读取真实 `.env` key。",
+  "error": "",
+  "declared_paths": [
+    "docs/可演示Demo约定.md",
+    "examples/fde_demo",
+    "tests/test_T1410_fde_demo_doc.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/可演示Demo约定.md",
+    "examples/fde_demo/README.md",
+    "examples/fde_demo/business_view_demo.light",
+    "examples/fde_demo/demo.json",
+    "examples/fde_demo/expected.txt",
+    "examples/fde_demo/run_demo.py",
+    "tests/test_T1410_fde_demo_doc.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ef0e97e0a24f4739af0a21c90ab69c87"
+}
