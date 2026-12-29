@@ -1,0 +1,40 @@
+{
+  "task": "T-1468",
+  "agent": "trae-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1468",
+  "base": "main",
+  "head": "5d927bdc054dc4ff56ae54bf497cae0cd452b1da",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:10:36+08:00",
+  "finished_at": "2026-12-29T17:18:43+08:00",
+  "duration_s": 487.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1468_fde_memory_history.py",
+      "code": 0,
+      "tail": [
+        "..........                                                               [100%]",
+        "10 passed in 3.74s"
+      ]
+    }
+  ],
+  "summary": "# T-1468 交付摘要\n\n- 在 `scripts/fde_memory.py` 增加 `history` 子命令：`history save <file>`、`history list <系列>`、`history restore <系列> <snap|latest> --out FILE [--apply] [--force]`。\n- `save`：先校验快照（坏 JSON/结构非法/校验失败拒绝非零），按原样字节复制到 `<history-dir>/<series>/<UTC时间戳>.json`；缺省目录取 `HIVE_FDE_MEMORY_HISTORY` 或 `~/.hive/fde_memory_history`；写文件用 O_EXCL，同秒重名自动追加 `-1/-2…` 后缀。`--json` 输出 `{series, path, bytes, sha256, at}`。\n- `list`：按时间升序返回 `{snap, at, bytes, sha256, path}`；无历史/目录不存在输出空列表 exit 0。\n- `restore`：默认 dry-run 不写盘；`--apply` 才原子写出（tmp + os.replace）；`--out` 已存在且内容相同 → unchanged exit 0，内容不同无 `--force` 报错且目标不变；`snap` 支持 `latest`、完整时间戳或唯一片段，找不到/歧义报错非零。\n- 既有 `init/add-*/export/check/from-discovery/diff/query/redact` 行为不变；纯标准库。\n- 新增 `tests/test_T1468_fde_memory_history.py`（10 例）。\n\n## 验证\n\n`python -m pytest -q tests/test_T1468_fde_memory_history.py` → 10 passed\n\n回归：`tests/test_fde_memory.py tests/test_fde_memory_privacy.py tests/test_fde_memory_from_discovery.py` → 53 passed（与新增合计通过）。\n\n## 输出样例\n\n```json\n{\"series\":\"internal-light\",\"path\":\".../h/internal-light/20261229T091711Z.json\",\"bytes\":1271,\"sha256\":\"8853...7c82\",\"at\":\"2026-12-29T09:17:11Z\"}\n```\n\n```\n[dry-run] 将恢复 internal-light@20261229T091711Z → .../out.json\n已恢复：.../out.json（来自 20261229T091711Z）\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1468_fde_memory_history.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1468_fde_memory_history.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c461a1a3e5404ca1a20277084113f568",
+  "fence": 1
+}
