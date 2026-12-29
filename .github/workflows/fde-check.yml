@@ -1,0 +1,40 @@
+name: fde-check
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  fde-check:
+    name: FDE strict check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pytest
+        run: python -m pip install -q pytest
+      - name: FDE 巡检（strict）
+        run: python scripts/fde_check.py --dir . --strict
+      - name: FDE 测试
+        run: >-
+          python -m pytest -q
+          tests/test_T1376_fde_templates.py
+          tests/test_T1377_fde_fields.py
+          tests/test_T1378_discovery_gate.py
+          tests/test_T1379_fde_check.py
+          tests/test_T1385_fde_examples.py
+          tests/test_T1386_discovery_cli.py
+          tests/test_T1387_discovery_sign.py
+          tests/test_T1388_fde_check_sign.py
+          tests/test_T1389_plan_change.py
+          tests/test_T1390_task_from_discovery.py
+          tests/test_T1391_fde_check_content.py
+          tests/test_T1392_doctor_fde.py
+          tests/test_T1393_fde_digest.py
+          tests/test_T1394_fde_ci_workflow.py
+          tests/test_T1395_template_v2.py
