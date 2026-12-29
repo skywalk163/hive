@@ -1,0 +1,45 @@
+{
+  "task": "T-1412",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1412",
+  "base": "main",
+  "head": "28b985c3e978972ce84c9f60f7edec328777f928",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T08:50:31+08:00",
+  "finished_at": "2026-12-29T09:02:51+08:00",
+  "duration_s": 741.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1376_fde_templates.py tests/test_T1377_fde_fields.py tests/test_T1378_discovery_gate.py tests/test_T1379_fde_check.py tests/test_T1385_fde_examples.py tests/test_T1386_discovery_cli.py tests/test_T1387_discovery_sign.py tests/test_T1388_fde_check_sign.py tests/test_T1389_plan_change.py tests/test_T1390_task_from_discovery.py tests/test_T1391_fde_check_content.py tests/test_T1392_doctor_fde.py tests/test_T1393_fde_digest.py tests/test_T1394_fde_ci_workflow.py tests/test_T1395_template_v2.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 58%]",
+        "...................................................                      [100%]",
+        "123 passed in 182.69s (0:03:02)"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：/Users/skywalk/.hive/wt/doubao-mac/T-1412",
+        "卡片扫描 864 张（FDE 卡 29 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "完成 hive 侧 FDE v0.2 收尾核验（T-1412）：\n1. 全量 15 个 FDE 测试文件：123 passed（初次 122 passed / 1 failed，失败为 T-1395 旧夹具的 signed FDE 卡缺 sign.json，被 T-1388 新校验报 missing_sign_record；为验证“旧文档缺 v0.2 新节不新增告警”原意，仅在 tests/test_T1395_template_v2.py 临时夹具补 internal-light.sign.json，未改业务代码，重跑全绿）。\n2. 真实协调仓：fde_check --strict exit 0（864 卡 / FDE 29，0 error 0 warn）；fde_digest --group fde-v02 exit 0（total 29 done 19，登记 3 条变更）；discovery list/show fde-v02 可读；fde-v02.sign.json verify_sign_chain ok 且 doc_sha 匹配。\n3. 端到端走查：discovery new → sign（seq=1 写入 sign.json）→ task new --from-discovery 建 T-9001 → take 领取成功；篡改文档后 fde_check 报 signed_doc_tampered（另因临时仓无 plan 报 missing_plan）；未签文档建 T-9002，take 被拦并提示“等待 Discovery 签字”、不建 worktree。\n4. 改动：tests/test_T1395_template_v2.py 仅补签字夹具；业务代码零改动。\n5. 结论：hive 侧 v0.2 工具链验收通过，无阻塞遗留。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [
+    "tests/test_T1395_template_v2.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c2f4556c8eab4648a4aebb282604d3a9"
+}
