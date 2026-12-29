@@ -1,0 +1,40 @@
+{
+  "task": "T-1420",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1420",
+  "base": "main",
+  "head": "e9e45bac56589155df65c0284bfc95a43866553a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:00:00+08:00",
+  "finished_at": "2026-12-29T13:37:17+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1420_fde_brief.py",
+      "code": 0,
+      "tail": [
+        "...",
+        "3 passed"
+      ]
+    }
+  ],
+  "summary": "# T-1420 完成摘要\n\n- 新增 hive_fde_brief.py 与 `hive fde brief <组> [--json]`（只读，fde.brief/v1）：Discovery/签字/会签/attest/合同/租户/计划 5 节/卡统计/最近 5 条变更。\n- 缺附加文件显示未建档/未归属/无，不崩；只读测试通过。\n- 测试 3 passed。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_fde_brief.py",
+    "tests/test_T1420_fde_brief.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive_fde_brief.py",
+    "hive.py",
+    "tests/test_T1420_fde_brief.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}

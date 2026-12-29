@@ -1,0 +1,49 @@
+{
+  "task": "T-1423",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1423",
+  "base": "main",
+  "head": "086ea33d11fe6eac4511ff6f3fa6bc104457698a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:00:00+08:00",
+  "finished_at": "2026-12-29T13:37:17+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1379_fde_check.py tests/test_T1388_fde_check_sign.py tests/test_T1391_fde_check_content.py tests/test_T1393_fde_digest.py",
+      "code": 0,
+      "tail": [
+        "37 passed"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T1376_fde_templates.py tests/test_T1377_fde_fields.py tests/test_T1378_discovery_gate.py tests/test_T1385_fde_examples.py tests/test_T1386_discovery_cli.py tests/test_T1387_discovery_sign.py tests/test_T1389_plan_change.py tests/test_T1390_task_from_discovery.py tests/test_T1392_doctor_fde.py tests/test_T1394_fde_ci_workflow.py tests/test_T1395_template_v2.py",
+      "code": 0,
+      "tail": [
+        "86 passed"
+      ]
+    }
+  ],
+  "summary": "# T-1423 完成摘要\n\n- 四个测试夹具 _write 改为 write_bytes(text.encode('utf-8')) LF 写盘（T-1388 两处 append/写盘同步改 bytes）。\n- Windows 实跑：目标 37 passed、其余 FDE 回归 86 passed（修复前 14 例 CRLF 假失败 → 0）。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_T1379_fde_check.py",
+    "tests/test_T1388_fde_check_sign.py",
+    "tests/test_T1391_fde_check_content.py",
+    "tests/test_T1393_fde_digest.py",
+    "tests/conftest.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_T1379_fde_check.py",
+    "tests/test_T1388_fde_check_sign.py",
+    "tests/test_T1391_fde_check_content.py",
+    "tests/test_T1393_fde_digest.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}

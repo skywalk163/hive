@@ -1,0 +1,43 @@
+{
+  "task": "T-1415",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1415",
+  "base": "main",
+  "head": "d773a4ce06cb3172cfb81c647d1119362e293321",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:00:00+08:00",
+  "finished_at": "2026-12-29T13:37:17+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1415_discovery_renew_diff.py",
+      "code": 0,
+      "tail": [
+        ".....",
+        "5 passed"
+      ]
+    }
+  ],
+  "summary": "# T-1415 完成摘要\n\n- sign/renew 事件新增 field_digests（8 字段 sha256）；verify_sign_chain 接受 renew。\n- 新增 `hive discovery renew <组>` 与 `hive discovery diff <组> [--json]`（字段级变更、旧事件无 field_digests 时 changed_fields=null）。\n- 测试 5 passed。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_discovery.py",
+    "hive_fde.py",
+    "scripts/fde_check.py",
+    "tests/test_T1415_discovery_renew_diff.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive_discovery.py",
+    "hive_fde.py",
+    "hive.py",
+    "tests/test_T1415_discovery_renew_diff.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}

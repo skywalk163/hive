@@ -1,0 +1,46 @@
+{
+  "task": "T-1421",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1421",
+  "base": "main",
+  "head": "20bef0a505e0ba38349ef1e23b3df05b76125908",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:00:00+08:00",
+  "finished_at": "2026-12-29T13:37:17+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1421_fde_check_v03.py",
+      "code": 0,
+      "tail": [
+        "...........",
+        "11 passed"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1421 完成摘要\n\n- fde_check v0.3：renew 视为有效签字；校验 attest/合同/租户（attest_*、contract_invalid、tenant_invalid/conflict）；新增 --require-cosign/attest/contract/demo 开关（默认零新告警）。\n- 测试 11 passed；真实协调仓 `fde_check --dir . --strict` exit 0。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_check.py",
+    "hive_fde.py",
+    "tests/test_T1421_fde_check_v03.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_check.py",
+    "tests/test_T1421_fde_check_v03.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}

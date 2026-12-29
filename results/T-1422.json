@@ -1,0 +1,38 @@
+{
+  "task": "T-1422",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1422",
+  "base": "main",
+  "head": "dbb5d8a37aea96004d2e2ee3116ef37f8159e779",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:00:00+08:00",
+  "finished_at": "2026-12-29T13:37:17+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1422_fde_metrics.py",
+      "code": 0,
+      "tail": [
+        "........",
+        "8 passed"
+      ]
+    }
+  ],
+  "summary": "# T-1422 完成摘要\n\n- scripts/fde_digest.py 新增 `--metrics`（fde.metrics/v1，可组合 --group/--json/--out）；无数据指标为 null；不带 --metrics 输出回归不变。\n- 测试 8 passed；真实 fde-v02 输出 metrics JSON。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_digest.py",
+    "tests/test_T1422_fde_metrics.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_digest.py",
+    "tests/test_T1422_fde_metrics.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}

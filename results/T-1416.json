@@ -1,0 +1,42 @@
+{
+  "task": "T-1416",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1416",
+  "base": "main",
+  "head": "8fd85df37dc3693a910d3b08b2a241f83fea3b7e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:00:00+08:00",
+  "finished_at": "2026-12-29T13:37:17+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1416_discovery_cosign.py",
+      "code": 0,
+      "tail": [
+        ".......",
+        "7 passed"
+      ]
+    }
+  ],
+  "summary": "# T-1416 完成摘要\n\n- sign/renew 支持 --cosigner 姓名:角色（可多次），事件写 cosigners；show 文本/JSON 展示会签人。\n- fde_check 新增 --require-cosign → WARN missing_cosigner（strict 失败）；旧记录默认零告警。\n- 测试 7 passed。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_discovery.py",
+    "scripts/fde_check.py",
+    "tests/test_T1416_discovery_cosign.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive_discovery.py",
+    "hive.py",
+    "scripts/fde_check.py",
+    "tests/test_T1416_discovery_cosign.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}

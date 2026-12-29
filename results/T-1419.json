@@ -1,0 +1,40 @@
+{
+  "task": "T-1419",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1419",
+  "base": "main",
+  "head": "1f06eb683f243fdfdd077c8ce1e603bc6d54cb9f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:00:00+08:00",
+  "finished_at": "2026-12-29T13:37:17+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1419_tenant_model.py",
+      "code": 0,
+      "tail": [
+        ".....",
+        "5 passed"
+      ]
+    }
+  ],
+  "summary": "# T-1419 完成摘要\n\n- 新增 hive_tenant.py（fde.tenant/v1）：slug/name/series 去重/status 校验，提供 load_tenants/tenancy_issues。\n- 注册 `hive tenant list/show/new/check`；check 报 tenant_invalid / tenant_conflict，退出码 0/1。\n- 测试 5 passed。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_tenant.py",
+    "tests/test_T1419_tenant_model.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive_tenant.py",
+    "hive.py",
+    "tests/test_T1419_tenant_model.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}

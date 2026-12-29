@@ -1,0 +1,43 @@
+{
+  "task": "T-1417",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1417",
+  "base": "main",
+  "head": "eaa6f80d37014c307a7a1e44f1ccca595efd85d6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:00:00+08:00",
+  "finished_at": "2026-12-29T13:37:17+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1417_discovery_attest.py",
+      "code": 0,
+      "tail": [
+        "..........",
+        "10 passed"
+      ]
+    }
+  ],
+  "summary": "# T-1417 完成摘要\n\n- 新增 `hive discovery attest add/show <组>` 与 discovery/<组>.attest.json（fde.attest/v1）；拒绝越界路径，要求有效签字。\n- fde_check 校验 schema/series/proof 缺失与哈希/doc_sha256，`--require-attest` → WARN missing_attest。\n- 测试 10 passed。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_discovery.py",
+    "hive_fde.py",
+    "scripts/fde_check.py",
+    "tests/test_T1417_discovery_attest.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive_discovery.py",
+    "hive.py",
+    "scripts/fde_check.py",
+    "tests/test_T1417_discovery_attest.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
