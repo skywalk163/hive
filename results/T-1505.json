@@ -1,0 +1,44 @@
+{
+  "task": "T-1505",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1505",
+  "base": "main",
+  "head": "cf43cbcaa517d780d017769d84f43c5238a8afb4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:31:37+08:00",
+  "finished_at": "2026-12-30T07:33:19+08:00",
+  "duration_s": 102.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1505_share_rate_limit.py tests/test_T1504_share_token_governance.py",
+      "code": 0,
+      "tail": [
+        "10 passed in 0.65s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1505 摘要：分享访问限流（每 jti 每分钟 N 次 → 429 + Retry-After + 审计）\n\n## 结果\n- `scripts/business_share.py`：\n  - 新增 `current_time(now)` 时间源（显式参数 > `HIVE_BUSINESS_NOW`（秒/ISO8601）> 当前时间），`verify` 过期判定同步改用它；\n  - `resolve_rate_limit()` 读 `HIVE_BUSINESS_SHARE_RATE_LIMIT`（缺省/非法/≤0 → 0 不限流）；\n  - `ShareRateLimiter`（单进程内存滑动窗口 60s，按 jti 计数，返回 `(allowed, retry_after)`，超限 Retry-After 为正整数秒；重启即清零）；\n  - `record_rate_limited()` 写审计 `ok:false, reason:\"rate_limited\"`（走 T-1503 哈希链）。\n- `scripts/dashboard_api.py`：\n  - `_send_json` 支持自定义 headers；\n  - 新增 `_share_rate_limit_guard`：全部 share 校验通过点（business/diff/metrics/health/card/history/report/audit）统一接入；超限 429 `{\"error\":\"rate_limited\"}` + `Retry-After` 头，并记限流审计；未超限/不限流行为不变。\n- 新增 `tests/test_T1505_share_rate_limit.py`：单测窗口/Retry-After/不同 jti 互不影响/窗口恢复、缺省与非法配置不限流、API 429+Retry-After+审计记录+窗口恢复、缺省 12 连发不限流。\n\n## 验收命令与输出\n- `python -m pytest -q tests/test_T1505_share_rate_limit.py tests/test_T1504_share_token_governance.py`\n  - `10 passed in 0.92s`\n- 回归：`tests/test_T1396/T1397/T1430/T1464` 全过。\n\n## 边界\n- 仅改卡面 paths 内 3 个文件；限流计数为单进程内存（重启清零，已注释说明）；未写 token/密钥；离线验证。\n__agent_infra_status=$?\npwd > '/Users/skywalk/Library/Application Support/Doubao/Default/agent_infra/to/lr_d7dcfd203d56df9a/non_interactive_cwd_af7f26dc-a7c4-4ace-9574-5975b34f1f44.txt'\nexit \"$__agent_infra_status\"",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_share.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1505_share_rate_limit.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_share.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1505_share_rate_limit.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "34cc3462a24d44ff84faf230cf642568"
+}
