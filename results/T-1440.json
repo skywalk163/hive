@@ -1,0 +1,45 @@
+{
+  "task": "T-1440",
+  "agent": "trae-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1440",
+  "base": "main",
+  "head": "47f9668ddaad1cbec18158362686d219f4fe7d9c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T13:41:30+08:00",
+  "finished_at": "2026-12-29T13:45:03+08:00",
+  "duration_s": 213.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1440_demo_manifest_v2.py tests/test_T1410_fde_demo_doc.py tests/test_T1411_demo_smoke.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..........................................................               [100%]",
+        "58 passed in 19.80s"
+      ]
+    }
+  ],
+  "summary": "# T-1440 完成摘要\n\n- 新增 `scripts/demo_manifest.py`（纯标准库）：`load_manifest(path)` 支持 demo 目录或直接 `demo.json`，坏 JSON / 缺文件抛 `ManifestError`；`validate_manifest(data)` 返回错误列表，校验 v1 必填字段（`name`/`description`/`cmd`/`smoke`/`timeout_s`，`timeout_s ∈ (0, 3600]`）与可选 v2 字段（`schema_version` 缺省 1 且只能 1 或 2、`params` dict/list、`fixtures`/`expected_files` 字符串列表、`screenshot` 路径或 http(s) URL）。\n- CLI：`python scripts/demo_manifest.py <demo_dir|demo.json> [--json]` 输出 `{\"ok\",\"schema_version\",\"errors\"}`，非法 exit 1。\n- 更新 `docs/可演示Demo约定.md`：新增 v1 必填/v2 可选字段表与向后兼容说明（无 `schema_version` 视为 1）。\n- 新增 `tests/test_T1440_demo_manifest_v2.py`：v1/v2 合法样例、各非法类型、缺字段、坏 JSON、真实 `examples/fde_demo/demo.json`、CLI 输出与退出码。\n\n## 验证（Windows win10, Python 3.14.7）\n\n- `python -m pytest -q tests/test_T1440_demo_manifest_v2.py tests/test_T1410_fde_demo_doc.py tests/test_T1411_demo_smoke.py`\n  → `58 passed in 44.73s`\n- `python scripts/demo_manifest.py examples/fde_demo --json`\n  → `{\"ok\": true, \"schema_version\": 1, \"errors\": []}`\n\n## 备注\n\n- 上一轮在 FreeBSD 上唯一失败的是既有 `tests/test_T1411_demo_smoke.py::test_timeout_from_manifest_kills_and_reports`（`demo_smoke.py` 超时后未保留管道已读部分输出），与本卡改动无关；在 Windows 上该旧测试通过。相关超时输出保留修复由 T-1443 在其允许 paths 内补上。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_manifest.py",
+    "docs/可演示Demo约定.md",
+    "tests/test_T1440_demo_manifest_v2.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/可演示Demo约定.md",
+    "scripts/demo_manifest.py",
+    "tests/test_T1440_demo_manifest_v2.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8f6b43f3817e4b25840c98d7803d76d9",
+  "fence": 3
+}
