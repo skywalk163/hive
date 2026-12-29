@@ -12933,6 +12933,45 @@ def cmd_contract(args) -> None:
         print(f"合同已结束：组 {group}；status={data.get('status')}；"
               f"ended_at={data.get('ended_at')}")
         return
+    if action == "milestone":
+        sub = str(getattr(args, "group", "") or "").strip()
+        group = str(getattr(args, "value", "") or "").strip()
+        mname = getattr(args, "name", "") or ""
+        try:
+            if sub == "add":
+                r = hive_contract.milestone_add(
+                    h.dir, group, mname, getattr(args, "due", "") or "")
+                h.commit_and_push(f"contract: milestone add {r['series']}",
+                                  [f"contracts/{r['series']}.json"])
+                if getattr(args, "json", False):
+                    print(json.dumps(r, ensure_ascii=False, indent=2))
+                    return
+                m = r["milestone"]
+                print(f"已新增合同里程碑：组 {r['series']}；{m['name']} "
+                      f"due={m['due']}；共 {r['count']} 个")
+                return
+            if sub == "list":
+                rows = hive_contract.milestone_list(h.dir, group)
+                if getattr(args, "json", False):
+                    print(json.dumps(rows, ensure_ascii=False, indent=2))
+                    return
+                print(hive_contract.format_milestones(rows))
+                return
+            if sub == "done":
+                r = hive_contract.milestone_done(h.dir, group, mname)
+                h.commit_and_push(f"contract: milestone done {r['series']}",
+                                  [f"contracts/{r['series']}.json"])
+                if getattr(args, "json", False):
+                    print(json.dumps(r, ensure_ascii=False, indent=2))
+                    return
+                tag = "已完成（幂等）" if r.get("already_done") else "已完成"
+                print(f"合同里程碑[{tag}]：组 {r['series']}；{r['name']}；"
+                      f"done_at={r['done_at']}")
+                return
+            raise HiveError(
+                f"未知 contract milestone 子动作：{sub!r}（支持 add / list / done）")
+        except hive_contract.ContractError as e:
+            raise HiveError(str(e)) from e
     if action == "expiring":
         within = int(getattr(args, "within", 30) or 0)
         try:
@@ -15053,8 +15092,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="attest sign/verify 用：HMAC key 文件（协调仓内相对路径）")
     s.set_defaults(func=cmd_discovery)
 
-    s = sub.add_parser("contract", help="签约台账（fde.contract/v1）：list / show / new / status / renew / end / expiring")
-    s.add_argument("action", choices=["list", "show", "new", "status", "renew", "end", "expiring"], nargs="?", default="list")
+    s = sub.add_parser("contract", help="签约台账（fde.contract/v1）：list / show / new / status / renew / end / expiring / milestone")
+    s.add_argument("action", choices=["list", "show", "new", "status", "renew", "end", "expiring", "milestone"], nargs="?", default="list")
     s.add_argument("group", nargs="?", help="show/new/status/renew/end 用：Discovery 组名")
     s.add_argument("value", nargs="?", help="status 用：新状态 draft|active|ended")
     s.add_argument("--json", action="store_true", help="list/show/expiring 用：输出 JSON")
@@ -15070,6 +15109,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="renew 用：只打印续签结果，不写盘")
     s.add_argument("--within", type=int, default=30,
                    help="expiring 用：未来 N 天内到期（缺省 30，含已过期）")
+    s.add_argument("--name", help="contract milestone add/done 用：里程碑名称")
+    s.add_argument("--due", help="contract milestone add 用：截止日期 YYYY-MM-DD")
     s.set_defaults(func=cmd_contract)
 
     s = sub.add_parser("tenant", help="多租户模型（fde.tenant/v1）：list / show / new / check / assign / remove")
