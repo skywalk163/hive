@@ -1,0 +1,46 @@
+{
+  "task": "T-1460",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1460",
+  "base": "main",
+  "head": "e7879e77a812f39937a9ba737377c6c170d57eeb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:21:28+08:00",
+  "finished_at": "2026-12-29T17:23:50+08:00",
+  "duration_s": 142.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1460_business_audit_export.py tests/test_T1425_business_audit_api.py",
+      "code": 0,
+      "tail": [
+        "13 passed in 1.20s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1460 完成摘要\n\n## 结果\n审计查询支持 `from`/`to` 时间范围过滤；新增审计导出 `GET /api/business/audit/export?format=json|csv`；新增审计清理 CLI `scripts/business_audit_prune.py`。\n\n## 改动\n- `scripts/business_view.py`\n  - 新增 `parse_audit_time` / `parse_audit_time_range`（支持 `YYYY-MM-DD` 日期与带/不带时区 ISO 时间；`from` 日期取 00:00:00，`to` 日期取 23:59:59.999999；非法或 `from > to` 抛 `ValueError(\"bad_time_range\")`）。\n  - 抽取 `_audit_filtered_records` / `_audit_public_item`，`query_audit` 支持 `from_time`/`to_time`（含端点，按条目 `at` 比较），原有过滤/分页/白名单字段结构不变。\n  - 新增 `export_audit()`（不分页导出，schema `hiveteam.business-audit-export/v1`）与 `audit_to_csv()`（表头 `at,jti,series,ok,reason`，CSV 规则转义，`ok` 输出 true/false）。\n- `scripts/dashboard_api.py`\n  - `/api/business/audit` 支持 `from`/`to`，非法或倒置范围 → 400 `{\"error\":\"bad_time_range\"}`。\n  - 新增 `GET /api/business/audit/export?format=json|csv`：无/缺省 format=json；任何带 `share` 参数调用（含 `share=` 空值）→ 403 `{\"error\":\"audit_forbidden\"}` 且不返回审计内容；json 返回 `{\"schema\":\"hiveteam.business-audit-export/v1\",\"items\":[...],\"total\":N}`；csv 返回 `Content-Type: text/csv; charset=utf-8` + `Content-Disposition: attachment; filename=\"business-audit.csv\"`；非法 format 400 `bad_format`；过滤参数同 audit（可选 tenant）。\n- `scripts/business_audit_prune.py`（新增，纯 stdlib CLI）\n  - `--audit FILE --days N [--dry-run|--apply] [--json]`；默认 dry-run 只统计不写文件；`--apply` 原子重写，仅保留 `at` 晚于 `now-N` 天的条目；缺失文件退出 0 且 total/keep/delete/skipped 全 0；`--days <= 0` → 退出 2 `bad_days`。\n  - 坏行策略：非 JSON/非对象/缺 `at` 或 `at` 不可解析 → 计入 `skipped`，不参与保留删除判断，`--apply` 重写时丢弃。\n  - 输出 schema `hiveteam.business-audit-prune/v1`。\n- `tests/test_T1460_business_audit_export.py`：from/to 含端点与边界/倒置/非法；export json 过滤与白名单字段；export csv 表头/转义/附件头；export share 403；prune dry-run 不改文件、--apply 仅保留新条目并丢弃坏行、缺失文件、bad_days。\n\n## 验收输出\n`/Users/skywalk/py311/bin/python -m pytest -q tests/test_T1460_business_audit_export.py tests/test_T1425_business_audit_api.py tests/test_T1457_business_tenant_all_apis.py`\n\n```\n20 passed in 2.73s\n```\n\n## 边界\n- 未改审计白名单字段（不暴露令牌/密钥）；未做登录鉴权；share 访问审计导出一律 403。\n- 仅改动卡面 paths 所列 4 个文件。",
+  "error": "",
+  "declared_paths": [
+    "scripts/dashboard_api.py",
+    "scripts/business_view.py",
+    "scripts/business_audit_prune.py",
+    "tests/test_T1460_business_audit_export.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "scripts/business_audit_prune.py",
+    "tests/test_T1460_business_audit_export.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0f82511b4a4846e5a463ba2b2679e735"
+}
