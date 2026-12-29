@@ -32,6 +32,15 @@ if str(ROOT) not in sys.path:
 
 import hive_fde  # noqa: E402
 
+try:
+    import hive_contract  # noqa: E402
+except ImportError:  # pragma: no cover - 残缺部署（只拷了 fde_check.py）时降级
+    hive_contract = None  # type: ignore[assignment]
+try:
+    import hive_tenant  # noqa: E402
+except ImportError:  # pragma: no cover - 残缺部署时降级
+    hive_tenant = None  # type: ignore[assignment]
+
 
 # --------------------------------------------------------------------------- #
 # 解析
@@ -344,7 +353,9 @@ def attest_issues(hive_dir: Path) -> tuple[list[dict], set[str]]:
 
 def check_hive(hive_dir: Path, stale_days: int = 30,
                require_cosign: bool = False,
-               require_attest: bool = False) -> dict:
+               require_attest: bool = False,
+               require_contract: bool = False,
+               require_demo: bool = False) -> dict:
     """对协调仓做只读巡检，返回结构化结果。"""
     issues: list[dict] = []
     card_files = iter_card_files(hive_dir)
@@ -601,6 +612,40 @@ def check_hive(hive_dir: Path, stale_days: int = 30,
                     f"组 {group} 被 signed FDE 卡（{tids}）引用，但缺有效外部签署凭证 "
                     f"discovery/{group}.attest.json（--require-attest）"))
 
+    # ---- T-1421：签约台账 / 多租户校验 + --require-contract / --require-demo ----
+    if hive_contract is not None:
+        for item in hive_contract.contract_issues(hive_dir):
+            issues.append(_issue(str(item.get("level") or "ERROR"),
+                                 str(item.get("code") or "contract_invalid"),
+                                 str(item.get("message") or ""),
+                                 str(item.get("task") or "")))
+    if hive_tenant is not None:
+        for item in hive_tenant.tenancy_issues(hive_dir):
+            issues.append(_issue(str(item.get("level") or "ERROR"),
+                                 str(item.get("code") or "tenant_invalid"),
+                                 str(item.get("message") or ""),
+                                 str(item.get("task") or "")))
+    if require_contract:
+        for group in sorted(signed_groups):
+            if not (hive_dir / "contracts" / f"{group}.json").is_file():
+                tids = ",".join(signed_groups.get(group, []))
+                issues.append(_issue(
+                    "WARN", "missing_contract",
+                    f"组 {group} 被 signed FDE 卡（{tids}）引用，但缺签约台账 "
+                    f"contracts/{group}.json（--require-contract）"))
+    if require_demo:
+        for path in card_files:
+            card = read_card(path)
+            tid = str(card.get("id") or path.stem)
+            if not hive_fde.is_fde_card(card):
+                continue
+            if str(card.get("state") or "").strip().lower() != "done":
+                continue
+            if not str(card.get("demo_ref") or "").strip():
+                issues.append(_issue(
+                    "WARN", "missing_demo_ref",
+                    f"{tid} 状态为 done 但缺 demo_ref（--require-demo）", tid))
+
     errors = sum(1 for i in issues if i["level"] == "ERROR")
     warnings = sum(1 for i in issues if i["level"] == "WARN")
     return {
@@ -665,6 +710,10 @@ def main(argv=None) -> int:
                     help="最新有效签字事件 cosigners 为空 → WARN missing_cosigner")
     ap.add_argument("--require-attest", dest="require_attest", action="store_true",
                     help="被 signed 卡引用的组无有效外部签署凭证 → WARN missing_attest")
+    ap.add_argument("--require-contract", dest="require_contract", action="store_true",
+                    help="被 signed 卡引用的组无签约台账 → WARN missing_contract")
+    ap.add_argument("--require-demo", dest="require_demo", action="store_true",
+                    help="state=done 的 FDE 卡缺 demo_ref → WARN missing_demo_ref")
     args = ap.parse_args(argv)
 
     hive_dir = Path(args.dir).expanduser().resolve()
@@ -674,7 +723,9 @@ def main(argv=None) -> int:
 
     result = check_hive(hive_dir, stale_days=args.stale_days,
                         require_cosign=args.require_cosign,
-                        require_attest=args.require_attest)
+                        require_attest=args.require_attest,
+                        require_contract=args.require_contract,
+                        require_demo=args.require_demo)
     failed = result["errors"] > 0 or (args.strict and result["warnings"] > 0)
     result["strict"] = bool(args.strict)
     result["ok"] = not failed
