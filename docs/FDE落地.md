@@ -1,8 +1,8 @@
 # FDE 落地手册（Discovery / 轻量计划 / 签字哈希链 / 会签·凭证·台账·租户 / 巡检）
 
-> 任务组：`fde-business-view`（T-1376～T-1385）、`fde-v02`（T-1386～T-1414）、`fde-v03`（T-1415～T-1449）。
-> 实现真源：`hive_fde.py`（字段/解析/签字哈希链）、`hive_discovery.py`（Discovery CLI + 续签/会签/凭证）、
-> `hive_plan.py`、`hive_contract.py`、`hive_tenant.py`、`scripts/fde_check.py`、`scripts/fde_digest.py`。
+> 任务组：`fde-business-view`（T-1376～T-1385）、`fde-v02`（T-1386～T-1414）、`fde-v03`（T-1415～T-1449）、`fde-v04`（T-1450～T-1483）。
+> 实现真源：`hive_fde.py`（字段/解析/签字哈希链）、`hive_discovery.py`（Discovery CLI + 续签/会签/凭证/历史/验链）、
+> `hive_fde_brief.py`（多组简报）、`hive_plan.py`、`hive_contract.py`、`hive_tenant.py`、`scripts/fde_check.py`、`scripts/fde_digest.py`、`scripts/fde_weekly.py`。
 
 ## 1. 为什么文档放在协调仓
 
@@ -21,7 +21,8 @@ Discovery、签字记录、轻量计划、合同台账与租户声明放在**协
 | `contracts/<组>.json` | 签约台账（`fde.contract/v1`，`hive contract new/status` 维护） |
 | `tenants/<tenant>.json` | 租户声明（`fde.tenant/v1`，一个 series 只能归属一个租户） |
 | `docs/FDE落地.md` | 本手册：字段、状态枚举、门禁、哈希链、会签/凭证/台账/租户与巡检纪律 |
-| `docs/FDE-v02落地验收.md` / `docs/FDE-v03落地验收.md` | v0.2 / v0.3 系列验收记录与逐卡对照 |
+| `docs/FDE-v02落地验收.md` / `docs/FDE-v03落地验收.md` / `docs/FDE-v04落地验收.md` | v0.2 / v0.3 / v0.4 系列验收记录与逐卡对照 |
+| `docs/FDE演示索引.md` / `docs/FDE演示索引-v03.md` | v0.2 / v0.3 试点组可演示索引（卡面 `demo_ref` 锚点入口） |
 
 轻量计划模板在 `plans/_template.md`，固定 5 节：`## 当前假设`、`## 本阶段目标`、`## 验证路径`、
 `## 明确不做`、`## 变更记录`（表头固定 `| 日期 | 变化 | 原因 | 影响 |`）。
@@ -123,7 +124,7 @@ python3 hive.py doctor
 - 非 FDE 卡、`*_template.md`、`tasks/archive/` 不参与；`hive doctor` 末尾追加 `[FDE]` 摘要（失败降级不影响原判定）。
 - CI：`.github/workflows/fde-check.yml` 在 push/PR 上跑 `fde_check --dir . --strict` + FDE 测试清单（T-1394）。
 
-## 10. 实现口径与数据流（T-1377～T-1449）
+## 10. 实现口径与数据流（T-1377～T-1483）
 
 - `hive task new` 写 4 字段；`take/claim/accept` 锁前拦截（不建 worktree、不写租约），`dispatch`/worker 跳过，原因固定 `等待 Discovery 签字`；
   `status --json` 附加 4 字段 + `discovery_ok`/`blocked_reason`（非 FDE 卡零新键）。
@@ -131,4 +132,14 @@ python3 hive.py doctor
   `hive status --json` → HiveTeam 投影白名单 → `GET /api/business`（含 `?share=`、`overview=1`、`/report`、`/audit`、`/diff`、`/metrics`）→
   看板 `?view=business` 三问；LightMem `fde.memory/v1` 业务记忆快照（diff/merge/query/redact）供术语表；业务视图只读。
 - 跨平台：Windows 下 FDE 测试夹具统一 LF（写 bytes 或 `newline="\n"`），`--test-crlf` 防止 CRLF 假失败（T-1423）。
-- 真实试点：`discovery/fde-v02.md`（29 张卡）+ `discovery/fde-v03.md`（35 张卡）；详细验收见 `docs/FDE-v02落地验收.md`、`docs/FDE-v03落地验收.md`。
+- 真实试点：`discovery/fde-v02.md`（29 张卡）+ `discovery/fde-v03.md`（35 张卡）+ `discovery/fde-v04.md`（34 张卡）；详细验收见 `docs/FDE-v02落地验收.md`、`docs/FDE-v03落地验收.md`、`docs/FDE-v04落地验收.md`。
+
+## 11. V0.4 治理数据与四仓收口（T-1450～T-1483）
+
+- 新增命令：`discovery attest sign|verify --key-file`（local-hmac 演示凭证 `fde.attest.hmac/v1`）、`discovery history|verify`（事件史 + 一键验链）、
+  `contract renew|end|expiring`、`tenant assign|remove` + `hive status --tenant <t>`、`fde brief --all [--out FILE]`、
+  `fde_digest --record|--trend`、`scripts/fde_weekly.py`（巡检 + 指标 + 多组简报 → 周报）；完整速查见 `docs/操作手册.md` §17.3。
+- 治理数据样例：`contracts/fde-v03.json`、`tenants/default.json`、`discovery/fde-v03.attest.json` + `proofs/fde-v03.hmac.json`（本地演示 key `proofs/pilot-demo.key`，**非敏感、非真实凭证**）。
+- **四仓口径**：hive（治理数据/巡检/简报/周报）、hiveteam（业务视图 v0.4 接口/通知/健康/历史/详情）、lightmem（业务记忆历史/发布/合并策略/内置脱敏）、lightharness（demo hub / serve --index / smoke --jobs/--junit-xml）。
+- **边界**：不接真实第三方 CA / 电子签名服务，不发真实外网通知（webhook 仅本地 stub），不计费；`local-hmac` 仅演示验签。
+- 全仓口径：`fde_check --require-demo --strict` 要求全部 done FDE 卡（v0.2/v0.3/v0.4）`demo_ref` 非空；无 `missing_demo_ref`，详见 `docs/FDE-v04落地验收.md`。

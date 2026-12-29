@@ -166,3 +166,8 @@ FDE 卡：35 张（T-1415 ~ T-1449）
 - **下一步**：真实项目按 `discovery/_template.md` 建组 → `discovery sign [--cosigner]` → `attest add` → `contract new` →
   `tenant new` → `task new --from-discovery` 建卡 → 日常 `fde_check --strict`（团队就绪后逐步启用 `--require-cosign/attest/contract/demo`）、
   `fde_digest --metrics`、`fde brief` 与 `fde-check.yml` 门禁。
+## 7. 试点治理数据补齐与复验（T-1477/T-1478，2026-12-29）
+
+- **T-1477**：新增 `docs/FDE演示索引-v03.md`（35 张卡逐卡入口）；31 张缺 `demo_ref` 的 done 卡补 `docs/FDE演示索引-v03.md#t-xxxx`（另为 v0.4 缺 `demo_ref` 卡补 `docs/FDE-v04落地验收.md#t-xxxx`，满足全仓 `--require-demo`）；新增 `tests/test_T1477_demo_coverage_v03.py` **5 passed**。
+- **T-1478**：新建 `contracts/fde-v03.json`（`fde.contract/v1`）、`tenants/default.json`（`fde.tenant/v1`，fde-v02 + fde-v03）、`discovery/fde-v03.attest.json` + `proofs/fde-v03.hmac.json`（local-hmac 演示凭证，key 为 `proofs/pilot-demo.key` 非敏感演示文件）；新增 `tests/test_T1478_pilot_governance.py` **4 passed**；`hive fde brief fde-v03` 已显示合同/租户/凭证三节文字。
+- **复验**：`python scripts/fde_check.py --dir . --require-demo --strict`：`missing_demo_ref` 55 → **0**（0 error，0 warn，strict，exit 0）；`--strict` exit 0；hive 侧 v0.4 全量回归 T-1479 **229 passed**；详细收口见 `docs/FDE-v04落地验收.md`。
