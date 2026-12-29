@@ -1,0 +1,51 @@
+{
+  "task": "T-1543",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1543",
+  "base": "main",
+  "head": "fb2b4d701710c186b6f7765f9fd1bd8ba3abdcbe",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T02:32:31+08:00",
+  "finished_at": "2026-12-30T02:34:33+08:00",
+  "duration_s": 122.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_attr_align100.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/attr_align100.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1543 ALIGN100 attribution: total=60 template_constant=39 ParseError=5 LexerError=5 TypeError=7 NameError=4 other=0; L0=60/60 L1_semantic=0/60; epochs=3.72"
+      ]
+    }
+  ],
+  "summary": "# T-1543 Summary — ALIGN100 失败归因与 PROMPTLOSS 预注册（零训练）\n\n- 基于 T-1542 eval JSON 固化 60/60 互斥归因：`check_pass_template_constant` 39（L1-01(4)/02(5)/03(5)/04(5)/05(4)/08(5)/09(5)/11(1)/12(5)）、`runtime_parseerror` 5、`lexer_error` 5、`type_error` 7、`name_error` 4、other 0；L0 60/60、L1 semantic 0/60、check_pass 39、trunc 0、timeout 0；L0 输出 `段落` 2/`遍历` 0，L1 输出 `段落` 10/`遍历` 18。\n- 训练证据：ALIGN100 306 步 3.72 轮（5,394,328 token / 5,267 blocks），loss 2.56589→0.11985（末50均值 0.15132），模型过拟合 24 族模板；39 道可跑 L1 仍全部模板/常量复现（L1-04 输出 `[50,65,49,49,49,49,41]` 非题面 `[20,23,28,21,4,3]`；L1-08 复现评级分档模板；L1-12 复现阿宁/阿白模板），无操作数绑定。\n- 根因判断：ALIGN100 已修复结构与截断（L0 60/60、L1 0 截断），瓶颈在语义参数绑定；训练 `loss_mask=True` 把 prompt token 权重设 0，模型从未学预测/复制题面，是直接可疑变量。\n- 预注册下一单变量 **PROMPTLOSS**（`reports/下一单变量训练预注册_PROMPTLOSS_2026-12.md`）：唯一变量＝训练 loss 掩码 prompt 权重 0→1（`--no-loss-mask`，loss_mask False）；数据沿用 ALIGN100 sha `cbfb853a…` 不重建；base/306 步/20,054,016 token/seed 20261112/配置/渲染/评测不变；主判据仍 L1 semantic≥15/60 且 L0 counts_toward≥51/60；仅一次训练。\n- 产物：`scripts/attr_align100.py`、`tests/test_attr_align100.py`、`reports/t1358_align100_attribution_2026-12.json`、`reports/ALIGN100失败归因_2026-12.md`、`reports/下一单变量训练预注册_PROMPTLOSS_2026-12.md`。\n- 本地验收：pytest 7 passed；`python scripts/attr_align100.py --selftest` 通过（SELFTEST OK T-1543）。\n- 零训练、未改 T-1542/T-1541 等既有产物、未解锁 T-0580。",
+  "error": "",
+  "declared_paths": [
+    "scripts/attr_align100.py",
+    "tests/test_attr_align100.py",
+    "reports/t1358_align100_attribution_2026-12.json",
+    "reports/ALIGN100失败归因_2026-12.md",
+    "reports/下一单变量训练预注册_PROMPTLOSS_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/ALIGN100失败归因_2026-12.md",
+    "reports/t1358_align100_attribution_2026-12.json",
+    "reports/下一单变量训练预注册_PROMPTLOSS_2026-12.md",
+    "scripts/attr_align100.py",
+    "tests/test_attr_align100.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b60b6f069bd34e7a8e8b1e7013c36fc4"
+}
