@@ -1,0 +1,41 @@
+{
+  "task": "T-1452",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1452",
+  "base": "main",
+  "head": "6013f155a56f28ea0ea9bea81ec9dee8e7f3c27d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T18:08:02+08:00",
+  "finished_at": "2026-12-29T18:22:03+08:00",
+  "duration_s": 841.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1452_contract_lifecycle.py tests/test_T1418_contract_ledger.py",
+      "code": 0,
+      "tail": [
+        ".............                                                            [100%]",
+        "13 passed in 340.24s (0:05:40)"
+      ]
+    }
+  ],
+  "summary": "# T-1452 工作说明\n\n- 做了什么：为 `hive contract` 补齐合同生命周期命令 `renew / end / expiring`（`hive_contract.py` + `hive.py`）。\n- 改了哪些文件（均在 paths 内）：`hive_contract.py`（新增 `renew_contract` / `end_contract` / `expiring_contracts` / `format_expiring`）、`hive.py`（contract parser 增补 renew/end/expiring 及 `--dry-run`/`--within`，cmd_contract 接线并提交）、`tests/test_T1452_contract_lifecycle.py`（8 个用例）。\n- renew：要求合同存在且 `validate_contract_data` 合法、`status == \"active\"`；新 `end` 合法日历日期且必须晚于原 `end`、不早于 `start`；更新 `end` 并在 `history` 数组追加 `{\"at\",\"action\":\"renew\",\"old_end\",\"new_end\"}`（缺省自动建）；写盘并 commit（`contract: renew <组>`）；`--dry-run` 只打印不写盘不提交。\n- end：合同存在且非 ended；`status → ended` 并记 `ended_at` ISO 时间；写盘并 commit（`contract: end <组>`）；已 ended 再次 end 明确报错非零且不改文件（非幂等，已在测试写清）。\n- expiring：扫描 `contracts/*.json`，仅 `status == \"active\"` 且 `days_left <= within`（含已过期，days_left 可为负；缺省 30 天）；输出 `series/customer/contract_no/end/days_left`，按 end、series 排序；无则空列表 exit 0；坏合同（非 JSON/字段非法/文件名非法）跳过（已在 docstring 与测试写清）；`--within` 负数报错。\n- 兼容：既有 new/list/show/status 行为不变；`history`/`ended_at` 为可选附加字段；`validate_contract_data` 与 `fde_check` 既定校验不变（测试内 `contract_issues == []` 回归）。\n- 验证：`python -m pytest -q tests/test_T1452_contract_lifecycle.py` → 8 passed（287.60s）。\n- 摘要证据：renew 输出 `合同续签[已写盘]：组 g1；end 2027-03-31 -> 2027-06-30；at 2026-12-29T…；history 1 条`；expiring `--json` 输出 `[{\"series\":\"expired\",…,\"days_left\":-5},{\"series\":\"soon\",…,\"days_left\":10},{\"series\":\"edge30\",…,\"days_left\":30}]`。\n- 遗留风险：expiring 以本机本地日期 `date.today()` 计算 days_left，跨时区/跨日边界以本机日历日为准。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_contract.py",
+    "tests/test_T1452_contract_lifecycle.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_contract.py",
+    "tests/test_T1452_contract_lifecycle.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "615c6ad2d9dc45b4bc743b2a8b2d0aee"
+}
