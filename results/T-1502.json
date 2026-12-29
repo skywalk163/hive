@@ -1,0 +1,46 @@
+{
+  "task": "T-1502",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1502",
+  "base": "main",
+  "head": "6d109a49153b61313a2f032e62e381e18327f19e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:20:36+08:00",
+  "finished_at": "2026-12-30T07:22:01+08:00",
+  "duration_s": 85.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1502_business_openapi.py tests/test_dashboard_api.py",
+      "code": 0,
+      "tail": [
+        "62 passed in 4.88s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1502 摘要：OpenAPI 导出 + GET /api/business/openapi\n\n## 结果\n- 新增 `scripts/business_openapi.py`：`build_openapi()` 生成 OpenAPI 3.0.3（info.title=HiveTeam 业务视图 API，version=0.5.0），paths 覆盖 `/api/business`、`/diff`、`/metrics`、`/audit`、`/report`、`/history`、`/health`、`/card`、`/share/stats`、`/cards`、`/subscriptions`、`/openapi`；每个操作列 query 参数与 200 响应 schema 名（components.schemas 全部定义）。CLI 支持 `--out FILE`、`--json`，无参数默认落盘 `docs/业务视图-openapi-v0.5.json`（已生成提交）。\n- `scripts/dashboard_api.py`：新增 `GET /api/business/openapi`，返回与脚本 `build_openapi()` 相同结构；带 `share` 参数 → 403 `{\"error\":\"audit_forbidden\"}`。\n- 新增 `tests/test_T1502_business_openapi.py`：脚本产物可 load、12 条路径/关键 query 参数/200 schema 名齐全、提交的 docs JSON 与生成器一致、API 200 且与脚本输出一致、share 403。\n\n## 验收命令与输出\n- `python -m pytest -q tests/test_T1502_business_openapi.py tests/test_dashboard_api.py`\n  - `62 passed in 5.14s`\n\n## 边界\n- 仅改卡面 paths 内文件；`/cards`（T-1509）与 `/subscriptions`（T-1507）按卡面允许先声明路径/参数占位（实际接口由后卡实现）；未写入 token/密钥；离线验证。\n__agent_infra_status=$?\npwd > '/Users/skywalk/Library/Application Support/Doubao/Default/agent_infra/to/lr_d7dcfd203d56df9a/non_interactive_cwd_b7cc1277-ce1f-4ade-814a-b3f57d66def5.txt'\nexit \"$__agent_infra_status\"",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_openapi.py",
+    "scripts/dashboard_api.py",
+    "docs/业务视图-openapi-v0.5.json",
+    "tests/test_T1502_business_openapi.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/dashboard_api.py",
+    "docs/业务视图-openapi-v0.5.json",
+    "scripts/business_openapi.py",
+    "tests/test_T1502_business_openapi.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b079c3868e1546faaf132ebd39ac2675"
+}
