@@ -1274,3 +1274,173 @@ def format_attest_verify(result: dict) -> str:
     else:
         lines.append(f"MAC 校验：{'通过' if result.get('mac_ok') else '未通过'}")
     return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- #
+# 签字事件史与一键验链（T-1451，fde.verify/v1，纯只读）
+# --------------------------------------------------------------------------- #
+VERIFY_SCHEMA = "fde.verify/v1"
+
+
+def history_doc(root, group) -> list:
+    """返回 discovery/<组>.sign.json 的全部事件摘要（按 seq 升序）。"""
+    name = check_group_slug(group)
+    root_p = _root(root)
+    sign_path = root_p / "discovery" / f"{name}.sign.json"
+    if not sign_path.is_file():
+        raise DiscoveryError(f"没有签字记录 discovery/{name}.sign.json，无法查看事件史")
+    record = _load_sign_record(sign_path)
+    events = record.get("events") or []
+    if not events:
+        raise DiscoveryError(f"签字记录 discovery/{name}.sign.json 没有事件")
+    indexed = [(ev, i) for i, ev in enumerate(events) if isinstance(ev, dict)]
+
+    def _key(item):
+        ev, i = item
+        try:
+            return (0, int(ev.get("seq")), i)
+        except (TypeError, ValueError):
+            return (1, 0, i)
+
+    indexed.sort(key=_key)
+    rows = []
+    for ev, _i in indexed:
+        h = str(ev.get("hash") or "")
+        ph = str(ev.get("prev_hash") or "")
+        cs = ev.get("cosigners")
+        rows.append({
+            "seq": ev.get("seq"),
+            "action": str(ev.get("action") or ""),
+            "signer": str(ev.get("signer") or ""),
+            "role": str(ev.get("role") or ""),
+            "at": str(ev.get("at") or ""),
+            "note": str(ev.get("note") or ""),
+            "hash": h[:12],
+            "prev_hash": ph[:12],
+            "cosigners": len(cs) if isinstance(cs, list) else 0,
+        })
+    return rows
+
+
+def format_history(rows: list) -> str:
+    """discovery history 的文本表格。"""
+    lines = ["seq\taction\tsigner\trole\tat\tnote\thash\tprev_hash\tcosigners"]
+    for r in rows:
+        lines.append("\t".join([
+            str(r.get("seq") if r.get("seq") is not None else "—"),
+            str(r.get("action") or "—"),
+            str(r.get("signer") or "—"),
+            str(r.get("role") or "—"),
+            str(r.get("at") or "—"),
+            str(r.get("note") or "—"),
+            str(r.get("hash") or "—"),
+            str(r.get("prev_hash") or "—"),
+            str(r.get("cosigners", 0)),
+        ]))
+    return "\n".join(lines)
+
+
+def verify_doc(root, group) -> dict:
+    """一键验链（T-1451，纯只读）：哈希链 / 文档 sha256 / 字段摘要 / attest 概要。"""
+    name = check_group_slug(group)
+    root_p = _root(root)
+    doc_path = root_p / "discovery" / f"{name}.md"
+    if not doc_path.is_file():
+        raise DiscoveryError(f"没有 Discovery 文档：discovery/{name}.md")
+    sign_path = root_p / "discovery" / f"{name}.sign.json"
+    if not sign_path.is_file():
+        raise DiscoveryError(f"没有签字记录 discovery/{name}.sign.json，无法验链")
+    record = _load_sign_record(sign_path)
+    events = [ev for ev in (record.get("events") or []) if isinstance(ev, dict)]
+    if not events:
+        raise DiscoveryError(f"签字记录 discovery/{name}.sign.json 没有事件")
+
+    vr = hive_fde.verify_sign_chain(record)
+    chain_ok = bool(vr.get("ok"))
+    latest = events[-1]
+    latest_sha = str(latest.get("doc_sha256") or "")
+
+    doc_bytes = doc_path.read_bytes()
+    cur_sha = hashlib.sha256(doc_bytes).hexdigest()
+    doc_sha_match = bool(latest_sha) and cur_sha == latest_sha
+    text = doc_bytes.decode("utf-8", errors="replace")
+
+    old_digests = latest.get("field_digests")
+    if isinstance(old_digests, dict):
+        current_digests = field_digests_of(text)
+        changed_fields = [
+            key for key in DOC_FIELD_NAMES
+            if str(old_digests.get(key) or "") != current_digests.get(key)
+        ]
+    else:
+        changed_fields = None
+
+    attest = {"present": False, "count": 0, "doc_sha_ok": None}
+    attest_path = root_p / "discovery" / f"{name}.attest.json"
+    if attest_path.is_file():
+        attest["present"] = True
+        attests = []
+        try:
+            adata = json.loads(attest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            adata = {}
+        if isinstance(adata, dict) and isinstance(adata.get("attests"), list):
+            attests = [a for a in adata.get("attests") if isinstance(a, dict)]
+        attest["count"] = len(attests)
+        valid_sha = ""
+        if chain_ok:
+            vlatest = vr.get("latest") or {}
+            if str(vlatest.get("action") or "") in ("sign", "renew"):
+                valid_sha = str(vlatest.get("doc_sha256") or "")
+        attest["doc_sha_ok"] = bool(
+            attests and valid_sha
+            and str(attests[-1].get("doc_sha256") or "") == valid_sha)
+
+    ok = bool(
+        chain_ok and doc_sha_match
+        and (attest["doc_sha_ok"] if attest["present"] else True))
+    return {
+        "schema": VERIFY_SCHEMA,
+        "ok": ok,
+        "series": name,
+        "chain_ok": chain_ok,
+        "doc_sha_match": doc_sha_match,
+        "changed_fields": changed_fields,
+        "latest": {
+            "seq": latest.get("seq"),
+            "action": str(latest.get("action") or ""),
+            "signer": str(latest.get("signer") or ""),
+            "at": str(latest.get("at") or ""),
+            "hash": str(latest.get("hash") or ""),
+        },
+        "attest": attest,
+    }
+
+
+def format_verify(result: dict) -> str:
+    """discovery verify 的人类可读摘要。"""
+    lines = [
+        f"Discovery 验链：组 {result.get('series')}（{result.get('schema')}）",
+        f"结论：{'通过' if result.get('ok') else '未通过'}",
+        f"签字哈希链：{'通过' if result.get('chain_ok') else '未通过'}",
+        f"文档 sha256 一致：{'是' if result.get('doc_sha_match') else '否'}",
+    ]
+    cf = result.get("changed_fields")
+    if cf is None:
+        lines.append("字段变更：无法判定（最新事件无 field_digests）")
+    elif cf:
+        lines.append("字段变更：" + "、".join(cf))
+    else:
+        lines.append("字段变更：无")
+    latest = result.get("latest") or {}
+    lines.append(
+        f"最新事件：seq={latest.get('seq')} {latest.get('action') or '—'} "
+        f"by {latest.get('signer') or '—'} @{latest.get('at') or '—'}")
+    att = result.get("attest") or {}
+    if not att.get("present"):
+        lines.append("外部签署凭证：无")
+    else:
+        ok_text = ("一致" if att.get("doc_sha_ok") else "不一致")
+        lines.append(
+            f"外部签署凭证：共 {att.get('count', 0)} 条，doc_sha256 {ok_text}")
+    return "\n".join(lines)
