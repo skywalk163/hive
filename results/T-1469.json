@@ -1,0 +1,40 @@
+{
+  "task": "T-1469",
+  "agent": "trae-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1469",
+  "base": "main",
+  "head": "7ab25a635df52636ab2493adf0d0236c2c8d1b6b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:19:32+08:00",
+  "finished_at": "2026-12-29T17:23:00+08:00",
+  "duration_s": 208.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1469_fde_memory_publish.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 1.14s"
+      ]
+    }
+  ],
+  "summary": "# T-1469 交付摘要\n\n- 在 `scripts/fde_memory.py` 增加 `publish <file> --to <dir> [--dry-run] [--force] [--json]` 子命令与纯函数 `publish_snapshot`。\n- 校验：`<file>` 为合法 `fde.memory/v1` 快照（schema/series slug/字段结构与条目校验），`--to` 必须已存在且是目录；否则报错并 exit 1。\n- 目标固定 `<dir>/<series>.memory.json`；内容口径写明为「原样字节按 UTF-8/LF 规范化（CRLF→LF）比较并写出」；相同 → `action:\"unchanged\"` 不重写；不同且无 `--force` → exit 1 且目标不变；有 `--force` → 覆盖。\n- `--dry-run` 只报告 `action:\"dry_run\"`，不写目标；真实写入用同目录临时文件 + `os.replace` 原子替换。\n- `--json` 输出 `{\"path\",\"action\":\"written|unchanged|dry_run\",\"bytes\",\"sha256\"}`；退出码：成功/unchanged/dry_run=0，冲突/非法=1。\n- 不改源文件，不触碰 hiveteam 代码；纯标准库。\n- 新增 `tests/test_T1469_fde_memory_publish.py`（5 例，覆盖首次 written、再次 unchanged、冲突报错、--force 覆盖、--dry-run、非目录/坏快照/非法 series、CRLF→LF）。\n\n## 验证\n\n`python -m pytest -q tests/test_T1469_fde_memory_publish.py` → 5 passed\n\n## `publish --json` 输出样例\n\n```json\n{\n  \"path\": \".../view/internal-light.memory.json\",\n  \"action\": \"written\",\n  \"bytes\": 1271,\n  \"sha256\": \"88533f0412ce9a1415251bb722ebbc0bf4f67e7e465e3eedb80b347cf1617c82\"\n}\n```\n\n第二次同内容：\n\n```json\n{\"path\": \".../view/internal-light.memory.json\", \"action\": \"unchanged\", \"bytes\": 1271, \"sha256\": \"8853...7c82\"}\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1469_fde_memory_publish.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1469_fde_memory_publish.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0777bc52aa5d443cb0cef11856382fad",
+  "fence": 1
+}
