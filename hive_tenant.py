@@ -154,6 +154,89 @@ def tenancy_issues(root) -> list:
     return issues
 
 
+# --------------------------------------------------------------------------- #
+# 租户一致性体检（T-1494，fde.tenant.audit/v1）
+# --------------------------------------------------------------------------- #
+TENANT_AUDIT_SCHEMA = "fde.tenant.audit/v1"
+
+
+def audit_tenants(root) -> dict:
+    """扫描 tenants/*.json 与 discovery/*.md，检出四类一致性问题（只读）。"""
+    root_p = Path(root)
+    issues: list[dict] = []
+
+    disc_dir = root_p / "discovery"
+    groups: set = set()
+    if disc_dir.is_dir():
+        for dp in sorted(disc_dir.glob("*.md")):
+            if dp.name.startswith("_"):
+                continue
+            groups.add(dp.name[:-3])
+
+    tdir = root_p / "tenants"
+    tenants: list = []
+    if tdir.is_dir():
+        for tp in sorted(tdir.glob("*.json")):
+            if not tp.is_file():
+                continue
+            try:
+                data = json.loads(tp.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(data, dict):
+                tenants.append((tp.stem, data))
+
+    if not tenants:
+        return {"schema": TENANT_AUDIT_SCHEMA, "ok": True, "issues": []}
+
+    owners: dict = {}
+    for tname, data in tenants:
+        tenant = str(data.get("tenant") or tname)
+        raw_series = data.get("series")
+        series_list = raw_series if isinstance(raw_series, list) else []
+        cleaned = [str(x).strip() for x in series_list if str(x or "").strip()]
+        if not cleaned:
+            issues.append({
+                "type": "empty_tenant", "tenant": tenant, "series": "",
+                "detail": f"租户 {tenant} 没有任何 series 声明"})
+            continue
+        for s in sorted(set(cleaned)):
+            owners.setdefault(s, []).append(tenant)
+            if s not in groups:
+                issues.append({
+                    "type": "unknown_series", "tenant": tenant, "series": s,
+                    "detail": f"租户 {tenant} 引用了不存在的 Discovery 组 {s}"})
+
+    for s in sorted(owners):
+        ts = sorted(set(owners[s]))
+        if len(ts) > 1:
+            issues.append({
+                "type": "multi_tenant_conflict", "tenant": ",".join(ts),
+                "series": s,
+                "detail": f"series {s} 同时出现在多个租户：{'、'.join(ts)}"})
+
+    claimed = set(owners)
+    for g in sorted(groups):
+        if g not in claimed:
+            issues.append({
+                "type": "orphan_series", "tenant": "", "series": g,
+                "detail": f"Discovery 组 {g} 未被任何租户认领"})
+
+    return {"schema": TENANT_AUDIT_SCHEMA, "ok": not issues, "issues": issues}
+
+
+def format_audit(result: dict) -> str:
+    issues = result.get("issues") or []
+    if not issues:
+        return "租户一致性体检通过（0 问题）"
+    lines = [f"租户一致性体检未通过（{len(issues)} 个问题）："]
+    for i in issues:
+        lines.append(
+            f"- [{i.get('type')}] tenant={i.get('tenant') or '—'} "
+            f"series={i.get('series') or '—'}：{i.get('detail')}")
+    return "\n".join(lines)
+
+
 def _write_tenant(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(
