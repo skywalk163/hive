@@ -1,0 +1,39 @@
+{
+  "task": "T-1431",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1431",
+  "base": "main",
+  "head": "1b1a5680aa9b53394885d52a77e1b50719344483",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:40:48+08:00",
+  "finished_at": "2026-12-29T12:42:56+08:00",
+  "duration_s": 128.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1431_trial_report.py tests/test_T1405_business_trial.py",
+      "code": 0,
+      "tail": [
+        "................                                                         [100%]",
+        "16 passed in 0.62s"
+      ]
+    }
+  ],
+  "summary": "# T-1431 完成摘要\n\n- 新增 `scripts/business_trial_report.py`（纯标准库只读）：读 `hiveteam.business-view-trial/v1` 台账（`--ledger` > `HIVE_BUSINESS_TRIAL_LEDGER` > `docs/业务视图-试用记录.json`），缺文件/空台账如实 0 条；坏 JSON、schema 不符、trials 非数组 → stderr 报错并退出码 2，不静默当 0 条。\n- 输出 Markdown（默认）与 `--json`（schema `hiveteam.business-trial-report/v1`，含 total/q1/q2/q3/avg_seconds/by_group/by_role/recent，另附 counts 明细）；`--out` 落盘 UTF-8；三问通过率按 yes 数/有效回答数（分母 0 → null，md 显示「—（暂无数据）」），平均耗时只算数值型 seconds，按组/按角色分布，最近 5 条按日期倒序；备注/角色/组脱敏沿用 `business_view_trial.redact_note`（路径/内网 IP 打码为 `[已脱敏]`）。\n- 新增 `tests/test_T1431_trial_report.py` 7 项：空态（文件不存在/0 条）、通过率/均值/分布/最近 5 条/脱敏、分母 0 为 null、CLI --json/--out/env、坏 JSON/坏 schema 非零退出。\n- 验证：`python -m pytest -q tests/test_T1431_trial_report.py tests/test_T1405_business_trial.py` → 16 passed。\n- 空态片段：`# 业务视图试测反馈汇总` / `暂无试测记录。` / `总试测次数：0` / `三问通过率：—（暂无数据）`。\n- 样例片段：`总试测次数：2`、`问一：100.0%（2 / 2）`、`问二：50.0%（1 / 2）`、`平均耗时：40 秒`、`- alpha：2 次`、`备注：路径 [已脱敏] 和内网 [已脱敏]`。\n- 风险：无。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_trial_report.py",
+    "tests/test_T1431_trial_report.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_trial_report.py",
+    "tests/test_T1431_trial_report.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "14490b4e54f943d8953973e08c34f8d1"
+}
