@@ -1,0 +1,48 @@
+{
+  "task": "T-1459",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1459",
+  "base": "main",
+  "head": "f9fce49318f2fc7a81c15b1e42d85897a88d33fc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:17:01+08:00",
+  "finished_at": "2026-12-29T17:19:52+08:00",
+  "duration_s": 171.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1459_business_history.py tests/test_T1427_business_notify.py",
+      "code": 0,
+      "tail": [
+        "20 passed in 10.62s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1459 完成摘要\n\n## 结果\n周报历史自动归档，新接口 `GET /api/business/history` 可列历史周报与取单周 Markdown，业务视图新增「历史周报」区块（内部与 share 均显示该组历史）。\n\n## 改动\n- `scripts/business_view.py`\n  - 新增 `resolve_reports_dir()`（显式 > `HIVE_BUSINESS_REPORTS_DIR` > `~/.hive/business_reports`）、`write_report_archive()`（written / unchanged / conflict / overwritten / dry_run，原子写）、`list_report_weeks()`（按 week 倒序，返回 `hiveteam.business-history/v1` 结构，忽略非法文件名）、`read_report_week()`。\n  - 周报路径做 series/week 正则校验，防目录穿越。\n- `scripts/business_notify.py`\n  - `run` 生成周报时归档 Markdown 到 `<reports_dir>/<series>/<week>.md`：同内容 `unchanged`、不同内容默认 `conflict` 不覆盖、`--force` 才 `overwritten`、`--dry-run` 不写归档文件；\n  - 结果与 previews 每条增加 `archive: {\"path\",\"action\",\"bytes\"}`，原有 `written/duplicates/results/previews` 字段保持不变；新增 `--force`、`--reports-dir` 参数。\n- `scripts/dashboard_api.py`\n  - 新增 `GET /api/business/history?series=<组>[&week=YYYY-Www][&limit=N]`：\n    - 列表：`{\"schema\":\"hiveteam.business-history/v1\",\"series\":\"…\",\"weeks\":[{\"week\",\"bytes\",\"updated_at\"}]}` 按 week 倒序，limit 默认 12 上限 100，目录不存在 `weeks: []` 200；\n    - 单周：`Content-Type: text/markdown; charset=utf-8`；不存在 404 `report_not_found`；week 非法 400 `bad_week`；\n    - 缺 series 400 `series_required`，非法 series 400 `bad_series`；share 只允许 token.series（跨组 403 `share_scope_denied`），内部不限；可选 `tenant=` 同口径校验。\n- `web/dashboard.html`：业务视图新增 `#bizHistoryWrap`「历史周报」区块与 `loadBusinessHistory/renderBusinessHistory/bizHistoryUrl`，内部与 share 均加载该组历史，点击周次在新标签打开 Markdown；异常/空态隐藏不崩。\n- `tests/test_T1459_business_history.py`：归档 helper 与 CLI run（written/unchanged/conflict/--force/dry-run）；API 列表倒序/limit/空态、单周 markdown/404/400、share 跨组 403、页面静态断言。\n\n## 验收输出\n`/Users/skywalk/py311/bin/python -m pytest -q tests/test_T1459_business_history.py tests/test_T1427_business_notify.py`\n\n```\n20 passed in 8.45s\n```\n\n## API 输出样例\n- 列表：`{\"schema\":\"hiveteam.business-history/v1\",\"series\":\"alpha\",\"weeks\":[{\"week\":\"2026-W52\",\"bytes\":17,\"updated_at\":\"2026-12-29T17:xx:xx+08:00\"},{\"week\":\"2026-W51\",...}]}`\n- 单周：`200 text/markdown; charset=utf-8` 正文 `# alpha 第52周\\n`；缺失：`404 {\"error\":\"report_not_found\"}`\n\n## 边界\n- 归档只写 `HIVE_BUSINESS_REPORTS_DIR` 或默认目录；未破坏 outbox 既有结构与去重；未改 v0.3 `/api/business/report` 输出。\n- 仅改动卡面 paths 所列 5 个文件。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_notify.py",
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "tests/test_T1459_business_history.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_notify.py",
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "tests/test_T1459_business_history.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2c3c760bd0994b3495de8a7431d82424"
+}
