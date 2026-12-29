@@ -79,7 +79,8 @@ def _sign(group, doc_text, *, at="2026-12-29T08:00:00+08:00"):
 def _write(root: Path, rel: str, text: str) -> Path:
     p = root / rel
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding="utf-8")
+    # LF 行尾写盘（T-1423）：doc_sha256 按字节计算，Windows 默认 newline 写 CRLF 会假失败。
+    p.write_bytes(text.encode("utf-8"))
     return p
 
 

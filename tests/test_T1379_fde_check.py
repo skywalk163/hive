@@ -52,7 +52,9 @@ PLAN_OK = """# 轻量计划：internal-light
 def _write(root: Path, rel: str, text: str) -> Path:
     p = root / rel
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding="utf-8")
+    # LF 行尾写盘：fde.sign/v1 按文档字节算 sha256，Windows 默认 newline 会写 CRLF
+    # 导致签字夹具误报 signed_doc_tampered（T-1423）。
+    p.write_bytes(text.encode("utf-8"))
     return p
 
 

@@ -29,7 +29,8 @@ PLAN_OK = """# 轻量计划：g1
 def _write(root: Path, rel: str, text: str) -> Path:
     p = root / rel
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding="utf-8")
+    # LF 行尾写盘（T-1423）：doc_sha256 按字节计算，Windows 默认 newline 写 CRLF 会假失败。
+    p.write_bytes(text.encode("utf-8"))
     return p
 
 
@@ -117,8 +118,8 @@ def test_signed_card_missing_sign_record(tmp_path):
 def test_tampered_doc_after_sign(tmp_path):
     root = _green(tmp_path)
     doc = root / "discovery" / "g1.md"
-    doc.write_text(doc.read_text(encoding="utf-8") + "\n偷偷加一句\n",
-                   encoding="utf-8")
+    doc.write_bytes((doc.read_text(encoding="utf-8") + "\n偷偷加一句\n")
+                    .encode("utf-8"))
     p, data = _json(root)
     assert p.returncode == 1
     assert "signed_doc_tampered" in _codes(data)
@@ -129,7 +130,7 @@ def test_broken_hash_and_prev_hash(tmp_path):
     sp = root / "discovery" / "g1.sign.json"
     rec = json.loads(sp.read_text(encoding="utf-8"))
     rec["events"][0]["hash"] = "0" * 64
-    sp.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
+    sp.write_bytes(json.dumps(rec, ensure_ascii=False).encode("utf-8"))
     p, data = _json(root)
     assert p.returncode == 1
     assert "sign_chain_broken" in _codes(data)
