@@ -1,0 +1,17 @@
+{
+  "schema": "fde.attest/v1",
+  "series": "fde-v03",
+  "doc": "discovery/fde-v03.md",
+  "attests": [
+    {
+      "seq": 1,
+      "provider": "local-hmac",
+      "signer": "skywalk",
+      "at": "2026-12-29T23:26:52+08:00",
+      "doc_sha256": "41e3c97b5f6da03ad43fae3332b20687c6217039955a298ae1313e798b97b035",
+      "proof": "proofs/fde-v03.hmac.json",
+      "proof_sha256": "ff36ffd0d30f6bf01040e0ab966539bd5a80a8a42c1b1799c165935ad24ff320",
+      "note": "R234 试点治理数据补齐（本地 HMAC 演示凭证）"
+    }
+  ]
+}
