@@ -1,0 +1,39 @@
+{
+  "task": "T-1401",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1401",
+  "base": "main",
+  "head": "145e9f3043df78870be0ff832e42c14d60601a9a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T07:20:37+08:00",
+  "finished_at": "2026-12-29T07:26:46+08:00",
+  "duration_s": 369.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1401_status_map_check.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]",
+        "11 passed in 0.29s"
+      ]
+    }
+  ],
+  "summary": "# T-1401 完成摘要：scripts/business_status_map_check.py 业务状态映射表覆盖检查\n\n## 做了什么\n\n- 新增 `scripts/business_status_map_check.py`（纯标准库、只读）：\n  - 映射表路径优先级与 `business_view.load_status_map` 一致：`--map` > `BUSINESS_STATUS_MAP` > `config/business-status-map.json`。\n  - 结构检查：必需顶层键 `discovery_status` / `card_states` / `blocked_reasons` / `blocked_default` / `labels` 存在且类型正确；所有文案非空；`blocked_reasons.*` / `blocked_default` 必须带非空 `text` 与布尔 `needs_you`。\n  - 覆盖检查：`discovery_status`（`unreferenced/pending/signed/expired` + `待访谈/假设待验证/已签字/已转 Build`）、`card_states`（`ready/assigned/running/submitted/done/verified/closed/merged/blocked/shelved`）、`blocked_reasons`（`等待 Discovery 签字/等待业务方确认规则/依赖未满足/外部阻塞`）、`labels`（`verified/pending_demo/unknown/needs_you/out_of_scope/changes/acceptance`）。\n  - 可选 `--hive-dir`：扫协调仓 `tasks/**/T-*.md` 中 FDE 卡（含 `discovery_ref` / `discovery_status` / `business_outcome`）的 `discovery_status`、`blocked_reason` 实际取值，未在映射表里的记入 `unknown_values` 并作为 WARN（不判失败）。\n  - 输出文本或 `--json`（`ok/map_path/errors/warnings/unknown_values/checked`）；`--check` 有问题 exit 1，否则 0；只读，不改映射表与业务视图代码。\n- 新增 `tests/test_T1401_status_map_check.py`：11 条用例（真实映射表通过、缺 key / 空文案 / 类型错各一例、`--json` 结构、`--hive-dir` 未知值 WARN、`--map` 与 `BUSINESS_STATUS_MAP` 优先级）。\n\n## 验证\n\n- `python -m pytest -q tests/test_T1401_status_map_check.py` → `11 passed`。\n- 真实仓库：`python scripts/business_status_map_check.py --check` → `[OK]`，exit 0。\n- 真实协调仓扫值：`--hive-dir /Users/skywalk/dswork/hive --json` → `{\"ok\": true, \"errors\": [], \"warnings\": [], \"unknown_values\": {}}`（当前 FDE 卡取值全部有映射）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_status_map_check.py",
+    "tests/test_T1401_status_map_check.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_status_map_check.py",
+    "tests/test_T1401_status_map_check.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fcaec0fbf7184cf096c299ecae9b3efa"
+}
