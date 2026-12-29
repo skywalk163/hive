@@ -1,0 +1,41 @@
+{
+  "task": "T-1391",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1391",
+  "base": "main",
+  "head": "04acb28fb2be976de5d3a40f5bdf809de850252f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T08:37:07+08:00",
+  "finished_at": "2026-12-29T08:39:43+08:00",
+  "duration_s": 156.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1391_fde_check_content.py tests/test_T1379_fde_check.py tests/test_T1388_fde_check_sign.py",
+      "code": 0,
+      "tail": [
+        ".............................                                            [100%]",
+        "29 passed in 10.30s"
+      ]
+    }
+  ],
+  "summary": "# T-1391 完成摘要\n\n- `scripts/fde_check.py`：新增被 FDE 卡引用 Discovery 文档的 8 字段完整性检查（兼容表格行与 `- 字段：内容` 列表，识别空值/`<占位>`/排除项无有效条目/签字人为空 → `ERROR [incomplete_discovery_doc]`）；新增 `--stale-days`（默认 30，0 关闭），signed 文档按最新 sign 事件 `at`（无记录回退文档 mtime）超期 → `WARN [discovery_signed_stale]`。\n- 更新 `tests/test_T1379_fde_check.py` 绿色样例补 8 字段内容；新增 `tests/test_T1391_fde_check_content.py`（缺字段/占位/无排除项/签字人为空、完整通过、列表写法、过期 WARN、mtime 回退、`--stale-days 0`、真实仓 strict）。\n- 验证：`python -m pytest -q tests/test_T1391_fde_check_content.py tests/test_T1379_fde_check.py tests/test_T1388_fde_check_sign.py` → 29 passed；`python scripts/fde_check.py --dir . --strict` → 0 error / 0 warn，exit 0。\n- 兼容说明：仅含机读行的最小夹具文档（T-1388 用例）不做内容完整性判定，有字段说明/字段块的文档才判定；未改文档内容与 hash 链校验。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_check.py",
+    "tests/test_T1391_fde_check_content.py",
+    "tests/test_T1379_fde_check.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_check.py",
+    "tests/test_T1379_fde_check.py",
+    "tests/test_T1391_fde_check_content.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5df590a3da534df8a7624b08659d8fc0"
+}
