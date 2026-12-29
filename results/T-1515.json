@@ -1,0 +1,39 @@
+{
+  "task": "T-1515",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1515",
+  "base": "main",
+  "head": "9991cd16f3967bbde65502efd438f4ef09595d34",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:49:33+08:00",
+  "finished_at": "2026-12-30T07:53:41+08:00",
+  "duration_s": 248.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1515_fde_memory_sign_verify.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 1.55s"
+      ]
+    }
+  ],
+  "summary": "# T-1515 summary\n\n## 做了什么\n- `scripts/fde_memory.py` 新增 `sign <file> --key-file <path> [--sig-out FILE] [--json]`：\n  - 先确认 `<file>` 是合法 `fde.memory/v1` 快照（`load_snapshot`），产出 `<file>.sig.json`（或 `--sig-out`），内容字段：`{\"schema\":\"fde.memory.sig/v1\",\"file\":\"<basename>\",\"sha256\":\"<快照原样字节 sha256>\",\"algorithm\":\"HMAC-SHA256\",\"mac\":\"<hex>\",\"at\":ISO}`；\n  - `mac = HMAC-SHA256(key_bytes, sha256_ascii_bytes)`（`hmac.new(key, sha256.encode(\"ascii\"), hashlib.sha256).hexdigest()`）；`--json` 额外给出 `sig_path`。\n- 新增 `verify <file> [--sig FILE] [--key-file <path>] [--json]`：\n  - 输出 `{\"ok\":bool,\"sha_ok\":bool,\"mac_checked\":bool,\"mac_ok\":bool|null}`；ok=false exit 1；\n  - 不给 key：只比 sha256（`mac_checked=false`、`mac_ok=null`）；给了 key：按快照实际 sha256 重算 mac 并常量时间比对（`hmac.compare_digest`）；\n  - 缺签名文件/坏 JSON/schema 或 algorithm 不对 → 报错非零；`--sig` 可指向自定义签名文件。\n- 密钥守卫 `_load_sign_key()`：key 文件不存在 / 是目录 / 为空（含只有空白）/ 路径含 `..`（路径穿越）一律 `FdeMemoryError` 拒绝（exit 2）。\n- 新增核心函数：`sign_snapshot()`、`verify_snapshot()`、`default_sig_path()`、`_load_sign_key()`、`_sig_mac()`；常量 `SIG_SCHEMA`、`SIG_ALGORITHM`。不改变 publish/check 既有行为（不强制签名、不校验签名）。\n- 新增 `tests/test_T1515_fde_memory_sign_verify.py`（8 个用例：签→验 ok、改快照 sha_ok=false、换 key mac_ok=false、不给 key mac_checked=false、自定义 sig 路径、key 守卫、坏签名/坏快照、既有 check/publish 不变）。\n\n## 改了哪些文件\n- `scripts/fde_memory.py`\n- `tests/test_T1515_fde_memory_sign_verify.py`（新增）\n\n## 验证结果\n- 卡面 verify：`python -m pytest -q tests/test_T1515_fde_memory_sign_verify.py` → **8 passed**（rc=0）。\n- 回归：15 个 fde_memory 测试文件（含 T-1513、T-1514）→ **137 passed**。\n\n关键命令输出（演示，密钥为临时生成的假 key）：\n\n```\n$ python scripts/fde_memory.py sign discovery/fde-v02.memory.json --key-file key.bin --json\n{\"schema\": \"fde.memory.sig/v1\", \"file\": \"fde-v02.memory.json\",\n \"sha256\": \"368413bb...dfb19\", \"algorithm\": \"HMAC-SHA256\",\n \"mac\": \"929e56cc...fbf587\", \"at\": \"2026-12-30T07:51:56+08:00\",\n \"sig_path\": \"...\\\\discovery\\\\fde-v02.memory.json.sig.json\"}\n\n$ python scripts/fde_memory.py verify <snap> --json\n{\"ok\": true, \"sha_ok\": true, \"mac_checked\": false, \"mac_ok\": null}\n$ python scripts/fde_memory.py verify <snap> --key-file key.bin --json\n{\"ok\": true, \"sha_ok\": true, \"mac_checked\": true, \"mac_ok\": true}\n$ python scripts/fde_memory.py verify <snap> --key-file other-key.bin\n[FAIL] 签名校验失败：...（sha_ok=True，mac_checked=True，mac_ok=False）   rc=1\n$ （给快照追加一个字节后）python scripts/fde_memory.py verify <snap> --json\n{\"ok\": false, \"sha_ok\": false, \"mac_checked\": false, \"mac_ok\": null}   rc=1\n```\n\n## 卡在哪 / 遗留风险\n无。未改其它任务卡与 agents 配置，未写入任何真实 token/密钥（测试与演示只用临时假 key），离线可验证。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1515_fde_memory_sign_verify.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1515_fde_memory_sign_verify.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b89688285d374c55b5eeeee20e0c85df"
+}
