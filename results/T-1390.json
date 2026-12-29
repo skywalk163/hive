@@ -1,0 +1,41 @@
+{
+  "task": "T-1390",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1390",
+  "base": "main",
+  "head": "0de9214c449c4879146f6320bd62770ef50493b7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T08:31:17+08:00",
+  "finished_at": "2026-12-29T08:35:27+08:00",
+  "duration_s": 250.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1390_task_from_discovery.py tests/test_T1377_fde_fields.py",
+      "code": 0,
+      "tail": [
+        ".................                                                        [100%]",
+        "17 passed in 48.78s"
+      ]
+    }
+  ],
+  "summary": "# T-1390 完成摘要\n\n- `hive_fde.py`：新增 `validate_demo_ref`（http(s) URL 或仓库相对路径；拒绝盘符/反斜杠/`..`/`javascript:`/空白/绝对路径/非 http scheme）与 `build_card_fde_from_discovery`（校验文档存在、状态与关联任务组=组名，推导 series/ref/status，冲突报错，business_outcome 必填）。\n- `hive.py`：`task new --from-discovery <组>` 接入推导；所有 `task new` 路径校验 `--demo-ref` 形状；有 `--series` + `--discovery-ref` 且文档存在时校验关联任务组一致，不存在不阻断。\n- 新增 `tests/test_T1390_task_from_discovery.py`；联合回归 `test_T1377_fde_fields.py`：17 passed。\n- 生成卡面片段（`--from-discovery demo --business-outcome \"每周少做 3 次手工核对\"`）：\n  - `series: demo`\n  - `discovery_ref: discovery/demo.md#signed`\n  - `discovery_status: signed`\n  - `business_outcome: 每周少做 3 次手工核对`\n- 风险：无；未改既有字段/门禁语义，文档不存在时保持 T-1377 老行为。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_fde.py",
+    "tests/test_T1390_task_from_discovery.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_fde.py",
+    "tests/test_T1390_task_from_discovery.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2eb3b1605abd43c39571e084e1427d16"
+}
