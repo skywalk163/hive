@@ -1,0 +1,74 @@
+{
+  "task": "T-1444",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1444",
+  "base": "main",
+  "head": "6cc7228662cc9d54100793a8e786722ebcffa68d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T15:10:54+08:00",
+  "finished_at": "2026-12-29T15:16:29+08:00",
+  "duration_s": 335.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1444_demo_coverage.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]",
+        "4 passed in 1.52s"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：/Users/skywalk/.hive/wt/doubao-mac/T-1444",
+        "卡片扫描 899 张（FDE 卡 64 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1444 工作说明\n\n- 新增 `docs/FDE演示索引.md`：按 `## T-1386` ~ `## T-1414` 29 个小节覆盖 `fde-v02` 全部 29 张卡，每节给出该卡可打开/可运行的验收入口（真实存在的脚本/文档/测试路径或命令）。\n- 为 `fde-v02` 中 25 张缺 `demo_ref` 的 done FDE 卡（`tasks/T-*.md` 15 张 + `tasks/hiveteam/T-*.md` 10 张）补 `demo_ref: docs/FDE演示索引.md#t-xxxx`；仅追加该字段，未改其它字段/状态；已可用的 4 张（T-1398/1405/1410/1414）保持原 `demo_ref` 不动。\n- 新增 `tests/test_T1444_demo_coverage.py`（纯静态 4 用例）：29 张卡全部有形状合法的 `demo_ref`、索引含每张卡小节且锚点指向自身、4 张既有卡保留原引用、fde-v02 卡仍 `discovery_ref: discovery/fde-v02.md#signed` 且 `discovery_status: signed`。\n- 验证：`python -m pytest -q tests/test_T1444_demo_coverage.py` → 4 passed；`python scripts/fde_check.py --dir . --strict` → 全部通过（0 error，0 warn），exit 0；`--require-demo` 对 fde-v02 的 `missing_demo_ref` 25 → 0（剩余 26 条告警均为 `fde-v03` 的 done 卡，不在本卡边界内，未改其卡面）。\n- 说明：卡面「验证」第 4 点要求 `--require-demo --strict` exit 0，但该命令扫描全部 FDE 卡的 done 状态，`fde-v03` 尚有 26 张 done 卡缺 `demo_ref`，故整体仍有 26 warn；本卡边界明确「只补 fde-v02」，没有越界改动 v03 卡。fde-v02 侧已无 `missing_demo_ref`。",
+  "error": "",
+  "declared_paths": [
+    "docs/FDE演示索引.md",
+    "tasks/",
+    "tests/test_T1444_demo_coverage.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tasks/T-1386.md",
+    "tasks/T-1387.md",
+    "tasks/T-1388.md",
+    "tasks/T-1389.md",
+    "tasks/T-1390.md",
+    "tasks/T-1391.md",
+    "tasks/T-1392.md",
+    "tasks/T-1393.md",
+    "tasks/T-1394.md",
+    "tasks/T-1395.md",
+    "tasks/T-1407.md",
+    "tasks/T-1408.md",
+    "tasks/T-1409.md",
+    "tasks/T-1411.md",
+    "tasks/T-1412.md",
+    "tasks/hiveteam/T-1396.md",
+    "tasks/hiveteam/T-1397.md",
+    "tasks/hiveteam/T-1399.md",
+    "tasks/hiveteam/T-1400.md",
+    "tasks/hiveteam/T-1401.md",
+    "tasks/hiveteam/T-1402.md",
+    "tasks/hiveteam/T-1403.md",
+    "tasks/hiveteam/T-1404.md",
+    "tasks/hiveteam/T-1406.md",
+    "tasks/hiveteam/T-1413.md",
+    "docs/FDE演示索引.md",
+    "tests/test_T1444_demo_coverage.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0d946c45f3d64e6986b76f1b96504646"
+}
