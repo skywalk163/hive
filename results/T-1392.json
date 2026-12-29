@@ -1,0 +1,39 @@
+{
+  "task": "T-1392",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1392",
+  "base": "main",
+  "head": "5a0ee334c70d845e491f7d8f7a26ef3b1ce9969e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T08:41:13+08:00",
+  "finished_at": "2026-12-29T08:45:50+08:00",
+  "duration_s": 277.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1392_doctor_fde.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]",
+        "4 passed in 9.36s"
+      ]
+    }
+  ],
+  "summary": "# T-1392 完成摘要\n\n- `hive.py`：`Hive.cmd_doctor()` 末尾追加只读 FDE 摘要（`_doctor_fde_summary`）：FDE 卡数 / `fde_block_reason` 阻塞数 / `check_hive` ERROR·WARN 数；有 ERROR 列出前 5 条 `code: message`（截断），全绿打印 `[FDE] 巡检全部通过`；脚本缺失/导入失败降级 `[FDE] 跳过：fde_check 不可用`，不改变 doctor 退出码与其他输出。\n- 新增 `tests/test_T1392_doctor_fde.py`：4 条（缺脚本降级、0 卡全绿、pending 卡阻塞数+全绿、有 ERROR 列 code 且退出码不变）。\n- 验证：`python -m pytest -q tests/test_T1392_doctor_fde.py` → 4 passed；既有 `tests/test_core.py -k doctor` → 4 passed。\n- 真实协调仓 `hive doctor` 的 `[FDE]` 段：\n  - `[FDE] FDE 卡 29 张 · 被阻塞 0 张 · 巡检 ERROR 0 / WARN 0`\n  - `[FDE] 巡检全部通过`",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "tests/test_T1392_doctor_fde.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "tests/test_T1392_doctor_fde.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "975a730f664e48e4aee0dfa1cb3c96de"
+}
