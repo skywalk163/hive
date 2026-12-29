@@ -340,6 +340,13 @@ def attest_issues(hive_dir: Path) -> tuple[list[dict], set[str]]:
                         f"组 {group} 第 {idx} 条凭证文件哈希不符（proof={proof}"
                         f"，期望={expect[:12]}…，实际={actual[:12]}…）"))
                     proofs_ok = False
+            if item.get("revoked") is True:
+                issues.append(_issue(
+                    "ERROR", "attest_revoked",
+                    f"组 {group} 第 {idx} 条外部签署凭证已吊销"
+                    f"（revoked_at={item.get('revoked_at') or '—'}"
+                    f"，reason={item.get('revoked_reason') or '—'}）"))
+                proofs_ok = False
             doc_sha = str(item.get("doc_sha256") or "")
             if not latest_sha or doc_sha != latest_sha:
                 issues.append(_issue(

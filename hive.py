@@ -12808,6 +12808,29 @@ def cmd_discovery(args) -> None:
                   f"signer={item.get('signer')}；algorithm={r.get('algorithm')}；"
                   f"proof={r.get('proof')}；记录 {r['attest_json']}")
             return
+        if sub == "revoke":
+            try:
+                r = hive_discovery.attest_revoke(
+                    h.dir, name, reason=getattr(args, "reason", "") or "",
+                    by=getattr(args, "by", "") or "")
+            except hive_discovery.DiscoveryError as e:
+                raise HiveError(str(e)) from e
+            paths = [r["attest_json"]]
+            h.commit_and_push(f"discovery: attest revoke {r['series']}", paths)
+            if getattr(args, "json", False):
+                print(json.dumps(r, ensure_ascii=False, indent=2))
+                return
+            if r.get("already_revoked"):
+                print(f"外部签署凭证已吊销（幂等）：组 {r['series']}；"
+                      f"revoked_at={r.get('revoked_at')}；"
+                      f"by={r.get('revoked_by') or '—'}；"
+                      f"reason={r.get('revoked_reason') or '—'}")
+            else:
+                print(f"已吊销外部签署凭证：组 {r['series']}；seq={r.get('seq')}；"
+                      f"revoked_at={r.get('revoked_at')}；"
+                      f"by={r.get('revoked_by') or '—'}；"
+                      f"reason={r.get('revoked_reason') or '—'}；记录 {r['attest_json']}")
+            return
         if sub == "verify":
             try:
                 r = hive_discovery.attest_verify(
@@ -12832,7 +12855,7 @@ def cmd_discovery(args) -> None:
             print(hive_discovery.format_attest(r))
             return
         raise HiveError(
-            f"未知 discovery attest 子动作：{sub!r}（支持 add / sign / verify / show）")
+            f"未知 discovery attest 子动作：{sub!r}（支持 add / sign / verify / revoke / show）")
     raise HiveError(f"未知 discovery 动作：{action}")
 
 
@@ -15010,18 +15033,18 @@ def build_parser() -> argparse.ArgumentParser:
                         "sign <组> --by --role 签字 / renew <组> --by --role 续签 / "
                         "diff <组> 字段级变更对比 / expire <组> --reason 过期 / "
                         "history <组> 签字事件史 / verify <组> 一键验链 / "
-                        "attest add|sign|verify|show <组> 外部签署凭证")
+                        "attest add|sign|verify|revoke|show <组> 外部签署凭证")
     s.add_argument("group", nargs="?", help="show/new/sign/expire/renew/diff/history/verify/attest 用：Discovery 组名（同 series slug）")
     s.add_argument("target", nargs="?", help="attest add/sign/verify/show 用：attest 子动作后的 Discovery 组名")
     s.add_argument("--json", action="store_true", help="list/show/diff/attest verify 用：输出 JSON")
     s.add_argument("--scenario", help="new 用：业务场景名（替换模板标题占位）")
-    s.add_argument("--by", help="sign/renew/expire 用：签字人姓名或操作人")
+    s.add_argument("--by", help="sign/renew/expire/attest revoke 用：签字人姓名或操作人")
     s.add_argument("--role", help="sign/renew/attest sign 用：签字人角色")
     s.add_argument("--note", help="sign/renew/attest sign 用：可选说明")
     s.add_argument("--cosigner", action="append", default=None,
                    metavar="姓名:角色",
                    help="sign/renew 用：会签人（可多次，如 --cosigner 李四:交付负责人）")
-    s.add_argument("--reason", help="expire 用：过期原因")
+    s.add_argument("--reason", help="expire / attest revoke 用：过期或吊销原因")
     s.add_argument("--provider", help="attest add 用：凭证提供方标签（如 local-hmac）")
     s.add_argument("--signer", help="attest add/sign 用：外部签署人姓名")
     s.add_argument("--file", help="attest add 用：凭证文件（相对协调仓路径）")
