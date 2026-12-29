@@ -1,0 +1,32 @@
+{
+  "task": "T-1481",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "284801e1ae76df776d0489a0e61f20191f6ab657",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T23:46:29+08:00",
+  "finished_at": "2026-12-29T23:46:29+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_fde_memory.py ... tests/test_T1472_fde_memory_docs_v04.py（13 个测试文件，命令原文见卡面）",
+      "code": 0,
+      "tail": [
+        "120 passed in 25.05s"
+      ]
+    }
+  ],
+  "summary": "# T-1481 工作说明\n\n- 做了什么：lightmem 业务记忆 v0.4 收尾核验（不改代码，paths 为空）。\n- 全量回归：13 个测试文件 `120 passed in 25.05s`（exit 0）。\n- 临时目录端到端走查与反证（不落仓）：\n  - 样例 check：`internal-light.memory.json` `--strict --json` ok=true；v03/v04 复制为规范文件名 `internal-light.memory.json` 后 `check --strict` 均 ok=true（按既有口径）。\n  - history：连续 `history save` 两次 → `history list --json` 2 条按时间升序（字段 snap/at/bytes/sha256/path）；`restore` 默认 dry-run 不创建目标（action=dry_run）；`--apply` 写入还原旧版；目标被改后 `--apply` 无 `--force` exit 2 拒绝，`--force` 覆盖成功。\n  - publish：首次 written、二次 unchanged、改内容无 `--force` exit 1 拒绝、`--force` 成功覆盖、`--dry-run` 字节不变；发布目录仅目标文件（原子替换无残留）。\n  - merge：`--strategy keep-existing` 保留手工 MOU 含义并保留手工术语；`prefer-draft` 覆盖 MOU 为草稿值且保留手工术语；`report-only --force` 不写文件（字节不变），报告 added/overwritten=0/conflicts 正确；`prefer-draft --dry-run` 字节不变。\n  - rules/redact：`rules list --json` 6 条（phone_cn,email,id_card_cn,bank_card,private_ip,url_token）；`redact --builtin phone_cn,email` 命中 2（email 1、phone_cn 1），输出副本手机号/邮箱已移除且原文未改；基础样例 0 误报；未知内置规则 exit 2。\n  - 反证：坏快照拒绝入 history/publish（退出非零）；restore 缺 snap 非零；publish 不改源文件。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": ""
+}

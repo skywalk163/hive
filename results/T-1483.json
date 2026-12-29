@@ -1,0 +1,54 @@
+{
+  "task": "T-1483",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "e6ef8c57dd86a92b31b61f2c8d1b50481d49e2dc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T23:46:29+08:00",
+  "finished_at": "2026-12-29T23:46:29+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1376_fde_templates.py tests/test_T1385_fde_examples.py tests/test_T1395_template_v2.py",
+      "code": 0,
+      "tail": [
+        "22 passed in 1.62s"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "卡片扫描 938 张（FDE 卡 98 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1483 工作说明\n\n- 做了什么（均在 paths 内）：\n  - 新增 `docs/FDE-v04落地验收.md`：34/34 结论、主线 A–E 对照、四仓实测汇总（测试数+走查反证摘要）、T-1450~T-1483 逐卡对照（每卡 `### T-xxxx` 小节作为 demo_ref 锚点）、实测输出摘录、未做项与下一步。\n  - 更新 `docs/FDE落地.md`：任务组/真源补 fde-v04 与 `fde_weekly.py`/`hive_fde_brief.py`；文档分工表补 v0.4 验收与演示索引链接；新增 §11「V0.4 治理数据与四仓收口」（四仓口径与边界：不接真实第三方 CA/电子签名、不发真实外网通知、不计费；`fde_check --require-demo --strict` 全仓口径）；≤150 行（145 行）。\n  - 更新 `docs/操作手册.md`：§17 标题扩至 T-1483，追加 §17.3「FDE v0.4 命令速查」（attest sign/verify、history/verify、contract renew/end/expiring、tenant assign/remove、status --tenant、fde brief --all、fde_digest --record/--trend、fde_weekly.py、fde_check --require-demo --strict）。\n  - 更新 `docs/使用指南.md`：§11.5 标题与 v0.4 段落（四仓能力、边界、FDE演示索引/FDE-v03/v04验收链接）。\n  - 更新 `docs/任务卡模板.md`：模板 F 追加「FDE v0.4 补充（T-1450～T-1483：治理数据与校验开关）」。\n  - 更新 `docs/FDE-v03落地验收.md`：追加 §7 试点治理数据补齐与复验（T-1477/T-1478、55→0 warn、229 passed）。\n- 结果：模板守卫 3 文件 22 passed（另跑 test_docs/test_docs_handbook/test_T0608_docs 共 55 passed）；`fde_check --strict` 0 error 0 warn strict exit 0。",
+  "error": "",
+  "declared_paths": [
+    "docs/FDE落地.md",
+    "docs/操作手册.md",
+    "docs/使用指南.md",
+    "docs/任务卡模板.md",
+    "docs/FDE-v04落地验收.md",
+    "docs/FDE-v03落地验收.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "\"docs/FDE-v03\\350\\220\\275\\345\\234\\260\\351\\252\\214\\346\\224\\266.md\"",
+    "\"docs/FDE-v04\\350\\220\\275\\345\\234\\260\\351\\252\\214\\346\\224\\266.md\"",
+    "\"docs/FDE\\350\\220\\275\\345\\234\\260.md\"",
+    "\"docs/\\344\\273\\273\\345\\212\\241\\345\\215\\241\\346\\250\\241\\346\\235\\277.md\"",
+    "\"docs/\\344\\275\\277\\347\\224\\250\\346\\214\\207\\345\\215\\227.md\"",
+    "\"docs/\\346\\223\\215\\344\\275\\234\\346\\211\\213\\345\\206\\214.md\""
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": ""
+}

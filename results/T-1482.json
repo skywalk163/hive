@@ -1,0 +1,39 @@
+{
+  "task": "T-1482",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "ce7ea052bc087ee65dafa728270b85ba80c9af41",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T23:46:29+08:00",
+  "finished_at": "2026-12-29T23:46:29+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1410_fde_demo_doc.py ... tests/test_T1476_demo_docs_v04.py（10 个测试文件，命令原文见卡面）",
+      "code": 0,
+      "tail": [
+        "91 passed in 45.26s"
+      ]
+    },
+    {
+      "cmd": "python scripts/demo_smoke.py examples/fde_demo --json",
+      "code": 0,
+      "tail": [
+        "{\"ok\": true, \"exit_code\": 0, \"reason\": \"ok\"}"
+      ]
+    }
+  ],
+  "summary": "# T-1482 工作说明\n\n- 做了什么：lightharness Demo v0.4 收尾核验（不改代码，paths 为空）。\n- 全量回归：10 个测试文件 `91 passed in 45.26s`（exit 0）；`demo_smoke.py examples/fde_demo --json` ok=true exit 0。\n- 端到端走查与反证（不落仓）：\n  - `demo_hub.py --root examples --json` schema=demo.hub/v1，fde-business-view-demo ok=true；HTML 1361 bytes 含 demo 名、无外链、无注入脚本。\n  - `demo_serve.py --root examples --index --check --json` ok=true（/healthz 200、/ 200）；`/../README.md` 与 `/%2e%2e/README.md` 均 404（越界 404）。\n  - `demo_smoke.py --all --root examples --jobs 2 --junit-xml ... --json` ok=true total=1 passed=1 failed=0；JUnit `<testsuite tests=\"1\" failures=\"0\">`；`--jobs 0` exit 2（bad_args: --jobs 必须 >= 1）。\n  - 反证：缺 description 清单被 hub 标 ok=false 并给出 errors；失败 demo 的 JUnit 含 `<failure>` 且整体 exit 1。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": ""
+}

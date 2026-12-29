@@ -1,0 +1,61 @@
+{
+  "task": "T-1478",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "main",
+  "base": "main",
+  "head": "487829c095e8428d2badde574c0a93075ca6fc5a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T23:46:29+08:00",
+  "finished_at": "2026-12-29T23:46:29+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1478_pilot_governance.py",
+      "code": 0,
+      "tail": [
+        ".... [100%]",
+        "4 passed in 0.18s"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "卡片扫描 938 张（FDE 卡 98 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    },
+    {
+      "cmd": "python hive.py --dir . discovery attest verify fde-v03 --key-file proofs/pilot-demo.key --json",
+      "code": 0,
+      "tail": [
+        "{\"ok\": true, \"series\": \"fde-v03\", \"attest_count\": 1, \"proof_ok\": true, \"doc_sha_ok\": true, \"mac_checked\": true, \"mac_ok\": true}"
+      ]
+    }
+  ],
+  "summary": "# T-1478 工作说明\n\n- 做了什么（均通过 hive CLI，产物已入仓）：\n  - 合同台账：`hive contract new fde-v03 --customer \"Hive 内部试点\" --contract-no HIVE-FDE-V03-PILOT-2026 --start 2026-12-01 --end 2027-12-31 --status active --scope ... --deliverables ...` → `contracts/fde-v03.json`（`fde.contract/v1`）。\n  - 租户归属：`hive tenant new default --name \"默认租户（Hive 内部试点）\" --series fde-v02 fde-v03` → `tenants/default.json`（`fde.tenant/v1`）。\n  - 演示 key：`proofs/pilot-demo.key`（文件内明确 `DEMO ONLY - NON-SENSITIVE ... NOT A SECRET`，非真实 token/凭证）。\n  - 外部凭证：`hive discovery attest sign fde-v03 --signer skywalk --role 项目负责人 --key-file proofs/pilot-demo.key --note \"R234 试点治理数据补齐（本地 HMAC 演示凭证）\"` → 追加 `discovery/fde-v03.attest.json`（`fde.attest/v1`）并写 `proofs/fde-v03.hmac.json`（`fde.attest.hmac/v1`，HMAC-SHA256）。\n- 新增 `tests/test_T1478_pilot_governance.py`（4 用例）：台账/租户 schema 与字段、tenancy 无冲突、attest/proof/doc_sha256 一致性 + HMAC 重算核对、演示 key 非敏感标注且无 token 样式。\n- 结果：pytest 4 passed；`fde_check --strict` 0 error 0 warn exit 0；`discovery attest verify fde-v03 --key-file proofs/pilot-demo.key --json` → `ok:true, proof_ok:true, doc_sha_ok:true, mac_checked:true, mac_ok:true`；`hive fde brief fde-v03` 显示合同/租户/凭证三节文字。",
+  "error": "",
+  "declared_paths": [
+    "contracts/",
+    "tenants/",
+    "proofs/",
+    "discovery/fde-v03.attest.json",
+    "tests/test_T1478_pilot_governance.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "contracts/fde-v03.json",
+    "tenants/default.json",
+    "discovery/fde-v03.attest.json",
+    "proofs/fde-v03.hmac.json",
+    "proofs/pilot-demo.key",
+    "tests/test_T1478_pilot_governance.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": ""
+}
