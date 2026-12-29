@@ -1,0 +1,40 @@
+{
+  "task": "T-1471",
+  "agent": "trae-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1471",
+  "base": "main",
+  "head": "a78f01ab4f7621caf535ac1a811b378774bb5359",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:27:59+08:00",
+  "finished_at": "2026-12-29T17:31:43+08:00",
+  "duration_s": 224.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1471_fde_memory_rules_lib.py tests/test_fde_memory_privacy.py tests/test_T1438_fde_memory_rules.py",
+      "code": 0,
+      "tail": [
+        "..........................................                               [100%]",
+        "42 passed in 4.54s"
+      ]
+    }
+  ],
+  "summary": "# T-1471 交付摘要\n\n- `scripts/fde_memory.py` 增加内置规则库 `builtin_redact_patterns()`，返回 6 条（每条含 `name/description/regex`，regex 可编译）：`phone_cn`、`email`、`id_card_cn`、`bank_card`、`private_ip`、`url_token`。\n- 新增 `rules list [--json]`：`--json` 输出 `{\"schema\":\"fde.memory.rules/v1\",\"rules\":[...]}`，文本模式逐条打印名称/说明/regex。\n- `redact <file> --builtin phone_cn,email [--out 副本] [--json]`：\n  - 仅显式启用指定内置规则（支持逗号分隔/多次传入），可与 `--rules` 自定义规则叠加；\n  - 未知规则名/空名抛 `FdeMemoryError` 报错非零且不写副本；\n  - `--json` 输出 `fde.memory.redact-summary/v1`（含按规则名计数的 `rules_hit`，不回显原文/敏感值）；\n  - 不传 `--builtin` 时与 v0.3 默认行为完全一致（默认不脱敏手机号等，需显式启用）。\n- `check <file> --builtin ...` 同步支持叠加：非 strict 命中记 WARN、strict 记 ERROR；`--summary` 时摘要计入 `rules_hit` 且报告样本被隐去不回显原文。\n- 新增 `tests/test_T1471_fde_memory_rules_lib.py`（9 例）。\n\n## 验证\n\n`python -m pytest -q tests/test_T1471_fde_memory_rules_lib.py tests/test_fde_memory_privacy.py tests/test_T1438_fde_memory_rules.py` → 42 passed\n\n## `rules list --json` 输出样例（节选）\n\n```json\n{\n  \"schema\": \"fde.memory.rules/v1\",\n  \"rules\": [\n    {\"name\": \"phone_cn\", \"description\": \"中国大陆手机号（11 位）\", \"regex\": \"(?<!\\\\d)1[3-9]\\\\d{9}(?!\\\\d)\"},\n    {\"name\": \"email\", \"description\": \"电子邮箱地址\", \"regex\": \"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\\\.[A-Za-z]{2,}\"},\n    {\"name\": \"id_card_cn\", \"description\": \"中国大陆 18 位身份证号\", \"regex\": \"...\"},\n    {\"name\": \"bank_card\", \"description\": \"16–19 位银行卡号（允许按 4 位分组空格/连字符）\", \"regex\": \"...\"},\n    {\"name\": \"private_ip\", \"description\": \"内网 IP（10./172.16-31./192.168.）\", \"regex\": \"...\"},\n    {\"name\": \"url_token\", \"description\": \"URL 查询串中 token= / key= / access_token= 后的值\", \"regex\": \"...\"}\n  ]\n}\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1471_fde_memory_rules_lib.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1471_fde_memory_rules_lib.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8d4a485320724d9fac26d3428485b768",
+  "fence": 1
+}
