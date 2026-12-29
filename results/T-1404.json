@@ -1,0 +1,39 @@
+{
+  "task": "T-1404",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1404",
+  "base": "main",
+  "head": "8c9ebcdc49592bd0d470ef162d925bba637b6fe7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T07:20:47+08:00",
+  "finished_at": "2026-12-29T07:29:19+08:00",
+  "duration_s": 512.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1404_deploy_files.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 0.83s"
+      ]
+    }
+  ],
+  "summary": "# T-1404 完成摘要：部署对齐 —— deploy/incremental.sh 补齐看板运行时依赖 + 静态防漏测试\n\n## 做了什么\n\n- 审了 `scripts/dashboard_api.py` 的本地模块依赖闭包（AST 解析，顶层 + 函数内懒加载）：\n  - 顶层：`public_projection`\n  - 懒加载：`business_view`（`/api/business`，默认读 `config/business-status-map.json`）、`proposals_api`（`--proposals-file` 启动时在 create_server 里 import）、`agent_inbox` / `agent_token` / `agent_quota`（已有 FILES）\n  - 传递依赖：`business_view → public_projection`；`proposals_api → proposal_intake`（顶层，运行期读 `contracts/proposal.schema.json`）与 `validate_contract`（NIP-98 验签懒加载）；`proposal_intake → validate_contract`。\n- 更新 `deploy/incremental.sh`：\n  - `FILES` 新增：`scripts/public_projection.py`、`scripts/business_view.py`、`scripts/proposals_api.py`、`scripts/proposal_intake.py`、`scripts/validate_contract.py`、`config/business-status-map.json`、`contracts/proposal.schema.json`；既有 FILES 项全部保留；注释写明每个依赖的导入方式与必需理由（未列可选项）。\n  - `targets_for()` 为每个新增项加分支：`scripts/<x>.py → $API_DIR/scripts/<x>.py`；`config/business-status-map.json → $API_DIR/config/business-status-map.json`；`contracts/proposal.schema.json → $API_DIR/contracts/proposal.schema.json`。\n  - 新目录自动建目录：`install_files()`、`snapshot()` 原有 `mkdir -p` 已能处理 `config/`、`contracts/`（确认无需改）；`do_rollback()` 补 `mkdir -p \"$(dirname \"$dst\")\"` 后还原，防回滚时新目录不存在。\n  - 默认 dry-run 与既有行为不变（`DRY_RUN=1` 默认、`--dry-run/--apply` 语义未动）。\n- 新增 `tests/test_T1404_deploy_files.py`（纯静态解析，不执行 bash、不连 ECS）：9 条用例覆盖模块闭包在 FILES 且 targets_for 落点正确、映射表与 contracts schema 落点、可选项白名单只允许懒加载且须带理由、既有 FILES 不丢、每个 FILES 项都有落点、新目录 `mkdir -p`、dry-run 默认不变。\n\n## 改后的 FILES 片段\n\n```bash\nFILES=(scripts/dashboard_api.py scripts/agent_inbox.py scripts/agent_token.py scripts/agent_quota.py\n       scripts/public_projection.py scripts/business_view.py scripts/proposals_api.py\n       scripts/proposal_intake.py scripts/validate_contract.py config/business-status-map.json\n       contracts/proposal.schema.json\n       web/dashboard.html web/try.html web/proof.html web/report.html web/value.html web/agents.html\n       web/build-info.json deploy/proposals.seed.json)\n# T-1404：dashboard_api.py 的本地模块依赖一起发，否则增量部署后 ImportError 或缺配置：\n#   public_projection（顶层 import）、business_view（/api/business lazy import，默认读\n#   config/business-status-map.json）、proposals_api（--proposals-file 启动时 import）→\n#   proposal_intake（顶层 import，运行期读 contracts/proposal.schema.json）→\n#   validate_contract（NIP-98 验签 lazy import）。全部为运行时必需，未列可选项。\n```\n\n## targets_for 新增行\n\n```bash\n    # T-1404：dashboard_api 的本地模块依赖与业务视图配置，落点与容器内目录结构一致。\n    scripts/public_projection.py) printf '%s\\n' \"$API_DIR/scripts/public_projection.py\" ;;\n    scripts/business_view.py)     printf '%s\\n' \"$API_DIR/scripts/business_view.py\" ;;\n    scripts/proposals_api.py)     printf '%s\\n' \"$API_DIR/scripts/proposals_api.py\" ;;\n    scripts/proposal_intake.py)   printf '%s\\n' \"$API_DIR/scripts/proposal_intake.py\" ;;\n    scripts/validate_contract.py) printf '%s\\n' \"$API_DIR/scripts/validate_contract.py\" ;;\n    config/business-status-map.json) printf '%s\\n' \"$API_DIR/config/business-status-map.json\" ;;\n    contracts/proposal.schema.json) printf '%s\\n' \"$API_DIR/contracts/proposal.schema.json\" ;;\n```\n\n## 验证\n\n- `python -m pytest -q tests/test_T1404_deploy_files.py` → `9 passed`。\n- 关联回归：`python -m pytest -q tests/test_T1404_deploy_files.py tests/test_agents_html.py tests/test_post_release_verify.py tests/test_readme_claims.py` → `41 passed`。\n- `bash -n deploy/incremental.sh` → 语法通过（只检查不执行）。",
+  "error": "",
+  "declared_paths": [
+    "deploy/incremental.sh",
+    "tests/test_T1404_deploy_files.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "deploy/incremental.sh",
+    "tests/test_T1404_deploy_files.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3f582b56ef2f4da1903ddf2fa1d4f201"
+}
