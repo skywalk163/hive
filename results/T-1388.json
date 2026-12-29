@@ -1,0 +1,42 @@
+{
+  "task": "T-1388",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1388",
+  "base": "main",
+  "head": "97045e1cb51beaebd06bf94ded2c6c6d4bac8478",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T08:24:13+08:00",
+  "finished_at": "2026-12-29T08:26:01+08:00",
+  "duration_s": 108.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1388_fde_check_sign.py tests/test_T1379_fde_check.py",
+      "code": 0,
+      "tail": [
+        ".....................                                                    [100%]",
+        "21 passed in 4.19s"
+      ]
+    }
+  ],
+  "summary": "# T-1388 完成摘要\n\n- 修改 `scripts/fde_check.py`：接入签字记录校验（`sign_chain_broken`、`signed_doc_tampered`、`missing_sign_record`、`sign_not_active`、过期态 `status_mismatch`）；仅对存在 sign.json 的组或 signed 卡引用组做强制检查，非 signed 卡 / 无 FDE 卡的组不报。\n- 更新 `tests/test_T1379_fde_check.py`：绿色夹具补齐合法 fde.sign/v1 签字记录，保留原有全部断言。\n- 新增 `tests/test_T1388_fde_check_sign.py`：覆盖缺记录、篡改文档、改 hash/prev_hash、expire 后文档仍签字、过期一致不报错、非 signed 不强制、真实仓通过。\n- 验证：`python -m pytest -q tests/test_T1388_fde_check_sign.py tests/test_T1379_fde_check.py` → 21 passed；`python scripts/fde_check.py --dir .` → 0 error / 0 warn，exit 0。\n- 风险：无；只读巡检，不改卡/文档，不引第三方依赖。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_check.py",
+    "hive_fde.py",
+    "tests/test_T1388_fde_check_sign.py",
+    "tests/test_T1379_fde_check.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_check.py",
+    "tests/test_T1379_fde_check.py",
+    "tests/test_T1388_fde_check_sign.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e84963f430ba450e88ac328abbb31dd3"
+}
