@@ -1,0 +1,42 @@
+{
+  "task": "T-1450",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1450",
+  "base": "main",
+  "head": "e43c6d342979eddc330e1d0b77134f448ef11fab",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:18:15+08:00",
+  "finished_at": "2026-12-29T17:42:35+08:00",
+  "duration_s": 1460.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1450_discovery_attest_hmac.py tests/test_T1417_discovery_attest.py",
+      "code": 0,
+      "tail": [
+        "..................                                                       [100%]",
+        "18 passed in 182.16s (0:03:02)"
+      ]
+    }
+  ],
+  "summary": "# T-1450 工作说明\n\n- 做了什么：为 `hive discovery attest` 增加 `sign` / `verify` 子命令，落地本地 HMAC 外部签署凭证（`fde.attest.hmac/v1`，HMAC-SHA256，离线可验证）。\n- 改了哪些文件（均在 paths 内）：`hive_discovery.py`（新增 `hmac_canonical` / `hmac_signature` / `_safe_key_file` / `attest_sign` / `attest_verify` / `format_attest_verify`）、`hive.py`（`discovery attest sign|verify` 接线 + `--key-file` 参数；sign 后提交 proof 与 attest 记录）、`tests/test_T1450_discovery_attest_hmac.py`（8 个用例）。\n- 实现口径：sign 校验 key 文件必须为协调仓内相对路径、存在且非空；proof 写 `proofs/<组>.hmac.json`（schema/series/signer/role/at/doc_sha256/algorithm/mac），复用 `attest_add --provider local-hmac` 追加 `discovery/<组>.attest.json` 并提交；登记失败回滚 proof 不留孤儿文件。\n- verify：校验 attest 存在/条数、proof 存在且 proof_sha256 一致、attest.doc_sha256 与最新有效签字事件一致；给 `--key-file` 时按同法重算 mac。输出 `{\"ok\",\"series\",\"attest_count\",\"proof_ok\",\"doc_sha_ok\",\"mac_checked\",\"mac_ok\"}`，ok=false exit 1；不打印 key 内容。\n- 验证：`python -m pytest -q tests/test_T1450_discovery_attest_hmac.py tests/test_T1417_discovery_attest.py` → 18 passed（200.65s）。\n- 摘要证据：sign 输出 `已签发外部签署凭证（local-hmac）：组 demo-group；seq=1；provider=local-hmac；signer=李四；algorithm=HMAC-SHA256；proof=proofs/demo-group.hmac.json；记录 discovery/demo-group.attest.json`；`verify --key-file --json` 输出 `{\"ok\": true, \"series\": \"demo-group\", \"attest_count\": 1, \"proof_ok\": true, \"doc_sha_ok\": true, \"mac_checked\": true, \"mac_ok\": true}`；改 proof→proof_ok=false/exit 1；换 key→mac_ok=false；不带 key→mac_checked=false 且 ok=true。\n- 边界：未接 CA、无网络请求；未改 v0.3 `attest add/show` 与 `fde_check` 既有校验语义。\n- 遗留风险：verify 的 mac 重算基于 proof 内字段（proof 文件本身由 proof_sha256 绑定到 attest 记录）；若需跨仓共享 key 由使用方自行管理 key 文件权限。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_discovery.py",
+    "scripts/fde_check.py",
+    "tests/test_T1450_discovery_attest_hmac.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_discovery.py",
+    "tests/test_T1450_discovery_attest_hmac.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1964b241068b428bb9c48fc0602e088a"
+}
