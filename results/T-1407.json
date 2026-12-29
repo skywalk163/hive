@@ -1,0 +1,41 @@
+{
+  "task": "T-1407",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1407",
+  "base": "main",
+  "head": "3c817d657a8709c7e634f2803af19606f86fec48",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T07:34:47+08:00",
+  "finished_at": "2026-12-29T07:36:39+08:00",
+  "duration_s": 112.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_fde_memory.py",
+      "code": 0,
+      "tail": [
+        "............                                                             [100%]",
+        "12 passed in 0.65s"
+      ]
+    }
+  ],
+  "summary": "# T-1407 完成摘要：scripts/fde_memory.py FDE 业务记忆快照 fde.memory/v1 CLI + 文档\n\n## 做了什么\n\n- 新增 `scripts/fde_memory.py`（纯标准库，无网络、不依赖运行中的 LightMem 服务）：\n  - 读写层：`load_snapshot(path)` / `save_snapshot(path, data)`（原子写、自动 `mkdir -p`）/ `empty_snapshot(series, now)` / `snapshot_path_for(out_dir, series)`；schema 固定 `fde.memory/v1`，组名 slug `^[a-z0-9][a-z0-9-]{0,31}$`。\n  - CLI：\n    - `init --series <组> --out <discovery目录>`（默认 `./discovery`）：创建 `<out>/<组>.memory.json` 空快照；已存在报错非零，`--force` 才覆盖；\n    - `add-term` / `add-stakeholder` / `add-redline` / `add-quirk` / `add-history [--date YYYY-MM-DD]`：追加并刷新 `updated_at`（同一秒内连续追加保证单调递增）；重复项（同 term 忽略大小写 / 同 name / 同 text / 同 date+summary）报错非零、不落盘；空值与非法日期报错；\n    - `export <file> [--md|--json]`：可读文本 / Markdown / JSON（`--md` 与 `--json` 互斥）；\n    - `check <file> [--strict] [--json]`：校验 schema、`series` 与文件名 `<组>.memory.json` 一致、字段类型、空项、日期；空数组 / 重复 / 隐私线索（内部路径、内网 IP、凭据字样）为 WARN；`--strict` 时 WARN 也计入失败（exit 1），正常通过 exit 0，参数/读写错误 exit 2。\n- 新增 `docs/fde-memory.md`：字段说明、文件位置契约（协调仓 `discovery/<组>.memory.json`）、CLI 用法与重复口径、与 hiveteam 业务视图（T-1403 读取侧）的关系、边界（不含凭据/内部路径、不做 LightMem 服务写入、不触碰真实 `discovery/fde-v02.*`）。\n- 新增 `tests/test_fde_memory.py`：12 条用例（init / add / export / check 全流程、重复/非法/坏 JSON 报错、`--strict` 空数组与隐私 WARN 行为、series 与文件名不一致报错、`--json` 结构）。\n\n## 验证\n\n- `python -m pytest -q tests/test_fde_memory.py` → `12 passed`。\n- 临时目录实测 `init → add-* → export --md → check --strict` 全部成功（`check_rc=0`，未触碰真实 discovery 文件）：\n\n```text\n$ python scripts/fde_memory.py init --series fde-v02 --out <tmp>/discovery\n已创建：<tmp>/discovery/fde-v02.memory.json\n$ python scripts/fde_memory.py add-term <tmp>/discovery/fde-v02.memory.json --term \"MOU\" --meaning \"备忘录，客户内部立项依据\"\n已追加术语：MOU\n$ python scripts/fde_memory.py export <tmp>/discovery/fde-v02.memory.json --md\n# 业务记忆：fde-v02\n\n- schema: `fde.memory/v1`\n- 更新时间：2026-12-29T07:36:16+08:00\n\n## 业务术语\n\n| 术语 | 业务含义 |\n|---|---|\n| MOU | 备忘录，客户内部立项依据 |\n\n## 干系人\n\n| 姓名 | 角色 |\n|---|---|\n| 周明 | 内部研发负责人 |\n\n## 合规红线\n\n- 客户敏感信息不得进入演示环境\n\n## 数据 quirks\n\n- 金额按分存储\n\n## 阶段历史\n\n- 2026-12-28：Discovery 访谈完成并签字\n\n$ python scripts/fde_memory.py check <tmp>/discovery/fde-v02.memory.json --strict\n[OK] ...（strict=on）\n  校验通过（无结构错误 / 空项 / 隐私线索）\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "docs/fde-memory.md",
+    "tests/test_fde_memory.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/fde-memory.md",
+    "scripts/fde_memory.py",
+    "tests/test_fde_memory.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "75707b429a0243f085a2fdcbef55acdc"
+}
