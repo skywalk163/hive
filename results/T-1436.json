@@ -1,0 +1,39 @@
+{
+  "task": "T-1436",
+  "agent": "trae-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1436",
+  "base": "main",
+  "head": "b537d0cd21fc69981c501a86a5e16b2ef76bd5d5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:41:57+08:00",
+  "finished_at": "2026-12-29T12:45:58+08:00",
+  "duration_s": 241.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1436_fde_memory_merge.py tests/test_fde_memory_from_discovery.py",
+      "code": 0,
+      "tail": [
+        "....................                                                     [100%]",
+        "20 passed in 1.99s"
+      ]
+    }
+  ],
+  "summary": "# T-1436 交付摘要\n\n- 在 `scripts/fde_memory.py` 为 `from-discovery` 增加 `--merge [--into FILE] [--hive-dir DIR] [--dry-run] [--json]`，并新增纯函数 `merge_snapshot(existing, draft, now)`。\n- 合并规则：已有条目原样保留且不覆盖、不重排；仅追加 Discovery 草稿中按自然键不重复的新条目（glossary 按 term 忽略大小写、stakeholders 按 name+role、红线/quirks 按文本、history 按 date+summary）；`updated_at` 刷新为当前时间。\n- 支持按组名 + `--hive-dir` 解析 `discovery/<组>.md`；目标不存在等价于新建草稿；`--dry-run` 不写盘；`--json` 输出 `{path, added, skipped, dry_run}`；坏 Discovery 文档（无字段）非零退出；不带 `--merge` 的既有行为不变。\n- 新增 `tests/test_T1436_fde_memory_merge.py`（7 例）。\n\n## 验证\n\n`python -m pytest -q tests/test_T1436_fde_memory_merge.py tests/test_fde_memory_from_discovery.py tests/test_T1435_fde_memory_diff.py`\n→ 27 passed in 2.68s\n\n## merge 前后条目计数对比\n\n- 既有快照：glossary 2 / stakeholders 2 / compliance_redlines 2 / data_quirks 1 / history 1\n- 合并后：glossary 4 / stakeholders 3 / compliance_redlines 3 / data_quirks 2 / history 2\n- `added={glossary:2, stakeholders:1, compliance_redlines:1, data_quirks:1, history:1}`，`skipped=4`；手工维护的 MOU 含义与手工条目原样保留。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1436_fde_memory_merge.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1436_fde_memory_merge.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "03343af108444dff83942c304ec141fd"
+}
