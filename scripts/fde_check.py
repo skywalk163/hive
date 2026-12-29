@@ -352,6 +352,7 @@ def attest_issues(hive_dir: Path) -> tuple[list[dict], set[str]]:
 
 
 def check_hive(hive_dir: Path, stale_days: int = 30,
+               max_sign_age_days: int = 0,
                require_cosign: bool = False,
                require_attest: bool = False,
                require_contract: bool = False,
@@ -504,6 +505,56 @@ def check_hive(hive_dir: Path, stale_days: int = 30,
                         "WARN", "discovery_signed_stale",
                         f"Discovery 文档 discovery/{group}.md 签字已 "
                         f"{int(age_days)} 天（> {int(stale_days)} 天），建议复核续签"))
+
+    # ---- T-1491：签字新鲜度门禁 --max-sign-age-days（默认关闭） ----
+    if max_sign_age_days and int(max_sign_age_days) > 0:
+        now_age = datetime.now(timezone.utc)
+        disc_dir_age = hive_dir / "discovery"
+        if disc_dir_age.is_dir():
+            for dp in sorted(disc_dir_age.glob("*.md")):
+                if dp.name.startswith("_"):
+                    continue
+                try:
+                    dtext_age = dp.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+                d_age = hive_fde.parse_discovery_doc(dtext_age)
+                if d_age.get("status") != "signed":
+                    continue
+                group = dp.name[:-3]
+                sign_path_age = disc_dir_age / f"{group}.sign.json"
+                if not sign_path_age.is_file():
+                    # 未签字/无 sign.json 不因本开关报错，仍走既有缺签字规则
+                    continue
+                try:
+                    rec_age = json.loads(sign_path_age.read_text(encoding="utf-8"))
+                    vr_age = hive_fde.verify_sign_chain(rec_age)
+                except (OSError, ValueError):
+                    continue
+                if not vr_age.get("ok"):
+                    continue
+                latest_age = vr_age.get("latest") or {}
+                if str(latest_age.get("action") or "") not in ("sign", "renew"):
+                    continue
+                sig_dt = _parse_event_time(latest_age.get("at"))
+                if sig_dt is None:
+                    continue
+                age_days = (now_age - sig_dt).total_seconds() / 86400.0
+                if age_days > float(max_sign_age_days):
+                    issues.append({
+                        "level": "WARN",
+                        "code": "stale_discovery",
+                        "task": "",
+                        "message": (
+                            f"Discovery 文档 discovery/{group}.md 签字已 "
+                            f"{age_days:.1f} 天（> {int(max_sign_age_days)} 天），"
+                            f"签字过期风险，请复核续签（--max-sign-age-days）"),
+                        "details": {
+                            "series": group,
+                            "age_days": round(age_days, 2),
+                            "max_days": int(max_sign_age_days),
+                        },
+                    })
 
     # ---- T-1388：签字记录 / 哈希链 / 文档篡改 / 过期一致性 ----
     signed_groups: dict[str, list[str]] = {}
@@ -706,6 +757,9 @@ def main(argv=None) -> int:
     ap.add_argument("--strict", action="store_true", help="WARN 也算失败")
     ap.add_argument("--stale-days", dest="stale_days", type=int, default=30,
                     help="signed Discovery 签字超过 N 天给 WARN（默认 30；0 关闭）")
+    ap.add_argument("--max-sign-age-days", dest="max_sign_age_days", type=int,
+                    default=0,
+                    help="已签字 Discovery 最新有效签字超过 N 天报 WARN stale_discovery（默认关闭）")
     ap.add_argument("--require-cosign", dest="require_cosign", action="store_true",
                     help="最新有效签字事件 cosigners 为空 → WARN missing_cosigner")
     ap.add_argument("--require-attest", dest="require_attest", action="store_true",
@@ -722,6 +776,7 @@ def main(argv=None) -> int:
         return 2
 
     result = check_hive(hive_dir, stale_days=args.stale_days,
+                        max_sign_age_days=args.max_sign_age_days,
                         require_cosign=args.require_cosign,
                         require_attest=args.require_attest,
                         require_contract=args.require_contract,
