@@ -1,0 +1,46 @@
+{
+  "task": "T-1403",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1403",
+  "base": "main",
+  "head": "d69e4ec45e0593ebf777c4085b14bcfe46496ece",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T09:07:08+08:00",
+  "finished_at": "2026-12-29T09:13:59+08:00",
+  "duration_s": 411.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1403_business_glossary.py tests/test_T1382_business_view.py tests/test_dashboard_html.py",
+      "code": 0,
+      "tail": [
+        "............................................                             [100%]",
+        "44 passed in 6.51s"
+      ]
+    }
+  ],
+  "summary": "# T-1403 完成说明\n\n- 做了什么：`business_view.py` 新增 `_load_memory()` 读取 `<hive_dir>/discovery/<series>.memory.json`（`fde.memory/v1`），校验 schema 与 series 一致，输出 `glossary` / `stakeholders` / `compliance_redlines` / `data_quirks`（全部经 `sanitize_text()` 脱敏；无文件为空数组、不报错、不加入 `missing_documents`；坏 JSON / schema 或 series 不一致则忽略并标 `memory_ignored: true`）；`external_projection` 已透传这些字段。前端 `web/dashboard.html` 增加 `#bizGlossaryWrap` 容器，脚本动态生成默认折叠的 `<details id=\"bizGlossary\">`（术语表 term/meaning 表格 + 干系人 + 合规红线 + 数据说明），四类全空时隐藏且清空 innerHTML；share 只读模式共用 renderBusiness 同样展示。新增文档 `docs/业务视图-术语表.md`。\n- 改了哪些文件：`scripts/business_view.py`、`web/dashboard.html`、`docs/业务视图-术语表.md`（新）、`tests/test_T1403_business_glossary.py`（新）。\n- 跑了什么验证：`python -m pytest -q tests/test_T1403_business_glossary.py tests/test_T1382_business_view.py tests/test_dashboard_html.py tests/test_T1383_business_ui.py tests/test_T1398_business_share_ui.py tests/test_T1399_business_overview.py tests/test_T1400_business_report.py tests/test_T1402_business_demo.py` → 82 passed。\n- 说明：为兼容 T-1383 既有「静态 HTML 只允许 bizChanges 一个 details」断言，`#bizGlossary` 的 details 由脚本动态生成（静态容器 `#bizGlossaryWrap`）。\n- 遗留风险：术语表仅读取协调仓快照，不写文件、不改 lightmem 仓库；缺失/损坏如实空数组或 `memory_ignored`。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "docs/业务视图-术语表.md",
+    "tests/test_T1403_business_glossary.py",
+    "tests/test_T1382_business_view.py",
+    "tests/test_T1383_business_ui.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/业务视图-术语表.md",
+    "scripts/business_view.py",
+    "tests/test_T1403_business_glossary.py",
+    "web/dashboard.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "153b7ba858024fd397d563acb3f33c44"
+}
