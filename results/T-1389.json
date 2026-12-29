@@ -1,0 +1,41 @@
+{
+  "task": "T-1389",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1389",
+  "base": "main",
+  "head": "0082500893b06ed06976ba43449e233df6d7c94d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T08:27:35+08:00",
+  "finished_at": "2026-12-29T08:29:39+08:00",
+  "duration_s": 124.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1389_plan_change.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 14.48s"
+      ]
+    }
+  ],
+  "summary": "# T-1389 完成摘要\n\n- 新增 `hive_plan.py`：`parse_plan`、`has_change_table`（与 fde_check 同口径）、`append_change`、单元格规范化（去换行、`|`→`／`）、严格日期校验、缺表头报错。\n- `hive.py` 注册 `hive plan show <组> [--json]` 与 `append-change <组> --change --reason --impact [--date] [--dry-run]`，写入后 `commit_and_push`。\n- 新增 `tests/test_T1389_plan_change.py`：show/JSON、追加末行且其他节不变、二次追加、缺表头、dry-run 不写、非法日期、缺计划，共 6 条。\n- 验证：`python -m pytest -q tests/test_T1389_plan_change.py` → 6 passed。\n- `--dry-run` 证据（真实 fde-v02 计划，末行）：`| 2026-12-29 | 测试预览 | r | i |`（未写盘）。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_plan.py",
+    "tests/test_T1389_plan_change.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_plan.py",
+    "tests/test_T1389_plan_change.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "84df9ce912344593ab21e689b5ba67b8"
+}
