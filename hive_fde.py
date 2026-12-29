@@ -157,7 +157,7 @@ def validate_discovery_ref(value) -> str:
             f"非法 discovery_ref {s!r}：必须是相对路径 discovery/<名>.md（可带 #锚点），"
             "不允许绝对路径或盘符")
     path_part = s.split("#", 1)[0]
-    if ".." in path_part or ".." in s:
+    if "\\" in s:
         raise FdeError(
             f"非法 discovery_ref {s!r}：必须是相对路径 discovery/<名>.md（可带 #锚点），"
             "不允许 ..")
@@ -166,6 +166,101 @@ def validate_discovery_ref(value) -> str:
             f"非法 discovery_ref {s!r}：只允许相对路径形状 discovery/<名>.md"
             "（可带 #锚点），如 discovery/internal-light.md#signed")
     return s
+
+
+_DEMO_SERIES_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+
+
+def validate_demo_ref(value) -> str:
+    """校验 --demo-ref 形状：http(s) URL 或仓库内相对路径（不查存在性）。"""
+    s = str(value or "").strip()
+    if not s:
+        raise FdeError("demo_ref 不能为空")
+    if any(ch.isspace() for ch in s):
+        raise FdeError(f"非法 demo_ref {s!r}：不能包含空白")
+    if "\\" in s:
+        raise FdeError(f"非法 demo_ref {s!r}：不允许反斜杠")
+    if ".." in s:
+        raise FdeError(f"非法 demo_ref {s!r}：不允许 ..")
+    low = s.lower()
+    if low.startswith("javascript:"):
+        raise FdeError(f"非法 demo_ref {s!r}：不允许 javascript:")
+    if re.match(r"^[A-Za-z]:", s):
+        raise FdeError(f"非法 demo_ref {s!r}：不允许盘符")
+    if re.match(r"^https?://", s, re.I):
+        if not re.match(r"^https?://[^/\s]+", s, re.I):
+            raise FdeError(f"非法 demo_ref {s!r}：URL 缺少主机")
+        return s
+    if s.startswith("/") or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", s):
+        raise FdeError(
+            f"非法 demo_ref {s!r}：只允许 http(s):// URL 或仓库内相对路径")
+    return s
+
+
+def build_card_fde_from_discovery(hive_dir, group, business_outcome=None,
+                                  discovery_ref=None, discovery_status=None,
+                                  demo_ref=None, series=None) -> dict:
+    """按已存在的 Discovery 文档推导 task new 的 FDE 字段（T-1390）。"""
+    from pathlib import Path as _Path
+    g = str(group or "").strip()
+    if not _DEMO_SERIES_SLUG_RE.match(g):
+        raise FdeError(f"非法 --from-discovery 组名 {group!r}")
+    explicit_series = str(series or "").strip()
+    if explicit_series and explicit_series != g:
+        raise FdeError(
+            f"--series={explicit_series} 与 --from-discovery={g} 冲突")
+    doc_path = _Path(hive_dir) / "discovery" / f"{g}.md"
+    if not doc_path.is_file():
+        raise FdeError(f"没有 Discovery 文档：discovery/{g}.md，无法 --from-discovery")
+    try:
+        text = doc_path.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        raise FdeError(f"Discovery 文档读不到：discovery/{g}.md（{exc}）") from exc
+    doc = parse_discovery_doc(text)
+    if not doc.get("status"):
+        raise FdeError(
+            f"Discovery 文档 discovery/{g}.md 缺少可识别的「当前状态」机读行")
+    doc_series = str(doc.get("series") or "").strip()
+    if not doc_series:
+        raise FdeError(
+            f"Discovery 文档 discovery/{g}.md 缺少「关联任务组」机读行")
+    if doc_series != g:
+        raise FdeError(
+            f"Discovery 文档 discovery/{g}.md 的关联任务组={doc_series}，"
+            f"与 --from-discovery={g} 不一致")
+    signed = doc.get("status") == "signed"
+    derived_ref = f"discovery/{g}.md#signed" if signed else f"discovery/{g}.md"
+    derived_status = "signed" if signed else "pending"
+    if str(discovery_ref or "").strip():
+        given_ref = validate_discovery_ref(discovery_ref)
+        if given_ref != derived_ref:
+            raise FdeError(
+                f"--discovery-ref={given_ref} 与 --from-discovery 推导值 "
+                f"{derived_ref} 冲突")
+    if str(discovery_status or "").strip():
+        given_status = str(discovery_status).strip().lower()
+        if given_status not in DISCOVERY_STATUSES:
+            raise FdeError(
+                f"非法 --discovery-status {discovery_status!r}：合法值只能是 "
+                + " / ".join(DISCOVERY_STATUSES))
+        if given_status != derived_status:
+            raise FdeError(
+                f"--discovery-status={given_status} 与 --from-discovery 推导值 "
+                f"{derived_status} 冲突")
+    outcome = str(business_outcome or "").strip()
+    if not outcome:
+        raise FdeError(
+            "--from-discovery 模式必须提供 --business-outcome（业务视图要求）")
+    out = {
+        "series": g,
+        "discovery_ref": derived_ref,
+        "discovery_status": derived_status,
+        "business_outcome": outcome,
+    }
+    demo = str(demo_ref or "").strip()
+    if demo:
+        out["demo_ref"] = validate_demo_ref(demo)
+    return out
 
 
 def build_new_card_fde_fields(discovery_ref=None, discovery_status=None,
@@ -204,7 +299,7 @@ def build_new_card_fde_fields(discovery_ref=None, discovery_status=None,
     if outcome:
         out["business_outcome"] = outcome
     if demo:
-        out["demo_ref"] = demo
+        out["demo_ref"] = validate_demo_ref(demo)
     return out
 
 # --------------------------------------------------------------------------- #
