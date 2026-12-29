@@ -1,0 +1,41 @@
+{
+  "task": "T-1495",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1495",
+  "base": "main",
+  "head": "7441ba2097e2ca4d624950d05d21a2ddf76ad173",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T02:47:16+08:00",
+  "finished_at": "2026-12-30T02:49:24+08:00",
+  "duration_s": 128.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1495_fde_risk.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]",
+        "4 passed in 12.90s"
+      ]
+    }
+  ],
+  "summary": "# T-1495 summary\n\n## 做了什么\n- 新增 `hive_fde_risk.py`（`fde.risk/v1`）：`build_risk_report(root, only_group, today)` 对每个正式 Discovery 组聚合风险项：`no_signature`、`stale_signature`（最新签字 >30 天）、`attest_invalid`（记录校验失败/无 proof/已吊销）、`contract_expiring`（active 且 ≤30 天或已过期）、`missing_demo_ref`（done 卡缺 demo_ref）、`blocked_cards`（blocked>0）；组级别 `ok|warn|high`（high=blocked_cards/attest_invalid）；`generated_at` ISO；`has_high_risk` 判定 exit 1；另有 `format_risk` 文本格式。\n- `hive.py`：`hive fde risk [--group G | --all] [--json] [--out FILE]`（无正式 Discovery 文档组返回空列表 exit 0；有 high 风险 exit 1）；fde parser 增 `risk` 与 `--group`。\n- 新增 `tests/test_T1495_fde_risk.py`（无组空列表；全绿组 ok；warn 组逐项 trigger；`--group` 过滤；blocked+吊销 attest 的 high 组 exit 1 且 `--out` 落盘内容一致）。\n\n## 改了哪些文件\n- `hive.py`\n- `hive_fde_risk.py`（新增）\n- `tests/test_T1495_fde_risk.py`（新增）\n\n## 验证结果\n`PATH=/Users/skywalk/py312/bin:$PATH python -m pytest -q tests/test_T1495_fde_risk.py` → **4 passed**。\n\n## 卡在哪 / 遗留风险\n无。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_fde_risk.py",
+    "tests/test_T1495_fde_risk.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_fde_risk.py",
+    "tests/test_T1495_fde_risk.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "14915b2731fd41e4b6606644d82f405d"
+}
