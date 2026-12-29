@@ -1,0 +1,43 @@
+{
+  "task": "T-1448",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1448",
+  "base": "main",
+  "head": "093d1913e394e73c5f97768fdca349f1683d5245",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T15:42:35+08:00",
+  "finished_at": "2026-12-29T15:45:30+08:00",
+  "duration_s": 175.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1410_fde_demo_doc.py tests/test_T1411_demo_smoke.py tests/test_T1440_demo_manifest_v2.py tests/test_T1441_demo_index.py tests/test_T1442_demo_serve.py tests/test_T1443_demo_smoke_all.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "",
+        "........................................................................ [ 98%]",
+        ".                                                                        [100%]",
+        "73 passed in 27.12s"
+      ]
+    },
+    {
+      "cmd": "python scripts/demo_smoke.py examples/fde_demo --json",
+      "code": 0,
+      "tail": [
+        "{\"demo\": \"fde-business-view-demo\", \"command\": [\"python\", \"run_demo.py\", \"--smoke\"], \"ok\": true, \"exit_code\": 0, \"duration_ms\": 12613, \"reason\": \"ok\", \"stdout_tail\": \"模拟大模型：本机回环，离线确定性回复，不消耗真实 token\\nDEMO_OK fde_business_view_demo\\n\", \"stderr_tail\": \"\"}"
+      ]
+    }
+  ],
+  "summary": "# T-1448 工作说明（系列 verify 卡，未改业务代码）\n\n## 1. 全量回归\n\n`python -m pytest -q`（卡面 6 个判据文件：T1410/T1411 + T1440~T1443）→ **73 passed in 26.19s**（0 failed / 0 error）。\n\n## 2. 端到端走查（真实 `examples/fde_demo`）\n\n- `scripts/demo_manifest.py examples/fde_demo --json` rc0 → `{\"ok\": true, \"schema_version\": 1, \"errors\": []}`。\n- `scripts/demo_index.py --root examples --json` rc0 → count=1，demos=[fde_demo/ok:true/errors:[]]。\n- `scripts/demo_serve.py --root examples/fde_demo --check --json` rc0 → ok:true，url=http://127.0.0.1:51295，checks: healthz 200 / demo.json 200（回环、端口 0）。\n- `scripts/demo_smoke.py --all --root examples --json` rc0 → `ok:true, total:1, passed:1, failed:0`，结果含 `DEMO_OK fde_business_view_demo`。\n- `scripts/demo_smoke.py examples/fde_demo --json` rc0 → 既有单 demo 用法仍 `ok:true`（exit_code 0 / reason ok）。\n\n## 3. 反证（临时目录）\n\n- 坏 manifest：缺 `cmd` → `demo_manifest.py` rc1，`errors:[\"manifest 缺少字段：cmd\"]`；坏 JSON → rc1，`errors:[\"manifest 不是合法 JSON：...\"]`。\n- `demo_index.py --root <tmp>` rc0 但如实列出 4 项：bad `ok:false`（缺 cmd）、broken `ok:false`（读失败/坏 JSON）、good/failing `ok:true`（仅校验 manifest）。\n- `demo_smoke.py --all --root <tmp>` 遇到失败 demo rc1，`ok:false, total:4, passed:1, failed:3`，逐项 reason：bad/broken=manifest_error、failing=exit_code、good=ok（失败计数正确）。\n- `demo_serve.create_server`：`/demo.json` 200；`/../etc/passwd`、`/%2e%2e/%2e%2e/etc/passwd`、`/..%2F..%2Fsecret`、`/missing.txt` 全部 404（越界路径拒绝）。\n\n## 4. 遗留\n\n- 无失败项；未调用真实在线 LLM、未烧 token（demo 为离线模拟大模型）。\n- 说明：领取 T-1448 时因 T-1443 result 状态为 failed（卡已由人工裁决 close 为 done）触发依赖门控，用 `take --force-deps` 强领后完成核验；T-1443 相关测试本轮 73 passed 全绿。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d133754709c7490987516ad13376ca17"
+}
