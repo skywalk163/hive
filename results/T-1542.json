@@ -1,0 +1,51 @@
+{
+  "task": "T-1542",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1542",
+  "base": "main",
+  "head": "9193e221c8aa9db4fc09d10e2f95ff196aa6f60a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T01:35:29+08:00",
+  "finished_at": "2026-12-30T02:29:31+08:00",
+  "duration_s": 3242.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_verify_align100.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/verify_align100.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1542 ALIGN100: L0 counts_toward=60/60 L1 semantic_ok=0/60 L1 check_pass=39/60 g2={'L0_min': 51, 'L1_min': 15, 'L0_pass': True, 'L1_pass': False, 'pass': False}"
+      ]
+    }
+  ],
+  "summary": "# T-1542 Summary — ALIGN100 全对齐短解单变量真训（G2 fail，L0 达标）\n\n- 在 C500 按预注册完成 ALIGN100 单次训练：数据 sha `cbfb853a…`（35,325 行全对齐短解，simple 17,662/multi 17,663，long 0，decisions 241）、base ckpt sha `c5ec3971…` step 3663 预检通过。\n- 续训 306 step（3663→3969，20,054,016 token），wall elapsed 2700.0 s；loss 2.56589→0.11985（306 步均值 0.37065，末 50 步均值 0.15132）；模型 sha256 `b76a4949b64d299d690bed8737c76ffd29cc0702b30bbe5c7314f82a428fd7da`。\n- 同驱动全量 L0+L1 评测（480/贪心/constrain_structure/max_same_token_run=0/InProcChecker+10s SIGALRM，耗时 207.7 s）：**L0 `counts_toward=60/60`（达标，truncated 0、loop_ge100 0、empty 0）**；L1 `semantic_ok=0/60`（未达）、`check_pass=39`、`truncated=0`、`check_timeout=0`。\n- **主判据 FAIL**：L0_pass=true、L1_pass=false、g2.pass=false；如实记录，不追加训练/变量、不调阈值、不重挑 seed、不解锁 T-0580。\n- L1 诊断：39 道 check_pass 全部仍为模板/常量硬编码（如 L1-08 复现评级分档模板、L1-12 复现阿宁/阿白姓名年龄模板、L1-09 复现 60 列表倒序模板），无一绑定题面操作数；21 道失败为 ParseError 5/TypeError 7/LexerError 5/NameError 4。L1 输出含 `段落` 10/60、`遍历` 18/60；L0 含 `段落` 2、`遍历` 0。\n- 结论：对齐样本占比 100% 修复了结构与截断（L0 47→60），但 loss 0.12/3.72 轮说明模型把 7,920 对齐样本压成 24 族模板记忆，「对齐占比」仍不是语义绑定的充分变量。\n- 产物：`reports/ALIGN100短解真训_2026-12.md`、`reports/t1358_align100_g2_eval_2026-12.json`、`reports/t1358_align100_train.log`、`scripts/verify_align100.py`、`tests/test_verify_align100.py`。\n- 本地验收：pytest 9 passed；`python scripts/verify_align100.py --selftest` 通过（SELFTEST OK T-1542 ALIGN100）。\n- 下一步：由 owner 另开新卡重新预注册（本卡不自动启动追加训练）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/verify_align100.py",
+    "tests/test_verify_align100.py",
+    "reports/ALIGN100短解真训_2026-12.md",
+    "reports/t1358_align100_g2_eval_2026-12.json",
+    "reports/t1358_align100_train.log"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/ALIGN100短解真训_2026-12.md",
+    "reports/t1358_align100_g2_eval_2026-12.json",
+    "reports/t1358_align100_train.log",
+    "scripts/verify_align100.py",
+    "tests/test_verify_align100.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "783f1df067ae47728c1c432b037eaaa5"
+}
