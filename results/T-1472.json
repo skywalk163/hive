@@ -1,0 +1,46 @@
+{
+  "task": "T-1472",
+  "agent": "trae-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1472",
+  "base": "main",
+  "head": "a998cd03553c79e570f5e5fcf1c36928c1dce675",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:32:47+08:00",
+  "finished_at": "2026-12-29T17:36:50+08:00",
+  "duration_s": 243.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1472_fde_memory_docs_v04.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 8.30s"
+      ]
+    }
+  ],
+  "summary": "# T-1472 交付摘要\n\n- 更新 `docs/fde-memory.md`：新增「7. v0.4 新增能力（T-1468 ~ T-1471）」小节（7.1 `history save/list/restore`、7.2 `publish --to/--dry-run/--force`、7.3 `from-discovery --merge --strategy keep-existing|prefer-draft|report-only`、7.4 `rules list` 与 `fde.memory.rules/v1`、7.5 `redact --builtin`、7.6 样例与边界：默认行为不变/离线/不外发）。\n- 更新 `examples/fde-memory/README.md`：补 v0.4 命令演示（history/publish/merge 策略/rules list/redact --builtin/check --builtin/v03→v04 diff，全假数据）。\n- 新增 `examples/fde-memory/internal-light.v04.memory.json`：合法 `fde.memory/v1`（组 internal-light），五类列表与 v03 均可形成 diff，无泄漏、无真实敏感数据。\n- 新增 `examples/fde-memory/redact-rules.builtin-sample.json`：合法 `fde.memory.redact-rules/v1` 样例，regex 均可编译。\n- 新增 `tests/test_T1472_fde_memory_docs_v04.py`（5 例纯静态：文档关键词/schema/边界、README 命令、v04 样例合法且可被 `check --strict` 校验、可与 v03 diff、内置规则样例合法、无密钥/token/内部信息字面）。\n- 未修改 `fde_memory.py` 与既有样例文件。\n\n## 验证\n\n`python -m pytest -q tests/test_T1472_fde_memory_docs_v04.py tests/test_T1439_fde_memory_docs.py` → 11 passed\n\n## 文档新增章节与样例文件\n\n- `docs/fde-memory.md` §7（7.1 ~ 7.6）\n- `examples/fde-memory/README.md`「v0.4 用法演示」\n- `examples/fde-memory/internal-light.v04.memory.json`\n- `examples/fde-memory/redact-rules.builtin-sample.json`\n- `tests/test_T1472_fde_memory_docs_v04.py`",
+  "error": "",
+  "declared_paths": [
+    "docs/fde-memory.md",
+    "examples/fde-memory/README.md",
+    "examples/fde-memory/internal-light.v04.memory.json",
+    "examples/fde-memory/redact-rules.builtin-sample.json",
+    "tests/test_T1472_fde_memory_docs_v04.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/fde-memory.md",
+    "examples/fde-memory/README.md",
+    "examples/fde-memory/internal-light.v04.memory.json",
+    "examples/fde-memory/redact-rules.builtin-sample.json",
+    "tests/test_T1472_fde_memory_docs_v04.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "447407b44f074e59990879a1fb832a3c",
+  "fence": 1
+}
