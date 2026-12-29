@@ -1,0 +1,42 @@
+{
+  "task": "T-1474",
+  "agent": "raccoon-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1474",
+  "base": "main",
+  "head": "bd0d9a2072bc2ee829a87898c22f6ce3738bdd9b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T19:18:46+08:00",
+  "finished_at": "2026-12-29T19:26:32+08:00",
+  "duration_s": 466.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1474_demo_serve_index.py tests/test_T1442_demo_serve.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-1474 工作说明\n\n- `scripts/demo_serve.py` 新增 `--index`（缺省关闭，不传时 v0.3 行为完全不变，`/` 仍按静态目录处理）。\n- 开启 `--index` 时 `GET /` 返回 `text/html; charset=utf-8` 的自动生成目录首页：列出 `--root` 下所有 `demo.json` 的 name/description/相对目录及指向 `<dir>/demo.json` 的链接，所有动态文本 HTML 转义、无外部脚本/外链；无 demo 时显示「暂无 demo」空态 200。\n- 越界/URL 编码遍历防护与 `/healthz` 不变；仅绑定回环；只读纯标准库。\n- `--check --index` 额外检查 `GET /` 返回 200 且含目录首页 HTML（checks 增加 `index` 项，`--json` 结构向后兼容）。\n- 新增 `tests/test_T1474_demo_serve_index.py`：首页列出与转义、空态、不传 `--index` 回归、`--check --index --json` ok、越界仍 404，共 5 用例。\n- 验证：`python -m pytest -q tests/test_T1474_demo_serve_index.py tests/test_T1442_demo_serve.py` → 10 passed；`--check --index --json` → `ok: true`，healthz/index 均 200 ok。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_serve.py",
+    "tests/test_T1474_demo_serve_index.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/demo_serve.py",
+    "tests/test_T1474_demo_serve_index.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e2e93d4b28504218a39f897e1eba92fc"
+}
