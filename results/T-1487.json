@@ -1,0 +1,51 @@
+{
+  "task": "T-1487",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1487",
+  "base": "main",
+  "head": "b186ecbd448c5d6a57cbaf744a6609f973be5a75",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T22:55:59+08:00",
+  "finished_at": "2026-12-29T23:01:51+08:00",
+  "duration_s": 352.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_attr_syn50_l1.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/attr_syn50_l1.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1487: 60/60 classified; class_counts={'prompt_missing_operands_check_pass': 10, 'prompt_missing_operands_truncated_check_pass': 5, 'answerable_constant_template': 30, 'answerable_truncated_syntax_or_type_error': 5, 'answerable_truncated_timeout': 5, 'answerable_parse_error': 2, 'answerable_type_error': 3, 'answerable_other_error': 0, 'empty_code': 0, 'semantic_ok': 0}; syn50_L1_check_pass=45 semantic_ok=0 truncated=15 timeout=5"
+      ]
+    }
+  ],
+  "summary": "# T-1487 完成摘要\n\n- 零训练完成 SYN50 L1 0/60 逐题归因（60/60 互斥主类无遗漏）并输出 JSON/脚本/测试；未改评测题、checker、守卫、G2 阈值，未动既有 T-1358/T-1484/T-1485/T-1486 记录。\n- 归类统计：可答常量模板 30（L1-03/04/05/07/08/09/10）；题面缺操作数可跑 10（L1-02/06）+ 缺操作数截断可跑 5（L1-12）；可答截断语法/类型错 5（L1-01）；可答截断超时 5（L1-11）；非截断 ParseError 2（L1-05）；非截断 TypeError 3（L1-07）。语义仍 0/60，5 超时/15 截断均留分母。\n- 核心发现：T-1357 短解池 3,960 条仅 12 个单步简单族，`段落` 0 条、`遍历` 0 条；长池 26,494 行有 4,137 含 `段落`、26,235 含 `遍历`；SYN50 L1 输出 `段落` 0 次、`遍历` 0 次；45 个 check_pass 仅 16 种 stdout。把短解比例翻倍只是强化单步模板，并导致 L1-01/11 退化为 480 截断（含 5 超时）。\n- 基线→SYN50 转移：34 常量模板中 20 留常量、5→截断语法/类型错、5→截断超时、3→TypeError、1→ParseError；8 个 NameError 全变常量模板；2 个截断 ParseError 变常量模板；5 个缺操作数 NameError 变 480 截断库注释体。\n- 下一单变量预注册已写：唯一变量＝短解池题型组成（12 简单族→12 简单 + 12 个 L1 同构多步族，新增 3,960 唯一；短解混入比例固定 25%=8,831 行、总行数 35,325、长池 26,494 同一集合、base/306 步/20,054,016 token/seed 20261112/配置/评测全不变）；目标 L1 semantic≥15/60 且 L0 counts_toward≥51/60；先零训练数据合成审计卡过闸再开训练卡。\n- 新增文件：scripts/attr_syn50_l1.py、tests/test_attr_syn50_l1.py、reports/t1358_syn50_l1_attribution_2026-12.json、reports/SYN50_L1归因_2026-12.md、reports/下一单变量训练预注册_2026-12.md。\n- 验证：python -m pytest -q tests/test_attr_syn50_l1.py（7 passed）；python scripts/attr_syn50_l1.py --selftest（SELFTEST OK T-1487）。\n- 遗留风险：15 题缺操作数题面不可达（L1 上限 45/60）；新多步短解为合成数据需数据卡真验证+指纹零污染审计；L0 可能因短解变长掉线，预注册按两项同时达标判失败。",
+  "error": "",
+  "declared_paths": [
+    "scripts/attr_syn50_l1.py",
+    "tests/test_attr_syn50_l1.py",
+    "reports/SYN50_L1归因_2026-12.md",
+    "reports/t1358_syn50_l1_attribution_2026-12.json",
+    "reports/下一单变量训练预注册_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/SYN50_L1归因_2026-12.md",
+    "reports/t1358_syn50_l1_attribution_2026-12.json",
+    "reports/下一单变量训练预注册_2026-12.md",
+    "scripts/attr_syn50_l1.py",
+    "tests/test_attr_syn50_l1.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "af167195a5e643fd852348f0582f2dad"
+}
