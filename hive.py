@@ -379,6 +379,14 @@ try:
     import hive_fde_brief
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_fde_brief = None  # type: ignore[assignment]
+try:
+    import hive_fde_risk
+except ImportError:  # pragma: no cover
+    hive_fde_risk = None  # type: ignore[assignment]
+try:
+    import hive_fde_checklist
+except ImportError:  # pragma: no cover
+    hive_fde_checklist = None  # type: ignore[assignment]
 
 # 轻量计划解析与变更记录（T-1389）：`hive plan show|append-change`，可选依赖。
 try:
@@ -13427,7 +13435,142 @@ def cmd_store(args) -> int:
         s.close_conn()
 
 
+def _doctor_fde_group_fallback(root: Path, group: str):
+    """T-1500：未合入 T-1495/T-1496 时的兜底（与两卡口径一致的最小实现）。"""
+    import hive_fde_brief as brief_mod
+    brief = brief_mod.build_brief(root, group)
+    codes = set()
+    doc_status = str(brief.get("status") or "")
+    ev = brief.get("latest_event") or {}
+    if doc_status != "signed" or not ev:
+        codes.add("no_signature")
+    attest = brief.get("attest") or {}
+    if attest.get("exists"):
+        bad = True
+        try:
+            ap = root / "discovery" / f"{group}.attest.json"
+            raw = json.loads(ap.read_text(encoding="utf-8"))
+            attests = raw.get("attests") if isinstance(raw, dict) else None
+            revoked = isinstance(attests, list) and any(
+                isinstance(a, dict) and a.get("revoked") is True for a in attests)
+            import hive_discovery
+            r = hive_discovery.attest_verify(root, group)
+            bad = bool(revoked or not r.get("ok"))
+        except Exception:
+            bad = True
+        if bad:
+            codes.add("attest_invalid")
+    contract = brief.get("contract")
+    if isinstance(contract, dict) and str(contract.get("status") or "") == "active":
+        try:
+            end_d = datetime.strptime(str(contract.get("end") or ""), "%Y-%m-%d").date()
+            if (end_d - datetime.now().date()).days <= 30:
+                codes.add("contract_expiring")
+        except ValueError:
+            pass
+    if ev and str(ev.get("action") or "") in ("sign", "renew"):
+        try:
+            at_s = str(ev.get("at") or "").replace("Z", "+00:00")
+            dt = datetime.fromisoformat(at_s)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            age = (datetime.now(timezone.utc) - dt.astimezone(timezone.utc)).total_seconds() / 86400.0
+            if age > 30:
+                codes.add("stale_signature")
+        except ValueError:
+            pass
+    if brief.get("pending_demo"):
+        codes.add("missing_demo_ref")
+    if brief.get("blocked_cards"):
+        codes.add("blocked_cards")
+    if codes & {"blocked_cards", "attest_invalid"}:
+        level = "high"
+    elif codes:
+        level = "warn"
+    else:
+        level = "ok"
+    # checklist 兜底：8 项全 pass 才 True
+    checklist_ok = level == "ok"
+    plan = brief.get("plan") or {}
+    if not (plan.get("exists") and int(plan.get("change_count") or 0) > 0):
+        checklist_ok = False
+    if not isinstance(contract, dict):
+        checklist_ok = False
+    if len(brief.get("tenant") or []) != 1:
+        checklist_ok = False
+    if not attest.get("exists"):
+        checklist_ok = False
+    cards_stats = brief.get("cards") or {}
+    if int(cards_stats.get("done") or 0) <= 0:
+        checklist_ok = False
+    cards = brief_mod._cards_for_group(root, group)
+    vcards = [c for c in cards
+              if str(c.get("series_role") or "").strip().lower() == "verify"]
+    if not vcards or any(str(c.get("state") or "").strip().lower() != "done"
+                         for c in vcards):
+        checklist_ok = False
+    return checklist_ok, level
+
+
+def build_doctor_fde_report(root: Path) -> dict:
+    """T-1500：hive doctor --fde 摘要（fde.doctor/v1）；优先复用 T-1495/T-1496。"""
+    root_p = Path(root).expanduser().resolve()
+    if hive_fde_brief is not None:
+        groups = hive_fde_brief.list_brief_groups(root_p)
+    else:
+        ddir = root_p / "discovery"
+        groups = sorted(p.stem for p in ddir.glob("*.md")
+                        if p.is_file() and not p.name.startswith("_")) if ddir.is_dir() else []
+    out = []
+    for g in groups:
+        checklist_ok = None
+        risk_level = None
+        if hive_fde_checklist is not None:
+            try:
+                checklist_ok = bool(hive_fde_checklist.build_checklist(root_p, g).get("ok"))
+            except Exception:
+                checklist_ok = None
+        if hive_fde_risk is not None:
+            try:
+                rep = hive_fde_risk.build_risk_report(root_p, only_group=g)
+                gs = rep.get("groups") or []
+                risk_level = gs[0]["level"] if gs else "ok"
+            except Exception:
+                risk_level = None
+        if checklist_ok is None or risk_level is None:
+            fb_ok, fb_level = _doctor_fde_group_fallback(root_p, g)
+            if checklist_ok is None:
+                checklist_ok = fb_ok
+            if risk_level is None:
+                risk_level = fb_level
+        out.append({"series": g, "checklist_ok": bool(checklist_ok),
+                    "risk_level": str(risk_level)})
+    return {"schema": "fde.doctor/v1", "groups": out}
+
+
 def cmd_doctor(args) -> None:
+    if getattr(args, "fde", False):
+        h = Hive(args.dir)
+        try:
+            report = build_doctor_fde_report(h.dir)
+        except Exception as exc:
+            raise HiveError(f"doctor --fde 失败：{exc}") from exc
+        if getattr(args, "json", False):
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        else:
+            groups = report.get("groups") or []
+            if not groups:
+                print("[FDE] 无正式 Discovery 文档组")
+            for g in groups:
+                ok = g.get("checklist_ok") and g.get("risk_level") == "ok"
+                print(f"[FDE] {'OK  ' if ok else 'FAIL'} {g.get('series')} · "
+                      f"checklist={'ok' if g.get('checklist_ok') else 'fail'} · "
+                      f"risk={g.get('risk_level')}")
+        bad = any(not g.get("checklist_ok") or g.get("risk_level") != "ok"
+                  for g in report.get("groups") or [])
+        if bad:
+            sys.exit(1)
+        return
     if not Hive(args.dir).cmd_doctor():
         sys.exit(1)
 
@@ -15148,6 +15291,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("doctor", help="检查协调仓库/任务/租约/结果")
     s.add_argument("--all-projects", action="store_true", default=argparse.SUPPRESS,
                    help="一次 fetch 全部项目 ref（等价 HIVE_FETCH_ALL=1）")
+    s.add_argument("--fde", action="store_true",
+                   help="全部 FDE 组快速体检摘要（fde.doctor/v1；复用 checklist/risk）")
+    s.add_argument("--json", action="store_true", help="--fde 用：输出 JSON")
     s.set_defaults(func=cmd_doctor)
 
     s = sub.add_parser(
