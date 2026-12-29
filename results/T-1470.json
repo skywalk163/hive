@@ -1,0 +1,40 @@
+{
+  "task": "T-1470",
+  "agent": "trae-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1470",
+  "base": "main",
+  "head": "544568309de2da44fa29d467d8bbe19d452d0b09",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:23:45+08:00",
+  "finished_at": "2026-12-29T17:27:09+08:00",
+  "duration_s": 204.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1470_fde_memory_merge_strategy.py tests/test_T1436_fde_memory_merge.py",
+      "code": 0,
+      "tail": [
+        ".............                                                            [100%]",
+        "13 passed in 1.37s"
+      ]
+    }
+  ],
+  "summary": "# T-1470 交付摘要\n\n- `scripts/fde_memory.py` 的 `from-discovery --merge` 增加 `--strategy {keep-existing,prefer-draft,report-only}`（缺省 `keep-existing`）。\n- 新增 `merge_snapshot_with_strategy(existing, draft, strategy, now)` 返回 `(merged, summary)`；旧 `merge_snapshot` 保留三元组返回，T-1436 纯函数兼容。\n- 策略口径：\n  - `keep-existing`：已有条目保留（冲突键不被覆盖），只追加新键；`skipped` 计入所有同键项，`conflicts` 列出同键内容不同项；\n  - `prefer-draft`：同键内容不同 → 草稿原位替换并计入 `overwritten`；同键同内容跳过；新键追加；不删除 existing 独有条目；`--dry-run` 不写盘；\n  - `report-only`：无论是否带 `--dry-run`/`--force` 都不写任何文件，只报告 `conflicts`（`{field,key}`）与 `added`。\n- `--json`：未显式传 `--strategy` 时保持旧 4 字段 `{path,added,skipped,dry_run}`（兼容 T-1436 的精确字段断言）；显式传 `--strategy` 时在上述字段外增加 `strategy`、`overwritten`、`conflicts`。文本模式打印各计数与冲突摘要。\n- 校验：坏 strategy / 不传 `--merge` 时传 `--strategy` 报错非零（FdeMemoryError，main 返回非零，不写文件）。\n- 新增 `tests/test_T1470_fde_memory_merge_strategy.py`（6 例）。\n\n## 验证\n\n`python -m pytest -q tests/test_T1470_fde_memory_merge_strategy.py tests/test_T1436_fde_memory_merge.py` → 13 passed\n\n## 三策略结果对比（同一 existing + 同一 draft）\n\n| 策略 | 冲突键 MOU | 独有条目（手工术语/手工干系人/手工红线） | added | overwritten | conflicts | 写盘 |\n|---|---|---|---|---|---|---|\n| keep-existing（默认） | 保留手工值 | 保留 | glossary1/stakeholders1/redline1/quirk1/history1 | 0 | 1（MOU） | 写 |\n| prefer-draft | 替换为草稿值 | 保留 | 同上 | 1（MOU） | 1（MOU） | 写（--dry-run 不写） |\n| report-only | 不改文件 | 保留 | 同上 | 0 | 1（MOU） | 永不写 |",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1470_fde_memory_merge_strategy.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1470_fde_memory_merge_strategy.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d2b99a49f7a649a3b4a48dc1855173f4",
+  "fence": 1
+}
