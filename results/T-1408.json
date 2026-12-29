@@ -1,0 +1,39 @@
+{
+  "task": "T-1408",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1408",
+  "base": "main",
+  "head": "69c2d2576f207b9e9e8dd3cd8cf169183dffe1ae",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T08:53:10+08:00",
+  "finished_at": "2026-12-29T09:19:56+08:00",
+  "duration_s": 1606.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_fde_memory_from_discovery.py tests/test_fde_memory.py",
+      "code": 0,
+      "tail": [
+        ".........................                                                [100%]",
+        "25 passed in 11.17s"
+      ]
+    }
+  ],
+  "summary": "# T-1408 交付说明\n\n## 做了什么\n\n`scripts/fde_memory.py` 新增子命令 `from-discovery <discovery.md> [--out <文件>] [--force] [--dry-run]`：\n\n- `parse_discovery_doc(text)`：解析机读行（`> 关联任务组：`、`> 业务负责人签字：`、`> 当前状态：`）、8 字段表格（`| 字段 | 内容 |`，兼容 `- 字段：内容`）、T-1395 模板 v0.2 的四个可选节（`## 业务术语表` / `## 组织与干系人` / `## 合规红线` / `## 数据 quirks`，节内遇到同级标题即结束）；\n- `draft_from_discovery(...)`：生成 `fde.memory/v1` 草稿。`series` 取「关联任务组」，缺失退到文件名（非 slug 则报错）；`stakeholders` 至少含签字人（姓名+角色，签字人没写角色则不编角色、留空）；`glossary` / `compliance_redlines` / `data_quirks` 仅当对应节存在且能解析时填充；`history` 加一条 `{date: 今天, summary: \"从 discovery 文档生成草稿\"}`；\n- 边界：默认输出 `<文档目录>/<组>.memory.json`；已存在不加 `--force` → 拒绝非零；`--dry-run` 只打印、不写盘。\n\n**只抽不编**的口径落在解析规则上：含 `<` 的模板占位、以「（示例）」结尾的示例行、`（无）/待补充` 等占位值一律跳过；8 字段散文正文（如「红线是不得外传」）不参与术语/红线抽取；干系人表的「关注点」列不外扩（契约只有 name/role）；`glossary.meaning` 取「含义」列，该列为空才退到「业务方说法」列，且原文照抄不改写。\n\n## 判据\n\n```\npython -m pytest -q tests/test_fde_memory_from_discovery.py tests/test_fde_memory.py\n```\n\n- 本机 Windows（Python 3.13 / pytest 9.2.0）：25 passed\n- 0.88 FreeBSD 15.1（Python 3.12.13 / pytest 8.4.2，即卡片 verify 执行环境）：25 passed\n\n新增 `tests/test_fde_memory_from_discovery.py` 覆盖：机读行与 8 字段解析；无可选节 → 三数组为空且 stakeholders 含签字人、不报错；含 v0.2 可选节 → 四类内容正确抽取（关注点不外扩）；只抽不编（散文不抽、占位/示例行不抽）；`--dry-run` 不写；已存在不覆盖 / `--force` 覆盖；`--out` 生效；关联任务组缺失 → 用文件名；组名非法 → 非零退出；签字人无角色不编；T-1407 既有命令不回归。\n\n## 证据：`from-discovery discovery/internal-light.md --dry-run`\n\n本仓当前没有真实 `discovery/internal-light.md`（`discovery/` 目录不存在），故用同格式夹具（8 字段 + 三行机读行，与 T-1395 模板 v0.1 同构）跑一遍：\n\n```json\n{\n  \"schema\": \"fde.memory/v1\",\n  \"series\": \"internal-light\",\n  \"updated_at\": \"2026-12-29T09:02:55+08:00\",\n  \"glossary\": [],\n  \"stakeholders\": [\n    { \"name\": \"周明\", \"role\": \"内部研发负责人\" }\n  ],\n  \"compliance_redlines\": [],\n  \"data_quirks\": [],\n  \"history\": [\n    { \"date\": \"2026-12-29\", \"summary\": \"从 discovery 文档生成草稿\" }\n  ]\n}\n# dry-run：未写入 /tmp/t1408/discovery/internal-light.memory.json\n```\n\n文档没有可选节 → `glossary` / `compliance_redlines` / `data_quirks` 都是空数组（留空，不写占位假值），stakeholders 只有签字人，符合「只抽不编」。\n\n## 边界\n\n只改 `scripts/fde_memory.py`（新增 from-discovery 相关代码）与新增 `tests/test_fde_memory_from_discovery.py`；未改 `discovery/*.md`、未改 T-1407 既有命令行为、未改文档（`docs/fde-memory.md` 不在本卡 paths 内）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_fde_memory_from_discovery.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_fde_memory_from_discovery.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d51283bf25e2480c8040211523ee006b"
+}
