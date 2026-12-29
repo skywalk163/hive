@@ -1,0 +1,39 @@
+{
+  "task": "T-1437",
+  "agent": "trae-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1437",
+  "base": "main",
+  "head": "4e4dd7265c32fb8db0708df782c343c2d42a9978",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:45:46+08:00",
+  "finished_at": "2026-12-29T12:48:59+08:00",
+  "duration_s": 193.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1437_fde_memory_query.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 0.63s"
+      ]
+    }
+  ],
+  "summary": "# T-1437 交付摘要\n\n- 在 `scripts/fde_memory.py` 新增只读子命令 `query <关键词> [--file FILE] [--json]` 与纯函数 `query_snapshot(snapshot, keyword)`。\n- 跨 `glossary`（term/meaning）、`stakeholders`（name/role）、`compliance_redlines`、`data_quirks`、`history`（date/summary）做大小写不敏感子串匹配；每条命中 `{field, index, text}`。\n- `--json` 输出 `fde.memory.query/v1`：`{schema, query, matches, count}`；无命中文本输出「无匹配」且 exit 0；空关键词 / 坏文件非零退出。\n- `--file` 缺省时在 `./discovery` 下自动取唯一一份 `<组>.memory.json`（多份/缺失提示用 `--file` 指定）。\n- 新增 `tests/test_T1437_fde_memory_query.py`（7 例）。\n\n## 验证\n\n`python -m pytest -q tests/test_T1437_fde_memory_query.py tests/test_fde_memory.py tests/test_fde_memory_from_discovery.py tests/test_fde_memory_privacy.py`\n→ 54 passed in 5.45s\n\n## query --json 样例（节选）\n\n```json\n{\n  \"schema\": \"fde.memory.query/v1\",\n  \"query\": \"mou\",\n  \"matches\": [\n    {\"field\": \"glossary\", \"index\": 0, \"text\": \"MOU：备忘录，客户内部立项依据\"}\n  ],\n  \"count\": 1\n}\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1437_fde_memory_query.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1437_fde_memory_query.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "26d3b1265ef24b31a2f2d9ddc2e16623"
+}
