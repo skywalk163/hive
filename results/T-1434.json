@@ -1,0 +1,43 @@
+{
+  "task": "T-1434",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1434",
+  "base": "main",
+  "head": "fb7687d183de8164d675b17375c526cf5e0574ba",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:54:38+08:00",
+  "finished_at": "2026-12-29T12:56:29+08:00",
+  "duration_s": 111.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1434_business_docs_v03.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]",
+        "4 passed in 0.12s"
+      ]
+    }
+  ],
+  "summary": "# T-1434 完成摘要\n\n- 新增 `docs/业务视图-v0.3.md`（195 行），章节清单：1 能力总览 / 2 多租户过滤（tenants.json schema、接口与 404/403、share+tenant）/ 3 审计查询（参数、分页、403 audit_forbidden、台账路径）/ 4 快照与周对比（business_snapshot.py record、/api/business/diff、available:false）/ 5 订阅与通知（business_notify.py subscribe/list/run/send、outbox、默认 dry-run、webhook 超时与失败落盘）/ 6 健康度指标（字段与 null 口径）/ 7 客户只读页增强（打印/复制摘要/术语 tooltip）/ 8 试测反馈汇总报告（用法与空态）/ 9 真实浏览器 E2E（脚本参数、--allow-skip 语义、本机 playwright 缺失如实 skip、真实 chromium 未实机执行）/ 10 部署与发布核验 v0.3（新增 FILES、business_diff/business_metrics、上线清单链接）/ 11 口径与未测说明。\n- 更新 `docs/业务视图.md`：追加「11. v0.3 能力索引」并链接 `业务视图-v0.3.md` 与上线清单。\n- 更新 `docs/业务视图-客户只读链接.md`：追加「8. v0.3 只读页与分享补充」（分享+tenant、审计不可用、打印/复制摘要/术语提示 tooltip、指标条与本周变化、导出周报）。\n- 新增 `tests/test_T1434_business_docs_v03.py` 4 项静态断言：新文档关键词全覆盖、如实未测/离线口径、旧文档链接新文档、三份文档不含真实密钥/令牌形状（仅占位符）。\n- 验证：`python -m pytest -q tests/test_T1434_business_docs_v03.py` → 4 passed。\n- 风险：无。",
+  "error": "",
+  "declared_paths": [
+    "docs/业务视图.md",
+    "docs/业务视图-客户只读链接.md",
+    "docs/业务视图-v0.3.md",
+    "tests/test_T1434_business_docs_v03.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/业务视图-客户只读链接.md",
+    "docs/业务视图.md",
+    "docs/业务视图-v0.3.md",
+    "tests/test_T1434_business_docs_v03.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1c3dd52e0c5b4d7489dcd2cc332ac000"
+}
