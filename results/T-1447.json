@@ -1,0 +1,34 @@
+{
+  "task": "T-1447",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1447",
+  "base": "main",
+  "head": "6b4e65887d5a896dc25c4dbb70e1a9d17d5827e0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T15:39:44+08:00",
+  "finished_at": "2026-12-29T15:41:05+08:00",
+  "duration_s": 81.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_fde_memory.py tests/test_fde_memory_from_discovery.py tests/test_fde_memory_privacy.py tests/test_T1435_fde_memory_diff.py tests/test_T1436_fde_memory_merge.py tests/test_T1437_fde_memory_query.py tests/test_T1438_fde_memory_rules.py tests/test_T1439_fde_memory_docs.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 83%]",
+        "..............                                                           [100%]",
+        "86 passed in 2.16s"
+      ]
+    }
+  ],
+  "summary": "# T-1447 工作说明（系列 verify 卡，未改业务代码）\n\n## 1. 全量回归\n\n`python -m pytest -q`（卡面 8 个判据文件：既有 3 + T1435~T1439 新增 5）→ **86 passed in 2.80s**（0 failed / 0 error）。\n\n## 2. 端到端走查（临时目录脚本，未落仓库）\n\n- 初始化与增删改：`fde_memory.py init --series demo --out <tmp>/discovery` rc0 生成 `demo.memory.json`；`add-term`/`add-redline` rc0；改后再 `diff --json` → `glossary.added=[{term:对账日, meaning:每月最后一个工作日}]`，其它四类 added/removed/changed 均为空，`diff` 前后两份文件 sha256 不变（只读）。\n- 增量合并：`from-discovery <doc> --merge --into <snapshot> --dry-run` rc0 且目标文件 sha256 不变；去掉 dry-run 后 rc0，报告 `added={glossary:1, stakeholders:0, compliance_redlines:1, data_quirks:0, history:1}`；手工条目 MOU 保持原含义「备忘录」（未被文档里的「备忘录（来自文档，不得覆盖手工）」覆盖），新增「跨月退款」追加成功；再次 merge 条目数不增（幂等无重复）。\n- 查询：`query MOU --file <snap> --json` rc0，命中 `{field: glossary, index: 0, text: \"MOU：备忘录\"}`；`query 不存在的关键词xyz` rc0，`matches=[] / count=0`。\n- 脱敏规则：对含假手机号 13900001111 / 假员工号 EMP-1234 / 假合同号 CT-20261229 的快照执行 `redact --rules examples/fde-memory/redact-rules.sample.json --out <tmp>/redacted.json --json` rc0，统计 `redacted_count=3`、`rules_hit={手机号:1, 员工号:1, 合同号:1}`；脱敏副本中不含原手机号且出现 `[已脱敏]`。\n- 脱敏摘要：`check <snap> --rules <rules> --summary --json` rc0，输出 `fde.memory.redact-summary/v1`（summary.redacted_count / rules_hit），stdout 不含原假手机号。\n- 真实样例：`check examples/fde-memory/internal-light.memory.json --strict` rc0，`[OK] ...（strict=on）`。\n\n## 3. 反证\n\n- 坏 schema 快照：`check bad-schema.json --strict` rc1（`[FAIL]`，不静默）。\n- 坏规则 regex：`redact ... --rules bad-rules.json` rc2，报「patterns[0].regex 无法编译（坏）」，不产生静默结果。\n- 坏 diff 输入：`diff 不存在文件 <snap>` rc2。\n- `diff` 不修改文件、merge 不覆盖手工条目、merge `--dry-run` 不写盘（见上）。\n\n## 4. 遗留\n\n- 无失败项；未写真实敏感信息（仅用假号演示）。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "aa00e06b3ea541e18ba07ad864e4e619"
+}
