@@ -374,6 +374,12 @@ try:
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_tenant = None  # type: ignore[assignment]
 
+# 一页 FDE 简报（T-1420）：`hive fde brief <组>`，可选依赖。
+try:
+    import hive_fde_brief
+except ImportError:  # pragma: no cover - 只在残缺部署上走到
+    hive_fde_brief = None  # type: ignore[assignment]
+
 # 轻量计划解析与变更记录（T-1389）：`hive plan show|append-change`，可选依赖。
 try:
     import hive_plan
@@ -12850,6 +12856,25 @@ def cmd_tenant(args) -> None:
     raise HiveError(f"未知 tenant 动作：{action}")
 
 
+def cmd_fde(args) -> None:
+    """`hive fde brief <组> [--json]`：一页 FDE 简报（T-1420，只读）。"""
+    if hive_fde_brief is None:
+        raise HiveError("缺少 hive_fde_brief.py：把它拷到 hive.py 同目录再试")
+    h = Hive(args.dir)
+    action = str(getattr(args, "action", "") or "brief")
+    if action == "brief":
+        try:
+            data = hive_fde_brief.build_brief(h.dir, getattr(args, "group", ""))
+        except hive_fde_brief.BriefError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+            return
+        print(hive_fde_brief.format_brief(data), end="")
+        return
+    raise HiveError(f"未知 fde 动作：{action}（支持 brief <组>）")
+
+
 DRAFT_TEMPLATE = """---
 id: {tid}
 title: （一句话说清要做什么）
@@ -14864,6 +14889,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--series", nargs="+", default=None,
                    help="new 用：租户声明的 series 列表（空格分隔）")
     s.set_defaults(func=cmd_tenant)
+
+    s = sub.add_parser("fde", help="FDE 视图：brief <组> 一页 FDE 简报（只读，fde.brief/v1）")
+    s.add_argument("action", choices=["brief"], nargs="?", default="brief",
+                   help="brief <组> 一页 FDE 简报（缺省）")
+    s.add_argument("group", nargs="?", help="brief 用：Discovery 组名")
+    s.add_argument("--json", action="store_true", help="输出结构化 JSON（fde.brief/v1）")
+    s.set_defaults(func=cmd_fde)
 
     s = sub.add_parser("take", help="手工领取并准备 worktree（不启动 worker）")
     s.add_argument("task")
