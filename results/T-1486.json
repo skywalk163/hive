@@ -1,0 +1,51 @@
+{
+  "task": "T-1486",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1486",
+  "base": "main",
+  "head": "a95d24a812c201c20411ba7ecc8c03125634e7e8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T20:58:20+08:00",
+  "finished_at": "2026-12-29T22:11:06+08:00",
+  "duration_s": 4366.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_verify_syn50.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/verify_syn50.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1486 SYN50: L0 counts_toward=51/60 L1 semantic_ok=0/60 L1 check_pass=45/60 g2={'L0_min': 51, 'L1_min': 15, 'L0_pass': True, 'L1_pass': False, 'pass': False}"
+      ]
+    }
+  ],
+  "summary": "# T-1486 完成摘要\n\n- 按 T-1485 预注册完成 SYN50 单变量真训：短解混入比例 25%→50%，总行数 35,325（合成短解 17,662=49.9986%，长池 17,663；seed 20261112；数据 sha256 2b8c6e48…）；长池为从 T-1358 数据剔除合成短解还原的 26,494 行长池（原 S3 35,325 文件在 C500/OpenI 不可得，已在报告如实记为来源偏差）。\n- C500 1×MetaX C500 64GB 训练：base model_fp16_nop.pt step 3663 → 3969，306 步 / 20,054,016 token，耗时 2829.1s（trainer 2702.4s），final loss 0.286；模型 sha256 6cf82d288b0d300110e8b6d0392d27f521ee383dfe4b32180054a3d77ed345d4。\n- 同驱动全量 G2 评测（L0 60 + L1 60，@480 贪心约束开守卫 0）：L0 counts_toward=51/60（≥51 过线）；L1 check_pass=45/60、**semantic_ok=0/60（需≥15，未过）**；L1 truncated 15、check_timeout 5（L1-11 10s 超时按失败计）。G2 判定：L0 过 / L1 未过 / 总未过。\n- 按预注册记失败：不调阈值、不改题面/checker/守卫、不追加第二变量、不解锁 T-0580；相比 T-1358 基线（L0 51、L1 0、L1 truncated 2）L1 截断恶化 13 题、L0 loop_ge100 4→1、空白率下降。\n- 新增文件：scripts/verify_syn50.py、tests/test_verify_syn50.py、reports/短解50真训_2026-12.md、reports/t1358_syn50_g2_eval_2026-12.json、reports/t1358_syn50_train.log（gitignore 需 force add）。\n- 验证：python -m pytest -q tests/test_verify_syn50.py（8 passed）；python scripts/verify_syn50.py --selftest（SELFTEST OK，L0=51/60 L1 semantic=0/60 g2.pass=false）。\n- 风险：长池来源为 26,494 行子集；评测仅 C500；首次无超时驱动挂起后加 10s SIGALRM 重跑，5 道超时题留分母；短解比例不是 L1 语义瓶颈的充分变量。",
+  "error": "",
+  "declared_paths": [
+    "scripts/verify_syn50.py",
+    "tests/test_verify_syn50.py",
+    "reports/短解50真训_2026-12.md",
+    "reports/t1358_syn50_g2_eval_2026-12.json",
+    "reports/t1358_syn50_train.log"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/t1358_syn50_g2_eval_2026-12.json",
+    "reports/t1358_syn50_train.log",
+    "reports/短解50真训_2026-12.md",
+    "scripts/verify_syn50.py",
+    "tests/test_verify_syn50.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1edbbf8a4c624b8d9da3fc72b12ce1ab"
+}
