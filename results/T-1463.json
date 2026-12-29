@@ -1,0 +1,46 @@
+{
+  "task": "T-1463",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1463",
+  "base": "main",
+  "head": "631093fdd1574105ce64a0d81b66159f8e8b4321",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:33:18+08:00",
+  "finished_at": "2026-12-29T17:36:22+08:00",
+  "duration_s": 184.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1463_business_card_detail.py tests/test_dashboard_api.py",
+      "code": 0,
+      "tail": [
+        "63 passed in 4.01s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1463 完成摘要\n\n## 结果\n新增外部安全卡片详情接口 `GET /api/business/card`，业务视图卡片列表项可点击打开只读详情抽屉（内部与 share 均可用）。\n\n## 改动\n- `scripts/business_view.py`\n  - 新增 `BUSINESS_CARD_SCHEMA = \"hiveteam.business-card/v1\"` 与 `business_card_detail(cards, series, card_id, status_map=None)`（纯只读）：\n    - 精确匹配 `series + id`，不存在返回 None；\n    - 仅返回 `id/series/title/state_label/business_outcome/demo_ref/demo_status/updated_at` 八个外部安全字段；\n    - `title` 用业务口径（`business_outcome` 优先，绝不泄露内部工程标题）；`state_label` 走 status_map（阻塞卡用业务阻塞文案）；`demo_status` 为 `{kind, shape_ok}`；不返回 `state`/`blocked_reason`/`card_title`/`owner`/内部路径。\n- `scripts/dashboard_api.py`\n  - 新增路由 `GET /api/business/card`（`_handle_business_card`）：内部缺 series 或 id → 400 `{\"error\":\"bad_request\"}`；卡不存在/跨组 id → 404 `{\"error\":\"card_not_found\"}`；share 模式只允许 `series == token.series`（不一致 → 403 `share_scope_denied`；series 缺省用 token.series，绝不回跨组卡）；可选 tenant 同口径校验。\n- `web/dashboard.html`\n  - 新增只读详情抽屉 `#bizCardDrawer`（标题/业务结果/状态/demo/demo 状态/更新时间/任务编号）与关闭按钮/遮罩关闭；\n  - 已能用卡增加「查看详情」按钮，待补 demo 与阻塞项整项可点击（`data-biz-detail` 事件委托），调用 `/api/business/card`（share 模式透传 share，内部透传 tenant/series）；失败显示「详情暂时读不到，请稍后重试」不崩。\n- `tests/test_T1463_business_card_detail.py`：正常字段精确集合与敏感字段断言、阻塞卡业务文案、404/400、share 跨组 403/同组 200/缺省 series 不跨组/无效 token 401、页面静态断言（抽屉/接口/关闭/失败提示/data-biz-detail）。\n\n## 验收输出\n`/Users/skywalk/py311/bin/python -m pytest -q tests/test_T1463_business_card_detail.py tests/test_dashboard_api.py`\n\n```\n63 passed in 4.30s\n```\n\n## 详情 JSON 样例\n```json\n{\"schema\":\"hiveteam.business-card/v1\",\"series\":\"alpha\",\"card\":{\"id\":\"A-1\",\"series\":\"alpha\",\"title\":\"业务结果一：周报自动生成\",\"state_label\":\"已验证可用\",\"business_outcome\":\"业务结果一：周报自动生成\",\"demo_ref\":\"https://example.com/demo/a\",\"demo_status\":{\"kind\":\"url\",\"shape_ok\":true},\"updated_at\":\"2026-12-28T12:00:00+08:00\"}}\n```\n\n## share 403 输出\n```json\n{\"error\":\"share_scope_denied\"}\n```\n\n## 边界\n- 只读；未改 `/api/business` 既有输出；详情不携带任何工程字段或内部路径；不接网络。\n- 仅改动卡面 paths 所列 4 个文件。",
+  "error": "",
+  "declared_paths": [
+    "scripts/dashboard_api.py",
+    "scripts/business_view.py",
+    "web/dashboard.html",
+    "tests/test_T1463_business_card_detail.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "tests/test_T1463_business_card_detail.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a2bc41cf6a2b43afa65b5aafd869b49d"
+}
