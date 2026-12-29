@@ -388,6 +388,10 @@ try:
 except ImportError:  # pragma: no cover - 残缺部署时降级
     hive_fde_export = None  # type: ignore[assignment]
 try:
+    import hive_fde_bundle
+except ImportError:  # pragma: no cover - 残缺部署时降级
+    hive_fde_bundle = None  # type: ignore[assignment]
+try:
     import hive_fde_brief
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_fde_brief = None  # type: ignore[assignment]
@@ -13186,9 +13190,36 @@ def cmd_fde(args) -> None:
         if not data.get("ok"):
             raise SystemExit(1)
         return
+    if action == "bundle":
+        if hive_fde_bundle is None:
+            raise HiveError("缺少 hive_fde_bundle.py：把它拷到 hive.py 同目录再试")
+        first = str(getattr(args, "group", "") or "").strip()
+        second = str(getattr(args, "arg2", "") or "").strip()
+        if first == "verify":
+            zip_path = second or str(getattr(args, "group_opt", "") or "").strip()
+            try:
+                r = hive_fde_bundle.verify_bundle(zip_path)
+            except hive_fde_bundle.BundleError as e:
+                raise HiveError(str(e)) from e
+            if getattr(args, "json", False):
+                print(json.dumps(r, ensure_ascii=False, indent=2))
+            else:
+                print(hive_fde_bundle.format_verify_result(r))
+            if not r.get("ok"):
+                raise SystemExit(1)
+            return
+        try:
+            r = hive_fde_bundle.build_bundle(
+                h.dir, first, str(getattr(args, "out", "") or ""))
+        except hive_fde_bundle.BundleError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            print(json.dumps(r, ensure_ascii=False, indent=2))
+        else:
+            print(hive_fde_bundle.format_bundle_result(r))
+        return
     raise HiveError(
-        f"未知 fde 动作：{action}（支持 brief <组> / brief --all / risk / export / checklist <组>）")
-
+        f"未知 fde 动作：{action}（支持 brief <组> / brief --all / risk / export / checklist <组> / bundle <组> --out <zip> / bundle verify <zip>）")
 DRAFT_TEMPLATE = """---
 id: {tid}
 title: （一句话说清要做什么）
@@ -15216,10 +15247,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="new/assign/remove 用：series 列表（空格分隔）")
     s.set_defaults(func=cmd_tenant)
 
-    s = sub.add_parser("fde", help="FDE 视图：brief 一页 FDE 简报 / risk 跨组风险清单 / checklist <组> 交付前清单 / export 离线门户导出（只读）")
-    s.add_argument("action", choices=["brief", "risk", "checklist", "export"], nargs="?", default="brief",
-                   help="brief <组> 一页 FDE 简报（缺省）/ risk 跨组风险清单 / checklist <组> 交付前检查清单 / export 离线门户导出")
-    s.add_argument("group", nargs="?", help="brief/risk/checklist/export 用：Discovery 组名（--all 时可省）")
+    s = sub.add_parser("fde", help="FDE 视图：brief 一页 FDE 简报 / risk 跨组风险清单 / checklist <组> 交付前清单 / export 离线门户导出 / bundle 离线交付包（只读）")
+    s.add_argument("action", choices=["brief", "risk", "checklist", "export", "bundle"], nargs="?", default="brief",
+                   help="brief <组> 一页 FDE 简报（缺省）/ risk 跨组风险清单 / checklist <组> 交付前检查清单 / export 离线门户导出 / bundle <组> --out <zip> / bundle verify <zip>")
+    s.add_argument("group", nargs="?", help="brief/risk/checklist/export/bundle 用：Discovery 组名（--all 时可省；bundle verify 时写 verify）")
+    s.add_argument("arg2", nargs="?", help="bundle verify 用：压缩包路径")
     s.add_argument("--group", dest="group_opt", help="risk 只体检该 Discovery 组；checklist/export 组名（可选写法）")
     s.add_argument("--format", dest="fmt", choices=["html", "json"], default="json",
                    help="export 用：输出格式 html 或 json（缺省 json）")
