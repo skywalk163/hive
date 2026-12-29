@@ -1,0 +1,28 @@
+{
+  "schema": "fde.sign/v1",
+  "series": "fde-v05",
+  "doc": "discovery/fde-v05.md",
+  "events": [
+    {
+      "seq": 1,
+      "action": "sign",
+      "signer": "skywalk",
+      "role": "项目负责人",
+      "at": "2026-12-30T01:02:46+08:00",
+      "note": "R235 FDE v0.5 试点组 Discovery 签字（40 张卡）",
+      "doc_sha256": "6d18a641930376e8f0011e034e31f67cd93a2b6b96476b383c548ac7f3eb41be",
+      "prev_hash": "",
+      "field_digests": {
+        "客户原始诉求": "78503f0faab8c34f4d5d9b3f8d2e37a986e0f3be1e25834f371e397b4a0a8793",
+        "真实问题假设": "5ae704406e34973e825b7333ef1bceb73a4234db810cdcbefa27998d22e4f919",
+        "伪需求 / 排除项": "45a8f153c93ec8332d57af39bc8b98939acc8e78e693c21ac21bf6bad55422dd",
+        "最小验证实验": "5a3bfd238ca73dc8ca43d2258c294a3f3d03f5f87fc41226be5f5194c9a9a4f9",
+        "成功标准": "e3ff8be9162da0c59f98f3ffe921c98bb2992ecd352a37fada8846e2efda5b80",
+        "业务负责人签字": "0f3174352e4186a81eb62a3985600a7538caa1aade8b29441d554456def0e6a8",
+        "当前状态": "31683cd8d1d4353e09b87b20646e414b9de91adfdec3508c2d9820ddc18899d7",
+        "关联任务组": "c39c1ac254f2fc4e97dddb7844d9832ae20fdc4b45646b17c2645f9b0ab36957"
+      },
+      "hash": "a18cea0b706842e13405720f0b3fa6cce2f0d4f7e379ee0e49f5bbd95ae8f2a6"
+    }
+  ]
+}
