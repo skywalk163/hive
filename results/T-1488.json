@@ -1,0 +1,49 @@
+{
+  "task": "T-1488",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1488",
+  "base": "main",
+  "head": "96c0a1a806046b601c7d421288c0861d646d3fb1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T23:10:18+08:00",
+  "finished_at": "2026-12-29T23:32:04+08:00",
+  "duration_s": 1306.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_build_compositional_short_pool.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/build_compositional_short_pool.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1488: n=3960 families=12 paragraph_families=6 traversal_families=6 token_p50=148 token_max=236 ast_hit=0 5gram_hit=0 max_eval_overlap=0.0 l1_prompt_exact=0"
+      ]
+    }
+  ],
+  "summary": "# T-1488 完成摘要\n\n- 零训练合成 12 个 L1 同构多步短解族 × 330 = 3,960 条唯一短解；100% 真 InProcChecker 验证通过（3960/3960，stdout==expected 精确一致），全部字段对齐 T-1357（sample_id/family/task/code/expected_stdout/code_tokens/ast_hash/skeleton/ngrams5/max_eval_overlap/evidence）。\n- 构造覆盖：含 `段落`(函数) 6 族/1,980 条，含 `遍历`(列表遍历) 6 族/1,980 条；`当` 1,650 条、`如果` 1,980 条；35 个骨架组、最大单骨架 8.33%。\n- 防污染：对 ladder 220 题 ast_hit=0、5gram_hit=0、max_eval_overlap=0.0；与 L1 60 题题面规范化后完全相同=0；候选阶段拒绝 dup_task=975、5gram_hit=30，未放宽过滤。\n- 确定性：两次构建 byte-identical，summary sha256=1caf48c8d3dd05a1f5da30792ac3875c68d6a588a66eadcf8b59fe5d9374383a（11,771,271 B）；build_sha256=9c961845c4b195594be25632c2c7a6e2663c01395f3276812a6b7a03ce0ce903；seed 20261112，构建约 93–97s。\n- 目标偏差（如实）：code_tokens min102/p50=148/p90=204/max=236；max≤240 与 ≤480 达标，但 p50 目标 ≤120 未达（148），已记入 summary targets（非阻塞）与审计报告，不伪造通过。\n- 新增文件：scripts/build_compositional_short_pool.py、tests/test_build_compositional_short_pool.py、reports/compositional_short_solutions_summary_2026-12.json、reports/compositional_short_pool_audit_2026-12.md。\n- 验证：python -m pytest -q tests/test_build_compositional_short_pool.py（9 passed）；python scripts/build_compositional_short_pool.py --selftest（SELFTEST OK T-1488 n=3960 ... ast_hit=0 5gram_hit=0 max_eval_overlap=0.0 l1_prompt_exact=0）。\n- 红线：未改 T-1357 简单池/训练器/评测题/checker/守卫/G2 阈值；未合并训练数据、未训练、未启动/解封 T-0580。\n- 下一步：按预注册 §3.2 开零训练数据合并卡（7,920 唯一短解池混入 25%=8,831 短解行 + 26,494 长池行），审计过闸后再开 SYN25-C 训练卡。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_compositional_short_pool.py",
+    "tests/test_build_compositional_short_pool.py",
+    "reports/compositional_short_solutions_summary_2026-12.json",
+    "reports/compositional_short_pool_audit_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/compositional_short_pool_audit_2026-12.md",
+    "reports/compositional_short_solutions_summary_2026-12.json",
+    "scripts/build_compositional_short_pool.py",
+    "tests/test_build_compositional_short_pool.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "514e4207cdf7455a98e7e4226dde0fb0"
+}
