@@ -1,0 +1,28 @@
+{
+  "schema": "fde.sign/v1",
+  "series": "fde-v04",
+  "doc": "discovery/fde-v04.md",
+  "events": [
+    {
+      "seq": 1,
+      "action": "sign",
+      "signer": "skywalk",
+      "role": "项目负责人",
+      "at": "2026-12-29T16:21:17+08:00",
+      "note": "批准 R234 FDE v0.4 计划并发布试点组 fde-v04（34 张卡）",
+      "doc_sha256": "377df6a207445ee3fd8305e72aa68d17b03767abeeb935040fadd69f2ac594f3",
+      "prev_hash": "",
+      "field_digests": {
+        "客户原始诉求": "bd7c8bacece9cafccebbea09f5d08e7a01a354e5fef122620280c28ba22b788e",
+        "真实问题假设": "833b3a99377d571b7c86bce8545c8c3f704f735bae5c708d96ef54648ca3c50b",
+        "伪需求 / 排除项": "33ca6fd1c1a87eef566efa3efe30e14e71d197930a9f7354f0a530f423c7a3a4",
+        "最小验证实验": "ad27cc7079201e351395a7ae2139f7977554bbc1d432f8b27129e370d1bfac04",
+        "成功标准": "536ef6719cffc28cc39638e27856a61f32e3febd6fd862fb917848eca42a22c5",
+        "业务负责人签字": "0f3174352e4186a81eb62a3985600a7538caa1aade8b29441d554456def0e6a8",
+        "当前状态": "31683cd8d1d4353e09b87b20646e414b9de91adfdec3508c2d9820ddc18899d7",
+        "关联任务组": "b0d7b0d405abcaac1685fa45b65fba22a4f9471030ec8187bcc30239b7337e76"
+      },
+      "hash": "4cc226adf8ddf68fca5a73553035c9fda7ec3596d07bfe613dfd22e15f3809a3"
+    }
+  ]
+}
