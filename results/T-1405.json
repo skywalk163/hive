@@ -1,0 +1,41 @@
+{
+  "task": "T-1405",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1405",
+  "base": "main",
+  "head": "26c9f6fd5cb82d7c154ad956cb1e79a7b330674d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T07:20:59+08:00",
+  "finished_at": "2026-12-29T07:31:14+08:00",
+  "duration_s": 615.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1405_business_trial.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 0.17s"
+      ]
+    }
+  ],
+  "summary": "# T-1405 完成摘要：业务视图试测包与反馈台账（30 秒三问自测 + 试用记录，如实空态）\n\n## 做了什么\n\n- 新增 `docs/业务视图-试测包.md`：\n  - 试测定位（只读翻译层、不改任何数据）与 30–45 分钟流程（开场 5 分钟 → 带看 `?view=business&series=<组>` → 30 秒三问自测 → 收尾收集 3 条反馈 → 记录）；\n  - 30 秒三问自测题：正在验证什么 / 已经能用什么 / 卡在等谁 +「明确不做」是否看到（确认项记备注、不计入通过率）；\n  - 反馈记录表模板：角色 / 组 / 三问是否答出（q1,q2,q3）/ 秒数 / 备注 / 日期；\n  - 隐私口径（不记录客户敏感信息、不截屏内部字段、备注路径/内网 IP 自动打码）与「未试测写 0 条，不编造」的诚实口径；\n  - 附台账 CLI 用法与 0 条空态真实输出。\n- 新增 `scripts/business_view_trial.py`（纯标准库）：\n  - 台账 JSON 默认 `docs/业务视图-试用记录.json`（`--ledger` 或 `HIVE_BUSINESS_TRIAL_LEDGER` 覆盖），schema `hiveteam.business-view-trial/v1`，`trials` 行字段 `role/group/q1/q2/q3/seconds/note/date`；\n  - `add`：校验角色非空、组名 slug `^[a-z0-9][a-z0-9-]{0,31}$`、q1/q2/q3 只能 `yes|no`、秒数非负整数、日期 `YYYY-MM-DD`；`note` 经 `redact_note()` 把 POSIX/Windows 路径、内网 IP、`*.local` 主机名打码为 `[已脱敏]`；非法输入不写台账；\n  - `summary [--json]`：0 条时 `trials: 0`、`pass_rate` 全 `null`、`median_seconds: null`（不造百分比）；有数据时输出三问通过率、三问全过率与中位用时；\n  - 空台账 / 文件不存在 → 正常输出 0 条，不报错。\n- 新增 `tests/test_T1405_business_trial.py`：9 条用例（空态 / add+summary / --json / 非法枚举拒绝 / 负数等校验 / 脱敏 / ledger 路径覆盖）。\n\n## 验证\n\n- `python -m pytest -q tests/test_T1405_business_trial.py` → `9 passed`。\n- 真实仓库未创建台账文件（paths 不含 ledger），`python scripts/business_view_trial.py summary --json` 空态输出：\n\n```json\n{\n  \"schema\": \"hiveteam.business-view-trial/v1\",\n  \"trials\": 0,\n  \"pass_rate\": {\"q1\": null, \"q2\": null, \"q3\": null, \"all\": null},\n  \"median_seconds\": null\n}\n```\n\n```text\n$ python scripts/business_view_trial.py summary\n试用次数：0\n三问通过率：暂无（0 条试测，不造百分比）\n中位用时：暂无\n```",
+  "error": "",
+  "declared_paths": [
+    "docs/业务视图-试测包.md",
+    "scripts/business_view_trial.py",
+    "tests/test_T1405_business_trial.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/业务视图-试测包.md",
+    "scripts/business_view_trial.py",
+    "tests/test_T1405_business_trial.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4ea27a15b23a4983b6966beaa8a4c0b7"
+}
