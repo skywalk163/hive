@@ -1,0 +1,39 @@
+{
+  "task": "T-1456",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1456",
+  "base": "main",
+  "head": "f02013cff7798af1b6f08a35a03f5dd4db729430",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T19:07:48+08:00",
+  "finished_at": "2026-12-29T19:11:59+08:00",
+  "duration_s": 251.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1456_fde_weekly.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]",
+        "4 passed in 42.31s"
+      ]
+    }
+  ],
+  "summary": "# T-1456 工作说明\n\n- 做了什么：新增 `scripts/fde_weekly.py`（纯标准库、纯离线）编排 FDE 周流程：① `fde_check --strict --json` 巡检（`--skip-check` 可跳过，失败不抛崩）② `fde_digest --metrics --json`（不带 `--group`，取全组聚合指标；失败记 null）③ `hive_fde_brief.build_all_briefs`（等价 `hive fde brief --all --json`；失败记空列表）→ 产出可归档周报 Markdown。\n- 改了哪些文件（均在 paths 内）：新增 `scripts/fde_weekly.py`、`tests/test_T1456_fde_weekly.py`（4 个用例）。\n- CLI：`python scripts/fde_weekly.py [--dir <协调仓>] [--week YYYY-Www] [--out-dir DIR] [--skip-check] [--json]`；`--week` 缺省当前 ISO 周（`date.today().isocalendar()`，非法格式/周号 exit 2）；`--dir` 缺省当前目录；`--out-dir DIR` 自动建目录并写 `<DIR>/<week>.md`（UTF-8）；退出码 check 通过/跳过→0、check 失败→1（仍产报告与文件）、参数/目录/写盘错误→2；`--json` stdout 输出 `{\"schema\":\"fde.weekly/v1\",\"week\",\"ok\",\"check\":{\"errors\",\"warnings\",\"ok\"},\"metrics\",\"brief\",\"out\"}`。\n- 周报结构：`# FDE 周报 <week>`、生成时间/协调仓/周次、`## 巡检结果`、有 issue 时 `## 问题列表`（level/code/message）、`## 指标摘要`、`## 各组简报`（每组状态/签字人/卡统计/待补 demo/已可用）。\n- 验证：`python -m pytest -q tests/test_T1456_fde_weekly.py` → 4 passed（44.10s）。\n- 摘要证据：`--skip-check --json` 输出 `{\"schema\":\"fde.weekly/v1\",\"week\":\"2026-W53\",\"ok\":true,\"check\":{\"errors\":0,\"warnings\":0,\"ok\":true},\"metrics\":{\"schema\":\"fde.metrics/v1\",\"cards_total\":3,\"done\":2,\"demo_coverage\":0.5,...},\"brief\":{\"schema\":\"fde.brief.all/v1\",\"groups\":[{\"series\":\"g1\",...}]},\"out\":\"…/2026-W53.md\"}`；周报片段：`# FDE 周报 2026-W53` / `## 巡检结果` / `- 状态：已跳过（--skip-check）` / `## 指标摘要` / `## 各组简报` / `### 组：g1`；坏数据（篡改已签字文档）→ `signed_doc_tampered` ERROR、exit 1 且报告含「未通过」与「## 问题列表」，文件仍生成。\n- 边界：只读协调仓；只写 `--out-dir` 下文件；不引第三方依赖；不改 `fde_check`/`fde_digest`/`hive_fde_brief` 既有输出。\n- 遗留风险：`--json` 的 `ok` 仅反映巡检结果（metrics/brief 失败各自记 null/空列表，不改变退出码）；巡检子进程 300s 超时按失败记。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_weekly.py",
+    "tests/test_T1456_fde_weekly.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_weekly.py",
+    "tests/test_T1456_fde_weekly.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0ac8f7b7fd054882893fd1124873373b"
+}
