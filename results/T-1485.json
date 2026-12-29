@@ -1,0 +1,51 @@
+{
+  "task": "T-1485",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1485",
+  "base": "main",
+  "head": "7dc6bd102c54b8bd918b18d8879fd475c74e9abf",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T20:06:56+08:00",
+  "finished_at": "2026-12-29T20:15:14+08:00",
+  "duration_s": 498.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_attr_l1_semantic.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/attr_l1_semantic.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK: 60/60 classified; check_pass=44; semantic_ok=0; class_counts={'prompt_missing_operands_check_pass': 10, 'prompt_missing_operands_error': 5, 'answerable_constant_template': 34, 'answerable_undefined_identifier': 8, 'answerable_truncated_parse_error': 2, 'answerable_type_error': 1, 'answerable_other_error': 0, 'empty_code': 0}"
+      ]
+    }
+  ],
+  "summary": "# T-1485 完成摘要\n\n- 在 C500 上用冻结 SYN 模型按同驱动重跑 L1 60 题（@480/贪心/约束开/守卫 0），与 T-1358 全量 G2 对账一致：check_pass=44、semantic_ok=0、counts_toward=58、truncated=2。\n- 对 60 题逐题归类无遗漏：34 题面有操作数但输出常量/模板（可跑却错）；15 题题面缺操作数（L1-02/06/12，题面无数字且 5 题 expect 各异，按题面不可达）；8 题 NameError（步 5/表 3）；2 题 480 截断 ParseError（L1-09-01/02）；1 题 TypeError（L1-05-05）。\n- 关键结论：L1 语义主因不是结构，而是题面操作数→代码变量/循环/算术的绑定塌缩；只读题面可达上限 45/60，但 G2 的 15/60 仍可达。\n- 已写单变量预注册：唯一变量为 T-1357 合成短解混入比例 25%→50%（总行数 35,325、base step 3663、306 步、seed 20261112、C500 同驱动全量 L0/L1）；主判据 L1 semantic≥15/60 且 L0 counts_toward≥51/60；零新增训练、不改题面/checker/守卫/G2 阈值、不解封 T-0580。\n- 新增文件：scripts/attr_l1_semantic.py、tests/test_attr_l1_semantic.py、reports/L1语义归因_2026-12.md、reports/t1358_l1_attribution_2026-12.json、reports/L1语义提升_预注册_2026-12.md。\n- 验证：python -m pytest -q tests/test_attr_l1_semantic.py（7 passed）；python scripts/attr_l1_semantic.py --selftest（SELFTEST OK）。\n- 遗留风险：L1-02/06/12 的 15 题因题面缺操作数不可从题面学出；50% 短解复用约 4.46 次可能只提升简单族，若未达 15/60 按预注册如实记失败、不加第二变量。",
+  "error": "",
+  "declared_paths": [
+    "scripts/attr_l1_semantic.py",
+    "tests/test_attr_l1_semantic.py",
+    "reports/L1语义归因_2026-12.md",
+    "reports/t1358_l1_attribution_2026-12.json",
+    "reports/L1语义提升_预注册_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/L1语义归因_2026-12.md",
+    "reports/L1语义提升_预注册_2026-12.md",
+    "reports/t1358_l1_attribution_2026-12.json",
+    "scripts/attr_l1_semantic.py",
+    "tests/test_attr_l1_semantic.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "971c3d06040c4481b15b10a272071365"
+}
