@@ -12675,6 +12675,29 @@ def cmd_discovery(args) -> None:
               f"原因 {r['reason']}；seq={r['seq']}；doc_sha256={r['doc_sha256']}；"
               f"hash={r['hash']}；记录 {r['sign_json']}")
         return
+    if action == "renew":
+        try:
+            r = hive_discovery.renew_doc(
+                h.dir, getattr(args, "group", ""), getattr(args, "by", "") or "",
+                getattr(args, "role", "") or "", getattr(args, "note", "") or "")
+        except hive_discovery.DiscoveryError as e:
+            raise HiveError(str(e)) from e
+        h.commit_and_push(f"discovery: renew {r['series']}",
+                          [r["doc"], r["sign_json"]])
+        print(f"已续签：组 {r['series']}；续签人 {r['signer']}（{r['role']}）；"
+              f"seq={r['seq']}；doc_sha256={r['doc_sha256']}；hash={r['hash']}；"
+              f"记录 {r['sign_json']}")
+        return
+    if action == "diff":
+        try:
+            r = hive_discovery.diff_doc(h.dir, getattr(args, "group", ""))
+        except hive_discovery.DiscoveryError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            print(json.dumps(r, ensure_ascii=False, indent=2))
+            return
+        print(hive_discovery.format_diff(r))
+        return
     raise HiveError(f"未知 discovery 动作：{action}")
 
 
@@ -14646,11 +14669,14 @@ def build_parser() -> argparse.ArgumentParser:
                    help="append-change 用：只打印改后内容，不写盘")
     s.set_defaults(func=cmd_plan)
 
-    s = sub.add_parser("discovery", help="Discovery 文档生命周期：list / show / new / sign / expire（FDE v0.2）")
-    s.add_argument("action", choices=["list", "show", "new", "sign", "expire"], nargs="?", default="list",
+    s = sub.add_parser("discovery", help="Discovery 文档生命周期：list / show / new / sign / expire / renew / diff / attest（FDE v0.2/v0.3）")
+    s.add_argument("action", choices=["list", "show", "new", "sign", "expire", "renew", "diff", "attest"], nargs="?", default="list",
                    help="list 列表（缺省）/ show <组> 单组详情 / new <组> --scenario 建档 / "
-                        "sign <组> --by --role 签字 / expire <组> --reason 过期")
-    s.add_argument("group", nargs="?", help="show/new/sign/expire 用：Discovery 组名（同 series slug）")
+                        "sign <组> --by --role 签字 / renew <组> --by --role 续签 / "
+                        "diff <组> 字段级变更对比 / expire <组> --reason 过期 / "
+                        "attest add|show <组> 外部签署凭证")
+    s.add_argument("group", nargs="?", help="show/new/sign/expire/renew/diff/attest 用：Discovery 组名（同 series slug）")
+    s.add_argument("target", nargs="?", help="attest add/show 用：attest 子动作后的 Discovery 组名")
     s.add_argument("--json", action="store_true", help="list/show 用：输出 JSON")
     s.add_argument("--scenario", help="new 用：业务场景名（替换模板标题占位）")
     s.add_argument("--by", help="sign/expire 用：签字人姓名或操作人")

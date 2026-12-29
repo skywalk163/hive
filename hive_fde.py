@@ -337,7 +337,7 @@ def verify_sign_chain(record) -> dict:
             prev_hash = ""
             continue
         action = str(ev.get("action") or "")
-        if action not in ("sign", "expire"):
+        if action not in ("sign", "expire", "renew"):
             errors.append(f"第 {idx} 条 action 非法：{action!r}")
         if "seq" in ev:
             try:

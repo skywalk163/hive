@@ -47,6 +47,12 @@ LIST_FIELDS = (
 TITLE_PLACEHOLDER = "<客户 / 业务场景名>"
 SERIES_PLACEHOLDER = "<series 名>"
 
+# T-1415：Discovery 8 字段（与 fde_check.DOC_FIELDS 同一口径，键名即字段名）。
+DOC_FIELD_NAMES = (
+    "客户原始诉求", "真实问题假设", "伪需求 / 排除项", "最小验证实验",
+    "成功标准", "业务负责人签字", "当前状态", "关联任务组",
+)
+
 
 class DiscoveryError(ValueError):
     """组名 / 文档 / 模板不合法，或建档目标已存在。"""
@@ -258,6 +264,40 @@ def parse_field_rows(text: str) -> list:
             continue
         out.append({"field": head, "content": cells[1]})
     return out
+
+
+def _norm_doc_field(name) -> str:
+    s = str(name or "").strip().strip("*").strip()
+    s = s.replace("·", "/").replace("／", "/")
+    if "排除项" in s:
+        return "伪需求 / 排除项"
+    return s
+
+
+def parse_doc_field_values(text) -> dict:
+    """解析 8 字段的当前值（表格行或 - 字段：内容 都兼容），返回字段名→值。"""
+    out: dict = {}
+    for item in parse_field_rows(text):
+        key = _norm_doc_field(item.get("field"))
+        if key in DOC_FIELD_NAMES and key not in out:
+            out[key] = str(item.get("content") or "").strip()
+    for line in str(text or "").splitlines():
+        m = re.match(r"^\s*[-*]\s*(.+?)\s*[：:]\s*(.*)$", line)
+        if m:
+            key = _norm_doc_field(m.group(1))
+            if key in DOC_FIELD_NAMES and key not in out:
+                out[key] = m.group(2).strip()
+    return out
+
+
+def field_digests_of(text) -> dict:
+    """对 8 字段逐项算 sha256(值.strip().encode("utf-8"))（T-1415）。"""
+    values = parse_doc_field_values(text)
+    return {
+        name: hashlib.sha256(
+            str(values.get(name, "")).strip().encode("utf-8")).hexdigest()
+        for name in DOC_FIELD_NAMES
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -524,6 +564,7 @@ def sign_doc(root, group, by, role, note="") -> dict:
     doc_bytes = text.encode("utf-8")
     doc_path.write_bytes(doc_bytes)
     sha = hashlib.sha256(doc_bytes).hexdigest()
+    digests = field_digests_of(text)
 
     sign_path = root_p / "discovery" / f"{name}.sign.json"
     if sign_path.exists():
@@ -552,6 +593,7 @@ def sign_doc(root, group, by, role, note="") -> dict:
         "note": note_s,
         "doc_sha256": sha,
         "prev_hash": prev_hash,
+        "field_digests": digests,
     }
     event["hash"] = hive_fde.sign_event_hash(event)
     events.append(event)
@@ -612,3 +654,161 @@ def expire_doc(root, group, reason, by="") -> dict:
         "reason": reason_s, "at": event["at"],
         "doc_sha256": sha, "hash": event["hash"],
     }
+
+
+def _latest_effective_event(events: list):
+    """最新一条 sign/renew 有效签字事件（忽略 expire）；没有返回 None。"""
+    for ev in reversed(events or []):
+        if isinstance(ev, dict) and str(ev.get("action") or "") in ("sign", "renew"):
+            return ev
+    return None
+
+
+def renew_doc(root, group, by, role, note="") -> dict:
+    """续签（T-1415）：要求最新事件为有效签字（sign/renew；expire 拒绝）。
+
+    重新写机读行/字段表（当前状态=已签字、业务负责人签字=by（role））→
+    重算文档字节 sha256 → 追加 action="renew" 事件（含 field_digests，链延续）。
+    """
+    name = check_group_slug(group)
+    root_p = _root(root)
+    signer = str(by or "").strip()
+    role_s = str(role or "").strip()
+    if not signer:
+        raise DiscoveryError("--by 不能为空：续签人姓名必填")
+    if not role_s:
+        raise DiscoveryError("--role 不能为空：续签人角色必填")
+    note_s = str(note or "").strip()
+    doc_path, text, _machine = _require_doc_machine(root_p, name)
+    sign_path = root_p / "discovery" / f"{name}.sign.json"
+    if not sign_path.is_file():
+        raise DiscoveryError(f"没有签字记录 discovery/{name}.sign.json，无法续签")
+    record = _load_sign_record(sign_path)
+    if str(record.get("schema") or "") not in ("", "fde.sign/v1"):
+        raise DiscoveryError(f"签字记录 schema 非 fde.sign/v1：{record.get('schema')!r}")
+    vr = hive_fde.verify_sign_chain(record)
+    if not vr["ok"]:
+        raise DiscoveryError("现有签字链校验失败：" + (vr["errors"][0] if vr["errors"] else "未知错误"))
+    events = list(record.get("events") or [])
+    if not events:
+        raise DiscoveryError(f"签字记录 discovery/{name}.sign.json 没有事件，无法续签")
+    last = events[-1] if isinstance(events[-1], dict) else {}
+    last_action = str(last.get("action") or "")
+    if last_action == "expire":
+        raise DiscoveryError(
+            f"组 {name} 最新签字事件为 expire（已过期），不能续签；请重新签字（sign）")
+    if last_action not in ("sign", "renew"):
+        raise DiscoveryError(
+            f"组 {name} 最新事件不是有效签字（action={last_action!r}），不能续签")
+
+    text = _set_machine_value(text, "当前状态", "已签字")
+    text = _set_machine_value(text, "业务负责人签字", f"{signer}（{role_s}）")
+    text = _set_table_row_value(text, "业务负责人签字", f"{signer}（{role_s}）")
+    text = _set_table_row_value(text, "当前状态", "已签字")
+    doc_bytes = text.encode("utf-8")
+    doc_path.write_bytes(doc_bytes)
+    sha = hashlib.sha256(doc_bytes).hexdigest()
+    digests = field_digests_of(text)
+
+    prev_hash = str(last.get("hash") or "")
+    event = {
+        "seq": len(events) + 1,
+        "action": "renew",
+        "signer": signer,
+        "role": role_s,
+        "at": _now_iso(),
+        "note": note_s,
+        "doc_sha256": sha,
+        "prev_hash": prev_hash,
+        "field_digests": digests,
+    }
+    event["hash"] = hive_fde.sign_event_hash(event)
+    events.append(event)
+    record = {"schema": "fde.sign/v1", "series": name,
+              "doc": _doc_rel(name), "events": events}
+    _write_sign_record(sign_path, record)
+    return {
+        "series": name, "doc": _doc_rel(name), "sign_json": _sign_rel(name),
+        "seq": event["seq"], "action": "renew", "signer": signer,
+        "role": role_s, "note": note_s, "at": event["at"],
+        "doc_sha256": sha, "hash": event["hash"],
+    }
+
+
+def diff_doc(root, group) -> dict:
+    """当前文档 vs 最新 sign/renew 事件（T-1415，纯只读）。
+
+    返回 changed / doc_sha256_changed / changed_fields（旧事件无 field_digests
+    时为 null）/ current_fields；旧事件缺 field_digests 不崩。
+    """
+    name = check_group_slug(group)
+    root_p = _root(root)
+    doc_path = root_p / "discovery" / f"{name}.md"
+    if not doc_path.is_file():
+        raise DiscoveryError(f"没有 Discovery 文档：discovery/{name}.md")
+    text = doc_path.read_text(encoding="utf-8", errors="replace")
+    current_fields = parse_doc_field_values(text)
+    current_digests = field_digests_of(text)
+    cur_sha = hashlib.sha256(doc_path.read_bytes()).hexdigest()
+
+    sign_path = root_p / "discovery" / f"{name}.sign.json"
+    if not sign_path.is_file():
+        raise DiscoveryError(f"没有签字记录 discovery/{name}.sign.json，无法对比")
+    record = _load_sign_record(sign_path)
+    vr = hive_fde.verify_sign_chain(record)
+    if not vr["ok"]:
+        raise DiscoveryError("现有签字链校验失败：" + (vr["errors"][0] if vr["errors"] else "未知错误"))
+    events = list(record.get("events") or [])
+    ev = _latest_effective_event(events)
+    if ev is None:
+        raise DiscoveryError(f"组 {name} 没有有效的 sign/renew 签字事件，无法对比")
+
+    ev_sha = str(ev.get("doc_sha256") or "")
+    doc_sha_changed = ev_sha != cur_sha
+    old_digests = ev.get("field_digests")
+    if isinstance(old_digests, dict):
+        changed_fields = [
+            key for key in DOC_FIELD_NAMES
+            if str(old_digests.get(key) or "") != current_digests.get(key)
+        ]
+    else:
+        changed_fields = None
+    changed = bool(doc_sha_changed or (changed_fields is not None and bool(changed_fields)))
+    latest_event = {
+        "seq": ev.get("seq"),
+        "action": str(ev.get("action") or ""),
+        "at": str(ev.get("at") or ""),
+        "signer": str(ev.get("signer") or ""),
+        "doc_sha256": ev_sha,
+    }
+    return {
+        "series": name, "doc": _doc_rel(name),
+        "changed": changed, "doc_sha256_changed": doc_sha_changed,
+        "changed_fields": changed_fields,
+        "current_fields": current_fields,
+        "latest_event": latest_event,
+    }
+
+
+def format_diff(result: dict) -> str:
+    """discovery diff 的人类可读输出（T-1415）。"""
+    changed = bool(result.get("changed"))
+    lines = [
+        f"Discovery 变更对比：{result.get('doc')}（组 {result.get('series')}）",
+        f"是否变化：{'是' if changed else '否'}",
+        f"文档哈希变化：{'是' if result.get('doc_sha256_changed') else '否'}",
+    ]
+    cf = result.get("changed_fields")
+    if cf is None:
+        lines.append("变更字段：无法判定（最新签字事件无 field_digests）")
+    elif cf:
+        lines.append("变更字段：" + "、".join(cf))
+    else:
+        lines.append("变更字段：无")
+    fields = result.get("current_fields") or {}
+    if fields:
+        lines.append("当前字段：")
+        for key in DOC_FIELD_NAMES:
+            if key in fields:
+                lines.append(f"- {key}：{fields[key]}")
+    return "\n".join(lines)
