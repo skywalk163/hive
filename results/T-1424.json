@@ -1,0 +1,46 @@
+{
+  "task": "T-1424",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1424",
+  "base": "main",
+  "head": "2e8d6f3bb4b3e54a6ecd7b8195cb5489baa5c1bf",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:09:49+08:00",
+  "finished_at": "2026-12-29T12:10:34+08:00",
+  "duration_s": 45.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1424_business_tenant.py tests/test_T1382_business_view.py tests/test_dashboard_api.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 90%]",
+        "........                                                                 [100%]",
+        "80 passed in 6.93s"
+      ]
+    }
+  ],
+  "summary": "# T-1424 完成说明\n\n- 做了什么：\n  - 新增 `config/tenants.json`（`hiveteam.tenants/v1`，默认含 `default` 租户覆盖 `internal-light`）。\n  - `scripts/business_view.py` 增加 `load_tenants()` / `find_tenant()` / `tenant_for_series()` / `filter_by_tenant(payload, tenant, tenants=None)`：按 `HIVE_BUSINESS_TENANTS` 或默认 `config/tenants.json` 加载（缺失/坏 JSON/schema 不符返回 `[]`）；未知租户返回 `{\"error\":\"tenant_not_found\"}`；所选组不在租户下返回 `{\"error\":\"tenant_scope_denied\"}`；过滤 `groups` 与 `overview` 并附 `tenant {id,name,series}` 元信息。\n  - `scripts/dashboard_api.py` `GET /api/business` 支持 `tenant`：无 tenant 行为与 v0.2 完全一致；`?tenant=` 200 只返回该租户 groups；未知租户 404 `tenant_not_found`；非 share 越组 403 `tenant_scope_denied`；`share+tenant` 时 token.series 不属于该租户 → 403 `share_scope_denied`（且外部响应 tenant 元信息不含同租户其他 series）；`overview=1&tenant=` 同样裁剪。\n  - `web/dashboard.html`：`?view=business&tenant=` 解析 URL tenant（`bizTenantFromUrl`/`bizWithTenant`），请求 `/api/business?series/overview/share` 带 tenant，顶栏 `#bizTenantHint` 显示当前租户名；未知租户/越组给出错误提示不崩。\n  - 新增 `tests/test_T1424_business_tenant.py`。\n- 改了哪些文件：`config/tenants.json`（新）、`scripts/business_view.py`、`scripts/dashboard_api.py`、`web/dashboard.html`、`tests/test_T1424_business_tenant.py`（新）。\n- 跑了什么验证：\n  - `python -m pytest -q tests/test_T1424_business_tenant.py tests/test_T1382_business_view.py tests/test_dashboard_api.py` → 80 passed\n  - 追加业务视图回归（T-1383/T-1396/T-1397/T-1398/T-1399/T-1400/T-1402/T-1403/test_dashboard_html）→ 全部 passed\n- 输出样例：\n  - `/api/business?tenant=acme` → 200，groups 仅 `other-series`，`tenant: {\"id\":\"acme\",\"name\":\"ACME 客户\",\"series\":[\"other-series\"]}`\n  - `/api/business?tenant=ghost` → 404 `{\"error\":\"tenant_not_found\"}`\n  - `/api/business?share=<internal-light token>&tenant=acme` → 403 `{\"error\":\"share_scope_denied\"}`\n- 遗留风险：租户是只读过滤不是权限系统；未做登录鉴权（按卡面约束）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "config/tenants.json",
+    "web/dashboard.html",
+    "tests/test_T1424_business_tenant.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "config/tenants.json",
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1424_business_tenant.py",
+    "web/dashboard.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "17823969f81244339221a17a1d3cb10e"
+}
