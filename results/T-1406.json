@@ -1,0 +1,43 @@
+{
+  "task": "T-1406",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1406",
+  "base": "main",
+  "head": "b9b1a7c2fc4ec32bb0c4d7272601f9f6a30ff776",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T09:17:35+08:00",
+  "finished_at": "2026-12-29T09:28:54+08:00",
+  "duration_s": 679.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1406_post_release_business.py tests/test_post_release_verify.py",
+      "code": 0,
+      "tail": [
+        ".................                                                        [100%]",
+        "17 passed in 150.04s (0:02:30)"
+      ]
+    }
+  ],
+  "summary": "# T-1406 完成说明\n\n- 做了什么：`scripts/post_release_verify.py` 增加两项只读检查并纳入 `ok = all(...)`：\n  - `business_api`：`GET <base>/api/business` → 200 且 JSON 含 `groups`（list）与 `group` 键，失败给出原因；\n  - `business_page`：`GET <base>/dashboard?view=business` → 200 且 HTML 含 `businessApp` / `bizQValidating`；\n  - stub 补 `/api/business` 与带业务标识的页面 HTML（新增 `business_api`/`business_page` 开关模拟失败），`--selftest` 增两例红例；`--json` 报告自动含新 checks。\n  - 顺带修复 Windows 下 `sh`/`python3` 调起：优先 Git for Windows `sh.exe`，并给子进程 `PYTHON=python`，保证 release_verify 在本机也可跑。\n- 改了哪些文件：`scripts/post_release_verify.py`、`docs/业务视图-上线清单.md`（新）、`tests/test_T1406_post_release_business.py`（新）、`tests/test_post_release_verify.py`（checks 名单断言适配新增两项）。\n- 跑了什么验证：`python -m pytest -q tests/test_T1406_post_release_business.py tests/test_post_release_verify.py` → 17 passed。\n- 新增 checks 输出样例：\n  `{'name': 'business_api', 'ok': True, 'detail': '/api/business 200：groups=1 条，group=None'}`\n  `{'name': 'business_page', 'ok': True, 'detail': '业务视图页面 200，含 businessApp / bizQValidating'}`\n- 遗留风险：未连真实线上环境，全部用本地 stub；上线清单含上线前/部署/上线后/回滚四段。",
+  "error": "",
+  "declared_paths": [
+    "scripts/post_release_verify.py",
+    "docs/业务视图-上线清单.md",
+    "tests/test_T1406_post_release_business.py",
+    "tests/test_post_release_verify.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/业务视图-上线清单.md",
+    "scripts/post_release_verify.py",
+    "tests/test_T1406_post_release_business.py",
+    "tests/test_post_release_verify.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ee34540073924865b5f26ec1e0c7bfb4"
+}
