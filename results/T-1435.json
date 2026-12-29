@@ -1,0 +1,39 @@
+{
+  "task": "T-1435",
+  "agent": "trae-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1435",
+  "base": "main",
+  "head": "dc6e6eed9fff34f3f5d41d2a27f0643f34406bd4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:11:10+08:00",
+  "finished_at": "2026-12-29T12:34:32+08:00",
+  "duration_s": 1402.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1435_fde_memory_diff.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 2.95s"
+      ]
+    }
+  ],
+  "summary": "# T-1435 交付摘要\n\n- 在 `scripts/fde_memory.py` 新增只读子命令 `diff <a.json> <b.json> [--json]` 与纯函数 `diff_snapshots(a, b)` / `format_diff_markdown(diff)`。\n- 对 `glossary`、`stakeholders`、`compliance_redlines`、`data_quirks`、`history` 输出 `added` / `removed` / `changed`（changed 给 `{key, old, new}`，旧值→新值）。\n- `--json` 输出 `fde.memory.diff/v1`（含 `schema/a/b/五个列表`）；Markdown 按列表分节，完全一致时输出「无变化」并 exit 0；坏 JSON/非 v1 schema/缺文件非零退出；不修改输入文件。\n- 新增 `tests/test_T1435_fde_memory_diff.py`（7 例）。\n\n## 验证\n\n`python -m pytest -q tests/test_T1435_fde_memory_diff.py tests/test_fde_memory.py tests/test_fde_memory_from_discovery.py tests/test_fde_memory_privacy.py`\n→ 54 passed in 9.17s\n\n## diff --json 样例（节选）\n\n```json\n{\n  \"schema\": \"fde.memory.diff/v1\",\n  \"a\": \"discovery/a.memory.json\",\n  \"b\": \"discovery/b.memory.json\",\n  \"glossary\": {\n    \"added\": [{\"term\": \"立项纸\", \"meaning\": \"业务方对 MOU 的日常叫法\"}],\n    \"removed\": [{\"term\": \"对账日\", \"meaning\": \"每月最后一个工作日\"}],\n    \"changed\": [{\"key\": \"MOU\", \"old\": \"备忘录\", \"new\": \"备忘录，客户内部立项依据\"}]\n  }\n}\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1435_fde_memory_diff.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1435_fde_memory_diff.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d1bc517967894b6794b34499c64427fb"
+}
