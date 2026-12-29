@@ -1,0 +1,36 @@
+{
+  "task": "T-1446",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1446",
+  "base": "main",
+  "head": "fb7687d183de8164d675b17375c526cf5e0574ba",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T15:32:21+08:00",
+  "finished_at": "2026-12-29T15:38:15+08:00",
+  "duration_s": 354.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1380_fde_projection.py tests/test_T1381_board_group_view.py tests/test_T1382_business_view.py tests/test_T1383_business_ui.py tests/test_T1396_business_share.py tests/test_T1397_business_share_api.py tests/test_T1398_business_share_ui.py tests/test_T1399_business_overview.py tests/test_T1400_business_report.py tests/test_T1401_status_map_check.py tests/test_T1402_business_demo.py tests/test_T1403_business_glossary.py tests/test_T1404_deploy_files.py tests/test_T1405_business_trial.py tests/test_T1406_post_release_business.py tests/test_public_projection.py tests/test_dashboard_api.py tests/test_dashboard_html.py tests/test_T1424_business_tenant.py tests/test_T1425_business_audit_api.py tests/test_T1426_business_diff.py tests/test_T1427_business_notify.py tests/test_T1428_business_notify_send.py tests/test_T1429_business_metrics.py tests/test_T1430_business_share_polish.py tests/test_T1431_trial_report.py tests/test_T1432_business_browser_e2e.py tests/test_T1433_deploy_v03.py tests/test_T1434_business_docs_v03.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 45%]",
+        "........................................................................ [ 67%]",
+        "........................................................................ [ 90%]",
+        "...............................                                          [100%]",
+        "319 passed in 67.38s (0:01:07)"
+      ]
+    }
+  ],
+  "summary": "# T-1446 工作说明（系列 verify 卡，未改业务代码）\n\n## 1. 全量回归\n\n`python -m pytest -q`（卡面 29 个判据文件，含 v0.2 与 v0.3 全部）→ **319 passed in 67.50s**（0 failed / 0 error）。\n\n## 2. 端到端走查（临时目录脚本，未落仓库）\n\n- 多租户：`GET /api/business?tenant=acme` → 200，groups=['acme-extra','other-series']，tenant.id=acme；`tenant=default` → 200 仅 ['internal-light']；`tenant=ghost` → 404 `tenant_not_found`；无 tenant 的 `series=internal-light` → 200 且响应无 tenant 字段（旧行为不变）；share+跨租户 `share=<internal-light token>&tenant=acme` → 403 `share_scope_denied`；同租户 share → 200 external / other-series。\n- 审计：`/api/business/audit?series=internal-light&ok=true` → 200 items=2；`limit=1` → items=1 total=6；带 share → 403 `audit_forbidden`。\n- 快照/周对比：`business_snapshot.py record` 两次（CLI rc 0/0，卡状态变化）→ `/api/business/diff?series=alpha` 返回 `cards_added=['T-2003'], cards_done=['T-2001'], newly_blocked=['T-2002'], demo_added=['T-2001'], demo_removed=[]`；仅一次快照时返回 `{'available': False, 'reason': 'insufficient_snapshots'}`。\n- 订阅/通知：`subscribe --channel dry-run` 与 `webhook` rc 0；`run --week 2026-W52` rc0 写 outbox 2 行，重复 run `written=0, duplicates=2` 不重复落盘；未显式 `send` 前本地 stub 收到请求数=0；`send` 成功 rc0（attempted=1/sent_ok=1/sent_fail=0，stub 收到 1 次）；指向 500 端点 `send` 失败 rc1（attempted=1/sent_ok=0/sent_fail=1，outbox 行 status=sent_fail）；dry-run 订阅不产生发送行（outbox 无其记录）。\n- 指标：`/api/business/metrics?series=internal-light` → 200，字段齐全（series/cards_total/done/blocked/demo_covered_done/demo_coverage/avg_done_seconds/stale_signed_days）；空组 `series=ghost` → 200 且 cards_total=0、demo_coverage/avg_done_seconds/stale_signed_days 均为 null；share 只回本组且无 owner 等工程字段；share 跨组 → 403 `share_scope_denied`。\n- 只读页：`web/dashboard.html` 含 `@media print`、复制摘要按钮、业务术语表 `biz-term`/`bizGlossary` 提示。\n- 试测报告：空台账 `business_trial_report.py --json --ledger <不存在>` rc0 且输出合法 JSON（如实空态）。\n- 浏览器 E2E：`business_browser_e2e.py --allow-skip --json` → `{\"ok\": true, \"skipped\": true, \"reason\": \"playwright_missing\"}`（本机缺 playwright，如实 skip）。\n- 发布后核验：`post_release_verify.py --selftest` → 10/10 PASS，「该绿的绿、该红的红（10 例）」。\n- 另：`business_status_map_check.py --hive-dir ~/dswork/hive --json` 与 `business_demo_check.py --hive-dir ~/dswork/hive --json` 均 rc0（demo_check 检查 33 张，ok=33/invalid=0/missing=0）。\n\n## 3. 反证\n\n- share 调 audit → 403 `audit_forbidden`；跨租户 share → 403 `share_scope_denied`；webhook 未显式 send 不发请求（stub 计数 0）。\n- 坏数据不崩：坏租户配置 `load_tenants` 返回空列表不抛错；存在坏 contract 文件时业务视图 `/api/business?series=internal-light` 仍 200。\n- 部署防漏：`test_T1404_deploy_files.py` 通过，dashboard_api 传递依赖 10 个模块全部在 FILES；模拟从 FILES 删去 `scripts/business_view.py` 后被漏检逻辑抓出 `['business_view']`。\n\n## 4. 遗留\n\n- 未跑真实浏览器步骤（本机无 playwright，脚本如实 skip）；未连真实线上环境（按卡面边界不做）。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0582d9cd277b44308eace8f1f086faac"
+}
