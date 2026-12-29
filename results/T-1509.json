@@ -1,0 +1,46 @@
+{
+  "task": "T-1509",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1509",
+  "base": "main",
+  "head": "9178229013dfd3f2d07d9362a270ad9717f955fe",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:43:46+08:00",
+  "finished_at": "2026-12-30T07:46:26+08:00",
+  "duration_s": 160.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1509_business_cards_search.py tests/test_T1463_business_card_detail.py",
+      "code": 0,
+      "tail": [
+        "8 passed in 0.51s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1509 完成总结：业务卡片搜索/筛选/分页外部接口\n\n## 改动\n- `scripts/business_view.py`：新增 `BUSINESS_CARDS_SCHEMA = \"hiveteam.business-cards/v1\"`、`CARDS_MAX_LIMIT = 100`、`list_business_cards(cards, series, state=None, q=None, limit=20, offset=0, status_map=None)`；按 series 过滤，state 按外部状态文案（state_label，大小写不敏感）过滤，q 匹配 title/business_outcome（大小写不敏感）；排序 updated_at 倒序、id 倒序；返回 total/limit/offset/cards；每条字段与 T-1463 详情安全集一致；无 business_outcome 时 title 置空不回落工程标题。\n- `scripts/dashboard_api.py`：新增 `GET /api/business/cards` 与 `_handle_business_cards`；缺 series 400 series_required，非法 series 400 bad_series，非法 limit/offset（非整数/<=0/>100/offset<0）400 bad_paging；share 走 verify + 限流 + 跨组 403 share_scope_denied（缺 series 时用 token.series），过期/吊销沿用 403 share_expired/share_revoked；tenant 沿用 v0.4 语义。\n- `web/dashboard.html`：新增 `#bizCardsSearchWrap`（搜索框/状态下拉/分页控件）与 JS `loadBusinessCards/renderBusinessCards/bindBusinessCards`；share 模式隐藏；隐藏列表追加 `bizCardsSearchWrap`。\n- `tests/test_T1509_business_cards_search.py`：覆盖纯函数搜索/筛选/排序/分页、API 安全字段与禁止工程字段、400 bad_paging/series_required/bad_series、share 同组/跨组/缺 series/过期、页面控件与 share 隐藏、T-1461 隐藏列表连续子串。\n\n## 验证\n`/Users/skywalk/py311/bin/python -m pytest -q tests/test_T1509_business_cards_search.py tests/test_T1463_business_card_detail.py` → 8 passed。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "tests/test_T1509_business_cards_search.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "tests/test_T1509_business_cards_search.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "88e7b0cfcdd24d5bb42272a0f2e24d41"
+}
