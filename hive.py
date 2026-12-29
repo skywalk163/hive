@@ -12718,6 +12718,28 @@ def cmd_discovery(args) -> None:
             return
         print(hive_discovery.format_diff(r))
         return
+    if action == "history":
+        try:
+            rows = hive_discovery.history_doc(h.dir, getattr(args, "group", ""))
+        except hive_discovery.DiscoveryError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return
+        print(hive_discovery.format_history(rows))
+        return
+    if action == "verify":
+        try:
+            r = hive_discovery.verify_doc(h.dir, getattr(args, "group", ""))
+        except hive_discovery.DiscoveryError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            print(json.dumps(r, ensure_ascii=False, indent=2))
+        else:
+            print(hive_discovery.format_verify(r))
+        if not r.get("ok"):
+            raise SystemExit(1)
+        return
     if action == "attest":
         sub = str(getattr(args, "group", "") or "").strip()
         name = str(getattr(args, "target", "") or "").strip()
@@ -14877,13 +14899,14 @@ def build_parser() -> argparse.ArgumentParser:
                    help="append-change 用：只打印改后内容，不写盘")
     s.set_defaults(func=cmd_plan)
 
-    s = sub.add_parser("discovery", help="Discovery 文档生命周期：list / show / new / sign / expire / renew / diff / attest（FDE v0.2/v0.3/v0.4）")
-    s.add_argument("action", choices=["list", "show", "new", "sign", "expire", "renew", "diff", "attest"], nargs="?", default="list",
+    s = sub.add_parser("discovery", help="Discovery 文档生命周期：list / show / new / sign / expire / renew / diff / history / verify / attest（FDE v0.2/v0.4）")
+    s.add_argument("action", choices=["list", "show", "new", "sign", "expire", "renew", "diff", "history", "verify", "attest"], nargs="?", default="list",
                    help="list 列表（缺省）/ show <组> 单组详情 / new <组> --scenario 建档 / "
                         "sign <组> --by --role 签字 / renew <组> --by --role 续签 / "
                         "diff <组> 字段级变更对比 / expire <组> --reason 过期 / "
+                        "history <组> 签字事件史 / verify <组> 一键验链 / "
                         "attest add|sign|verify|show <组> 外部签署凭证")
-    s.add_argument("group", nargs="?", help="show/new/sign/expire/renew/diff/attest 用：Discovery 组名（同 series slug）")
+    s.add_argument("group", nargs="?", help="show/new/sign/expire/renew/diff/history/verify/attest 用：Discovery 组名（同 series slug）")
     s.add_argument("target", nargs="?", help="attest add/sign/verify/show 用：attest 子动作后的 Discovery 组名")
     s.add_argument("--json", action="store_true", help="list/show/diff/attest verify 用：输出 JSON")
     s.add_argument("--scenario", help="new 用：业务场景名（替换模板标题占位）")
