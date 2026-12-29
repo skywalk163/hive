@@ -1,0 +1,42 @@
+{
+  "task": "T-1398",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1398",
+  "base": "main",
+  "head": "89be98c8535ccada2379d6ce99fe0e1e959f67d4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T08:36:27+08:00",
+  "finished_at": "2026-12-29T08:39:13+08:00",
+  "duration_s": 166.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1398_business_share_ui.py tests/test_dashboard_html.py tests/test_T1383_business_ui.py",
+      "code": 0,
+      "tail": [
+        "...........................................                              [100%]",
+        "43 passed in 1.97s"
+      ]
+    }
+  ],
+  "summary": "# T-1398 完成说明\n\n- 做了什么：`web/dashboard.html` 业务视图识别 `share=` 并进入客户只读模式：所有请求只带 `share=`、不带 `series=`；隐藏 `#bizGroupPicker` 与 `#bizBackLink`，不渲染组列表；401 显示「链接已失效或已撤销，请联系您的对接人」、403 显示权限提示、其他错误友好提示不白屏；无 share 的普通业务视图逻辑保持原样。\n- 改了哪些文件：`web/dashboard.html`、`docs/业务视图-客户只读链接.md`、`tests/test_T1398_business_share_ui.py`。\n- 跑了什么验证：`python -m pytest -q tests/test_T1398_business_share_ui.py tests/test_dashboard_html.py tests/test_T1383_business_ui.py` → 43 passed。\n- 关键结构：`bizShareFromUrl()`（仅 decodeURIComponent 一次）、`loadSharedBusiness()`（`/api/business?share=`）、`enterBusinessShareMode()`、`showBusinessShareError()`。\n- 遗留风险：客户只读模式仍复用业务视图 DOM，仅做可见性隐藏；后续若新增内部入口需同步在 `enterBusinessShareMode` 隐藏。",
+  "error": "",
+  "declared_paths": [
+    "web/dashboard.html",
+    "docs/业务视图-客户只读链接.md",
+    "tests/test_T1398_business_share_ui.py",
+    "tests/test_T1383_business_ui.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/业务视图-客户只读链接.md",
+    "tests/test_T1398_business_share_ui.py",
+    "web/dashboard.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6bdfaef8525a4035a981e579cf0e7b88"
+}
