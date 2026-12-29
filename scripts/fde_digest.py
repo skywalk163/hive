@@ -29,7 +29,7 @@ import argparse
 import json
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -377,6 +377,221 @@ def render_md(digest: dict) -> str:
 
 
 # --------------------------------------------------------------------------- #
+# 周期度量（T-1422，fde.metrics/v1）
+# --------------------------------------------------------------------------- #
+METRICS_SCHEMA = "fde.metrics/v1"
+
+
+def _parse_iso_dt(value) -> datetime | None:
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def _latest_sign_event(root: Path, group: str) -> dict | None:
+    """最新有效签字事件（sign/renew，忽略 expire）；无则 None。"""
+    path = Path(root) / "discovery" / f"{group}.sign.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    events = data.get("events") if isinstance(data, dict) else None
+    if not isinstance(events, list):
+        return None
+    for ev in reversed(events):
+        if isinstance(ev, dict) and str(ev.get("action") or "") in ("sign", "renew"):
+            return ev
+    return None
+
+
+def _group_metrics(root: Path, group: str, all_cards: list) -> dict:
+    cards = [c for c in all_cards if card_matches_doc(c, group)]
+    done = running = blocked = 0
+    done_cards = []
+    for c in cards:
+        state = str(c.get("state") or "").strip().lower()
+        if state == "done":
+            done += 1
+            done_cards.append(c)
+        elif state == "blocked":
+            blocked += 1
+        elif state in RUNNING_STATES:
+            running += 1
+    demo_covered = sum(
+        1 for c in done_cards if str(c.get("demo_ref") or "").strip())
+    demo_coverage = (demo_covered / done) if done > 0 else None
+
+    # 平均完成时长：done 卡对应 results/<tid>.json 的 duration_s
+    durations = []
+    for c in done_cards:
+        tid = str(c.get("id") or "").strip()
+        if not tid:
+            continue
+        rp = Path(root) / "results" / f"{tid}.json"
+        if not rp.is_file():
+            continue
+        try:
+            rd = json.loads(rp.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        dur = rd.get("duration_s") if isinstance(rd, dict) else None
+        if isinstance(dur, (int, float)) and not isinstance(dur, bool):
+            durations.append(float(dur))
+    avg_done_seconds = (round(sum(durations) / len(durations), 2)
+                        if durations else None)
+
+    latest_ev = _latest_sign_event(root, group)
+    sign_at = _parse_iso_dt(latest_ev.get("at")) if latest_ev else None
+
+    sign_to_first = None
+    if sign_at is not None:
+        created = [_parse_iso_dt(c.get("created")) for c in cards]
+        created = [dt for dt in created if dt is not None]
+        if created:
+            diff_h = (min(created) - sign_at).total_seconds() / 3600.0
+            if diff_h >= 0:
+                sign_to_first = round(diff_h, 2)
+
+    sign_age_days = None
+    if sign_at is not None:
+        delta = datetime.now(timezone.utc) - sign_at
+        sign_age_days = int(delta.total_seconds() // 86400)
+
+    return {
+        "group": group,
+        "cards_total": len(cards),
+        "done": done,
+        "running": running,
+        "blocked": blocked,
+        "demo_covered_done": demo_covered,
+        "demo_coverage": demo_coverage,
+        "avg_done_seconds": avg_done_seconds,
+        "sign_to_first_card_hours": sign_to_first,
+        "sign_age_days": sign_age_days,
+    }
+
+
+def build_metrics(root, group_filter=None) -> dict:
+    """生成 FDE 周期度量（schema fde.metrics/v1，纯只读）。
+
+    指定 group_filter 时度量该组；未指定时聚合全部 Discovery 组。
+    demo_coverage / avg_done_seconds / sign_to_first_card_hours / sign_age_days
+    无数据一律 null（不造 0）。
+    """
+    root_p = Path(root).expanduser().resolve()
+    docs = discovery_docs(root_p)
+    if group_filter:
+        targets = [p.stem for p in docs if p.stem == group_filter]
+    else:
+        targets = [p.stem for p in docs]
+    all_cards = load_fde_cards(root_p)
+    per_group = [_group_metrics(root_p, g, all_cards) for g in targets]
+
+    if group_filter:
+        if not per_group:
+            return {
+                "schema": METRICS_SCHEMA, "group": group_filter,
+                "cards_total": 0, "done": 0, "running": 0, "blocked": 0,
+                "demo_covered_done": 0, "demo_coverage": None,
+                "avg_done_seconds": None, "sign_to_first_card_hours": None,
+                "sign_age_days": None,
+            }
+        m = dict(per_group[0])
+    else:
+        done = sum(g["done"] for g in per_group)
+        covered = sum(g["demo_covered_done"] for g in per_group)
+        # 平均完成时长按各 done 卡结果合并求平均
+        all_cards_done = []
+        for gname in targets:
+            cards = [c for c in all_cards if card_matches_doc(c, gname)]
+            all_cards_done.extend(
+                c for c in cards
+                if str(c.get("state") or "").strip().lower() == "done")
+        durations = []
+        for c in all_cards_done:
+            tid = str(c.get("id") or "").strip()
+            rp = root_p / "results" / f"{tid}.json" if tid else None
+            if not rp or not rp.is_file():
+                continue
+            try:
+                rd = json.loads(rp.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            dur = rd.get("duration_s") if isinstance(rd, dict) else None
+            if isinstance(dur, (int, float)) and not isinstance(dur, bool):
+                durations.append(float(dur))
+        avg_done_seconds = (round(sum(durations) / len(durations), 2)
+                            if durations else None)
+        valid_first = [g["sign_to_first_card_hours"] for g in per_group
+                       if g["sign_to_first_card_hours"] is not None]
+        sign_to_first = (round(sum(valid_first) / len(valid_first), 2)
+                         if valid_first else None)
+        # 签字距今取所有组里最新的有效签字事件
+        latest_at = None
+        for gname in targets:
+            ev = _latest_sign_event(root_p, gname)
+            dt = _parse_iso_dt(ev.get("at")) if ev else None
+            if dt is not None and (latest_at is None or dt > latest_at):
+                latest_at = dt
+        sign_age_days = None
+        if latest_at is not None:
+            sign_age_days = int(
+                (datetime.now(timezone.utc) - latest_at).total_seconds() // 86400)
+        m = {
+            "schema": METRICS_SCHEMA,
+            "group": None,
+            "cards_total": sum(g["cards_total"] for g in per_group),
+            "done": done,
+            "running": sum(g["running"] for g in per_group),
+            "blocked": sum(g["blocked"] for g in per_group),
+            "demo_covered_done": covered,
+            "demo_coverage": (covered / done if done > 0 else None),
+            "avg_done_seconds": avg_done_seconds,
+            "sign_to_first_card_hours": sign_to_first,
+            "sign_age_days": sign_age_days,
+        }
+    m["schema"] = METRICS_SCHEMA
+    return m
+
+
+def render_metrics(m: dict) -> str:
+    """--metrics 缺省 Markdown 输出（简短表格/列表）。"""
+    lines = [
+        "# FDE 周期度量",
+        "",
+        f"- 组：{m.get('group') or '（全部组）'}",
+        f"- 卡统计：total {m.get('cards_total', 0)} · done {m.get('done', 0)} · "
+        f"running {m.get('running', 0)} · blocked {m.get('blocked', 0)}",
+    ]
+    cov = m.get("demo_coverage")
+    if cov is None:
+        lines.append("- demo 覆盖率：不适用（done=0）")
+    else:
+        lines.append(
+            f"- demo 覆盖率：{cov * 100:.1f}%（"
+            f"{m.get('demo_covered_done', 0)}/{m.get('done', 0)}）")
+    avg = m.get("avg_done_seconds")
+    lines.append(f"- 平均完成时长：{avg} 秒" if avg is not None
+                 else "- 平均完成时长：无数据")
+    h = m.get("sign_to_first_card_hours")
+    lines.append(f"- 签字到建卡：{h} 小时" if h is not None
+                 else "- 签字到建卡：无数据")
+    d = m.get("sign_age_days")
+    lines.append(f"- 签字距今：{d} 天" if d is not None
+                 else "- 签字距今：无数据")
+    return "\n".join(lines) + "\n"
+
+
+# --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
 def main(argv=None) -> int:
@@ -389,6 +604,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default="", help="把输出写入文件（UTF-8）")
     ap.add_argument("--limit", type=int, default=DEFAULT_LIMIT,
                     help=f"每类卡列表最多列出 N 条（缺省 {DEFAULT_LIMIT}；0=不限）")
+    ap.add_argument("--metrics", action="store_true",
+                    help="输出 FDE 周期度量（fde.metrics/v1；可与 --group/--json 组合）")
     args = ap.parse_args(argv)
 
     hive_dir = Path(args.dir).expanduser().resolve()
@@ -403,6 +620,24 @@ def main(argv=None) -> int:
         print(f"错误：非法组名 {group!r}（须为 1~32 位小写字母/数字/连字符）",
               file=sys.stderr)
         return 2
+
+    if args.metrics:
+        docs = discovery_docs(hive_dir)
+        if group and not any(p.stem == group for p in docs):
+            print(f"错误：没有 Discovery 文档：discovery/{group}.md", file=sys.stderr)
+            return 2
+        metrics = build_metrics(hive_dir, group_filter=group or None)
+        if args.json:
+            text = json.dumps(metrics, ensure_ascii=False, indent=2) + "\n"
+        else:
+            text = render_metrics(metrics)
+        if args.out:
+            out_path = Path(args.out).expanduser()
+            if out_path.parent and not out_path.parent.exists():
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_bytes(text.encode("utf-8"))
+        sys.stdout.write(text)
+        return 0
 
     digest = build_digest(hive_dir, group_filter=group or None, limit=args.limit)
     if group and not digest["groups"]:
