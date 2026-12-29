@@ -27,6 +27,7 @@ FDE v0.2 主线 A：把 Discovery 从「手改 Markdown」升级为可查询、�
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import re
 from datetime import datetime
@@ -1042,4 +1043,234 @@ def format_attest(detail: dict) -> str:
             f"proof={item.get('proof')} doc_sha256={item.get('doc_sha256')} "
             f"proof_sha256={item.get('proof_sha256')}"
             + (f" note={item.get('note')}" if item.get("note") else ""))
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- #
+# 本地 HMAC 外部签署凭证签发与验签（T-1450，fde.attest.hmac/v1）
+# --------------------------------------------------------------------------- #
+HMAC_ATTEST_SCHEMA = "fde.attest.hmac/v1"
+HMAC_ALGORITHM = "HMAC-SHA256"
+
+
+def _hmac_proof_rel(group: str) -> str:
+    return f"proofs/{group}.hmac.json"
+
+
+def hmac_canonical(series, doc_sha256, signer, role, at) -> bytes:
+    """fde.attest.hmac/v1 的规范化待签字节：固定 5 字段、sort_keys、紧凑分隔。"""
+    payload = {
+        "series": str(series or ""),
+        "doc_sha256": str(doc_sha256 or ""),
+        "signer": str(signer or ""),
+        "role": str(role or ""),
+        "at": str(at or ""),
+    }
+    return json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                      separators=(",", ":")).encode("utf-8")
+
+
+def hmac_signature(key_bytes: bytes, canonical: bytes) -> str:
+    """HMAC-SHA256(key, canonical) 的小写 hex。"""
+    return hmac.new(bytes(key_bytes), bytes(canonical), hashlib.sha256).hexdigest()
+
+
+def _resolve_repo_rel(root_res: Path, raw: str):
+    """协调仓内相对路径 → (rel_posix, abs_path)；非法/越界/不存在返回 None。"""
+    norm = str(raw or "").replace("\\", "/")
+    if (not norm or norm.startswith("/")
+            or re.match(r"^[A-Za-z]:", str(raw or ""))):
+        return None
+    parts = [p for p in norm.split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        return None
+    candidate = (root_res / Path(*parts)).resolve()
+    try:
+        rel = candidate.relative_to(root_res)
+    except ValueError:
+        return None
+    return rel.as_posix(), candidate
+
+
+def _safe_key_file(root_p: Path, value) -> bytes:
+    """读 HMAC key：只允许协调仓内相对路径、必须存在且非空。返回 key 字节。"""
+    raw = str(value or "").strip()
+    if not raw:
+        raise DiscoveryError("--key-file 不能为空：请给出协调仓内相对路径的 key 文件")
+    resolved = _resolve_repo_rel(root_p.resolve(), raw)
+    if resolved is None:
+        raise DiscoveryError(
+            f"非法 key 文件路径 {raw!r}：必须是协调仓内相对路径，"
+            "不允许绝对路径、盘符或 ..")
+    _rel, path = resolved
+    if not path.is_file():
+        raise DiscoveryError(f"key 文件不存在：{raw}")
+    data = path.read_bytes()
+    if not data or not data.strip():
+        raise DiscoveryError(f"key 文件为空：{raw}")
+    return data
+
+
+def attest_sign(root, group, signer, role, key_file, at="", note="") -> dict:
+    """本地 HMAC 签发外部签署凭证（T-1450）：
+
+    1. 读最新有效签字事件的 doc_sha256；
+    2. 按 fde.attest.hmac/v1 算 mac，写 proofs/<组>.hmac.json；
+    3. 复用 attest_add 追加 discovery/<组>.attest.json（provider=local-hmac）。
+    """
+    name = check_group_slug(group)
+    root_p = _root(root)
+    signer_s = str(signer or "").strip()
+    role_s = str(role or "").strip()
+    if not signer_s:
+        raise DiscoveryError("--signer 不能为空：外部签署人姓名必填")
+    if not role_s:
+        raise DiscoveryError("--role 不能为空：外部签署人角色必填")
+    doc_path = root_p / "discovery" / f"{name}.md"
+    if not doc_path.is_file():
+        raise DiscoveryError(f"没有 Discovery 文档：discovery/{name}.md")
+    ev = _latest_valid_sign_event(root_p, name)
+    doc_sha = str(ev.get("doc_sha256") or "")
+    if not doc_sha:
+        raise DiscoveryError(f"组 {name} 最新有效签字事件缺少 doc_sha256")
+    key_bytes = _safe_key_file(root_p, key_file)
+    at_s = str(at or "").strip() or _now_iso()
+    note_s = str(note or "").strip()
+    canonical = hmac_canonical(name, doc_sha, signer_s, role_s, at_s)
+    mac = hmac_signature(key_bytes, canonical)
+    proof_rel = _hmac_proof_rel(name)
+    proof_data = {
+        "schema": HMAC_ATTEST_SCHEMA,
+        "series": name,
+        "signer": signer_s,
+        "role": role_s,
+        "at": at_s,
+        "doc_sha256": doc_sha,
+        "algorithm": HMAC_ALGORITHM,
+        "mac": mac,
+    }
+    proof_path = root_p / proof_rel
+    proof_path.parent.mkdir(parents=True, exist_ok=True)
+    old_bytes = proof_path.read_bytes() if proof_path.is_file() else None
+    proof_path.write_bytes(
+        (json.dumps(proof_data, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    try:
+        rec = attest_add(root_p, name, "local-hmac", signer_s, proof_rel,
+                         at=at_s, note=note_s)
+    except DiscoveryError:
+        # 登记失败时回滚 proof（不留「无 attest 的孤儿 proof」）。
+        if old_bytes is not None:
+            proof_path.write_bytes(old_bytes)
+        elif proof_path.is_file():
+            proof_path.unlink()
+        raise
+    return {
+        "series": name,
+        "proof": proof_rel,
+        "proof_sha256": hashlib.sha256(proof_path.read_bytes()).hexdigest(),
+        "algorithm": HMAC_ALGORITHM,
+        "mac": mac,
+        "attest_json": rec["attest_json"],
+        "count": rec["count"],
+        "attest": rec["attest"],
+    }
+
+
+def attest_verify(root, group, key_file=None) -> dict:
+    """校验本地 HMAC 外部签署凭证（T-1450，纯只读）。
+
+    校验项：attest 记录存在且有条目 / proof 文件存在且 proof_sha256 一致 /
+    attest.doc_sha256 与最新有效签字事件一致 / 给了 --key-file 时重算 mac。
+    """
+    name = check_group_slug(group)
+    root_p = _root(root)
+    out = {
+        "ok": False, "series": name, "attest_count": 0,
+        "proof_ok": False, "doc_sha_ok": False,
+        "mac_checked": False, "mac_ok": None,
+    }
+    key_bytes = None
+    if key_file is not None and str(key_file).strip():
+        key_bytes = _safe_key_file(root_p, key_file)
+        out["mac_checked"] = True
+        out["mac_ok"] = False
+
+    attest_path = root_p / "discovery" / f"{name}.attest.json"
+    if not attest_path.is_file():
+        return out
+    try:
+        record = _load_attest_file(attest_path)
+    except DiscoveryError:
+        return out
+    attests = [a for a in (record.get("attests") or []) if isinstance(a, dict)]
+    out["attest_count"] = len(attests)
+    if not attests:
+        return out
+    entry = next(
+        (a for a in reversed(attests) if str(a.get("provider") or "") == "local-hmac"),
+        attests[-1])
+
+    root_res = root_p.resolve()
+    proof_rel = str(entry.get("proof") or "")
+    resolved = _resolve_repo_rel(root_res, proof_rel) if proof_rel else None
+    proof = None
+    proof_ok = False
+    if resolved is not None and resolved[1].is_file():
+        try:
+            proof_bytes = resolved[1].read_bytes()
+            proof_ok = (hashlib.sha256(proof_bytes).hexdigest()
+                        == str(entry.get("proof_sha256") or ""))
+            if proof_ok:
+                parsed = json.loads(proof_bytes.decode("utf-8"))
+                if (isinstance(parsed, dict)
+                        and str(parsed.get("schema") or "") == HMAC_ATTEST_SCHEMA
+                        and str(parsed.get("series") or "") == name):
+                    proof = parsed
+                else:
+                    proof_ok = False
+        except (OSError, ValueError):
+            proof_ok = False
+    out["proof_ok"] = bool(proof_ok)
+
+    try:
+        ev = _latest_valid_sign_event(root_p, name)
+        ev_sha = str(ev.get("doc_sha256") or "")
+    except DiscoveryError:
+        ev_sha = ""
+    out["doc_sha_ok"] = bool(ev_sha) and (
+        str(entry.get("doc_sha256") or "") == ev_sha)
+
+    if out["mac_checked"]:
+        mac_ok = False
+        if proof is not None:
+            try:
+                canonical = hmac_canonical(
+                    proof.get("series"), proof.get("doc_sha256"),
+                    proof.get("signer"), proof.get("role"), proof.get("at"))
+                expected = hmac_signature(key_bytes, canonical)
+                mac_ok = hmac.compare_digest(
+                    expected, str(proof.get("mac") or ""))
+            except (TypeError, ValueError):
+                mac_ok = False
+        out["mac_ok"] = bool(mac_ok)
+
+    out["ok"] = bool(
+        out["proof_ok"] and out["doc_sha_ok"]
+        and (out["mac_ok"] if out["mac_checked"] else True))
+    return out
+
+
+def format_attest_verify(result: dict) -> str:
+    """attest verify 的文本摘要（不打印任何 key 内容）。"""
+    lines = [
+        f"外部签署凭证校验：组 {result.get('series')}",
+        f"结论：{'通过' if result.get('ok') else '未通过'}",
+        f"凭证条数：{result.get('attest_count', 0)}",
+        f"proof 文件校验：{'通过' if result.get('proof_ok') else '未通过'}",
+        f"doc_sha256 校验：{'通过' if result.get('doc_sha_ok') else '未通过'}",
+    ]
+    if not result.get("mac_checked"):
+        lines.append("MAC 校验：未指定 --key-file，未校验")
+    else:
+        lines.append(f"MAC 校验：{'通过' if result.get('mac_ok') else '未通过'}")
     return "\n".join(lines)
