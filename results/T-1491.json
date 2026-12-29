@@ -1,0 +1,39 @@
+{
+  "task": "T-1491",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1491",
+  "base": "main",
+  "head": "e1c47090d58154f56498e7f7d3f1734b48e14908",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T02:33:30+08:00",
+  "finished_at": "2026-12-30T02:35:26+08:00",
+  "duration_s": 116.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1491_fde_check_sign_age.py tests/test_T1379_fde_check.py tests/test_T1421_fde_check_v03.py",
+      "code": 0,
+      "tail": [
+        "...........................                                              [100%]",
+        "27 passed in 8.31s"
+      ]
+    }
+  ],
+  "summary": "# T-1491 summary\n\n## 做了什么\n- `scripts/fde_check.py` 新增 `--max-sign-age-days N` 开关（`check_hive(..., max_sign_age_days=0)`，默认 0 关闭，缺省行为不变）。\n- 启用时对 `discovery/*.md` 中「已签字」组读取 `discovery/<组>.sign.json`，用 `hive_fde.verify_sign_chain` 取最新有效签字事件（sign/renew）的 `at` 计算签字年龄；超过 N 天报 `WARN stale_discovery`，issue 带 `details`（series / age_days / max_days）。\n- 未签字、缺 sign.json、签字链无效等情况不因本开关报错（仍走既有规则）。\n- `--strict` 下 warn 计失败沿用既有语义（exit 1）；`--json` 输出的 `issues` 中包含 `stale_discovery` 条目。\n- 新增 `tests/test_T1491_fde_check_sign_age.py`（4 个用例：60 天旧签字默认不报 / 启用报 warn / strict 非零 / 文本输出提示；5 天新签字不报；过期状态与缺 sign.json 不产生 stale_discovery）。\n\n## 改了哪些文件\n- `scripts/fde_check.py`\n- `tests/test_T1491_fde_check_sign_age.py`（新增）\n\n## 验证结果\n`PATH=/Users/skywalk/py312/bin:$PATH python -m pytest -q tests/test_T1491_fde_check_sign_age.py tests/test_T1379_fde_check.py tests/test_T1421_fde_check_v03.py` → **27 passed**。\n\n## 卡在哪 / 遗留风险\n无。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_check.py",
+    "tests/test_T1491_fde_check_sign_age.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_check.py",
+    "tests/test_T1491_fde_check_sign_age.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "079f1928b1834977a4c2eb36b87f4bbe"
+}
