@@ -1,0 +1,48 @@
+{
+  "task": "T-1508",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1508",
+  "base": "main",
+  "head": "56e5bd4e1dfb5fa2e5f4069086fff13aea0e5449",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:40:59+08:00",
+  "finished_at": "2026-12-30T07:42:44+08:00",
+  "duration_s": 105.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1508_business_health_history.py tests/test_T1461_business_health.py",
+      "code": 0,
+      "tail": [
+        "9 passed in 0.47s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1508 摘要：健康检查历史趋势（台账 + history + run 自动落 + 页面摘要）\n\n## 结果\n- `scripts/business_view.py`：新增 `HEALTH_LEDGER_ENV`（`HIVE_BUSINESS_HEALTH_LEDGER`，缺省 `~/.hive/business_health.jsonl`）、`resolve_health_ledger_path`、`record_health_ledger`（每次写 `{\"at\",\"series\",\"status\",\"checks\":[{\"name\",\"ok\"}]}`）、`read_health_history`（`hiveteam.business-health-history/v1`，按 series 过滤、时间倒序、limit 截断，points 字段 `at/status/failed`）。\n- `scripts/dashboard_api.py`：`GET /api/business/health/history?series=<组>&limit=12`（缺 series 400 series_required、非法 series 400 bad_series、非法/越界 limit 400 bad_limit、share 403 audit_forbidden、tenant 同 v0.4 语义）；`POST /api/business/health/record?series=`（share 403、缺 series 400，写台账并返回 `{\"ok\":true,\"record\":{...}}`）。\n- `scripts/business_notify.py`：`run_week` 结束时按已检查/指定 series 自动追加健康台账，返回新增 `health_recorded` 字段（旧字段不变）。\n- `web/dashboard.html`：健康区新增 `#bizHealthTrend` 趋势摘要（`loadBusinessHealthHistory`/`renderBusinessHealthTrend`，无历史显示「健康趋势：暂无历史」，share 隐藏；隐藏列表保持 `\"bizHistoryWrap\", \"bizHealthBar\", \"bizMetricsBar\"` 连续顺序兼容 T-1461 静态断言）。\n- 新增 `tests/test_T1508_business_health_history.py`：POST 记账结构、GET 历史过滤/倒序/failed/limit/空列表、错误码与 share 403、notify run 自动落台账、页面静态断言。\n\n## 验收命令与输出\n- `python -m pytest -q tests/test_T1508_business_health_history.py tests/test_T1461_business_health.py`\n  - `9 passed in 0.53s`\n\n## 边界\n- 仅改卡面 paths 内 5 个文件；未写 token/密钥；离线验证。\n__agent_infra_status=$?\npwd > '/Users/skywalk/Library/Application Support/Doubao/Default/agent_infra/to/lr_d7dcfd203d56df9a/non_interactive_cwd_c9e2a359-3fb8-4249-ab26-c313d1e04520.txt'\nexit \"$__agent_infra_status\"",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "scripts/business_notify.py",
+    "web/dashboard.html",
+    "tests/test_T1508_business_health_history.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_notify.py",
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "tests/test_T1508_business_health_history.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f195837d53864a95908f94c19a5b9a94"
+}
