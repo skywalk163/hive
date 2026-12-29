@@ -11,3 +11,10 @@
 discovery/*.md    text eol=lf
 discovery/*.json  text eol=lf
 plans/*.md        text eol=lf
+
+# FDE 治理数据：proof 文件按字节算 sha256 与 attest.proof_sha256 比对，
+# Windows（core.autocrlf=true）checkout 成 CRLF 会误报 attest_proof_mismatch。
+contracts/*.json  text eol=lf
+tenants/*.json    text eol=lf
+proofs/*.json     text eol=lf
+proofs/*.key      text eol=lf
