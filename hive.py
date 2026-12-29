@@ -13045,6 +13045,15 @@ def cmd_tenant(args) -> None:
                   f"移除 {r['removed'] or '无'}；不存在(跳过) {r['skipped'] or '无'}；"
                   f"当前 series={r['series']}")
         return
+    if action == "audit":
+        r = hive_tenant.audit_tenants(h.dir)
+        if getattr(args, "json", False):
+            print(json.dumps(r, ensure_ascii=False, indent=2))
+        else:
+            print(hive_tenant.format_audit(r))
+        if not r.get("ok"):
+            raise SystemExit(1)
+        return
     if action == "check":
         issues = hive_tenant.tenancy_issues(h.dir)
         if getattr(args, "json", False):
@@ -15113,8 +15122,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--due", help="contract milestone add 用：截止日期 YYYY-MM-DD")
     s.set_defaults(func=cmd_contract)
 
-    s = sub.add_parser("tenant", help="多租户模型（fde.tenant/v1）：list / show / new / check / assign / remove")
-    s.add_argument("action", choices=["list", "show", "new", "check", "assign", "remove"], nargs="?", default="list")
+    s = sub.add_parser("tenant", help="多租户模型（fde.tenant/v1）：list / show / new / check / audit / assign / remove")
+    s.add_argument("action", choices=["list", "show", "new", "check", "audit", "assign", "remove"], nargs="?", default="list")
     s.add_argument("tenant", nargs="?", help="show/new/assign/remove 用：租户 slug")
     s.add_argument("series_pos", nargs="*", default=None,
                    help="assign/remove 用：series 列表（空格分隔，也可用 --series）")
