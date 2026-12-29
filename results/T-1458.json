@@ -1,0 +1,42 @@
+{
+  "task": "T-1458",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1458",
+  "base": "main",
+  "head": "81e24e94d3eb9565a92cdd548401233ed9a541fd",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:13:16+08:00",
+  "finished_at": "2026-12-29T17:15:28+08:00",
+  "duration_s": 132.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1458_business_notify_v2.py tests/test_T1427_business_notify.py tests/test_T1428_business_notify_send.py",
+      "code": 0,
+      "tail": [
+        "32 passed in 12.53s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1458 完成摘要\n\n## 结果\n通知 v2：`business_notify.py format` 生成飞书/邮件周报模板；`send` 支持重试/指数退避/死信（默认 dry-run 不外发不变）。\n\n## 改动（scripts/business_notify.py）\n- 新增 `format_weekly(series, week, fmt, hive_dir=None)` 与 CLI `format --series --week --format feishu|email [--hive-dir] [--json]`：\n  - feishu：`{\"msg_type\":\"interactive\",\"card\":{\"header\":{\"title\":{\"tag\":\"plain_text\",\"content\":\"FDE 周报 <组> <week>\"}},\"elements\":[{\"tag\":\"markdown\",\"content\":\"<周报正文>\"}]}}`；\n  - email：`{\"subject\":\"FDE 周报 <组> <week>\",\"text\":\"<周报正文>\"}`；\n  - 正文复用 `build_weekly_markdown`（与 `run` 同口径），不写 outbox；非法 format/week/series 非零退出（bad_format/bad_week/bad_series）。\n- `send_outbox` / CLI `send` 新增：\n  - `--retries N`（默认 0）：首次失败后最多再重试 N 次，总尝试 = 1+N；退避 `min(5s, backoff*2^(k-1))`（k=1 首次重试），`--backoff S` 默认 0.2，测试可传 0；\n  - `--retries 0` 失败保持 v0.3 `sent_fail`；`--retries>0` 全部失败 → outbox 行 `status=\"dead_letter\"`、`attempts` 累计总尝试、`last_error` 最后一次简短原因，退出码 1；dead_letter 行后续 send 跳过不重发；\n  - 成功 → `sent_ok`，attempts 记录总尝试次数；\n  - `--payload-format raw|feishu|email`（默认 raw 保持 v0.3 三字段体；feishu/email 用模板结构作为请求体）。\n- 仍只允许 http(s) 目标、默认 dry-run 不发请求；不写密钥/token。\n\n## 测试\n- 新增 `tests/test_T1458_business_notify_v2.py`：format 结构/错误；本地 127.0.0.1 stub 计数验证 500→200 重试成功 attempts=2；连续失败耗尽 → dead_letter 退出码 1；`--retries 0` → sent_fail；`--payload-format feishu/email` 请求体；参数校验与死信不重发。\n\n## 验收输出\n`/Users/skywalk/py311/bin/python -m pytest -q tests/test_T1458_business_notify_v2.py tests/test_T1427_business_notify.py tests/test_T1428_business_notify_send.py`\n\n```\n32 passed in 12.67s\n```\n\n## dead_letter 行样例（不含真实地址）\n```json\n{\"id\":\"ob_dead\",\"subscription_id\":\"sub_ob_dead\",\"series\":\"alpha\",\"week\":\"2026-W52\",\"channel\":\"webhook\",\"target\":\"http://127.0.0.1:<port>/hook\",\"status\":\"dead_letter\",\"attempts\":3,\"last_error\":\"HTTP 502\"}\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_notify.py",
+    "tests/test_T1458_business_notify_v2.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_notify.py",
+    "tests/test_T1458_business_notify_v2.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "52455db61a864ea291fac5a25f4fd678"
+}
