@@ -1,0 +1,51 @@
+{
+  "task": "T-1544",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1544",
+  "base": "main",
+  "head": "3fbe331dd57ff79e88facd968d541e9bdc0ea495",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T02:37:11+08:00",
+  "finished_at": "2026-12-30T03:36:51+08:00",
+  "duration_s": 3580.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_verify_promptloss.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/verify_promptloss.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1544 PROMPTLOSS: L0 counts_toward=57/60 L1 semantic_ok=0/60 L1 check_pass=45/60 g2={'L0_min': 51, 'L1_min': 15, 'L0_pass': True, 'L1_pass': False, 'pass': False}"
+      ]
+    }
+  ],
+  "summary": "# T-1544 Summary — PROMPTLOSS 单变量真训（G2 fail，L0 57/60）\n\n- 在 C500 按预注册完成 PROMPTLOSS 单次训练：沿用 ALIGN100 数据 sha `cbfb853a…`（35,325 行全对齐短解，long 0，decisions 241）、base `c5ec3971…` step 3663；唯一变量 `--no-loss-mask`（loss_mask=False，prompt 权重 1.0，config.loss_mask=False）。\n- 306 step（3663→3969，20,054,016 token），wall elapsed 2656.4 s；loss 3.34971→0.21925（均值 0.58256，末 50 步 0.25037；token_loss 全计入 code，末步 code 0.19057）；模型 sha256 `e47c7bba817fc50ecc7fc9bb73554caba72db2967b0ef8021897a88f4d465059`。\n- 同驱动全量 L0+L1 评测（480/贪心/constrain_structure/max_same_token_run=0/InProcChecker+10s SIGALRM，耗时 270.3 s；重跑修正 check_timeout 统计）：**L0 counts_toward=57/60 达标**（truncated 3：L0-08-03/04/05，loop_ge100 0，empty 0）；L1 **semantic_ok=0/60**（未达）、check_pass=45、truncated=0、check_timeout=1（L1-05-01 `_Timeout: checker exceeded 10s`，留分母）。\n- **主判据 FAIL**：L0_pass=true、L1_pass=false、g2.pass=false；如实记录，不追加训练/变量、不调阈值、不重挑 seed、不解锁 T-0580。\n- L1 诊断：45 道可跑题全部语义错；L1-08（两参数相加再乘2）结构最接近（输出 `92/92/0/后者大/184/368` vs 期望 `84/84/0/后大/168/336`，操作数与比较词仍错）；其余组仍模板/常量（L1-01 297/79/218、L1-09 216/40/40/4...、L1-12 阿/118...）；15 道失败：NameError 9、TypeError 4、ParseError 1、_Timeout 1。L1 输出含 `段落` 13/60、`遍历` 18/60；L0 含 `段落` 5、`遍历` 0。\n- 结论：prompt 权重 0→1 让 check_pass 39→45、L1-08 结构更接近，但 L1 semantic 仍 0/60 且 L0 60→57，说明 prompt loss 掩码不是语义绑定的充分变量。\n- 产物：`reports/PROMPTLOSS短解真训_2026-12.md`、`reports/t1358_promptloss_g2_eval_2026-12.json`、`reports/t1358_promptloss_train.log`、`scripts/verify_promptloss.py`、`tests/test_verify_promptloss.py`。\n- 本地验收：pytest 9 passed；`python scripts/verify_promptloss.py --selftest` 通过（SELFTEST OK T-1544 PROMPTLOSS）。\n- 下一步：由 owner 另开新卡重新预注册（本卡不自动追加训练）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/verify_promptloss.py",
+    "tests/test_verify_promptloss.py",
+    "reports/PROMPTLOSS短解真训_2026-12.md",
+    "reports/t1358_promptloss_g2_eval_2026-12.json",
+    "reports/t1358_promptloss_train.log"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/PROMPTLOSS短解真训_2026-12.md",
+    "reports/t1358_promptloss_g2_eval_2026-12.json",
+    "reports/t1358_promptloss_train.log",
+    "scripts/verify_promptloss.py",
+    "tests/test_verify_promptloss.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "dab94b725c014245b34de1af697c6bf0"
+}
