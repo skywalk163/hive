@@ -1,0 +1,44 @@
+{
+  "task": "T-1512",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1512",
+  "base": "main",
+  "head": "ff9563cca5c50427ad74557dd8e7ba189dfbb105",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:57:24+08:00",
+  "finished_at": "2026-12-30T07:58:51+08:00",
+  "duration_s": 87.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1512_business_docs_v05.py",
+      "code": 0,
+      "tail": [
+        "4 passed in 0.13s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1512 完成总结：业务视图 v0.5 文档收口\n\n## 改动\n- 新增 `docs/业务视图-v0.5.md`：共 12 节逐节覆盖 T-1501~T-1511（prune `--now`/`bad_now`、OpenAPI `/api/business/openapi` 与快照、审计哈希链与 `/api/business/audit/verify`、令牌过期/吊销 `share_expired`/`share_revoked`、限流 `429 rate_limited`+`Retry-After`、通知签名 `X-Hive-Signature`/`sha256`/outbox 字段、订阅清单脱敏与 `audit_forbidden`、健康历史与 `health_recorded`/`#bizHealthTrend`、卡片搜索分页 `hiveteam.business-cards/v1` 与 `bad_paging`、E2E v3 步骤、部署 `business_openapi.py` 与发布核验两项检查），每条含命令/接口路径、参数与错误码，末尾说明兼容边界且无密钥。\n- 更新 `docs/业务视图.md`：保留既有 v0.3/v0.4 索引，新增「13. v0.5 能力索引」并链接 `docs/业务视图-v0.5.md`。\n- 新增 `tests/test_T1512_business_docs_v05.py`：静态断言各节/卡号、关键接口路径、命令参数、schema 与错误码、主文档链接及无密钥泄漏。\n\n## 验证\n`python -m pytest -q tests/test_T1512_business_docs_v05.py` → 4 passed。",
+  "error": "",
+  "declared_paths": [
+    "docs/业务视图.md",
+    "docs/业务视图-v0.5.md",
+    "tests/test_T1512_business_docs_v05.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/业务视图.md",
+    "docs/业务视图-v0.5.md",
+    "tests/test_T1512_business_docs_v05.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "09b2095bb1da4d57bdded6e317acc86f"
+}
