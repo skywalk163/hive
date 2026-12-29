@@ -1,53 +1,39 @@
-# FDE 落地手册（Discovery / 轻量计划 / 签字哈希链 / 巡检）
+# FDE 落地手册（Discovery / 轻量计划 / 签字哈希链 / 会签·凭证·台账·租户 / 巡检）
 
-> 相关任务组：`fde-business-view`（T-1376～T-1385）、`fde-v02`（T-1386～T-1414）。
-> 实现真源：`hive_fde.py`（字段/解析/签字哈希链）、`hive_discovery.py`（Discovery CLI）、
-> `hive_plan.py`（计划解析与变更登记）、`hive.py`（门禁/status/doctor）、
-> `scripts/fde_check.py`（只读巡检）、`scripts/fde_digest.py`（周报摘要）。
+> 任务组：`fde-business-view`（T-1376～T-1385）、`fde-v02`（T-1386～T-1414）、`fde-v03`（T-1415～T-1449）。
+> 实现真源：`hive_fde.py`（字段/解析/签字哈希链）、`hive_discovery.py`（Discovery CLI + 续签/会签/凭证）、
+> `hive_plan.py`、`hive_contract.py`、`hive_tenant.py`、`scripts/fde_check.py`、`scripts/fde_digest.py`。
 
 ## 1. 为什么文档放在协调仓
 
-Discovery、签字记录与轻量计划放在**协调仓（hive 仓根）**的 `discovery/`、`plans/` 下：
-看板（HiveTeam）与巡检脚本只读读取协调仓文档与任务卡，不依赖任何写接口；
-文档与卡片在同一仓库里版本对齐，不需要额外同步。
+Discovery、签字记录、轻量计划、合同台账与租户声明放在**协调仓（hive 仓根）**的 `discovery/`、`plans/`、
+`contracts/`、`tenants/` 下：看板（HiveTeam）与巡检脚本只读读取，不依赖任何写接口；文档与卡片同仓版本对齐。
 
 ## 2. 文档与记录分工
 
 | 文件 | 作用 |
 |---|---|
 | `discovery/_template.md` | Discovery 模板：8 个最小字段 + 三行机读行 + v0.2 可选节 |
-| `discovery/<组>.md` | 某个任务组的真实 Discovery（如 `discovery/internal-light.md`） |
-| `discovery/<组>.sign.json` | 签字记录（`fde.sign/v1` 哈希链，`hive discovery sign/expire` 写入） |
+| `discovery/<组>.md` | 某个任务组的真实 Discovery（如 `discovery/internal-light.md`、`discovery/fde-v03.md`） |
+| `discovery/<组>.sign.json` | 签字记录（`fde.sign/v1` 哈希链，含 `cosigners`/`field_digests`，`sign/renew/expire` 追加） |
+| `discovery/<组>.attest.json` | 外部签署凭证登记（`fde.attest/v1`，`discovery attest add/show` 维护） |
 | `plans/<组>-plan.md` | 该任务组的轻量计划（如 `plans/internal-light-plan.md`） |
-| `docs/FDE落地.md` | 本手册：字段、状态枚举、门禁、哈希链与巡检纪律 |
-| `examples/fde-pilot/` | 离线演练样例卡 + README（不写入 `tasks/`、不参与调度） |
-| `docs/FDE落地验收-20261228.md` | v0.1 系列验收记录（T1–T12 / 业务视图三步走） |
-| `docs/FDE-v02落地验收.md` | v0.2 系列验收记录（T-1386～T-1414 对照 + 实测输出） |
+| `contracts/<组>.json` | 签约台账（`fde.contract/v1`，`hive contract new/status` 维护） |
+| `tenants/<tenant>.json` | 租户声明（`fde.tenant/v1`，一个 series 只能归属一个租户） |
+| `docs/FDE落地.md` | 本手册：字段、状态枚举、门禁、哈希链、会签/凭证/台账/租户与巡检纪律 |
+| `docs/FDE-v02落地验收.md` / `docs/FDE-v03落地验收.md` | v0.2 / v0.3 系列验收记录与逐卡对照 |
 
-轻量计划模板在 `plans/_template.md`，固定 5 节：`## 当前假设`、`## 本阶段目标`、
-`## 验证路径`、`## 明确不做`、`## 变更记录`（表头固定 `| 日期 | 变化 | 原因 | 影响 |`）。
+轻量计划模板在 `plans/_template.md`，固定 5 节：`## 当前假设`、`## 本阶段目标`、`## 验证路径`、
+`## 明确不做`、`## 变更记录`（表头固定 `| 日期 | 变化 | 原因 | 影响 |`）。
 
 ## 3. Discovery 8 个最小字段
 
-1. 客户原始诉求（原话，不加工）
-2. 真实问题假设（谁、什么场景、被什么卡住、可量化损失）
-3. 伪需求 / 排除项（至少 1 条）
-4. 最小验证实验（1–2 周内可产出可演示结果）
-5. 成功标准（业务方可感知）
-6. 业务负责人签字（姓名 + 角色）
-7. 当前状态（待访谈 / 假设待验证 / 已签字 / 已转 Build）
-8. 关联任务组（与 Hive 卡 `series` 字段一致）
+1. 客户原始诉求（原话，不加工） 2. 真实问题假设（谁/场景/卡点/量化损失） 3. 伪需求 / 排除项（至少 1 条）
+4. 最小验证实验（1–2 周可演示） 5. 成功标准（业务方可感知） 6. 业务负责人签字（姓名 + 角色）
+7. 当前状态（待访谈 / 假设待验证 / 已签字 / 已转 Build） 8. 关联任务组（与 Hive 卡 `series` 一致）
 
-机读行固定为（不改字段名、不改冒号）：
-
-```markdown
-> 当前状态：<待访谈 / 假设待验证 / 已签字 / 已转 Build / 已过期>
-> 关联任务组：<series 名>
-> 业务负责人签字：<姓名>（<角色>）
-```
-
-模板 v0.2（T-1395）追加 4 个**可选**二级节：`## 业务术语表`（`| 术语 | 含义 | 业务方说法 |`）、
-`## 组织与干系人`（`| 姓名 | 角色 | 关注点 |`）、`## 合规红线`、`## 数据 quirks`；
+机读行固定（不改字段名、不改冒号）：`> 当前状态：<…>`、`> 关联任务组：<series>`、`> 业务负责人签字：<姓名>（<角色>）`。
+模板 v0.2（T-1395）追加 4 个**可选**二级节：`## 业务术语表`、`## 组织与干系人`、`## 合规红线`、`## 数据 quirks`；
 缺失不影响门禁/巡检/解析，老文档零迁移。
 
 ## 4. 状态枚举（中文 ↔ 英文）
@@ -56,85 +42,93 @@ Discovery、签字记录与轻量计划放在**协调仓（hive 仓根）**的 `
 |---|---|---|
 | 待访谈 / 假设待验证 | `pending` | 问题尚未确认，FDE 卡阻塞 |
 | 已签字 / 已转 Build | `signed` | 业务负责人已确认问题，可进入 Build |
-| 已过期 | `expired` | 签字过期需重新确认（`hive discovery expire`），FDE 卡阻塞 |
+| 已过期 | `expired` | 签字过期需重新确认（`discovery expire`），FDE 卡阻塞 |
 | 未引用 | `unreferenced` | FDE 卡没有引用有效 Discovery |
-| （卡面不存在 / 无） | `expired` | Discovery 已过期，需重新确认 |
 
 卡面枚举取值固定为 `unreferenced`、`pending`、`signed`、`expired`（中文标签：未引用 / 待验证 / 已签字 / 已过期）。
 
-## 5. 签字、哈希链与门禁规则（v0.2）
+## 5. 签字、续签、会签、外部凭证与门禁（v0.2/v0.3）
 
-- `hive discovery sign <组> --by <姓名> --role <角色> [--note "…"]`：把机读行与 8 字段表格改为已签字，
-  按改后文档**字节**算 `doc_sha256`（LF 行尾；`.gitattributes` 已对 `discovery/`、`plans/` 设 `text eol=lf`），
-  在 `discovery/<组>.sign.json` 追加 `fde.sign/v1` 事件；`expire` 把文档置「已过期」并追加 `action: expire` 事件。
-- 事件字段：`seq`、`action`（sign/expire）、`signer`、`role`、`at`、`note`、`doc_sha256`、`prev_hash`、`hash`；
-  `hash = sha256(json.dumps(event_without_hash, ensure_ascii=False, sort_keys=True, separators=(",", ":")))`，
-  `prev_hash` 为上一条 `hash`（首条空串）；`fde_check` 逐条重算并校验连续性、最新事件 `doc_sha256` 与当前字节一致。
-- **仍是哈希链留痕，不是电子签名**（不接 CA、不验证签署人身份）；过期后需重新 `sign`。
-- 只有 `discovery_ref` 非空 **且** `discovery_status == "signed"` 的 FDE 卡才放行领取/派发；未签字
-  （未引用 / `pending` / `expired` / 引用为空）一律阻塞，原因固定 **`等待 Discovery 签字`**，不产生任何领取副作用。
-- 老卡（没有任何 FDE 字段）不受影响，行为不变。
+- `discovery sign <组> --by <姓名> --role <角色> [--note "…"] [--cosigner "姓名:角色" ...]`：改写机读行/表格为已签字，
+  按改后文档**字节**算 `doc_sha256`（LF 行尾，`.gitattributes` 约束 `discovery/`、`plans/`），追加 `fde.sign/v1` 事件；
+  `renew` 追加 `action: renew`（续签并重算 `field_digests`）；`expire` 置「已过期」并追加 `action: expire`。
+- 事件字段：`seq`、`action`（sign/renew/expire）、`signer`、`role`、`at`、`note`、`doc_sha256`、`prev_hash`、`hash`；
+  v0.3 增 `cosigners`（会签人数组 `{name, role, at}`）与 `field_digests`（8 字段内容 sha256，唯一权威算法在 `hive_fde.py`）；
+  `hash = sha256(json.dumps(event_without_hash, ensure_ascii=False, sort_keys=True, separators=(",", ":")))`，`prev_hash` 为上一条 `hash`。
+- `discovery diff <组>` 按 `field_digests` 报哪些字段改了；不可比时返回 `field_digests: null`；`discovery renew` 后
+  `diff` 应一致（`changed=false`）。`fde_check --require-cosign`：最新有效签字事件 `cosigners` 为空 → WARN `missing_cosigner`。
+- 外部凭证：`discovery attest add <组> --provider <方> --signer <人> --file <凭证文件> [--note …]` 写 `fde.attest/v1`
+  （记录 `proof_sha256`、`doc_sha256`、`attest_id`、登记人/时间），`discovery attest show <组>` 只读查看；`fde_check` 校验
+  JSON/字段/文件存在与 sha 一致、凭证 `doc_sha256` 与签字文档一致（`attest_invalid`/`attest_proof_missing`/`attest_proof_mismatch`/`attest_doc_mismatch`）；
+  **仍是哈希链留痕，不是电子签名**（不接 CA、不验证签署人身份），过期后需重新 `sign`。
+- 只有 `discovery_ref` 非空 **且** `discovery_status == "signed"` 的 FDE 卡才放行领取/派发；未签字一律阻塞，
+  原因固定 **`等待 Discovery 签字`**，不产生任何领取副作用；老卡（无 FDE 字段）行为不变。
 
 ## 6. 卡片分组口径
 
-- **不新增卡片类型**；只在现有任务卡上增加可选 FDE 字段（`discovery_ref` / `discovery_status` / `business_outcome` / `demo_ref`）。
-- **任务分组统一复用已有 `series` 字段**：Discovery 的 `关联任务组` 就是卡面 `series` 名。
+- **不新增卡片类型**；只在现有任务卡上增加可选 FDE 字段（`discovery_ref`/`discovery_status`/`business_outcome`/`demo_ref`）。
+- **任务分组统一复用已有 `series` 字段**：Discovery 的 `关联任务组` 就是卡面 `series` 名；`tenants/` 按 series 声明归属。
 - `project` 仍是可见性 / 派发边界，不混用、**不新造 `group` 字段**。老卡一个键都不补齐，零迁移。
 
-## 7. 轻量计划与变更记录纪律
+## 7. 轻量计划、台账与租户纪律
 
-- 轻量计划允许边开发边改，但**每次变化**必须在 `## 变更记录` 表格补一行。
-- 登记用 `hive plan append-change <组> --change "…" --reason "…" --impact "…" [--date YYYY-MM-DD]`（`--dry-run` 只打印）；
-  `hive plan show <组> [--json]` 只读查看各节与变更记录。
-- 影响范围的变化（新增排除项、改变成功标准）必须回写 Discovery 的「伪需求 / 排除项」或「成功标准」。
-- 变更记录保持时间倒序或正序一致即可，看板只展示最近 5 条。
+- 轻量计划允许边开发边改，但**每次变化**必须在 `## 变更记录` 补一行：`hive plan append-change <组> --change "…" --reason "…" --impact "…"`。
+- 影响范围变化（新增排除项/改成功标准）必须回写 Discovery 对应字段；`plan show <组>` 只读查看。
+- 签约台账：`hive contract new <组> --customer … --contract-no … --scope … --start YYYY-MM-DD --end YYYY-MM-DD [--deliverables …]`
+  写 `contracts/<组>.json`（`fde.contract/v1`），`hive contract status <组> <draft|active|expired|terminated>` 改状态；
+  `list/show` 只读；JSON/字段非法或日期非法 → `contract_invalid`。
+- 多租户：`hive tenant new <tenant> --name … --series <series> [...]` 写 `tenants/<tenant>.json`（`fde.tenant/v1`）；
+  `tenant list/show/check`；同一 series 被多个租户声明 → `tenant_conflict`，JSON/字段非法 → `tenant_invalid`。
+- `hive fde brief <组>`：一页只读合并简报（Discovery+签字/会签+外部凭证+台账+租户+计划+卡统计），
+  对应 T12 评估结论——**不合并 Discovery 与计划文档**，只提供合并且只读的视图。
 
-## 8. 命令速查（v0.2）
+## 8. 命令速查（v0.2 + v0.3）
 
 ```sh
-python3 hive.py discovery list [--json]                  # 各组一览：状态/签字人/FDE 卡/计划/签字记录
-python3 hive.py discovery show <组> [--json]             # 单组详情：机读行/8 字段/签字记录
-python3 hive.py discovery new <组> --scenario "业务场景"  # 从模板建档（不覆盖已有）
-python3 hive.py discovery sign <组> --by 姓名 --role 角色 [--note "…"]
-python3 hive.py discovery expire <组> --reason "…" [--by 操作人]
-python3 hive.py plan show <组> [--json]
-python3 hive.py plan append-change <组> --change "…" --reason "…" --impact "…" [--dry-run]
-python3 hive.py task new --title "…" --repo <仓> --from-discovery <组> --business-outcome "…" [--demo-ref …]
-python3 hive.py doctor                                   # 末尾追加 [FDE] 摘要（FDE 卡/阻塞/ERROR/WARN）
-python3 scripts/fde_check.py --dir . [--strict|--json|--md] [--stale-days N]
-python3 scripts/fde_digest.py --dir . [--group <组>] [--json|--md] [--out FILE]
+python3 hive.py discovery list|show|new|sign|expire|renew|diff [--json]
+python3 hive.py discovery sign <组> --by 姓名 --role 角色 [--cosigner "姓名:角色"]...
+python3 hive.py discovery attest add <组> --provider P --signer S --file proofs/x.pdf ; discovery attest show <组>
+python3 hive.py plan show|append-change <组> ...
+python3 hive.py contract new|status|list|show <组> ...
+python3 hive.py tenant new|list|show|check <tenant> ...
+python3 hive.py fde brief <组>
+python3 hive.py task new --from-discovery <组> --business-outcome "…" [--demo-ref …]
+python3 scripts/fde_check.py --dir . [--strict] [--require-cosign] [--require-attest] [--require-contract] [--require-demo]
+python3 scripts/fde_digest.py --dir . --group <组> [--metrics] [--json|--md]
+python3 hive.py doctor
 ```
 
-- `--from-discovery <组>`：按 Discovery 机读行推导 `series`、`discovery_ref`、`discovery_status`
-  （`signed` → `discovery/<组>.md#signed` + `signed`；否则 `discovery/<组>.md` + `pending`），
-  必须同时给 `--business-outcome`；与显式 `--series/--discovery-ref/--discovery-status` 冲突即报错。
+- `--from-discovery <组>`：按机读行推导 `series`/`discovery_ref`/`discovery_status`；必须同时给 `--business-outcome`；
+  与显式 `--series/--discovery-ref/--discovery-status` 冲突即报错。
 - `--demo-ref` 形状：`http(s)://` URL 或仓库内相对路径；不允许空白、反斜杠、`..`、盘符、`javascript:`。
-- 上述命令在协调仓根目录执行；其它目录加 `--dir <协调仓>`。详细操作示例见 `docs/操作手册.md` §17。
+- `--metrics`：输出 `fde.metrics/v1`（签字到建卡时长、平均完成时长、demo 覆盖率、卡统计等），`--json` 为合法 JSON。
+- 上述命令在协调仓根执行，其它目录加 `--dir <协调仓>`；详细示例见 `docs/操作手册.md` §17 与 `docs/使用指南.md` §11.5。
 
 ## 9. 巡检与 CI（fde_check / fde_digest / doctor）
 
-`python scripts/fde_check.py --dir .` 只读校验 Discovery 文档 ↔ 卡片 ↔ series 关联；
-ERROR 阻断，WARN 提示，`--strict` 时 WARN 也失败；`--stale-days N`（默认 30，0 关闭）对签字超期给 WARN。
+`fde_check` 只读校验 Discovery ↔ 卡片 ↔ series ↔ 签字记录 ↔ 会签 ↔ 外部凭证 ↔ 合同台账 ↔ 租户；ERROR 阻断，WARN 提示，
+`--strict` 时 WARN 也失败；`--stale-days N`（默认 30，0 关闭）对签字超期给 WARN；`--test-crlf` 校验测试夹具 LF。
 
-| 级别 | code（v0.1 + v0.2） | 触发 |
+| 级别 | code | 触发 |
 |---|---|---|
-| ERROR | `invalid_discovery_ref` / `missing_discovery_doc` / `missing_doc_status` / `status_mismatch` / `missing_doc_series` / `series_mismatch` | 引用非法/缺失、机读行缺失或与卡面不一致 |
-| ERROR | `missing_business_outcome` / `signed_without_ref` | FDE 卡缺业务结果、`signed` 无 ref |
-| ERROR | `incomplete_discovery_doc` | 被引用文档 8 字段缺失/占位符（`<…>`）/排除项为空（T-1391） |
-| ERROR | `missing_sign_record` / `sign_chain_broken` / `signed_doc_tampered` / `sign_not_active` | `signed` 卡缺签字记录、链断/JSON 非法、签字后文档被改、签字已 expire 但卡仍 signed（T-1388） |
-| WARN | `missing_plan` / `plan_missing_change_log` / `discovery_signed_stale` | 缺计划或变更记录表；签字超过 N 天 |
+| ERROR | `invalid_discovery_ref`/`missing_discovery_doc`/`missing_doc_status`/`status_mismatch`/`missing_doc_series`/`series_mismatch` | 引用或机读行缺失/不一致 |
+| ERROR | `missing_business_outcome`/`signed_without_ref`/`incomplete_discovery_doc` | 缺业务结果/无 ref 却 signed/8 字段缺失、占位符、排除项空 |
+| ERROR | `missing_sign_record`/`sign_chain_broken`/`signed_doc_tampered`/`sign_not_active` | 缺签字记录、链断、签字后改文档、expire 后卡仍 signed |
+| ERROR | `attest_invalid`/`attest_proof_missing`/`attest_proof_mismatch`/`attest_doc_mismatch` | 外部凭证 JSON/字段/文件/sha/文档不一致（v0.3） |
+| ERROR | `contract_invalid` / `tenant_invalid` / `tenant_conflict` | 台账/租户 JSON 或字段非法；同 series 多租户冲突（v0.3） |
+| WARN | `missing_plan`/`plan_missing_change_log`/`discovery_signed_stale` | 缺计划或变更记录表；签字超期 |
 
-- 非 FDE 卡、`*_template.md`、`tasks/archive/` 不参与。
-- `hive doctor` 末尾追加 `[FDE]` 摘要（FDE 卡 N 张 · 被阻塞 M 张 · 巡检 ERROR x / WARN y），失败降级不影响原判定（T-1392）。
-- `scripts/fde_digest.py --group <组>` 输出 FDE 周报（组状态/签字/计划变更/卡统计/待补 demo/已可用；md 或 `--json`）（T-1393）。
+- 开关：`--require-cosign` → `missing_cosigner`；`--require-attest` → `missing_attest`；`--require-contract` → `missing_contract`；
+  `--require-demo` → `missing_demo_ref`（state=done 的 FDE 卡缺 `demo_ref`）。
+- 非 FDE 卡、`*_template.md`、`tasks/archive/` 不参与；`hive doctor` 末尾追加 `[FDE]` 摘要（失败降级不影响原判定）。
 - CI：`.github/workflows/fde-check.yml` 在 push/PR 上跑 `fde_check --dir . --strict` + FDE 测试清单（T-1394）。
 
-## 10. 实现口径与数据流（T-1377～T-1414）
+## 10. 实现口径与数据流（T-1377～T-1449）
 
-- 字段/CLI/门禁：`hive task new` 写 4 字段；`take/claim/accept` 锁前拦截（不建 worktree、不写租约），
-  `dispatch`/worker 主循环跳过，原因固定 `等待 Discovery 签字`；`status --json` 附加 4 字段 + `discovery_ok`/`blocked_reason`（非 FDE 卡零新键）。
-- 数据流：协调仓 `discovery/*.md` + `*.sign.json` + `plans/*-plan.md` + 卡面 FDE 字段 → `hive status --json` →
-  HiveTeam 投影白名单 → `/api/summary` → `GET /api/business`（含 `?share=` 外部只读投影、`overview=1`、`/report`）→
-  看板 `?view=business` 一屏三问；LightMem `fde.memory/v1` 业务记忆快照供术语表；业务视图只读，不写回卡片或文档。
-- 演练样例：`examples/fde-pilot/tasks/`（3–5 张离线样例卡）；真实试点：`discovery/fde-v02.md`（已签字）+ `fde-v02` 系列 29 张卡。
-- 详细验收记录见 `docs/FDE-v02落地验收.md`；命令操作见 `docs/操作手册.md` §17 与 `docs/使用指南.md` §11.5。
+- `hive task new` 写 4 字段；`take/claim/accept` 锁前拦截（不建 worktree、不写租约），`dispatch`/worker 跳过，原因固定 `等待 Discovery 签字`；
+  `status --json` 附加 4 字段 + `discovery_ok`/`blocked_reason`（非 FDE 卡零新键）。
+- 数据流：协调仓 `discovery/*.md` + `*.sign.json` + `*.attest.json` + `plans/` + `contracts/` + `tenants/` + 卡面 FDE 字段 →
+  `hive status --json` → HiveTeam 投影白名单 → `GET /api/business`（含 `?share=`、`overview=1`、`/report`、`/audit`、`/diff`、`/metrics`）→
+  看板 `?view=business` 三问；LightMem `fde.memory/v1` 业务记忆快照（diff/merge/query/redact）供术语表；业务视图只读。
+- 跨平台：Windows 下 FDE 测试夹具统一 LF（写 bytes 或 `newline="\n"`），`--test-crlf` 防止 CRLF 假失败（T-1423）。
+- 真实试点：`discovery/fde-v02.md`（29 张卡）+ `discovery/fde-v03.md`（35 张卡）；详细验收见 `docs/FDE-v02落地验收.md`、`docs/FDE-v03落地验收.md`。

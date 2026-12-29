@@ -127,3 +127,6 @@ exit=0
   业务口径要求 LF 行尾（`.gitattributes` 已约束 `discovery/`、`plans/`），后续可统一夹具 `newline="\n"` / 写 bytes。
 - **下一步**：真实项目按 `discovery/_template.md` 建组 → `discovery sign` → `task new --from-discovery` 建卡 →
   日常跑 `fde_check --strict` / `fde_digest` / `doctor`，并把 `fde-check.yml` 作为合并门禁。
+
+> v0.3 衔接（T-1444 / T-1449）：本组 25 张缺 `demo_ref` 的 done 卡已补齐为 `docs/FDE演示索引.md#t-xxxx`
+> 锚点（29/29 全部有 `demo_ref`，索引覆盖全部 29 卡）；v0.3 验收记录见 [`docs/FDE-v03落地验收.md`](FDE-v03落地验收.md)。
