@@ -362,6 +362,12 @@ try:
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_discovery = None  # type: ignore[assignment]
 
+# 签约台账（T-1418）：`hive contract list|show|new|status`，可选依赖。
+try:
+    import hive_contract
+except ImportError:  # pragma: no cover - 只在残缺部署上走到
+    hive_contract = None  # type: ignore[assignment]
+
 # 轻量计划解析与变更记录（T-1389）：`hive plan show|append-change`，可选依赖。
 try:
     import hive_plan
@@ -12738,6 +12744,59 @@ def cmd_discovery(args) -> None:
     raise HiveError(f"未知 discovery 动作：{action}")
 
 
+def cmd_contract(args) -> None:
+    """`hive contract list|show|new|status`：签约台账（T-1418，fde.contract/v1）。"""
+    if hive_contract is None:
+        raise HiveError("缺少 hive_contract.py：把它拷到 hive.py 同目录再试")
+    h = Hive(args.dir)
+    action = str(getattr(args, "action", "") or "list")
+    if action == "list":
+        rows = hive_contract.list_contracts(h.dir)
+        if getattr(args, "json", False):
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return
+        print(hive_contract.format_list(rows))
+        return
+    if action == "show":
+        try:
+            detail = hive_contract.load_contract(h.dir, getattr(args, "group", ""))
+        except hive_contract.ContractError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            print(json.dumps(detail, ensure_ascii=False, indent=2))
+            return
+        print(hive_contract.format_show(detail))
+        return
+    if action == "new":
+        group = getattr(args, "group", "")
+        try:
+            rel = hive_contract.new_contract(
+                h.dir, group, getattr(args, "customer", "") or "",
+                getattr(args, "contract_no", "") or "",
+                getattr(args, "scope", "") or "",
+                getattr(args, "start", "") or "",
+                getattr(args, "end", "") or "",
+                deliverables=getattr(args, "deliverables", None),
+                status=getattr(args, "status_opt", "draft") or "draft")
+        except hive_contract.ContractError as e:
+            raise HiveError(str(e)) from e
+        h.commit_and_push(f"contract: new {str(group).strip()}", [rel])
+        print(f"已新建合同台账：{rel}")
+        return
+    if action == "status":
+        group = str(getattr(args, "group", "") or "").strip()
+        value = str(getattr(args, "value", "") or "").strip()
+        try:
+            data = hive_contract.set_contract_status(h.dir, group, value)
+        except hive_contract.ContractError as e:
+            raise HiveError(str(e)) from e
+        h.commit_and_push(f"contract: status {group} -> {value}",
+                          [f"contracts/{group}.json"])
+        print(f"已更新合同状态：组 {group} → {data.get('status')}")
+        return
+    raise HiveError(f"未知 contract 动作：{action}")
+
+
 DRAFT_TEMPLATE = """---
 id: {tid}
 title: （一句话说清要做什么）
@@ -14728,6 +14787,21 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--file", help="attest add 用：凭证文件（相对协调仓路径）")
     s.add_argument("--at", help="attest add 用：签署时间 ISO8601（缺省当前时间）")
     s.set_defaults(func=cmd_discovery)
+
+    s = sub.add_parser("contract", help="签约台账（fde.contract/v1）：list / show / new / status")
+    s.add_argument("action", choices=["list", "show", "new", "status"], nargs="?", default="list")
+    s.add_argument("group", nargs="?", help="show/new/status 用：Discovery 组名")
+    s.add_argument("value", nargs="?", help="status 用：新状态 draft|active|ended")
+    s.add_argument("--json", action="store_true", help="list/show 用：输出 JSON")
+    s.add_argument("--customer", help="new 用：客户名")
+    s.add_argument("--contract-no", dest="contract_no", help="new 用：合同号")
+    s.add_argument("--scope", help="new 用：范围摘要")
+    s.add_argument("--start", help="new 用：开始日期 YYYY-MM-DD")
+    s.add_argument("--end", help="new 用：结束日期 YYYY-MM-DD")
+    s.add_argument("--deliverables", nargs="*", default=None, help="new 用：交付物列表")
+    s.add_argument("--status", dest="status_opt", default="draft",
+                   help="new 用：初始状态（缺省 draft；status 子动作请用位置参数）")
+    s.set_defaults(func=cmd_contract)
 
     s = sub.add_parser("take", help="手工领取并准备 worktree（不启动 worker）")
     s.add_argument("task")
