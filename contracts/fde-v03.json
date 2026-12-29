@@ -1,0 +1,14 @@
+{
+  "schema": "fde.contract/v1",
+  "series": "fde-v03",
+  "customer": "Hive 内部试点",
+  "contract_no": "HIVE-FDE-V03-PILOT-2026",
+  "scope": "FDE v0.3 试点范围：hive / hiveteam / lightmem / lightharness 四仓治理与业务视图能力验收（T-1415~T-1449）",
+  "start": "2026-12-01",
+  "end": "2027-12-31",
+  "status": "active",
+  "deliverables": [
+    "FDE v0.3 工具链与业务视图",
+    "fde-v02/v03 demo 索引与验收记录"
+  ]
+}
