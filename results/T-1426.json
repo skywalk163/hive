@@ -1,0 +1,45 @@
+{
+  "task": "T-1426",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1426",
+  "base": "main",
+  "head": "919c01547e4d5051e6340c1ea0400cd3cf02eb1a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:15:46+08:00",
+  "finished_at": "2026-12-29T12:17:55+08:00",
+  "duration_s": 129.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1426_business_diff.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 0.99s"
+      ]
+    }
+  ],
+  "summary": "# T-1426 完成说明\n\n- 做了什么：\n  - 新增 `scripts/business_snapshot.py`（纯标准库）：`load_cards(hive_dir)` 扫描协调仓 `tasks/`（递归、排除 archive）frontmatter；`build_snapshot` 生成每 series 一行 `{\"at\",\"series\",\"done\",\"blocked\",\"demo_covered\",\"cards\":{tid:{state,demo_ok}}}`（demo_ok=已交付状态且 demo_ref 形状合法）；`record` CLI（`record --hive-dir [--series] [--ledger] [--at] [--json]`），台账路径 `HIVE_BUSINESS_SNAPSHOT_LEDGER` 或 `~/.hive/business_snapshots.jsonl`，同 `(at, series)` 幂等跳过、只写业务投影字段；`diff_snapshots(prev, cur)` 纯函数输出 `hiveteam.business-diff/v1`（cards_added/cards_done/newly_blocked/demo_added/demo_removed）；`latest_two(series)` 取最近两条。\n  - `scripts/dashboard_api.py` 新增 `GET /api/business/diff?series=<组>`：不足两条快照 → 200 `{\"available\":false,\"reason\":\"insufficient_snapshots\"}`（不造数）；可用 → diff 结果；缺 series → 400 `series_required`、非法 series → 400 `bad_series`；支持 share（锁 token 所属组、只读无工程字段）与 tenant 校验（未知租户 404、越组 403）。\n  - `web/dashboard.html`：业务视图新增 `#bizDiffWrap`「本周变化」区块（调用 `/api/business/diff`；`available:false` 显示「快照不足，暂无周对比」；share 模式同样只读可用，仅展示任务编号/计数，不含工程字段）。\n  - 新增 `tests/test_T1426_business_diff.py`。\n- 改了哪些文件：`scripts/business_snapshot.py`（新）、`scripts/dashboard_api.py`、`web/dashboard.html`、`tests/test_T1426_business_diff.py`（新）。\n- 跑了什么验证：`python -m pytest -q tests/test_T1426_business_diff.py` → 8 passed；追加 T-1382/T-1383/T-1398/T-1424/T-1425/test_dashboard_api 回归 → 105 passed。\n- 输出样例（两次 record 后 diff）：\n  - `record --hive-dir <hive> --series fde-v03 --at 2026-12-21T09:00:00+08:00 --json` → `{\"schema\":\"hiveteam.business-snapshot/v1\",\"recorded\":[\"fde-v03\"],\"skipped\":[],\"snapshots\":[{\"at\":\"2026-12-21T09:00:00+08:00\",\"series\":\"fde-v03\",\"done\":2,\"blocked\":0,\"demo_covered\":0,\"cards\":{...}}]}`\n  - 第二次 record（新 at）后 `diff_snapshots` → `{'schema':'hiveteam.business-diff/v1','available':True,'from':'2026-12-21T09:00:00+08:00','to':'2026-12-28T09:00:00+08:00','cards_added':[],'cards_done':[],'newly_blocked':[],'demo_added':[],'demo_removed':[]}`\n  - 不足两条 → `GET /api/business/diff?series=alpha` → 200 `{\"available\": false, \"reason\": \"insufficient_snapshots\"}`\n- 遗留风险：快照需周期调用 record 落台账（本卡不内置定时器）；blocked 按卡片 state=blocked 统计（台账不含 blocked_reason）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_snapshot.py",
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "tests/test_T1426_business_diff.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "scripts/business_snapshot.py",
+    "tests/test_T1426_business_diff.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "07f4b667582f4a1fbba4070ce042e626",
+  "store_write_error": "T-1426 store 写入失败，已落本地队列 /Users/skywalk/dswork/hive/.hive/store-queue/T-1426.json（`hive store sync --task T-1426` 可补写）：T-1426 结果写入 leader store 失败（已尝试 4 次）：store result 失败（集群不可用/无主，HTTP None）"
+}
