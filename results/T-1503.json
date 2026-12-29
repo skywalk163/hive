@@ -1,0 +1,46 @@
+{
+  "task": "T-1503",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1503",
+  "base": "main",
+  "head": "7cc8d965f42ce6937d8c94407e3cd862bab41005",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:23:25+08:00",
+  "finished_at": "2026-12-30T07:25:36+08:00",
+  "duration_s": 132.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1503_business_audit_chain.py tests/test_T1425_business_audit_api.py tests/test_T1460_business_audit_export.py",
+      "code": 0,
+      "tail": [
+        "16 passed in 1.47s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1503 摘要：审计哈希链 + GET /api/business/audit/verify\n\n## 结果\n- `scripts/business_share.py`：`_append_audit` 写审计时追加 `prev_hash`（上一条 `entry_hash`，首条空串）与 `entry_hash = sha256(prev_hash + canonical_json(去 entry_hash/prev_hash 条目))`（ensure_ascii=False, sort_keys=True, separators=(\",\",\":\")）。\n- `scripts/business_view.py`：新增 `AUDIT_CHAIN_SCHEMA`、`canonical_audit_body`、`compute_audit_entry_hash`、`verify_audit_chain`：重算链，无哈希字段旧条目按 legacy 跳过（不计 checked、不判破链）；篡改条目或删中间行 → ok:false，broken_index 指向首个断裂位置；任何断裂均判红。\n- `scripts/dashboard_api.py`：新增 `GET /api/business/audit/verify?series=[&tenant=]`，返回 `{\"schema\":\"hiveteam.business-audit-chain/v1\",\"ok\",\"checked\",\"broken_index\",\"detail\"}`；share → 403 `audit_forbidden`；tenant 同口径校验（404 tenant_not_found / 403 tenant_scope_denied）；非法 series 400 bad_series。\n- 既有审计读取/导出/统计按白名单字段输出，新增哈希字段自动兼容。\n- 新增 `tests/test_T1503_business_audit_chain.py`（正常链、篡改 jti/at 检出、删中间行检出、legacy 兼容、series 过滤、share 403）。\n\n## 验收命令与输出\n- `python -m pytest -q tests/test_T1503_business_audit_chain.py tests/test_T1425_business_audit_api.py tests/test_T1460_business_audit_export.py`\n  - `16 passed in 1.71s`\n- 回归：`tests/test_T1396/T1397/T1430/T1464` → `32 passed`\n\n## 边界\n- 仅改卡面 paths 内 4 个文件；未改审计字段语义与既有 schema；未写入 token/密钥；离线验证。\n__agent_infra_status=$?\npwd > '/Users/skywalk/Library/Application Support/Doubao/Default/agent_infra/to/lr_d7dcfd203d56df9a/non_interactive_cwd_5799e29f-bcb9-4c59-b2bb-47dfe188093b.txt'\nexit \"$__agent_infra_status\"",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_view.py",
+    "scripts/business_share.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1503_business_audit_chain.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_share.py",
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1503_business_audit_chain.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b90a581c99e244448f2aa2b6d7f6b105"
+}
