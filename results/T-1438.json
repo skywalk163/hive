@@ -1,0 +1,39 @@
+{
+  "task": "T-1438",
+  "agent": "trae-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1438",
+  "base": "main",
+  "head": "531a67a4249cff4ccc1bc63c2c36940a1288c02a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:48:42+08:00",
+  "finished_at": "2026-12-29T12:52:39+08:00",
+  "duration_s": 238.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1438_fde_memory_rules.py tests/test_fde_memory_privacy.py",
+      "code": 0,
+      "tail": [
+        "..................................                                       [100%]",
+        "34 passed in 15.15s"
+      ]
+    }
+  ],
+  "summary": "# T-1438 交付摘要\n\n- 在 `scripts/fde_memory.py` 增加可配置脱敏规则 `fde.memory.redact-rules/v1` 加载校验（`load_redact_rules`：schema / patterns / name 非空 / regex 可编译，非法非零退出）。\n- `redact --rules <rules.json>` 在内置规则基础上叠加自定义规则（命中替换 `[已脱敏]`），新增 `--json` 输出按规则名计数的脱敏摘要（不含原文/敏感值）。\n- `check --summary`（可与 `--strict`、`--json`、`--rules` 组合）在既有校验结果外输出 `fde.memory.redact-summary/v1`；摘要模式会隐去校验报告中的泄漏样本，保证不回显任何原文/敏感值；`--summary --json` 输出纯 JSON（既有报告字段 + `summary`）。\n- 新增纯函数 `redact_summary(data, extra_rules)`；默认 `redact`/`check`（不加 `--rules`/`--summary`）输出与 v0.2 保持一致。\n- 新增 `tests/test_T1438_fde_memory_rules.py`（10 例）。\n\n## 验证\n\n`python -m pytest -q tests/test_T1438_fde_memory_rules.py tests/test_fde_memory_privacy.py tests/test_fde_memory.py tests/test_fde_memory_from_discovery.py`\n→ 59 passed in 9.00s\n\n## `check --summary --json` 摘录（脱敏后，无原文）\n\n```json\n{\n  \"ok\": false,\n  \"strict\": true,\n  \"errors\": [\"glossary[0].meaning 含内部路径：[已隐去]\"],\n  \"warnings\": [],\n  \"summary\": {\n    \"schema\": \"fde.memory.redact-summary/v1\",\n    \"redacted_count\": 3,\n    \"rules_hit\": {\"内部路径\": 1, \"员工号\": 1, \"手机号\": 1}\n  }\n}\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1438_fde_memory_rules.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1438_fde_memory_rules.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8adc96394970491b85eb68714cf3e787"
+}
