@@ -88,6 +88,21 @@ def validate_contract_data(data, group: str) -> list:
         if not isinstance(deliverables, list) or any(
                 not isinstance(x, str) or not x.strip() for x in deliverables):
             errors.append("deliverables 必须是非空字符串数组")
+    milestones = data.get("milestones")
+    if milestones is not None:
+        if not isinstance(milestones, list):
+            errors.append("milestones 必须是数组")
+        else:
+            for idx, item in enumerate(milestones, 1):
+                if not isinstance(item, dict):
+                    errors.append(f"milestones 第 {idx} 项不是对象")
+                    continue
+                if not str(item.get("name") or "").strip():
+                    errors.append(f"milestones 第 {idx} 项缺 name")
+                try:
+                    _check_date(item.get("due"))
+                except ContractError as exc:
+                    errors.append(f"milestones 第 {idx} 项 due 非法：{exc}")
     return errors
 
 
@@ -352,6 +367,132 @@ def format_expiring(rows: list, within=30) -> str:
     return "\n".join(lines)
 
 
+# --------------------------------------------------------------------------- #
+# 合同里程碑（T-1493）：milestone add / list / done
+# --------------------------------------------------------------------------- #
+def _contract_for_milestone(root, group) -> tuple:
+    name = check_group_slug(group)
+    data = load_contract(root, name)
+    errs = validate_contract_data(data, name)
+    if errs:
+        raise ContractError("合同台账字段非法：" + "；".join(errs))
+    return name, data
+
+
+def _save_milestones(root, name: str, data: dict) -> None:
+    errs = validate_contract_data(data, name)
+    if errs:
+        raise ContractError("里程碑更新后合同台账非法：" + "；".join(errs))
+    _write_contract(Path(root) / "contracts" / f"{name}.json", data)
+
+
+def milestone_add(root, group, name, due) -> dict:
+    """追加合同里程碑 {"name","due","done":false}；重名/ended 合同/缺合同报错。"""
+    gname, data = _contract_for_milestone(root, group)
+    if str(data.get("status") or "") == "ended":
+        raise ContractError(f"合同台账 {gname} 已结束（ended），不能新增里程碑")
+    mname = str(name or "").strip()
+    if not mname:
+        raise ContractError("--name 不能为空：里程碑名称必填")
+    due_s = _check_date(due)
+    milestones = data.get("milestones")
+    if milestones is None:
+        milestones = []
+    if not isinstance(milestones, list):
+        raise ContractError("合同台账 milestones 必须是数组")
+    if any(str(m.get("name") or "").strip() == mname
+           for m in milestones if isinstance(m, dict)):
+        raise ContractError(f"里程碑名称重复：{mname}")
+    entry = {"name": mname, "due": due_s, "done": False}
+    updated = dict(data)
+    updated["milestones"] = list(milestones) + [entry]
+    _save_milestones(root, gname, updated)
+    return {"series": gname, "milestone": entry,
+            "count": len(updated["milestones"])}
+
+
+def milestone_list(root, group, today=None) -> list:
+    """列出合同里程碑（name/due/done/overdue）。旧合同无 milestones 按空数组。"""
+    gname, data = _contract_for_milestone(root, group)
+    today_d = today if isinstance(today, date) else date.today()
+    milestones = data.get("milestones")
+    if not isinstance(milestones, list):
+        milestones = []
+    rows = []
+    for m in milestones:
+        if not isinstance(m, dict):
+            continue
+        name = str(m.get("name") or "")
+        due = str(m.get("due") or "")
+        done = bool(m.get("done"))
+        overdue = False
+        if not done and _DATE_RE.match(due):
+            try:
+                overdue = datetime.strptime(due, "%Y-%m-%d").date() < today_d
+            except ValueError:
+                overdue = False
+        rows.append({
+            "series": gname,
+            "name": name,
+            "due": due,
+            "done": done,
+            "done_at": str(m.get("done_at") or ""),
+            "overdue": overdue,
+        })
+    return rows
+
+
+def milestone_done(root, group, name) -> dict:
+    """把里程碑置 done:true 并记 done_at；不存在/ended 合同报错。"""
+    gname, data = _contract_for_milestone(root, group)
+    if str(data.get("status") or "") == "ended":
+        raise ContractError(f"合同台账 {gname} 已结束（ended），不能完成里程碑")
+    mname = str(name or "").strip()
+    if not mname:
+        raise ContractError("--name 不能为空：里程碑名称必填")
+    milestones = data.get("milestones")
+    if not isinstance(milestones, list):
+        milestones = []
+    found = None
+    new_list = []
+    for m in milestones:
+        if isinstance(m, dict) and str(m.get("name") or "").strip() == mname:
+            found = m
+            updated_m = dict(m)
+            if not updated_m.get("done"):
+                updated_m["done"] = True
+                updated_m["done_at"] = _now_iso()
+            new_list.append(updated_m)
+        else:
+            new_list.append(m)
+    if found is None:
+        raise ContractError(f"里程碑不存在：{mname}")
+    updated = dict(data)
+    updated["milestones"] = new_list
+    _save_milestones(root, gname, updated)
+    item = new_list[milestones.index(found)] if found in milestones else found
+    return {"series": gname, "name": mname, "done": True,
+            "done_at": str(item.get("done_at") or ""),
+            "already_done": bool(found.get("done"))}
+
+
+def format_milestones(rows: list) -> str:
+    if not rows:
+        return "（无里程碑）"
+    total = len(rows)
+    done = sum(1 for r in rows if r.get("done"))
+    lines = [f"里程碑进度：{done}/{total} 已完成"]
+    for r in rows:
+        state = "已完成" if r.get("done") else (
+            "已过期" if r.get("overdue") else "未完成")
+        line = f"- [{'x' if r.get('done') else ' '}] {r.get('name')}（due {r.get('due')}，{state}"
+        if r.get("done") and r.get("done_at"):
+            line += f"，done_at {r.get('done_at')}"
+        line += "）"
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def format_list(rows: list) -> str:
     if not rows:
         return "（contracts/ 下没有合同台账）"
@@ -382,4 +523,18 @@ def format_show(detail: dict) -> str:
         lines.append("交付物：" + "、".join(str(x) for x in dels))
     else:
         lines.append("交付物：无")
+    milestones = detail.get("milestones")
+    if not isinstance(milestones, list):
+        milestones = []
+    done = sum(1 for m in milestones
+               if isinstance(m, dict) and m.get("done"))
+    lines.append(f"里程碑：{done}/{len(milestones)} 已完成")
+    for m in milestones:
+        if not isinstance(m, dict):
+            continue
+        mark = "x" if m.get("done") else " "
+        lines.append(
+            f"- [{mark}] {m.get('name') or '—'}（due {m.get('due') or '—'}"
+            + (f"，done_at {m.get('done_at')}" if m.get("done_at") else "")
+            + "）")
     return "\n".join(lines)
