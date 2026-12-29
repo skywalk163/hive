@@ -12862,6 +12862,41 @@ def cmd_contract(args) -> None:
                           [f"contracts/{group}.json"])
         print(f"已更新合同状态：组 {group} → {data.get('status')}")
         return
+    if action == "renew":
+        group = str(getattr(args, "group", "") or "").strip()
+        dry = bool(getattr(args, "dry_run", False))
+        try:
+            r = hive_contract.renew_contract(
+                h.dir, group, getattr(args, "end", "") or "", dry_run=dry)
+        except hive_contract.ContractError as e:
+            raise HiveError(str(e)) from e
+        if not dry:
+            h.commit_and_push(f"contract: renew {group}", [f"contracts/{group}.json"])
+        tag = "dry-run（未写盘）" if dry else "已写盘"
+        print(f"合同续签[{tag}]：组 {r['series']}；end {r['old_end']} -> "
+              f"{r['new_end']}；at {r['at']}；history {r['history_count']} 条")
+        return
+    if action == "end":
+        group = str(getattr(args, "group", "") or "").strip()
+        try:
+            data = hive_contract.end_contract(h.dir, group)
+        except hive_contract.ContractError as e:
+            raise HiveError(str(e)) from e
+        h.commit_and_push(f"contract: end {group}", [f"contracts/{group}.json"])
+        print(f"合同已结束：组 {group}；status={data.get('status')}；"
+              f"ended_at={data.get('ended_at')}")
+        return
+    if action == "expiring":
+        within = int(getattr(args, "within", 30) or 0)
+        try:
+            rows = hive_contract.expiring_contracts(h.dir, within=within)
+        except hive_contract.ContractError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return
+        print(hive_contract.format_expiring(rows, within=within))
+        return
     raise HiveError(f"未知 contract 动作：{action}")
 
 
@@ -14925,19 +14960,23 @@ def build_parser() -> argparse.ArgumentParser:
                    help="attest sign/verify 用：HMAC key 文件（协调仓内相对路径）")
     s.set_defaults(func=cmd_discovery)
 
-    s = sub.add_parser("contract", help="签约台账（fde.contract/v1）：list / show / new / status")
-    s.add_argument("action", choices=["list", "show", "new", "status"], nargs="?", default="list")
-    s.add_argument("group", nargs="?", help="show/new/status 用：Discovery 组名")
+    s = sub.add_parser("contract", help="签约台账（fde.contract/v1）：list / show / new / status / renew / end / expiring")
+    s.add_argument("action", choices=["list", "show", "new", "status", "renew", "end", "expiring"], nargs="?", default="list")
+    s.add_argument("group", nargs="?", help="show/new/status/renew/end 用：Discovery 组名")
     s.add_argument("value", nargs="?", help="status 用：新状态 draft|active|ended")
-    s.add_argument("--json", action="store_true", help="list/show 用：输出 JSON")
+    s.add_argument("--json", action="store_true", help="list/show/expiring 用：输出 JSON")
     s.add_argument("--customer", help="new 用：客户名")
     s.add_argument("--contract-no", dest="contract_no", help="new 用：合同号")
     s.add_argument("--scope", help="new 用：范围摘要")
     s.add_argument("--start", help="new 用：开始日期 YYYY-MM-DD")
-    s.add_argument("--end", help="new 用：结束日期 YYYY-MM-DD")
+    s.add_argument("--end", help="new/renew 用：结束日期 / 新的结束日期 YYYY-MM-DD")
     s.add_argument("--deliverables", nargs="*", default=None, help="new 用：交付物列表")
     s.add_argument("--status", dest="status_opt", default="draft",
                    help="new 用：初始状态（缺省 draft；status 子动作请用位置参数）")
+    s.add_argument("--dry-run", dest="dry_run", action="store_true",
+                   help="renew 用：只打印续签结果，不写盘")
+    s.add_argument("--within", type=int, default=30,
+                   help="expiring 用：未来 N 天内到期（缺省 30，含已过期）")
     s.set_defaults(func=cmd_contract)
 
     s = sub.add_parser("tenant", help="多租户模型（fde.tenant/v1）：list / show / new / check")

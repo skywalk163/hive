@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 CONTRACT_SCHEMA = "fde.contract/v1"
@@ -207,6 +207,149 @@ def set_contract_status(root, group, status) -> dict:
         raise ContractError("合同台账字段非法：" + "；".join(errs))
     _write_contract(Path(root) / "contracts" / f"{name}.json", data)
     return data
+
+
+# --------------------------------------------------------------------------- #
+# 合同生命周期（T-1452）：renew / end / expiring
+# --------------------------------------------------------------------------- #
+def _now_iso() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def renew_contract(root, group, new_end, dry_run=False) -> dict:
+    """续签：仅 active 合同可续；新 end 必须晚于原 end 且不早于 start。
+
+    更新 end，并在可选 history 数组追加 renew 记录；--dry-run 只返回结果不写盘。
+    """
+    name = check_group_slug(group)
+    data = load_contract(root, name)
+    errs = validate_contract_data(data, name)
+    if errs:
+        raise ContractError("合同台账字段非法：" + "；".join(errs))
+    status = str(data.get("status") or "")
+    if status != "active":
+        raise ContractError(
+            f"合同台账 {name} 当前状态为 {status!r}，只有 active 合同可以续签")
+    end_s = _check_date(new_end)
+    old_end = str(data.get("end") or "").strip()
+    start = str(data.get("start") or "").strip()
+    if end_s <= old_end:
+        raise ContractError(
+            f"新 end（{end_s}）必须晚于原 end（{old_end}）")
+    if end_s < start:
+        raise ContractError(
+            f"新 end（{end_s}）不能早于 start（{start}）")
+    at_s = _now_iso()
+    updated = dict(data)
+    updated["end"] = end_s
+    raw_history = data.get("history")
+    history = list(raw_history) if isinstance(raw_history, list) else []
+    history.append({
+        "at": at_s,
+        "action": "renew",
+        "old_end": old_end,
+        "new_end": end_s,
+    })
+    updated["history"] = history
+    errs2 = validate_contract_data(updated, name)
+    if errs2:
+        raise ContractError("续签后合同台账非法：" + "；".join(errs2))
+    if not dry_run:
+        _write_contract(Path(root) / "contracts" / f"{name}.json", updated)
+    return {
+        "series": name,
+        "old_end": old_end,
+        "new_end": end_s,
+        "at": at_s,
+        "history_count": len(history),
+        "dry_run": bool(dry_run),
+        "contract": updated,
+    }
+
+
+def end_contract(root, group) -> dict:
+    """结束合同：status → ended 并记 ended_at；已 ended 的合同再次结束报错（非幂等）。"""
+    name = check_group_slug(group)
+    data = load_contract(root, name)
+    errs = validate_contract_data(data, name)
+    if errs:
+        raise ContractError("合同台账字段非法：" + "；".join(errs))
+    status = str(data.get("status") or "")
+    if status == "ended":
+        raise ContractError(
+            f"合同台账 {name} 已结束（ended），无需重复结束")
+    at_s = _now_iso()
+    updated = dict(data)
+    updated["status"] = "ended"
+    updated["ended_at"] = at_s
+    errs2 = validate_contract_data(updated, name)
+    if errs2:
+        raise ContractError("结束后的合同台账非法：" + "；".join(errs2))
+    _write_contract(Path(root) / "contracts" / f"{name}.json", updated)
+    return updated
+
+
+def expiring_contracts(root, within=30, today=None) -> list:
+    """扫描 contracts/*.json：active 且 end 距今 <= within 天（含已过期，days_left 可为负）。
+
+    坏合同（非 JSON / 字段非法）跳过；结果按 end、series 升序。
+    """
+    try:
+        within_n = int(within)
+    except (TypeError, ValueError) as exc:
+        raise ContractError(f"非法 --within {within!r}：必须是整数天数") from exc
+    if within_n < 0:
+        raise ContractError("--within 不能为负数")
+    today_d = today if isinstance(today, date) else date.today()
+    cdir = Path(root) / "contracts"
+    if not cdir.is_dir():
+        return []
+    rows = []
+    for p in sorted(cdir.glob("*.json")):
+        if not p.is_file():
+            continue
+        group = p.stem
+        if not _SLUG_RE.match(group):
+            continue
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if validate_contract_data(data, group):
+            continue
+        if str(data.get("status") or "") != "active":
+            continue
+        end_s = str(data.get("end") or "").strip()
+        try:
+            end_d = datetime.strptime(end_s, "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        days_left = (end_d - today_d).days
+        if days_left <= within_n:
+            rows.append({
+                "series": group,
+                "customer": str(data.get("customer") or ""),
+                "contract_no": str(data.get("contract_no") or ""),
+                "end": end_s,
+                "days_left": days_left,
+            })
+    rows.sort(key=lambda r: (r["end"], r["series"]))
+    return rows
+
+
+def format_expiring(rows: list, within=30) -> str:
+    if not rows:
+        return f"（未来 {within} 天内没有到期的 active 合同）"
+    lines = ["组\t客户\t合同号\t到期日\t剩余天数"]
+    for r in rows:
+        lines.append("\t".join([
+            str(r.get("series") or "—"),
+            str(r.get("customer") or "—"),
+            str(r.get("contract_no") or "—"),
+            str(r.get("end") or "—"),
+            str(r.get("days_left")),
+        ]))
+    return "\n".join(lines)
 
 
 def format_list(rows: list) -> str:
