@@ -1,0 +1,48 @@
+{
+  "task": "T-1511",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1511",
+  "base": "main",
+  "head": "331f397cc33ecf6c530c6640d3cabbd68e6b1752",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:50:34+08:00",
+  "finished_at": "2026-12-30T07:56:00+08:00",
+  "duration_s": 326.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1511_deploy_v05.py tests/test_T1404_deploy_files.py tests/test_T1406_post_release_business.py tests/test_post_release_verify.py tests/test_T1466_deploy_v04.py",
+      "code": 0,
+      "tail": [
+        "42 passed in 115.51s (0:01:55)",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1511 完成总结：部署与发布核验 v0.5\n\n## 改动\n- `deploy/incremental.sh`：FILES 与 targets_for 补 `scripts/business_openapi.py`（dashboard_api `/api/business/openapi` lazy import 闭包新增模块，落点 `$API_DIR/scripts/business_openapi.py`），并补 v0.5 注释说明。\n- `scripts/post_release_verify.py`：新增 `check_business_openapi`（`/api/business/openapi` 200 且 JSON 含 `openapi` 键）与 `check_business_audit_chain`（`/api/business/audit/verify?series=` 200 且 schema 为 `hiveteam.business-audit-chain/v1`），纳入 `evaluate` 的 checks；StubState/本地 stub 增加两接口与开关，selftest 增加两缺失红例。\n- `docs/业务视图-上线清单.md`：新增 v0.5 回归用例、落点/环境变量（HIVE_BUSINESS_REVOKED/HEALTH_LEDGER/SHARE_RATE_LIMIT）、发布核验两项检查、v0.5 只读接口抽查与回滚注意。\n- `tests/test_post_release_verify.py`：checks 名称期望补 `business_openapi`、`business_audit_chain`。\n- `tests/test_T1511_deploy_v05.py`：覆盖 openapi 文件/落点、dashboard_api 闭包、shell 语法与默认 dry-run、新检查绿/红与直接失败原因、selftest 新用例名称、上线清单 v0.5 要点。\n\n## 验证\n`python -m pytest -q tests/test_T1511_deploy_v05.py tests/test_T1404_deploy_files.py tests/test_T1406_post_release_business.py tests/test_post_release_verify.py tests/test_T1466_deploy_v04.py` → 42 passed。",
+  "error": "",
+  "declared_paths": [
+    "deploy/incremental.sh",
+    "scripts/post_release_verify.py",
+    "docs/业务视图-上线清单.md",
+    "tests/test_T1511_deploy_v05.py",
+    "tests/test_post_release_verify.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "deploy/incremental.sh",
+    "docs/业务视图-上线清单.md",
+    "scripts/post_release_verify.py",
+    "tests/test_post_release_verify.py",
+    "tests/test_T1511_deploy_v05.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b2e6cfb8ae124c9da8f13bc7cf451864"
+}
