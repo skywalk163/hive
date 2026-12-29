@@ -8582,7 +8582,8 @@ class Hive:
         return reports
 
     def _status_summary(self, as_json: bool = False,
-                        include_archived: bool = False) -> list[dict]:
+                        include_archived: bool = False,
+                        tenant_series: set | None = None) -> list[dict]:
         """列表页专用摘要通道（T-0219）。
 
         只回 10 个字段：`id/title/state/repo/priority/owner/created_at/
@@ -8599,6 +8600,9 @@ class Hive:
             ha = None
 
         cards = self.cards()
+        if tenant_series is not None:
+            cards = {tid: c for tid, c in cards.items()
+                     if str(c.get("series") or "").strip() in tenant_series}
         if ha is not None and include_archived:
             for tid, c in ha.archived_cards(self.dir).items():
                 cards.setdefault(tid, c)
@@ -8938,9 +8942,24 @@ class Hive:
                    sync_health_only: bool = False,
                    agent: str | None = None,
                    fast: bool = False, profile: bool = False,
-                   refresh_cache: bool = False) -> None:
+                   refresh_cache: bool = False,
+                   tenant: str | None = None) -> None:
+        # T-1453：`--tenant <t>` 只输出该租户 series 对应的卡；未知租户报错非零。
+        tenant_series: set | None = None
+        tenant_name = str(tenant or "").strip()
+        if tenant_name:
+            if hive_tenant is None:
+                raise HiveError("缺少 hive_tenant.py：把它拷到 hive.py 同目录再试")
+            try:
+                tdata = hive_tenant.load_tenant(self.dir, tenant_name)
+            except hive_tenant.TenantError as e:
+                raise HiveError(str(e)) from e
+            terrs = hive_tenant.validate_tenant_data(tdata, tenant_name)
+            if terrs:
+                raise HiveError("租户档案字段非法：" + "；".join(terrs))
+            tenant_series = {str(x) for x in (tdata.get("series") or [])}
         # T-0706：`--fast` 只读上次快照（秒级）；默认路径完全不变。
-        if fast and not refresh_cache:
+        if fast and not refresh_cache and tenant_series is None:
             self._status_print_cached(as_json=as_json)
             return
         t_start = time.perf_counter()
@@ -8949,12 +8968,17 @@ class Hive:
         assess, decision, health = self._status_autosync()
         # T-0219：列表页走摘要通道，不构造 verify/result_summary 这些详情字段。
         if summary:
-            self._status_summary(as_json=as_json, include_archived=include_archived)
+            self._status_summary(as_json=as_json,
+                                 include_archived=include_archived,
+                                 tenant_series=tenant_series)
             return
         # T-0219/T-0739：cards() 的批量预热一次把 res + claim + status 全读回，
         # 失败才在下面补一次批量。原来 res 在这里预热、claim/status 在下一段
         # 再单独起一个 cat-file —— 两个子进程干的是同一件事。
         cards = self.cards(prime_kinds=("res", "claim", "status"))
+        if tenant_series is not None:
+            cards = {tid: c for tid, c in cards.items()
+                     if str(c.get("series") or "").strip() in tenant_series}
         t_cards = time.perf_counter()
         # 逐卡 git show 是 status 的真正瓶颈（248 卡 × 3 类 ref × ~0.3s ≈ 200s+，
         # Windows 进程开销；fetch 本身只要 1s）。autosync 已完成、origin refs
@@ -12922,6 +12946,8 @@ def cmd_tenant(args) -> None:
             print(json.dumps(detail, ensure_ascii=False, indent=2))
             return
         print(hive_tenant.format_show(detail))
+        print(hive_tenant.format_tenant_counts(
+            hive_tenant.tenant_card_counts(h.dir, detail)))
         return
     if action == "new":
         tname = getattr(args, "tenant", "")
@@ -12933,6 +12959,29 @@ def cmd_tenant(args) -> None:
             raise HiveError(str(e)) from e
         h.commit_and_push(f"tenant: new {str(tname).strip()}", [rel])
         print(f"已新建租户档案：{rel}")
+        return
+    if action in ("assign", "remove"):
+        tname = str(getattr(args, "tenant", "") or "").strip()
+        series = list(getattr(args, "series_pos", None) or [])
+        if not series:
+            series = list(getattr(args, "series", None) or [])
+        try:
+            if action == "assign":
+                r = hive_tenant.assign_series(h.dir, tname, series)
+            else:
+                r = hive_tenant.remove_series(h.dir, tname, series)
+        except hive_tenant.TenantError as e:
+            raise HiveError(str(e)) from e
+        if r.get("changed"):
+            h.commit_and_push(f"tenant: {action} {r['tenant']}", [r["path"]])
+        if action == "assign":
+            print(f"租户 {r['tenant']} series 分配完成："
+                  f"新增 {r['added'] or '无'}；已存在(跳过) {r['skipped'] or '无'}；"
+                  f"当前 series={r['series']}")
+        else:
+            print(f"租户 {r['tenant']} series 移除完成："
+                  f"移除 {r['removed'] or '无'}；不存在(跳过) {r['skipped'] or '无'}；"
+                  f"当前 series={r['series']}")
         return
     if action == "check":
         issues = hive_tenant.tenancy_issues(h.dir)
@@ -13832,7 +13881,8 @@ def cmd_status(args) -> None:
         agent=getattr(args, "agent", None),
         fast=bool(getattr(args, "fast", False)),
         profile=bool(getattr(args, "profile", False)),
-        refresh_cache=bool(getattr(args, "refresh_cache", False)))
+        refresh_cache=bool(getattr(args, "refresh_cache", False)),
+        tenant=getattr(args, "tenant", None))
     # 看板地址只在人类可读输出里追加一行：--json 必须保持「顶层是数组」，
     # app.js 与既有脚本都对 Array.isArray 硬校验，多一个对象就整页白屏。
     # 想拿顶层对象形态（sync_health / local_stale）请显式加 --sync-health。
@@ -14979,13 +15029,15 @@ def build_parser() -> argparse.ArgumentParser:
                    help="expiring 用：未来 N 天内到期（缺省 30，含已过期）")
     s.set_defaults(func=cmd_contract)
 
-    s = sub.add_parser("tenant", help="多租户模型（fde.tenant/v1）：list / show / new / check")
-    s.add_argument("action", choices=["list", "show", "new", "check"], nargs="?", default="list")
-    s.add_argument("tenant", nargs="?", help="show/new 用：租户 slug")
+    s = sub.add_parser("tenant", help="多租户模型（fde.tenant/v1）：list / show / new / check / assign / remove")
+    s.add_argument("action", choices=["list", "show", "new", "check", "assign", "remove"], nargs="?", default="list")
+    s.add_argument("tenant", nargs="?", help="show/new/assign/remove 用：租户 slug")
+    s.add_argument("series_pos", nargs="*", default=None,
+                   help="assign/remove 用：series 列表（空格分隔，也可用 --series）")
     s.add_argument("--json", action="store_true", help="list/show/check 用：输出 JSON")
     s.add_argument("--name", help="new 用：显示名")
     s.add_argument("--series", nargs="+", default=None,
-                   help="new 用：租户声明的 series 列表（空格分隔）")
+                   help="new/assign/remove 用：series 列表（空格分隔）")
     s.set_defaults(func=cmd_tenant)
 
     s = sub.add_parser("fde", help="FDE 视图：brief <组> 一页 FDE 简报（只读，fde.brief/v1）")
@@ -15238,6 +15290,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("status", help="看板")
     s.add_argument("--json", action="store_true")
+    s.add_argument("--tenant", default=None,
+                   help="只输出该租户（tenants/<t>.json）series 对应的卡；未知租户报错非零")
     s.add_argument("--board", action="store_true",
                    help="--json 时顶层改为 {tasks, board}：board 是派发阶段分组摘要"
                         "（待分配/已推送/已领取/在跑…），不写该标志时保持数组形态向后兼容")
