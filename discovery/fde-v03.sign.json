@@ -1,0 +1,18 @@
+{
+  "schema": "fde.sign/v1",
+  "series": "fde-v03",
+  "doc": "discovery/fde-v03.md",
+  "events": [
+    {
+      "seq": 1,
+      "action": "sign",
+      "signer": "skywalk",
+      "role": "项目负责人",
+      "at": "2026-12-29T11:21:21+08:00",
+      "note": "批准 R233 FDE v0.3 计划并发布试点组 fde-v03（35 张卡）",
+      "doc_sha256": "41e3c97b5f6da03ad43fae3332b20687c6217039955a298ae1313e798b97b035",
+      "prev_hash": "",
+      "hash": "3d676d03fbd477cd4771ab38b5e8f6a5b5e3ceca4fc95c5b7de0435d5abda6dc"
+    }
+  ]
+}
