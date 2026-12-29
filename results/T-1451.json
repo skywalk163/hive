@@ -1,0 +1,42 @@
+{
+  "task": "T-1451",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1451",
+  "base": "main",
+  "head": "7e83b72511bea670b890a3c7692bdccf76ffe916",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:54:21+08:00",
+  "finished_at": "2026-12-29T18:01:19+08:00",
+  "duration_s": 418.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1451_discovery_history_verify.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 101.64s (0:01:41)"
+      ]
+    }
+  ],
+  "summary": "# T-1451 工作说明\n\n- 做了什么：为 `hive discovery` 新增只读子命令 `history <组> [--json]`（签字事件史）与 `verify <组> [--json]`（一键验链，schema `fde.verify/v1`）。\n- 改了哪些文件（均在 paths 内）：`hive_discovery.py`（新增 `history_doc` / `format_history` / `verify_doc` / `format_verify`）、`hive.py`（discovery action 增补 `history` / `verify` 接线与帮助文案）、`tests/test_T1451_discovery_history_verify.py`（6 个用例）。\n- history：读 `discovery/<组>.sign.json`，无记录/坏 JSON/空 events 报错非零；按 seq 升序输出 `seq/action/signer/role/at/note/hash(前12位)/prev_hash(前12位)/cosigners 数量`，文本表格 + `--json` 数组。\n- verify：调 `hive_fde.verify_sign_chain` 得 `chain_ok`；当前文档字节 sha256 对比最新事件 `doc_sha256` 得 `doc_sha_match`；最新事件有 `field_digests` 时列 `changed_fields`（一致为空数组、无则 null）；`attest={present,count,doc_sha_ok}`（无文件 present=false/count=0/doc_sha_ok=null；有则按最新 attest doc_sha256 与最新有效签字事件比对）；`ok = chain_ok and doc_sha_match and (attest.present ? attest.doc_sha_ok : True)`，ok=false exit 1，文本模式给人可读摘要；纯只读不改文件。\n- 验证：`python -m pytest -q tests/test_T1451_discovery_history_verify.py` → 6 passed（77.56s 首轮 5 passed/1 failed 已修正空 events 夹具后单测重跑通过；随后完整 verify 再跑）。\n- 摘要证据：`history --json` 返回 2 条（seq 1 sign、seq 2 renew，hash 12 位，cosigners 1/0）；`verify --json` 输出 `{\"schema\":\"fde.verify/v1\",\"ok\":true,\"series\":\"demo-group\",\"chain_ok\":true,\"doc_sha_match\":true,\"changed_fields\":[],\"latest\":{\"seq\":2,\"action\":\"renew\",\"signer\":\"张三\",\"at\":\"…\",\"hash\":\"…\"},\"attest\":{\"present\":false,\"count\":0,\"doc_sha_ok\":null}}`；篡改文档后 `doc_sha_match:false` + `ok:false` + exit 1；旧事件无 field_digests 时 `changed_fields:null`。\n- 边界：纯只读；不改 sign.json / 文档；不改 `fde_check.py` 既有输出；未引第三方依赖。\n- 遗留风险：verify 的 attest 概要只看最新一条 attest 记录的 doc_sha256；逐条 proof 完整性仍由 `fde_check` / `attest verify` 负责。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_discovery.py",
+    "hive_fde.py",
+    "tests/test_T1451_discovery_history_verify.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_discovery.py",
+    "tests/test_T1451_discovery_history_verify.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a14e05d59e184d5c84ebeacf2186a110"
+}
