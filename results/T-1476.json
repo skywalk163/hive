@@ -1,0 +1,44 @@
+{
+  "task": "T-1476",
+  "agent": "raccoon-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1476",
+  "base": "main",
+  "head": "0742d8e90a1504bed4495449c2f13637169c1f3d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T19:46:52+08:00",
+  "finished_at": "2026-12-29T19:53:34+08:00",
+  "duration_s": 402.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1476_demo_docs_v04.py tests/test_T1410_fde_demo_doc.py tests/test_T1440_demo_manifest_v2.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-1476 工作说明\n\n- 更新 `docs/可演示Demo约定.md`：新增第 4 节「Demo v0.4 工具链（fde-v04：hub / --index / --jobs / --junit-xml）」，覆盖：\n  - 4.1 `scripts/demo_hub.py`：多 root 静态总览页，`--root` 可重复 / `--out` / `--json`，`demo.hub/v1` 结构与排序、坏 manifest 列出、HTML 转义、无外链/外部脚本、离线只读边界；\n  - 4.2 `scripts/demo_serve.py --index`：本地目录首页（`GET /`）、空态「暂无 demo」、回环、HTML 转义、`--check --index`、v0.3 默认行为不变；\n  - 4.3 `scripts/demo_smoke.py --all --jobs N --junit-xml FILE`：并行后结果仍按扫描顺序、JUnit `<testsuites>/<testsuite name=\"demo-smoke\">/<testcase>/<failure>` 结构、`--json`/`--out` 行为与单 demo 不受影响。\n- 保持既有 v1/v2 manifest 约定（schema_version/params/fixtures/expected_files/screenshot 等）不变。\n- 更新 `examples/fde_demo/README.md`：新增「Demo v0.4 工具链示例」一节，补充 hub、`--index`、并行冒烟、JUnit 的命令示例（不改 demo 本体与既有断言）。\n- 新增 `tests/test_T1476_demo_docs_v04.py` 静态守卫：文档含 v0.4 关键词、README 含示例、无真实密钥/外网 URL，并保留既有 manifest 约定关键词。\n- 验证：`python -m pytest -q tests/test_T1476_demo_docs_v04.py tests/test_T1410_fde_demo_doc.py tests/test_T1440_demo_manifest_v2.py` → 44 passed。",
+  "error": "",
+  "declared_paths": [
+    "docs/可演示Demo约定.md",
+    "examples/fde_demo/README.md",
+    "tests/test_T1476_demo_docs_v04.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/可演示Demo约定.md",
+    "examples/fde_demo/README.md",
+    "tests/test_T1476_demo_docs_v04.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e858a68978134d428499df27f48bc1cd"
+}
