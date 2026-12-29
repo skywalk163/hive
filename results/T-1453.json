@@ -1,0 +1,41 @@
+{
+  "task": "T-1453",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1453",
+  "base": "main",
+  "head": "0a1599cf444de4423c6cf8e9ca39ed221d938e80",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T18:33:25+08:00",
+  "finished_at": "2026-12-29T18:45:04+08:00",
+  "duration_s": 699.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1453_tenant_assign_status.py tests/test_T1419_tenant_model.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 258.97s (0:04:18)"
+      ]
+    }
+  ],
+  "summary": "# T-1453 工作说明\n\n- 做了什么：为 `hive tenant` 新增 `assign / remove`，为 `hive status` 新增 `--tenant <t>` 过滤，`tenant show` 文本输出增补各 series 卡数概要。\n- 改了哪些文件（均在 paths 内）：`hive_tenant.py`（新增 `assign_series` / `remove_series` / `tenant_card_counts` / `format_tenant_counts` 及 `_clean_series_args` / `_other_series_owners` / `_load_valid_tenant`）、`hive.py`（tenant parser 增补 assign/remove 与位置参数 series_pos；status parser/`cmd_status`/`cmd_status`/`_status_summary` 增加 tenant 过滤）、`tests/test_T1453_tenant_assign_status.py`（4 个用例）。\n- assign：租户档案必须存在且 `validate_tenant_data` 合法；任一 series 已归属其它租户 → 整体报 `tenant_conflict：…` 且不改文件；已在本租户的 series 跳过（幂等，无变化不写盘不提交）；校验 series slug 并保序去重；写回并 commit（`tenant: assign <t>`），输出新增/已存在摘要。\n- remove：不存在的 series 跳过并在输出说明；若移除后 series 为空则整体报错拒绝（保持 fde.tenant/v1 非空约束）且不改文件；成功时写回并 commit（`tenant: remove <t>`）。\n- status --tenant：启动前先校验租户档案（未知租户/非法档案报错非零）；按卡面 `series` 归属过滤只输出该租户 series 的卡；`--json` 仍输出卡数组（行结构与现状一致）；不带 `--tenant` 路径与之前完全一致。\n- tenant show：`--json` 输出仍等于档案对象（兼容 T-1419）；文本模式追加「各 series 卡数：s1=2、s2=1（合计 3 张）」。\n- 验证：`python -m pytest -q tests/test_T1453_tenant_assign_status.py tests/test_T1419_tenant_model.py`（由 submit 执行）。\n- 摘要证据：冲突输出 `错误: tenant_conflict：series s2 已归属租户 t2` 且文件字节不变；`status --tenant t1 --json` 仅返回 T-9001/T-9002（alpha/beta），未知租户报「没有租户档案：tenants/nope.json」非零。\n- 边界：未改 tenants/<tenant>.json schema（fde.tenant/v1）；未新造 group 字段；`fde_check` 既定校验不变；遗留：`status --tenant --fast` 退化为完整扫描（保证过滤正确）。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_tenant.py",
+    "tests/test_T1453_tenant_assign_status.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_tenant.py",
+    "tests/test_T1453_tenant_assign_status.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a34cf605273c45cbb6db0c43c4320939"
+}
