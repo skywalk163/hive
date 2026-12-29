@@ -1,0 +1,43 @@
+{
+  "task": "T-1387",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1387",
+  "base": "main",
+  "head": "867b1290378aaf3f239bc0e95a6c7ba1e0b5010d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T08:20:07+08:00",
+  "finished_at": "2026-12-29T08:22:40+08:00",
+  "duration_s": 153.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1387_discovery_sign.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 12.97s"
+      ]
+    }
+  ],
+  "summary": "# T-1387 完成摘要\n\n## 实现\n- `hive_fde.py`：新增 `doc_sha256(path)`、`sign_event_hash(event)`、`verify_sign_chain(record)`（events 非空 / hash 重算一致 / prev_hash 连续）。\n- `hive_discovery.py`：新增 `sign_doc` / `expire_doc`：更新 Discovery 机读行与 8 字段表格对应行，追加 fde.sign/v1 `sign` / `expire` 事件，保持 LF 行尾并重算 doc_sha256。\n- `hive.py`：`hive discovery sign <组> --by --role [--note]`、`hive discovery expire <组> --reason [--by]`，提交并推送 doc + sign.json。\n- `tests/test_T1387_discovery_sign.py`：5 条测试。\n\n## 验证证据\n- `PATH=/Users/skywalk/py312/bin:$PATH python -m pytest -q tests/test_T1387_discovery_sign.py` → `5 passed`。\n- 临时样例：\n  - sign receipt：`seq=1 signer=张三 role=负责人 doc_sha256=f7a16d29809456c7c4c653533b2349a5ae4f262af0ce682e8a58ad7ae0af4cc2 hash=0e94eb9f0abdae1b591c108d20a170aa7c771d0f969cff798fa67a591927f60b`\n  - expire receipt：`seq=2 reason=需求变更 doc_sha256=50dbecc026d00b036967faaa98faae97b7b98bc2bd6ad95dc42292ea77472a7d hash=ff4e7fdfd3fe72f76d138600a8fd75f176c63f05d4a39d362224707c0c576943`\n  - `verify_sign_chain` → `ok=True, count=2`，第 2 条 `prev_hash` 等于第 1 条 `hash`。\n- 真实仓库 `discovery/fde-v02.sign.json` 校验通过，`doc_sha256` 与 `discovery/fde-v02.md` 一致。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_discovery.py",
+    "hive_fde.py",
+    "tests/test_T1387_discovery_sign.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_discovery.py",
+    "hive_fde.py",
+    "tests/test_T1387_discovery_sign.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "412dfbe8daa143baae21a0f1241853ca"
+}
