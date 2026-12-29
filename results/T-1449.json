@@ -1,0 +1,56 @@
+{
+  "task": "T-1449",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1449",
+  "base": "main",
+  "head": "925deaa2e2ffc464392c12024079c6bff0d38f18",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T15:47:46+08:00",
+  "finished_at": "2026-12-29T15:52:59+08:00",
+  "duration_s": 313.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1376_fde_templates.py tests/test_T1385_fde_examples.py tests/test_T1395_template_v2.py",
+      "code": 0,
+      "tail": [
+        "......................                                                   [100%]",
+        "22 passed in 1.45s"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：/Users/skywalk/.hive/wt/doubao-mac/T-1449",
+        "卡片扫描 899 张（FDE 卡 64 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1449 工作说明\n\n- 做了什么：完成 FDE v0.3 文档收口与验收记录。补 v0.3 口径（discovery renew/diff + field_digests、--cosigner 会签/cosigners、attest add/show 与 fde.attest/v1、contract 与 fde.contract/v1、tenant 与 fde.tenant/v1、fde brief/T12 结论、fde_check 新开关与新 ERROR code、fde_digest --metrics、Windows 夹具 LF 约定），保留全部既有断言关键词与四文档名。\n- 改了哪些文件（均在 paths 内）：`docs/FDE落地.md`（133 行，≤150）、`docs/操作手册.md`（§17.2 v0.3 命令速查；顺手把 §17.1 里触发 test_docs_handbook 占位标记的「占位符」改为「尖括号模板值」）、`docs/使用指南.md`（§11.5 命令块与要点）、`docs/任务卡模板.md`（模板 F 增补 v0.3 速查）、新增 `docs/FDE-v03落地验收.md`（主线 A–E 对照 + T-1415~T-1449 逐卡对照 + 实测输出 + 试点组真实数据现状 + 未做项/下一步）、`docs/FDE-v02落地验收.md` 末尾加 v0.3 衔接说明。\n- 验收记录如实写明 fde-v03 现状：已签字（skywalk 项目负责人）但会签人=无、外部凭证未登记、合同台账未建档、租户未归属；35 张 FDE 卡、34 done + 本卡 T-1449；fde_check strict 899 卡/FDE 64/0 error 0 warn exit 0；本卡 verify 22 passed；四张 verify 结果引用 T-1445 181 / T-1446 319 / T-1447 86 / T-1448 73 passed。\n- 验证：`python -m pytest -q tests/test_T1376_fde_templates.py tests/test_T1385_fde_examples.py tests/test_T1395_template_v2.py` → 22 passed；另跑文档守卫（test_docs/test_docs_handbook/test_T0608_docs）共 55 passed；`python scripts/fde_check.py --dir . --strict` → 全部通过（0 error，0 warn，strict）exit 0。\n- 遗留风险：无代码/测试/discovery/plans 改动；未跑过真实浏览器/线上/CA（已在验收记录「未做项」如实写明）。",
+  "error": "",
+  "declared_paths": [
+    "docs/FDE落地.md",
+    "docs/操作手册.md",
+    "docs/使用指南.md",
+    "docs/任务卡模板.md",
+    "docs/FDE-v03落地验收.md",
+    "docs/FDE-v02落地验收.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/FDE-v02落地验收.md",
+    "docs/FDE落地.md",
+    "docs/任务卡模板.md",
+    "docs/使用指南.md",
+    "docs/操作手册.md",
+    "docs/FDE-v03落地验收.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0b57d6f3c35748508e68e12891ef8d05"
+}
