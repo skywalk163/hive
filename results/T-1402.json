@@ -1,0 +1,43 @@
+{
+  "task": "T-1402",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1402",
+  "base": "main",
+  "head": "cf715b5c5731ccb073c5c93e7e32b4145a286baf",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T08:59:37+08:00",
+  "finished_at": "2026-12-29T09:03:24+08:00",
+  "duration_s": 227.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1402_business_demo.py tests/test_T1382_business_view.py",
+      "code": 0,
+      "tail": [
+        "...................                                                      [100%]",
+        "19 passed in 4.81s"
+      ]
+    }
+  ],
+  "summary": "# T-1402 完成说明\n\n- 做了什么：`business_view.py` 新增 `classify_demo_ref()`（url / path / empty / invalid：http(s) 主机非空或仓库内相对路径；拒绝盘符、反斜杠、`..`、协议头、绝对路径、UNC、空白）；`build_business_view` 中形状非法的 done 卡不进 `ready`，转 `pending_demo` 并标 `demo_ref_invalid: true` + `demo_status`，合法 demo 进 `ready` 带 `demo_status {\"kind\",\"shape_ok\"}`；`external_projection` 保留这些业务字段。新增 `scripts/business_demo_check.py`（纯标准库）：扫描 `<hive>/tasks/**/*.md` 的 `demo_ref`，支持 `--hive-dir/--root/--json/--probe/--check`，`--root` 缺失标 `missing`，`--probe` 失败只标 `unreachable` 不抛异常，`--check` 遇 invalid/missing 退出码 1。\n- 改了哪些文件：`scripts/business_view.py`、`scripts/business_demo_check.py`（新）、`tests/test_T1402_business_demo.py`（新）、`tests/test_T1382_business_view.py`（脱敏夹具的 demo_ref 改为合法形状 https URL，保留 `[已脱敏]` 断言意图）。\n- 跑了什么验证：`python -m pytest -q tests/test_T1402_business_demo.py tests/test_T1382_business_view.py` → 19 passed。\n- `demo_check --json` 样例（真协调仓）：{\"hive_dir\":\"G:\\\\dswork\\\\duan-light-merge\\\\hive\",\"root\":\"\",\"items\":[{\"id\":\"T-1398\",\"demo_ref\":\"docs/业务视图-客户只读链接.md\",\"kind\":\"path\",\"ok\":true,\"reason\":\"\"},{\"id\":\"T-1405\",\"demo_ref\":\"docs/业务视图-试测包.md\",\"kind\":\"path\",\"ok\":true,\"reason\":\"\"}],\"summary\":{\"total\":4,\"ok\":4,\"invalid\":0,\"missing\":0,\"empty\":0}}\n- 遗留风险：demo_check 只读协调仓 task md 的 front matter；`--probe` 默认关闭，不依赖外网。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_view.py",
+    "scripts/business_demo_check.py",
+    "tests/test_T1402_business_demo.py",
+    "tests/test_T1382_business_view.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_demo_check.py",
+    "scripts/business_view.py",
+    "tests/test_T1382_business_view.py",
+    "tests/test_T1402_business_demo.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "be7422dcfa3b4a02866edd97163ee4b4"
+}
