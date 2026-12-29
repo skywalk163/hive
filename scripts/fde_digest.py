@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -592,6 +593,147 @@ def render_metrics(m: dict) -> str:
 
 
 # --------------------------------------------------------------------------- #
+# 指标台账与环比趋势（T-1455，fde.trend/v1）
+# --------------------------------------------------------------------------- #
+TREND_SCHEMA = "fde.trend/v1"
+LEDGER_ENV = "HIVE_FDE_METRICS_LEDGER"
+LEDGER_FIELDS = ("at", "group", "cards_total", "done", "running", "blocked",
+                 "demo_covered_done", "demo_coverage", "avg_done_seconds")
+
+
+def ledger_path() -> Path:
+    """指标快照台账路径：HIVE_FDE_METRICS_LEDGER 或 ~/.hive/fde_metrics.jsonl。"""
+    raw = str(os.environ.get(LEDGER_ENV) or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return Path.home() / ".hive" / "fde_metrics.jsonl"
+
+
+def metrics_ledger_row(metrics: dict, group: str = "") -> dict:
+    """把 fde.metrics/v1 压成台账一行（字段顺序固定）。"""
+    m = metrics or {}
+    return {
+        "at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "group": str(group or ""),
+        "cards_total": int(m.get("cards_total") or 0),
+        "done": int(m.get("done") or 0),
+        "running": int(m.get("running") or 0),
+        "blocked": int(m.get("blocked") or 0),
+        "demo_covered_done": int(m.get("demo_covered_done") or 0),
+        "demo_coverage": m.get("demo_coverage"),
+        "avg_done_seconds": m.get("avg_done_seconds"),
+    }
+
+
+def record_metrics(metrics: dict, group: str = "",
+                   path: Path | None = None) -> dict:
+    """追加一行 JSON 到指标台账（父目录自动建），返回写入的行对象。"""
+    row = metrics_ledger_row(metrics, group)
+    p = Path(path) if path is not None else ledger_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return row
+
+
+def read_ledger(path: Path | None = None) -> list:
+    """读台账；文件不存在返回 []；空行/坏 JSON/非对象行跳过。"""
+    p = Path(path) if path is not None else ledger_path()
+    if not p.is_file():
+        return []
+    try:
+        lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        s = line.strip()
+        if not s:
+            continue
+        try:
+            data = json.loads(s)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            out.append(data)
+    return out
+
+
+def _num_or_none(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value
+
+
+def _delta(cur: dict, prev: dict | None, key: str, ndigits: int | None = None):
+    """cur[key] - prev[key]；任一缺失或非数值返回 None（不造 0）。"""
+    if prev is None:
+        return None
+    a = _num_or_none((cur or {}).get(key))
+    b = _num_or_none((prev or {}).get(key))
+    if a is None or b is None:
+        return None
+    d = a - b
+    return round(d, ndigits) if ndigits is not None else d
+
+
+def build_trend(records: list, group: str = "", last: int = 5) -> dict:
+    """最近 N 条记录 + 与上一条的 delta（首条或数据缺失 delta=null）。"""
+    g = str(group or "").strip()
+    rows = []
+    for r in records or []:
+        if not isinstance(r, dict):
+            continue
+        if g and str(r.get("group") or "") != g:
+            continue
+        rows.append(r)
+    n = int(last)
+    if n >= 0:
+        rows = rows[-n:] if n else []
+    points = []
+    prev = None
+    for r in rows:
+        p = {k: r.get(k) for k in LEDGER_FIELDS}
+        p["done_delta"] = _delta(r, prev, "done")
+        p["blocked_delta"] = _delta(r, prev, "blocked")
+        p["avg_done_seconds_delta"] = _delta(r, prev, "avg_done_seconds", 2)
+        p["demo_coverage_delta"] = _delta(r, prev, "demo_coverage", 6)
+        points.append(p)
+        prev = r
+    return {"schema": TREND_SCHEMA, "group": g or None, "points": points}
+
+
+def render_trend(trend: dict) -> str:
+    """--trend 缺省 Markdown 表格。"""
+    points = trend.get("points") or []
+    lines = ["# FDE 指标趋势", ""]
+    g = trend.get("group")
+    lines.append(f"- 组：{g if g else '（全部行）'}")
+    if not points:
+        lines += ["", "（暂无指标记录）"]
+        return "\n".join(lines) + "\n"
+
+    def _cell(v) -> str:
+        return "—" if v is None else str(v)
+
+    lines += [
+        "",
+        "| at | group | cards_total | done | running | blocked | "
+        "avg_done_seconds | demo_coverage | done_delta | blocked_delta | "
+        "avg_done_seconds_delta | demo_coverage_delta |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for p in points:
+        lines.append("| " + " | ".join(_cell(v) for v in [
+            p.get("at"), p.get("group"), p.get("cards_total"), p.get("done"),
+            p.get("running"), p.get("blocked"), p.get("avg_done_seconds"),
+            p.get("demo_coverage"), p.get("done_delta"), p.get("blocked_delta"),
+            p.get("avg_done_seconds_delta"), p.get("demo_coverage_delta"),
+        ]) + " |")
+    return "\n".join(lines) + "\n"
+
+
+# --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
 def main(argv=None) -> int:
@@ -606,6 +748,15 @@ def main(argv=None) -> int:
                     help=f"每类卡列表最多列出 N 条（缺省 {DEFAULT_LIMIT}；0=不限）")
     ap.add_argument("--metrics", action="store_true",
                     help="输出 FDE 周期度量（fde.metrics/v1；可与 --group/--json 组合）")
+    ap.add_argument("--record", action="store_true",
+                    help="与 --metrics 连用：把当前指标追加一行到快照台账"
+                         "（HIVE_FDE_METRICS_LEDGER，缺省 ~/.hive/fde_metrics.jsonl）；"
+                         "输出写入行（--record --json 输出该行 JSON）")
+    ap.add_argument("--trend", action="store_true",
+                    help="输出指标台账环比趋势（fde.trend/v1，纯只读；"
+                         "可配 --group/--last/--json）")
+    ap.add_argument("--last", type=int, default=5,
+                    help="--trend 用：取最近 N 条记录（缺省 5）")
     args = ap.parse_args(argv)
 
     hive_dir = Path(args.dir).expanduser().resolve()
@@ -615,11 +766,31 @@ def main(argv=None) -> int:
     if args.limit < 0:
         print("错误：--limit 不能为负数", file=sys.stderr)
         return 2
+    if args.record and not args.metrics:
+        print("错误：--record 需要与 --metrics 一起使用", file=sys.stderr)
+        return 2
+    if args.last < 0:
+        print("错误：--last 不能为负数", file=sys.stderr)
+        return 2
     group = str(args.group or "").strip()
     if group and not SLUG_RE.match(group):
         print(f"错误：非法组名 {group!r}（须为 1~32 位小写字母/数字/连字符）",
               file=sys.stderr)
         return 2
+
+    if args.trend:
+        trend = build_trend(read_ledger(), group=group, last=args.last)
+        if args.json:
+            text = json.dumps(trend, ensure_ascii=False, indent=2) + "\n"
+        else:
+            text = render_trend(trend)
+        if args.out:
+            out_path = Path(args.out).expanduser()
+            if out_path.parent and not out_path.parent.exists():
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_bytes(text.encode("utf-8"))
+        sys.stdout.write(text)
+        return 0
 
     if args.metrics:
         docs = discovery_docs(hive_dir)
@@ -627,6 +798,20 @@ def main(argv=None) -> int:
             print(f"错误：没有 Discovery 文档：discovery/{group}.md", file=sys.stderr)
             return 2
         metrics = build_metrics(hive_dir, group_filter=group or None)
+        if args.record:
+            try:
+                row = record_metrics(metrics, group=group)
+            except OSError as exc:
+                print(f"错误：写指标台账失败：{exc}", file=sys.stderr)
+                return 2
+            text = json.dumps(row, ensure_ascii=False) + "\n"
+            if args.out:
+                out_path = Path(args.out).expanduser()
+                if out_path.parent and not out_path.parent.exists():
+                    out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_bytes(text.encode("utf-8"))
+            sys.stdout.write(text)
+            return 0
         if args.json:
             text = json.dumps(metrics, ensure_ascii=False, indent=2) + "\n"
         else:
