@@ -1,0 +1,43 @@
+{
+  "task": "T-1425",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1425",
+  "base": "main",
+  "head": "2308a188c2340444d88ec596c713d42804eb2d5d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:12:15+08:00",
+  "finished_at": "2026-12-29T12:14:08+08:00",
+  "duration_s": 113.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1425_business_audit_api.py tests/test_dashboard_api.py",
+      "code": 0,
+      "tail": [
+        "..................................................................       [100%]",
+        "66 passed in 4.33s"
+      ]
+    }
+  ],
+  "summary": "# T-1425 完成说明\n\n- 做了什么：\n  - `scripts/business_view.py` 新增只读审计查询：`read_audit(audit_path=None)`（路径优先级：显式参数 > `HIVE_BUSINESS_SHARE_AUDIT` > `~/.hive/business_share_audit.jsonl`；缺文件返回 `[]`，坏行跳过）、`query_audit(series, jti, ok, limit, offset)` 返回 `{\"schema\":\"hiveteam.business-audit-view/v1\",\"items\":[...],\"total\",\"limit\",\"offset\"}`；`ok` 支持 bool 或 true/false/1/0；limit 默认 50、上限 200；items 只做白名单字段（at/jti/series/ok/reason），不暴露 token/密钥。\n  - `scripts/dashboard_api.py` 新增 `GET /api/business/audit`：无 share → 200 JSON；带任意 `share` 参数（含空值）→ 403 `{\"error\":\"audit_forbidden\"}` 且不返回审计内容；`ok` 非法 → 400 `bad_ok`；`limit/offset` 非法 → 400 `bad_pagination`。\n  - `web/dashboard.html`：业务视图新增 `#bizAuditWrap`（内部模式渲染动态折叠 `<details id=\"bizAudit\">` 访问审计表格，空态「暂无访问记录」；share 模式隐藏且不请求审计接口）。\n  - 新增 `tests/test_T1425_business_audit_api.py`。\n- 改了哪些文件：`scripts/business_view.py`、`scripts/dashboard_api.py`、`web/dashboard.html`、`tests/test_T1425_business_audit_api.py`（新）。\n- 跑了什么验证：`python -m pytest -q tests/test_T1425_business_audit_api.py tests/test_dashboard_api.py` → 66 passed；追加 T-1383/T-1398/T-1424 回归 → 92 passed。\n- 输出样例：\n  - `GET /api/business/audit?series=internal-light&ok=true` → 200，`total: 2`，items 含 `{\"at\":\"...\",\"jti\":\"bs_a1\",\"series\":\"internal-light\",\"ok\":true,\"reason\":\"ok\"}`（额外 token 字段被白名单剥离）\n  - `GET /api/business/audit?share=anything` → 403 `{\"error\":\"audit_forbidden\"}`\n  - 缺审计文件 → 200 `{\"schema\":\"hiveteam.business-audit-view/v1\",\"items\":[],\"total\":0,\"limit\":50,\"offset\":0}`\n- 遗留风险：仅内部只读查询，不写审计；未做登录鉴权（沿用现有内部接口边界）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "tests/test_T1425_business_audit_api.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "tests/test_T1425_business_audit_api.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c6ae698981274770aed56dd2cb29b3b4"
+}
