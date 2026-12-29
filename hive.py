@@ -384,6 +384,10 @@ try:
 except ImportError:  # pragma: no cover - 残缺部署时降级
     hive_fde_checklist = None  # type: ignore[assignment]
 try:
+    import hive_fde_export
+except ImportError:  # pragma: no cover - 残缺部署时降级
+    hive_fde_export = None  # type: ignore[assignment]
+try:
     import hive_fde_brief
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_fde_brief = None  # type: ignore[assignment]
@@ -13136,6 +13140,36 @@ def cmd_fde(args) -> None:
         if hive_fde_risk.has_high_risk(report):
             raise SystemExit(1)
         return
+    if action == "export":
+        if hive_fde_export is None:
+            raise HiveError("缺少 hive_fde_export.py：把它拷到 hive.py 同目录再试")
+        out_file = str(getattr(args, "out", "") or "").strip()
+        fmt = str(getattr(args, "fmt", "") or "json").strip().lower()
+        if fmt not in ("html", "json"):
+            raise HiveError(f"非法 --format {fmt!r}（支持 html / json）")
+        only_group = str(getattr(args, "group_opt", "") or "").strip()
+        if (not only_group and not getattr(args, "all_groups", False)
+                and str(getattr(args, "group", "") or "").strip()):
+            only_group = str(getattr(args, "group", "") or "").strip()
+        try:
+            data = hive_fde_export.build_export(
+                h.dir, only_group=only_group or None)
+        except hive_fde_export.ExportError as e:
+            raise HiveError(str(e)) from e
+        if fmt == "json":
+            text = hive_fde_export.format_export_json(data)
+        else:
+            text = hive_fde_export.render_export_html(data)
+        if out_file:
+            try:
+                out_path = Path(out_file).expanduser()
+                if out_path.parent and not out_path.parent.exists():
+                    out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_bytes(text.encode("utf-8"))
+            except OSError as e:
+                raise HiveError(f"写入 --out 失败：{e}") from e
+        sys.stdout.write(text)
+        return
     if action == "checklist":
         if hive_fde_checklist is None:
             raise HiveError("缺少 hive_fde_checklist.py：把它拷到 hive.py 同目录再试")
@@ -13153,7 +13187,7 @@ def cmd_fde(args) -> None:
             raise SystemExit(1)
         return
     raise HiveError(
-        f"未知 fde 动作：{action}（支持 brief <组> / brief --all / risk / checklist <组>）")
+        f"未知 fde 动作：{action}（支持 brief <组> / brief --all / risk / export / checklist <组>）")
 
 DRAFT_TEMPLATE = """---
 id: {tid}
@@ -15182,11 +15216,13 @@ def build_parser() -> argparse.ArgumentParser:
                    help="new/assign/remove 用：series 列表（空格分隔）")
     s.set_defaults(func=cmd_tenant)
 
-    s = sub.add_parser("fde", help="FDE 视图：brief 一页 FDE 简报 / risk 跨组风险清单 / checklist <组> 交付前清单（只读）")
-    s.add_argument("action", choices=["brief", "risk", "checklist"], nargs="?", default="brief",
-                   help="brief <组> 一页 FDE 简报（缺省）/ risk 跨组风险清单 / checklist <组> 交付前检查清单")
-    s.add_argument("group", nargs="?", help="brief/risk/checklist 用：Discovery 组名（--all 时可省）")
-    s.add_argument("--group", dest="group_opt", help="risk 只体检该 Discovery 组；checklist 组名（可选写法）")
+    s = sub.add_parser("fde", help="FDE 视图：brief 一页 FDE 简报 / risk 跨组风险清单 / checklist <组> 交付前清单 / export 离线门户导出（只读）")
+    s.add_argument("action", choices=["brief", "risk", "checklist", "export"], nargs="?", default="brief",
+                   help="brief <组> 一页 FDE 简报（缺省）/ risk 跨组风险清单 / checklist <组> 交付前检查清单 / export 离线门户导出")
+    s.add_argument("group", nargs="?", help="brief/risk/checklist/export 用：Discovery 组名（--all 时可省）")
+    s.add_argument("--group", dest="group_opt", help="risk 只体检该 Discovery 组；checklist/export 组名（可选写法）")
+    s.add_argument("--format", dest="fmt", choices=["html", "json"], default="json",
+                   help="export 用：输出格式 html 或 json（缺省 json）")
     s.add_argument("--all", action="store_true", dest="all_groups",
                    help="brief/risk 用：汇总 discovery/ 下所有正式组")
     s.add_argument("--out", help="brief/risk 用：把最终输出 UTF-8 写入 FILE（父目录不存在自动建）")

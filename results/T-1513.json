@@ -1,0 +1,39 @@
+{
+  "task": "T-1513",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1513",
+  "base": "main",
+  "head": "d1051868085d8658318998f855c28aacd716096c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:26:49+08:00",
+  "finished_at": "2026-12-30T07:28:09+08:00",
+  "duration_s": 80.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1513_fde_memory_history_prune_diff.py tests/test_T1468_fde_memory_history.py",
+      "code": 0,
+      "tail": [
+        "....................                                                     [100%]",
+        "20 passed in 1.74s"
+      ]
+    }
+  ],
+  "summary": "# T-1513 summary\n\n## 做了什么\n- `scripts/fde_memory.py` 新增 `history prune <组> --keep N [--apply] [--dry-run] [--json] [--history-dir DIR]`：\n  - 默认 dry-run 不删任何文件；按时间戳保留最新 N 个，输出 `kept` / `deleted` 快照名列表；\n  - `--apply` 实际删除旧版本，报告给出 `deleted_count`（实际删除数）与 `freed_bytes`；`--apply` 与 `--dry-run` 互斥（exit 2）；\n  - `--keep` 非正整数（N<=0）→ `拒绝：--keep 必须是正整数（N>=1）…` exit 2；\n  - 坏历史目录如实报错：历史目录/系列目录不是目录、系列目录含无法识别条目 → exit 2 且不删任何文件；无历史时空态 exit 0。\n- 新增 `history diff <组> <ts1> <ts2> [--history-dir DIR] [--json]`：读取两版历史快照，复用 `diff_snapshots` 语义输出 added/removed/changed（`--json` 为 `fde.memory.diff/v1`，`a`/`b` 为两版时间戳，附 `series`；文本模式复用 `format_diff_markdown`）；时间戳不存在/片段歧义/无历史/历史文件坏 JSON 均报错非零；支持 `latest` 与唯一片段。\n- 新增核心函数：`history_prune()`、`history_diff()`、`_history_dir_guards()`、`_history_unknown_entries()`、`_load_history_snapshot()`；既有 `history save/list/restore` 与其它子命令行为不变。\n- 新增 `tests/test_T1513_fde_memory_history_prune_diff.py`（12 个用例）。\n\n## 改了哪些文件\n- `scripts/fde_memory.py`\n- `tests/test_T1513_fde_memory_history_prune_diff.py`（新增）\n\n## 验证结果\n- 卡面 verify：`python -m pytest -q tests/test_T1513_fde_memory_history_prune_diff.py tests/test_T1468_fde_memory_history.py` → **20 passed**（rc=0）。\n- 回归：13 个既有 fde_memory 测试文件 → **120 passed**。\n\n关键命令输出（4 个历史版本演示）：\n\n```\n$ python scripts/fde_memory.py history prune fde-v02 --keep 2 --history-dir <dir>\n[dry-run] 将清理历史版本：fde-v02（共 4 个，保留最新 2 个，将删除 2 个；加 --apply 才实际删除）\n  保留：20261229T080002Z, 20261229T080003Z\n  待删：20261229T080000Z, 20261229T080001Z\n\n$ python scripts/fde_memory.py history diff fde-v02 20261229T080000Z 20261229T080003Z --history-dir <dir> --json\n{\"schema\": \"fde.memory.diff/v1\", \"a\": \"20261229T080000Z\", \"b\": \"20261229T080003Z\",\n \"glossary\": {\"added\": [], \"removed\": [], \"changed\": [{\"key\": \"MOU\", \"old\": \"备忘录 第1版\", \"new\": \"备忘录 第4版\"}]}, ...}\n\n$ python scripts/fde_memory.py history prune fde-v02 --keep 0 --history-dir <dir>\n拒绝：--keep 必须是正整数（N>=1），收到 0   (rc=2)\n```\n\n说明：首次 submit 因 hive 进程用 C:\\Python314\\python.exe（无 pytest）导致 verify 假失败（`No module named pytest`），retry+take 后用带 pytest 的解释器重提；产物未改动。\n\n## 卡在哪 / 遗留风险\n无。未改其它任务卡与 agents 配置，未写入任何 token/密钥，离线可验证。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1513_fde_memory_history_prune_diff.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1513_fde_memory_history_prune_diff.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "72b38b7709da42cb9f6e4e32a5f3e06e"
+}
