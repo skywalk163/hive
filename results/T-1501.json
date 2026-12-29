@@ -1,0 +1,44 @@
+{
+  "task": "T-1501",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1501",
+  "base": "main",
+  "head": "e88312b82cbb0741b2be8647f3c6fea78b335517",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:17:09+08:00",
+  "finished_at": "2026-12-30T07:17:43+08:00",
+  "duration_s": 34.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1460_business_audit_export.py tests/test_T1501_prune_now.py",
+      "code": 0,
+      "tail": [
+        "9 passed in 2.85s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1501 摘要：修 T-1460 prune 判据日期硬编码（CLI 增加 --now）\n\n## 结果\n- `scripts/business_audit_prune.py`：新增 `--now ISO8601` 参数（缺省当前时间），解析后透传 `prune_audit(now=...)`；空值/非法 ISO8601 输出 `{\"error\":\"bad_now\"}`（`--json`）或中文提示并 exit 2，且不改写文件。\n- `tests/test_T1460_business_audit_export.py`：`test_prune_dry_run_apply_and_bad_lines` 与 `test_prune_missing_file_and_bad_days` 的 CLI 用例统一传显式 `--now 2026-12-29T00:00:00+08:00`，断言语义（keep=2/delete=1/skipped=3、边界保留、missing/bad_days）全部保持。\n- 新增 `tests/test_T1501_prune_now.py`：cutoff 相等判删、晚 1 秒判留（含 --apply 重写结果）、缺省走当前时间、换早 --now 两条全留、非法 --now exit 2 且不改文件。\n\n## 验收命令与输出\n- `python -m pytest -q tests/test_T1460_business_audit_export.py tests/test_T1501_prune_now.py`\n  - `9 passed in 2.59s`\n\n## 边界\n- 仅改卡面 paths 内 3 个文件；未改 prune 保留/删除语义；未写入 token/密钥；离线可验证。\n- Windows 短路径 TMP/TEMP 说明：本机 macOS 运行，无需设置（未改动测试环境约定）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_audit_prune.py",
+    "tests/test_T1460_business_audit_export.py",
+    "tests/test_T1501_prune_now.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_audit_prune.py",
+    "tests/test_T1460_business_audit_export.py",
+    "tests/test_T1501_prune_now.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d34e6e9db6344e43a2857eeacea64013"
+}
