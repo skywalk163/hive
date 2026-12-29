@@ -1,0 +1,42 @@
+{
+  "task": "T-1441",
+  "agent": "deepseek-harness",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1441",
+  "base": "main",
+  "head": "b3158058647d07616ec1f6ecb4eb34e12a5a366d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:39:25+08:00",
+  "finished_at": "2026-12-29T12:49:49+08:00",
+  "duration_s": 624.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1441_demo_index.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 60.35s (0:01:00)"
+      ]
+    }
+  ],
+  "summary": "# T-1441 工作说明\n\n- 新增 `scripts/demo_index.py`（纯标准库、只读）：`--root <dir> [--json] [--out FILE] [--max-depth N]`（默认深度 4，跳过 `.git`、`node_modules`、`__pycache__`、`.venv`），递归扫描精确文件名 `demo.json`，复用 `demo_manifest.validate_manifest`（import 失败则内置最小字段检查）。\n- 输出 `demo.index/v1` JSON：`schema/root/count/demos`，每条含 `name/description/dir/manifest/ok/errors`，按 `dir` 排序稳定；坏 manifest 也列出（`ok:false` + errors），不中断扫描；缺省输出 Markdown 表格，`--out` 写 UTF-8 且与 `--json` 格式一致；`--root` 不存在时 stderr 报错并返回 2。\n- 新增 `tests/test_T1441_demo_index.py`：2 好 + 1 坏 manifest、跳过目录、坏 JSON、Markdown/JSON `--out`、深度与缺 root、真实 `examples` 扫描，共 5 用例。\n- 验证：`python -m pytest -q -n 0 tests/test_T1441_demo_index.py` → 5 passed；`python scripts/demo_index.py --root examples --json` → count=1，`fde_demo` ok=true。\n- 遗留风险：无。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_index.py",
+    "tests/test_T1441_demo_index.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/demo_index.py",
+    "tests/test_T1441_demo_index.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6be23d7e523c4a83bfffec08f35b9d80"
+}
