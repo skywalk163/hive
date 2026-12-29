@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -17,6 +18,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "fde_check.py"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import hive_fde  # noqa: E402
 
 PLAN_OK = """# 轻量计划：internal-light
 
@@ -76,8 +81,26 @@ def _card(tid="T-0001", ref="discovery/internal-light.md", status="signed",
     return "\n".join(lines)
 
 
+def _write_sign(root: Path, group: str, doc_text: str, *,
+                action: str = "sign") -> None:
+    """写一份最小合法 fde.sign/v1 签字记录（T-1388 起绿色样例必须具备）。"""
+    ev = {
+        "seq": 1, "action": action, "signer": "张三", "role": "负责人",
+        "at": "2026-12-28T23:00:00+08:00", "note": "",
+        "doc_sha256": hashlib.sha256(doc_text.encode("utf-8")).hexdigest(),
+        "prev_hash": "",
+    }
+    ev["hash"] = hive_fde.sign_event_hash(ev)
+    _write(root, f"discovery/{group}.sign.json", json.dumps({
+        "schema": "fde.sign/v1", "series": group,
+        "doc": f"discovery/{group}.md", "events": [ev],
+    }, ensure_ascii=False, indent=2))
+
+
 def _green(tmp_path: Path) -> Path:
-    _write(tmp_path, "discovery/internal-light.md", _doc())
+    doc_text = _doc()
+    _write(tmp_path, "discovery/internal-light.md", doc_text)
+    _write_sign(tmp_path, "internal-light", doc_text)
     _write(tmp_path, "plans/internal-light-plan.md", PLAN_OK)
     _write(tmp_path, "tasks/T-0001.md", _card())
     return tmp_path
@@ -233,7 +256,9 @@ def test_non_fde_old_cards_ignored(tmp_path):
 
 def test_missing_templates_not_reported(tmp_path):
     root = tmp_path
-    _write(root, "discovery/internal-light.md", _doc())
+    doc_text = _doc()
+    _write(root, "discovery/internal-light.md", doc_text)
+    _write_sign(root, "internal-light", doc_text)
     _write(root, "plans/internal-light-plan.md", PLAN_OK)
     _write(root, "tasks/hiveteam/T-0003.md", _card(tid="T-0003"))
     assert not (root / "discovery" / "_template.md").exists()

@@ -210,6 +210,94 @@ def check_hive(hive_dir: Path) -> dict:
                 f"组 {group} 的 plans/{group}-plan.md 缺「## 变更记录」表"
                 f"（表头：| 日期 | 变化 | 原因 | 影响 |）"))
 
+    # ---- T-1388：签字记录 / 哈希链 / 文档篡改 / 过期一致性 ----
+    signed_groups: dict[str, list[str]] = {}
+    for path in card_files:
+        card = read_card(path)
+        tid = str(card.get("id") or path.stem)
+        if not hive_fde.is_fde_card(card):
+            continue
+        status = str(card.get("discovery_status") or "").strip().lower()
+        if status != "signed":
+            continue
+        group = str(card.get("series") or "").strip()
+        ref = str(card.get("discovery_ref") or "").strip()
+        if ref:
+            try:
+                rel = hive_fde.validate_discovery_ref(ref).split("#", 1)[0]
+                dp = hive_dir / rel
+                if dp.is_file():
+                    dtext = dp.read_text(encoding="utf-8", errors="replace")
+                    doc = hive_fde.parse_discovery_doc(dtext)
+                    group = str(doc.get("series") or "").strip() or group
+            except (hive_fde.FdeError, OSError):
+                pass
+        if group:
+            signed_groups.setdefault(group, []).append(tid)
+
+    # 所有存在 sign.json 的组：链校验 + 文档 sha 一致性 + expire 一致性
+    sign_groups: set[str] = set(signed_groups)
+    disc_dir = hive_dir / "discovery"
+    if disc_dir.is_dir():
+        for sp in sorted(disc_dir.glob("*.sign.json")):
+            sign_groups.add(sp.name[:-len(".sign.json")])
+
+    for group in sorted(sign_groups):
+        sign_path = disc_dir / f"{group}.sign.json"
+        doc_path = disc_dir / f"{group}.md"
+        if not sign_path.is_file():
+            tids = ",".join(signed_groups.get(group, []))
+            issues.append(_issue(
+                "ERROR", "missing_sign_record",
+                f"组 {group} 被 signed FDE 卡（{tids}）引用，但缺签字记录 "
+                f"discovery/{group}.sign.json"))
+            continue
+        try:
+            record = json.loads(sign_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            issues.append(_issue(
+                "ERROR", "sign_chain_broken",
+                f"组 {group} 的签字记录不是合法 JSON：{exc}"))
+            continue
+        vr = hive_fde.verify_sign_chain(record)
+        if not vr.get("ok"):
+            first = (vr.get("errors") or ["未知错误"])[0]
+            issues.append(_issue(
+                "ERROR", "sign_chain_broken",
+                f"组 {group} 签字链校验失败：{first}"))
+            continue
+        latest = vr.get("latest") or {}
+        if doc_path.is_file():
+            doc_bytes = doc_path.read_bytes()
+            import hashlib as _hashlib
+            cur_sha = _hashlib.sha256(doc_bytes).hexdigest()
+            ev_sha = str(latest.get("doc_sha256") or "")
+            if ev_sha != cur_sha:
+                issues.append(_issue(
+                    "ERROR", "signed_doc_tampered",
+                    f"组 {group} 签字后文档被改动（最新事件 doc_sha256="
+                    f"{ev_sha[:12]}…，当前={cur_sha[:12]}…），需重新签字"))
+        if str(latest.get("action") or "") == "expire":
+            doc_status = ""
+            if doc_path.is_file():
+                try:
+                    doc_status = hive_fde.parse_discovery_doc(
+                        doc_path.read_text(encoding="utf-8", errors="replace")
+                    ).get("status") or ""
+                except OSError:
+                    doc_status = ""
+            if doc_status == "signed":
+                issues.append(_issue(
+                    "ERROR", "status_mismatch",
+                    f"组 {group} 最新签字事件为 expire（已过期），"
+                    f"但 Discovery 文档机读行仍为已签字"))
+            tids = ",".join(signed_groups.get(group, []))
+            if tids:
+                issues.append(_issue(
+                    "ERROR", "sign_not_active",
+                    f"组 {group} 签字已过期，但 FDE 卡 {tids} 仍为 "
+                    f"discovery_status=signed"))
+
     errors = sum(1 for i in issues if i["level"] == "ERROR")
     warnings = sum(1 for i in issues if i["level"] == "WARN")
     return {
