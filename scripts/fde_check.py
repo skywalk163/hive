@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -213,8 +214,137 @@ def _parse_event_time(value) -> datetime | None:
     return dt
 
 
+ATTEST_SCHEMA = "fde.attest/v1"
+
+
+def _safe_join(root: Path, rel) -> Path | None:
+    """校验协调仓内相对路径（拒绝绝对路径/盘符/../越界）；非法返回 None。"""
+    raw = str(rel or "").strip()
+    if not raw:
+        return None
+    norm = raw.replace("\\", "/")
+    if norm.startswith("/") or re.match(r"^[A-Za-z]:", raw):
+        return None
+    parts = [p for p in norm.split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        return None
+    root_res = root.resolve()
+    cand = (root_res / Path(*parts)).resolve()
+    try:
+        cand.relative_to(root_res)
+    except ValueError:
+        return None
+    return cand
+
+
+def _valid_sign_doc_sha(hive_dir: Path, group: str) -> str:
+    """最新有效签字事件（sign/renew，非 expire）的 doc_sha256；无则空串。"""
+    sign_path = hive_dir / "discovery" / f"{group}.sign.json"
+    if not sign_path.is_file():
+        return ""
+    try:
+        rec = json.loads(sign_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    vr = hive_fde.verify_sign_chain(rec)
+    if not vr.get("ok"):
+        return ""
+    latest = vr.get("latest") or {}
+    if str(latest.get("action") or "") not in ("sign", "renew"):
+        return ""
+    return str(latest.get("doc_sha256") or "")
+
+
+def attest_issues(hive_dir: Path) -> tuple[list[dict], set[str]]:
+    """校验已存在的 discovery/*.attest.json（T-1417）。返回 (issues, valid_groups)。"""
+    issues: list[dict] = []
+    valid_groups: set[str] = set()
+    disc_dir = hive_dir / "discovery"
+    if not disc_dir.is_dir():
+        return issues, valid_groups
+    for ap in sorted(disc_dir.glob("*.attest.json")):
+        group = ap.name[:-len(".attest.json")]
+        try:
+            data = json.loads(ap.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            issues.append(_issue(
+                "ERROR", "attest_invalid",
+                f"组 {group} 的外部签署凭证不是合法 JSON：{exc}"))
+            continue
+        if not isinstance(data, dict):
+            issues.append(_issue(
+                "ERROR", "attest_invalid",
+                f"组 {group} 的外部签署凭证不是 JSON 对象"))
+            continue
+        schema = str(data.get("schema") or "")
+        series = str(data.get("series") or "")
+        doc = str(data.get("doc") or "")
+        attests = data.get("attests")
+        schema_ok = True
+        if schema != ATTEST_SCHEMA:
+            schema_ok = False
+            issues.append(_issue(
+                "ERROR", "attest_invalid",
+                f"组 {group} 外部签署凭证 schema={schema!r} 应为 {ATTEST_SCHEMA}"))
+        if series != group:
+            schema_ok = False
+            issues.append(_issue(
+                "ERROR", "attest_invalid",
+                f"组 {group} 外部签署凭证 series={series!r} 与文件名不一致"))
+        if doc and doc != f"discovery/{group}.md":
+            schema_ok = False
+            issues.append(_issue(
+                "ERROR", "attest_invalid",
+                f"组 {group} 外部签署凭证 doc={doc!r} 应为 discovery/{group}.md"))
+        if not isinstance(attests, list):
+            schema_ok = False
+            issues.append(_issue(
+                "ERROR", "attest_invalid",
+                f"组 {group} 外部签署凭证缺 attests 数组"))
+            attests = []
+
+        latest_sha = _valid_sign_doc_sha(hive_dir, group)
+        proofs_ok = True
+        for idx, item in enumerate(attests, 1):
+            if not isinstance(item, dict):
+                issues.append(_issue(
+                    "ERROR", "attest_invalid",
+                    f"组 {group} 第 {idx} 条凭证不是对象"))
+                proofs_ok = False
+                continue
+            proof = str(item.get("proof") or "")
+            proof_path = _safe_join(hive_dir, proof)
+            if proof_path is None or not proof_path.is_file():
+                issues.append(_issue(
+                    "ERROR", "attest_proof_missing",
+                    f"组 {group} 第 {idx} 条凭证文件缺失或路径非法：{proof or '（空）'}"))
+                proofs_ok = False
+            else:
+                try:
+                    actual = hashlib.sha256(proof_path.read_bytes()).hexdigest()
+                except OSError:
+                    actual = ""
+                expect = str(item.get("proof_sha256") or "")
+                if actual != expect:
+                    issues.append(_issue(
+                        "ERROR", "attest_proof_mismatch",
+                        f"组 {group} 第 {idx} 条凭证文件哈希不符（proof={proof}"
+                        f"，期望={expect[:12]}…，实际={actual[:12]}…）"))
+                    proofs_ok = False
+            doc_sha = str(item.get("doc_sha256") or "")
+            if not latest_sha or doc_sha != latest_sha:
+                issues.append(_issue(
+                    "ERROR", "attest_doc_mismatch",
+                    f"组 {group} 第 {idx} 条凭证 doc_sha256 与最新有效签字事件不一致"))
+                proofs_ok = False
+        if schema_ok and attests and proofs_ok and latest_sha:
+            valid_groups.add(group)
+    return issues, valid_groups
+
+
 def check_hive(hive_dir: Path, stale_days: int = 30,
-               require_cosign: bool = False) -> dict:
+               require_cosign: bool = False,
+               require_attest: bool = False) -> dict:
     """对协调仓做只读巡检，返回结构化结果。"""
     issues: list[dict] = []
     card_files = iter_card_files(hive_dir)
@@ -459,6 +589,18 @@ def check_hive(hive_dir: Path, stale_days: int = 30,
                     f"组 {group} 签字已过期，但 FDE 卡 {tids} 仍为 "
                     f"discovery_status=signed"))
 
+    # ---- T-1417：外部签署凭证校验 + --require-attest WARN ----
+    att_issues, valid_attest_groups = attest_issues(hive_dir)
+    issues.extend(att_issues)
+    if require_attest:
+        for group in sorted(signed_groups):
+            if group not in valid_attest_groups:
+                tids = ",".join(signed_groups.get(group, []))
+                issues.append(_issue(
+                    "WARN", "missing_attest",
+                    f"组 {group} 被 signed FDE 卡（{tids}）引用，但缺有效外部签署凭证 "
+                    f"discovery/{group}.attest.json（--require-attest）"))
+
     errors = sum(1 for i in issues if i["level"] == "ERROR")
     warnings = sum(1 for i in issues if i["level"] == "WARN")
     return {
@@ -521,6 +663,8 @@ def main(argv=None) -> int:
                     help="signed Discovery 签字超过 N 天给 WARN（默认 30；0 关闭）")
     ap.add_argument("--require-cosign", dest="require_cosign", action="store_true",
                     help="最新有效签字事件 cosigners 为空 → WARN missing_cosigner")
+    ap.add_argument("--require-attest", dest="require_attest", action="store_true",
+                    help="被 signed 卡引用的组无有效外部签署凭证 → WARN missing_attest")
     args = ap.parse_args(argv)
 
     hive_dir = Path(args.dir).expanduser().resolve()
@@ -529,7 +673,8 @@ def main(argv=None) -> int:
         return 2
 
     result = check_hive(hive_dir, stale_days=args.stale_days,
-                        require_cosign=args.require_cosign)
+                        require_cosign=args.require_cosign,
+                        require_attest=args.require_attest)
     failed = result["errors"] > 0 or (args.strict and result["warnings"] > 0)
     result["strict"] = bool(args.strict)
     result["ok"] = not failed

@@ -876,3 +876,167 @@ def format_diff(result: dict) -> str:
             if key in fields:
                 lines.append(f"- {key}：{fields[key]}")
     return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- #
+# 外部签署凭证（T-1417，fde.attest/v1）
+# --------------------------------------------------------------------------- #
+ATTEST_SCHEMA = "fde.attest/v1"
+
+
+def _attest_rel(group: str) -> str:
+    return f"discovery/{group}.attest.json"
+
+
+def _safe_repo_rel(root_p: Path, value) -> tuple:
+    """校验相对协调仓路径：拒绝绝对路径/盘符/.. /越界/不存在。返回 (rel_posix, abs_path)。"""
+    raw = str(value or "").strip()
+    if not raw:
+        raise DiscoveryError("--file 不能为空：请给出相对协调仓的凭证文件路径")
+    norm = raw.replace("\\", "/")
+    if norm.startswith("/") or re.match(r"^[A-Za-z]:", raw):
+        raise DiscoveryError(
+            f"非法凭证路径 {raw!r}：必须是协调仓内相对路径，不允许绝对路径或盘符")
+    parts = [p for p in norm.split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        raise DiscoveryError(
+            f"非法凭证路径 {raw!r}：必须是协调仓内相对路径，不允许 ..")
+    root_res = root_p.resolve()
+    candidate = (root_res / Path(*parts)).resolve()
+    try:
+        rel = candidate.relative_to(root_res)
+    except ValueError as exc:
+        raise DiscoveryError(f"非法凭证路径 {raw!r}：越出协调仓目录") from exc
+    if not candidate.is_file():
+        raise DiscoveryError(f"凭证文件不存在：{raw}")
+    return rel.as_posix(), candidate
+
+
+def _load_attest_file(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise DiscoveryError(f"外部签署凭证记录读不到或不是合法 JSON：{path.name}（{exc}）") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("attests"), list):
+        raise DiscoveryError(f"外部签署凭证记录结构非法：{path.name}（缺 attests 数组）")
+    return data
+
+
+def _latest_valid_sign_event(root_p: Path, name: str) -> dict:
+    """读 discovery/<名>.sign.json，校验链并把最新事件（sign/renew、非 expire）作为有效签字。"""
+    sign_path = root_p / "discovery" / f"{name}.sign.json"
+    if not sign_path.is_file():
+        raise DiscoveryError(f"没有签字记录 discovery/{name}.sign.json，无法登记外部签署凭证")
+    record = _load_sign_record(sign_path)
+    vr = hive_fde.verify_sign_chain(record)
+    if not vr["ok"]:
+        raise DiscoveryError("现有签字链校验失败：" + (vr["errors"][0] if vr["errors"] else "未知错误"))
+    events = list(record.get("events") or [])
+    if not events:
+        raise DiscoveryError(f"签字记录 discovery/{name}.sign.json 没有事件")
+    last = events[-1] if isinstance(events[-1], dict) else {}
+    if str(last.get("action") or "") == "expire":
+        raise DiscoveryError(
+            f"组 {name} 最新签字事件为 expire（已过期），没有有效签字可登记凭证")
+    ev = _latest_effective_event(events)
+    if ev is None:
+        raise DiscoveryError(f"组 {name} 没有有效的 sign/renew 签字事件")
+    return ev
+
+
+def attest_add(root, group, provider, signer, file, at="", note="") -> dict:
+    """登记外部签署凭证（T-1417）：写 discovery/<组>.attest.json 并返回记录。"""
+    name = check_group_slug(group)
+    root_p = _root(root)
+    provider_s = str(provider or "").strip()
+    signer_s = str(signer or "").strip()
+    if not provider_s:
+        raise DiscoveryError("--provider 不能为空：凭证提供方标签必填")
+    if not signer_s:
+        raise DiscoveryError("--signer 不能为空：外部签署人姓名必填")
+    doc_path = root_p / "discovery" / f"{name}.md"
+    if not doc_path.is_file():
+        raise DiscoveryError(f"没有 Discovery 文档：discovery/{name}.md")
+    ev = _latest_valid_sign_event(root_p, name)
+    doc_sha = str(ev.get("doc_sha256") or "")
+    if not doc_sha:
+        raise DiscoveryError(f"组 {name} 最新有效签字事件缺少 doc_sha256")
+    proof_rel, proof_path = _safe_repo_rel(root_p, file)
+    proof_sha = hashlib.sha256(proof_path.read_bytes()).hexdigest()
+    at_s = str(at or "").strip() or _now_iso()
+    note_s = str(note or "").strip()
+
+    attest_path = root_p / "discovery" / f"{name}.attest.json"
+    if attest_path.exists():
+        record = _load_attest_file(attest_path)
+        if str(record.get("schema") or "") != ATTEST_SCHEMA:
+            raise DiscoveryError(
+                f"外部签署凭证 schema 非 {ATTEST_SCHEMA}：{record.get('schema')!r}")
+        if str(record.get("series") or "") != name:
+            raise DiscoveryError(
+                f"外部签署凭证 series={record.get('series')!r} 与组 {name} 不一致")
+        if record.get("doc") and str(record.get("doc")) != _doc_rel(name):
+            raise DiscoveryError(
+                f"外部签署凭证 doc={record.get('doc')!r} 与 {_doc_rel(name)} 不一致")
+        attests = list(record.get("attests") or [])
+    else:
+        record = {"schema": ATTEST_SCHEMA, "series": name,
+                  "doc": _doc_rel(name), "attests": []}
+        attests = []
+    entry = {
+        "seq": len(attests) + 1,
+        "provider": provider_s,
+        "signer": signer_s,
+        "at": at_s,
+        "doc_sha256": doc_sha,
+        "proof": proof_rel,
+        "proof_sha256": proof_sha,
+        "note": note_s,
+    }
+    attests.append(entry)
+    record = {"schema": ATTEST_SCHEMA, "series": name,
+              "doc": _doc_rel(name), "attests": attests}
+    attest_path.write_bytes(
+        (json.dumps(record, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    return {
+        "series": name, "attest_json": _attest_rel(name),
+        "count": len(attests), "attest": entry,
+    }
+
+
+def attest_show(root, group) -> dict:
+    """查看外部签署凭证（T-1417）；无记录返回 exists=False 的空态（不抛错）。"""
+    name = check_group_slug(group)
+    root_p = _root(root)
+    path = root_p / "discovery" / f"{name}.attest.json"
+    if not path.is_file():
+        return {"schema": ATTEST_SCHEMA, "series": name, "doc": _doc_rel(name),
+                "exists": False, "attests": []}
+    data = _load_attest_file(path)
+    out = {"schema": str(data.get("schema") or ""),
+           "series": str(data.get("series") or ""),
+           "doc": str(data.get("doc") or ""),
+           "exists": True,
+           "attests": list(data.get("attests") or [])}
+    return out
+
+
+def format_attest(detail: dict) -> str:
+    if not detail.get("exists"):
+        return (f"外部签署凭证：无（discovery/{detail.get('series')}.attest.json 不存在）")
+    attests = detail.get("attests") or []
+    lines = [
+        f"外部签署凭证：{detail.get('doc') or ('discovery/' + str(detail.get('series')) + '.md')}"
+        f"（schema={detail.get('schema') or '—'}，共 {len(attests)} 条）",
+    ]
+    if not attests:
+        lines.append("（暂无凭证记录）")
+        return "\n".join(lines)
+    for item in attests:
+        lines.append(
+            f"- seq={item.get('seq')} provider={item.get('provider')} "
+            f"signer={item.get('signer')} at={item.get('at')} "
+            f"proof={item.get('proof')} doc_sha256={item.get('doc_sha256')} "
+            f"proof_sha256={item.get('proof_sha256')}"
+            + (f" note={item.get('note')}" if item.get("note") else ""))
+    return "\n".join(lines)

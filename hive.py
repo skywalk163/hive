@@ -12700,6 +12700,41 @@ def cmd_discovery(args) -> None:
             return
         print(hive_discovery.format_diff(r))
         return
+    if action == "attest":
+        sub = str(getattr(args, "group", "") or "").strip()
+        name = str(getattr(args, "target", "") or "").strip()
+        if sub == "add":
+            try:
+                r = hive_discovery.attest_add(
+                    h.dir, name, getattr(args, "provider", "") or "",
+                    getattr(args, "signer", "") or "",
+                    getattr(args, "file", "") or "",
+                    at=getattr(args, "at", "") or "",
+                    note=getattr(args, "note", "") or "")
+            except hive_discovery.DiscoveryError as e:
+                raise HiveError(str(e)) from e
+            paths = [r["attest_json"]]
+            proof = (r.get("attest") or {}).get("proof")
+            if proof and proof not in paths:
+                paths.append(proof)
+            h.commit_and_push(f"discovery: attest add {r['series']}", paths)
+            item = r.get("attest") or {}
+            print(f"已登记外部签署凭证：组 {r['series']}；seq={item.get('seq')}；"
+                  f"provider={item.get('provider')}；signer={item.get('signer')}；"
+                  f"proof={item.get('proof')}；记录 {r['attest_json']}")
+            return
+        if sub == "show":
+            try:
+                r = hive_discovery.attest_show(h.dir, name)
+            except hive_discovery.DiscoveryError as e:
+                raise HiveError(str(e)) from e
+            if getattr(args, "json", False):
+                print(json.dumps(r, ensure_ascii=False, indent=2))
+                return
+            print(hive_discovery.format_attest(r))
+            return
+        raise HiveError(
+            f"未知 discovery attest 子动作：{sub!r}（支持 add / show）")
     raise HiveError(f"未知 discovery 动作：{action}")
 
 
@@ -14688,6 +14723,10 @@ def build_parser() -> argparse.ArgumentParser:
                    metavar="姓名:角色",
                    help="sign/renew 用：会签人（可多次，如 --cosigner 李四:交付负责人）")
     s.add_argument("--reason", help="expire 用：过期原因")
+    s.add_argument("--provider", help="attest add 用：凭证提供方标签（如 local-hmac）")
+    s.add_argument("--signer", help="attest add 用：外部签署人姓名")
+    s.add_argument("--file", help="attest add 用：凭证文件（相对协调仓路径）")
+    s.add_argument("--at", help="attest add 用：签署时间 ISO8601（缺省当前时间）")
     s.set_defaults(func=cmd_discovery)
 
     s = sub.add_parser("take", help="手工领取并准备 worktree（不启动 worker）")
