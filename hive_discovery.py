@@ -1025,6 +1025,54 @@ def attest_show(root, group) -> dict:
     return out
 
 
+def attest_revoke(root, group, reason="", by="") -> dict:
+    """吊销外部签署凭证（T-1492）：在 discovery/<组>.attest.json 标记已吊销（不删原凭证）。
+
+    幂等：已有吊销记录时直接返回已有吊销信息，不重复改写。
+    """
+    name = check_group_slug(group)
+    root_p = _root(root)
+    attest_path = root_p / "discovery" / f"{name}.attest.json"
+    if not attest_path.is_file():
+        raise DiscoveryError(
+            f"组 {name} 没有外部签署凭证记录 discovery/{name}.attest.json，无法吊销")
+    record = _load_attest_file(attest_path)
+    attests = [a for a in (record.get("attests") or []) if isinstance(a, dict)]
+    if not attests:
+        raise DiscoveryError(f"组 {name} 的外部签署凭证记录没有可吊销的条目")
+    revoked_entries = [a for a in attests if a.get("revoked") is True]
+    if revoked_entries:
+        last = revoked_entries[-1]
+        return {
+            "series": name, "attest_json": _attest_rel(name),
+            "already_revoked": True, "revoked": True,
+            "revoked_at": str(last.get("revoked_at") or ""),
+            "revoked_reason": str(last.get("revoked_reason") or ""),
+            "revoked_by": str(last.get("revoked_by") or ""),
+            "count": len(attests),
+        }
+    target = next(
+        (a for a in reversed(attests) if str(a.get("provider") or "") == "local-hmac"),
+        attests[-1])
+    rev_at = _now_iso()
+    target["revoked"] = True
+    target["revoked_at"] = rev_at
+    target["revoked_reason"] = str(reason or "").strip()
+    target["revoked_by"] = str(by or "").strip()
+    record["attests"] = attests
+    attest_path.write_bytes(
+        (json.dumps(record, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    return {
+        "series": name, "attest_json": _attest_rel(name),
+        "already_revoked": False, "revoked": True,
+        "revoked_at": rev_at,
+        "revoked_reason": target["revoked_reason"],
+        "revoked_by": target["revoked_by"],
+        "count": len(attests),
+        "seq": target.get("seq"),
+    }
+
+
 def format_attest(detail: dict) -> str:
     if not detail.get("exists"):
         return (f"外部签署凭证：无（discovery/{detail.get('series')}.attest.json 不存在）")
@@ -1206,6 +1254,8 @@ def attest_verify(root, group, key_file=None) -> dict:
     out["attest_count"] = len(attests)
     if not attests:
         return out
+    if any(a.get("revoked") is True for a in attests):
+        out["revoked"] = True
     entry = next(
         (a for a in reversed(attests) if str(a.get("provider") or "") == "local-hmac"),
         attests[-1])
@@ -1256,7 +1306,8 @@ def attest_verify(root, group, key_file=None) -> dict:
 
     out["ok"] = bool(
         out["proof_ok"] and out["doc_sha_ok"]
-        and (out["mac_ok"] if out["mac_checked"] else True))
+        and (out["mac_ok"] if out["mac_checked"] else True)
+        and not out.get("revoked"))
     return out
 
 
@@ -1269,6 +1320,8 @@ def format_attest_verify(result: dict) -> str:
         f"proof 文件校验：{'通过' if result.get('proof_ok') else '未通过'}",
         f"doc_sha256 校验：{'通过' if result.get('doc_sha_ok') else '未通过'}",
     ]
+    if result.get("revoked"):
+        lines.append("吊销状态：已吊销（凭证不可用）")
     if not result.get("mac_checked"):
         lines.append("MAC 校验：未指定 --key-file，未校验")
     else:
