@@ -1,0 +1,49 @@
+{
+  "task": "T-1541",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1541",
+  "base": "main",
+  "head": "1ac7ae6c4c1180dd1f135c132fa765ba3fe67813",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T01:24:38+08:00",
+  "finished_at": "2026-12-30T01:32:40+08:00",
+  "duration_s": 482.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_build_aligned_only_stageb.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/build_aligned_only_stageb.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1541 ALIGN100: rows=35325 short=35325 simple=17662 multi=17663 long=0 max_family=1472 min_family=1471 min_reuse=4 max_reuse=5 out_sha256=cbfb853acd9c44e36112c77f0ec8f043c4cd893fef0e921b461477daab3d1620"
+      ]
+    }
+  ],
+  "summary": "# T-1541 Summary — ALIGN100 全对齐短解 Stage B 数据构建与审计（零训练）\n\n- 按 T-1540 预注册在 C500 完成 ALIGN100 数据真构建：35,325 行全部为 prompt-code 操作数对齐短解，`long_rows=0`（T-1490 的 26,494 长行全部移除）；simple 17,662 + multi 17,663，24 族各 1,471/1,472，7,920 唯一池全部使用（min_reuse=4/max_reuse=5，复用分布 `{4:4275, 5:3645}`），decisions 241 行同源拷贝。\n- 输出 `translation_tasks.jsonl` 43,815,346 B，sha256 `cbfb853acd9c44e36112c77f0ec8f043c4cd893fef0e921b461477daab3d1620`；第二次独立构建（`align100_det`）输出 sha 完全一致（byte-identical）。\n- 审计 16 项闸门全过 `verdict=pass`：防污染 `ast_hit=0`、`5gram_hit=0`、`max_eval_overlap=0.0`（220 题）；short_tokens min/p50/p90/max=7/106/183/236；decisions sha `c0ef890d…` 一致。\n- 唯一变量相对 T-1490：对齐样本占比 25.0% 行/5.74% 字符 → 100%；总行数 35,325 固定；未改两份短解 summary、T-1489 构建器/审计或既有报告；未训练、未解锁 T-0580。\n- 产物：`scripts/build_aligned_only_stageb.py`、`tests/test_build_aligned_only_stageb.py`、`reports/align100_data_merge_audit_2026-12.json`、`reports/ALIGN100数据构建审计_2026-12.md`。\n- 容器数据路径：`/home/lightprism/align100_work/data/align100/`（`translation_tasks.jsonl` + `decisions.jsonl`）。\n- 本地验收：pytest 8 passed；`python scripts/build_aligned_only_stageb.py --selftest` 通过（SELFTEST OK T-1541 ALIGN100）。\n- 下一步：数据闸门已过，按预注册开 ALIGN100 单变量训练卡（306 步/20,054,016 token，主判据 L1≥15/60 且 L0≥51/60）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_aligned_only_stageb.py",
+    "tests/test_build_aligned_only_stageb.py",
+    "reports/align100_data_merge_audit_2026-12.json",
+    "reports/ALIGN100数据构建审计_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/ALIGN100数据构建审计_2026-12.md",
+    "reports/align100_data_merge_audit_2026-12.json",
+    "scripts/build_aligned_only_stageb.py",
+    "tests/test_build_aligned_only_stageb.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1de8243846f14882b4df566131b3550b"
+}
