@@ -12127,6 +12127,7 @@ def cmd_task(args) -> None:
     tid = args.id or next_task_id(h.dir)
     project = check_project_slug(getattr(args, "project", None))
     # T-0606：系列是只读逻辑组，只落两个字段，不改变领取与状态机。
+    from_discovery = str(getattr(args, "from_discovery", None) or "").strip()
     series_name, series_role = "", ""
     if getattr(args, "series", None):
         if hive_series is None:
@@ -12135,13 +12136,29 @@ def cmd_task(args) -> None:
             series_name = hive_series.check_series_slug(args.series)
         except hive_series.SeriesError as e:
             raise HiveError(str(e)) from e
+    if from_discovery:
+        if hive_fde is None:
+            raise HiveError("缺少 hive_fde.py：把它拷到 hive.py 同目录再试")
+        if hive_series is not None:
+            try:
+                hive_series.check_series_slug(from_discovery)
+            except hive_series.SeriesError as e:
+                raise HiveError(str(e)) from e
+        elif not __import__("re").match(r"^[a-z0-9][a-z0-9-]{0,31}$", from_discovery):
+            raise HiveError(f"非法 --from-discovery 组名 {from_discovery!r}")
+        if series_name and series_name != from_discovery:
+            raise HiveError(
+                f"--series={series_name} 与 --from-discovery={from_discovery} 冲突")
+        series_name = from_discovery
+    if getattr(args, "series_role", None) or series_name:
         series_role = str(getattr(args, "series_role", None) or "").strip()
-        if series_role and series_role not in hive_series.SERIES_ROLES:
+        if series_role and (hive_series is None or
+                            series_role not in hive_series.SERIES_ROLES):
             raise HiveError(
                 f"非法 --series-role {series_role!r}：只能是 "
-                + " / ".join(hive_series.SERIES_ROLES))
-    elif getattr(args, "series_role", None):
-        raise HiveError("--series-role 必须和 --series 一起给")
+                + " / ".join(hive_series.SERIES_ROLES if hive_series else ()))
+        elif getattr(args, "series_role", None) and not series_name:
+            raise HiveError("--series-role 必须和 --series 一起给")
     rel = card_relpath(tid, project)
     # 显式 --id 也要跨项目查重：同号两份卡会让 result store（全局任务号作 key）串结果。
     if iter_card_paths(h.dir, tid):
@@ -12207,7 +12224,7 @@ def cmd_task(args) -> None:
             "\n修法：把可执行命令留在 verify，口径说明移到 body；"
             "确需人工口径判据请加 --verify-prose（卡面会留 verify_prose: true，"
             "让总控一眼看出不是机器判据）。")
-    # T-1377：FDE 字段（只显式提供才写；只给 ref 默认 pending；signed 无 ref 拒绝）。
+    # T-1377 / T-1390：FDE 字段（显式提供或 --from-discovery 推导）。
     fde_fields: dict = {}
     _fde_args = {
         "discovery_ref": getattr(args, "discovery_ref", None),
@@ -12215,13 +12232,46 @@ def cmd_task(args) -> None:
         "business_outcome": getattr(args, "business_outcome", None),
         "demo_ref": getattr(args, "demo_ref", None),
     }
-    if any(str(v or "").strip() for v in _fde_args.values()):
+    if from_discovery:
+        if hive_fde is None:
+            raise HiveError("缺少 hive_fde.py：把它拷到 hive.py 同目录再试")
+        try:
+            _fields = hive_fde.build_card_fde_from_discovery(
+                h.dir, from_discovery, business_outcome=args.business_outcome,
+                discovery_ref=getattr(args, "discovery_ref", None),
+                discovery_status=getattr(args, "discovery_status", None),
+                demo_ref=getattr(args, "demo_ref", None),
+                series=getattr(args, "series", None))
+        except hive_fde.FdeError as e:
+            raise HiveError(str(e)) from e
+        series_name = str(_fields.pop("series", series_name))
+        fde_fields = _fields
+    elif any(str(v or "").strip() for v in _fde_args.values()):
         if hive_fde is None:
             raise HiveError("缺少 hive_fde.py：把它拷到 hive.py 同目录再试")
         try:
             fde_fields = hive_fde.build_new_card_fde_fields(**_fde_args)
         except hive_fde.FdeError as e:
             raise HiveError(str(e)) from e
+    # T-1390：通用一致性校验（文档存在时，关联任务组必须等于系列）。
+    if series_name and fde_fields.get("discovery_ref") and hive_fde is not None:
+        try:
+            rel_doc = hive_fde.validate_discovery_ref(
+                fde_fields["discovery_ref"]).split("#", 1)[0]
+        except hive_fde.FdeError as e:
+            raise HiveError(str(e)) from e
+        doc_path = h.dir / rel_doc
+        if doc_path.is_file():
+            try:
+                doc_info = hive_fde.parse_discovery_doc(
+                    doc_path.read_text(encoding="utf-8", errors="replace"))
+            except OSError as e:
+                raise HiveError(f"Discovery 文档读不到：{rel_doc}（{e}）") from e
+            doc_series = str(doc_info.get("series") or "").strip()
+            if doc_series != series_name:
+                raise HiveError(
+                    f"Discovery 文档 {rel_doc} 的关联任务组={doc_series or '（空）'}"
+                    f" 与系列 {series_name} 不一致")
     draft = {
         "paths": paths, "verify": verify_cmds,
         "needs": needs, "depends_on": args.depends or [],
@@ -14476,6 +14526,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="new 用：业务方可感知的结果描述（FDE 卡）")
     s.add_argument("--demo-ref", dest="demo_ref",
                    help="new 用：可演示结果链接或路径（业务视图「已验证可用」必须非空）")
+    s.add_argument("--from-discovery", dest="from_discovery", metavar="GROUP",
+                   help="new 用：从已存在 Discovery 文档推导 series/discovery_ref/"
+                        "discovery_status（FDE 建卡联动，T-1390）")
     s.add_argument("--apply", action="store_true",
                    help="retime 才用：真正写回卡面（默认只预演）")
     s.add_argument("--id")
