@@ -1,0 +1,44 @@
+{
+  "task": "T-1467",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1467",
+  "base": "main",
+  "head": "d9228ea80f478bf67b2bc490f4d7356117faada1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:54:12+08:00",
+  "finished_at": "2026-12-29T17:55:53+08:00",
+  "duration_s": 101.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1467_business_docs_v04.py",
+      "code": 0,
+      "tail": [
+        "4 passed in 0.13s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1467 摘要：业务视图 v0.4 文档收口\n\n## 结果\n- 新增 `docs/业务视图-v0.4.md`，按契约分 10 节：\n  1. 全接口统一 `tenant=`（diff/metrics/audit/report/overview、`tenant_not_found`、`share_scope_denied`、租户多组 schema）\n  2. 通知 v2（`business_notify.py format` feishu/email、`send --retries/--backoff/--payload-format`、`dead_letter`）\n  3. 周报历史（`HIVE_BUSINESS_REPORTS_DIR`、`/api/business/history` 列表与单周 markdown、`report_not_found`）\n  4. 审计增强（`from/to`、`/api/business/audit/export?format=json|csv`、`business_audit_prune.py --days --dry-run/--apply`）\n  5. 健康检查（`/api/business/health` 三项 checks 与 `ok|warn`）\n  6. `GET /api/tenants` + 租户切换下拉\n  7. 卡片详情 `GET /api/business/card`（8 个外部安全字段与 403/404）\n  8. 分享统计 `GET /api/business/share/stats`\n  9. E2E v2 与部署核验 v0.4（`business_health` 检查、上线清单）\n  10. 边界说明（只读、未装 playwright 如实 skip/未实测项标注）\n- 更新 `docs/业务视图.md`：新增「12. v0.4 能力索引」并链接 `docs/业务视图-v0.4.md`。\n- 新增 `tests/test_T1467_business_docs_v04.py`（纯静态）：关键词/schema/错误码覆盖、主文档链接、无密钥/token 样式文本、CLI 与边界说明。\n\n## 验收命令与输出\n- `/Users/skywalk/py311/bin/python -m pytest -q tests/test_T1467_business_docs_v04.py`\n  - `4 passed in 0.11s`\n\n## 边界\n- 仅改文档 + 新增静态测试；未改 `docs/业务视图-客户只读链接.md`（不在本卡允许路径内）；口径与已实现契约一致，未实测项已注明。",
+  "error": "",
+  "declared_paths": [
+    "docs/业务视图.md",
+    "docs/业务视图-v0.4.md",
+    "tests/test_T1467_business_docs_v04.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/业务视图.md",
+    "docs/业务视图-v0.4.md",
+    "tests/test_T1467_business_docs_v04.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d32e0a63ad974bcc948a8f2ed6a276e0"
+}
