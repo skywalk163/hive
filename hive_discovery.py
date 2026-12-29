@@ -221,13 +221,10 @@ def read_sign_record(root, group: str) -> dict | None:
     latest = None
     if events and isinstance(events[-1], dict):
         ev = events[-1]
-        cs = ev.get("cosigners")
         latest = {
             "action": str(ev.get("action") or ""),
             "at": str(ev.get("at") or ""),
             "signer": str(ev.get("signer") or ""),
-            "role": str(ev.get("role") or ""),
-            "cosigners": list(cs) if isinstance(cs, list) else [],
         }
     out = {"events": len(events), "latest": latest}
     if isinstance(data, dict) and data.get("schema"):
@@ -332,13 +329,19 @@ def normalize_cosigners(cosigners) -> list:
     return out
 
 
-def _latest_cosigners_from_record(sign_record) -> list:
-    if not isinstance(sign_record, dict):
+def _read_latest_cosigners(root_p: Path, group: str) -> list:
+    """从 discovery/<组>.sign.json 最新事件读会签人（T-1416）；不改变 sign_record 形状。"""
+    path = root_p / "discovery" / f"{group}.sign.json"
+    if not path.is_file():
         return []
-    latest = sign_record.get("latest") or {}
-    if not isinstance(latest, dict):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return []
-    cs = latest.get("cosigners")
+    events = data.get("events") if isinstance(data, dict) else None
+    if not isinstance(events, list) or not events or not isinstance(events[-1], dict):
+        return []
+    cs = events[-1].get("cosigners")
     return list(cs) if isinstance(cs, list) else []
 
 
@@ -368,7 +371,7 @@ def load_doc(root, path) -> dict:
         "status_raw": machine.get("status_raw", ""),
         "doc_series": machine.get("series", ""),
         "signer": machine.get("signer", ""),
-        "cosigners": _latest_cosigners_from_record(sign_record),
+        "cosigners": _read_latest_cosigners(root_p, group),
         "fde_cards": len(fde_tids),
         "plan_exists": bool(plan_exists),
         "sign_record_exists": sign_record is not None,

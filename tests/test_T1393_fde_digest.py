@@ -190,7 +190,11 @@ def test_md_default_and_explicit_md(tmp_path):
 
     pm = _run(root, "--md")
     assert pm.returncode == 0
-    assert pm.stdout == out, "--md 应与缺省输出一致"
+    # 两次独立进程调用可能跨秒：比较时忽略「生成时间」这一行，其余输出须完全一致。
+    def _no_ts(text: str) -> str:
+        return "\n".join(ln for ln in text.splitlines() if not ln.startswith("- 生成时间："))
+
+    assert _no_ts(pm.stdout) == _no_ts(out), "--md 应与缺省输出一致（忽略生成时间戳）"
 
 
 # --------------------------------------------------------------------------- #
