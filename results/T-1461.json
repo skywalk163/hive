@@ -1,0 +1,46 @@
+{
+  "task": "T-1461",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1461",
+  "base": "main",
+  "head": "d5d38e6c11254525d3eb2faf5d059e22ce1ce960",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T17:25:31+08:00",
+  "finished_at": "2026-12-29T17:27:58+08:00",
+  "duration_s": 148.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1461_business_health.py tests/test_dashboard_api.py",
+      "code": 0,
+      "tail": [
+        "64 passed in 3.49s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1461 完成摘要\n\n## 结果\n新增业务健康检查 `GET /api/business/health?series=<组>`（快照新鲜度 / 签字超龄 / 租户归属），业务视图顶部新增告警条（仅内部模式显示，share 模式隐藏且不请求）。\n\n## 改动\n- `scripts/business_view.py`\n  - 新增 `check_business_health(series, hive_dir=None, now=None, tenants=None, ledger_path=None, signed_at=None)`（纯只读）与 `resolve_snapshot_ledger_path`：\n    - `snapshot_recent`：读 `HIVE_BUSINESS_SNAPSHOT_LEDGER` 或 `~/.hive/business_snapshots.jsonl` 该组最新 `at`，≤ 7 天 ok；无记录/超 7 天 not ok（detail：无快照记录 / 最近快照已超过 7 天（N 天前））；\n    - `signed_not_stale`：复用 `load_signed_at(hive_dir, series)` 读 `discovery/<组>.sign.json` 最新签字，≤ 30 天 ok；无记录/超 30 天 not ok；\n    - `tenant_assigned`：series 在 `load_tenants()`（config/tenants.json 或 HIVE_BUSINESS_TENANTS）任一租户中 ok，否则 not ok；\n    - 任一 not ok → `status=\"warn\"`，全 ok → `status=\"ok\"`；detail 全为业务口径文案，不含内部路径。\n- `scripts/dashboard_api.py`\n  - 新增路由 `GET /api/business/health`（`_handle_business_health`）：缺 series → 400 `series_required`；非法 series → 400 `bad_series`；share 只允许 token.series（跨组 403 `share_scope_denied`，无效 401 `share_invalid`）；可选 `tenant=` 与其他接口同口径校验。\n- `web/dashboard.html`\n  - 业务视图顶部新增 `#bizHealthBar` 告警条：`status==\"warn\"` 显示提醒与非 ok 检查项，`status==\"ok\"` 显示绿色正常条；share 模式隐藏且 `loadBusinessHealth` 不请求接口；错误/空态随业务内容一起隐藏。\n- `tests/test_T1461_business_health.py`：三项检查正反例（含 7/30 天边界、坏台账/坏 sign JSON）、API ok/warn、缺参 400、share 跨组 403、可选 tenant 校验、页面静态断言（含 share 隐藏逻辑）。\n\n## 验收输出\n`/Users/skywalk/py311/bin/python -m pytest -q tests/test_T1461_business_health.py tests/test_dashboard_api.py`\n\n```\n64 passed in 4.40s\n```\n\n## 输出样例（ok）\n```json\n{\"schema\":\"hiveteam.business-health/v1\",\"series\":\"alpha\",\"status\":\"ok\",\"checks\":[{\"name\":\"snapshot_recent\",\"ok\":true,\"detail\":\"最近快照于 2 天前\"},{\"name\":\"signed_not_stale\",\"ok\":true,\"detail\":\"最近签字 5 天前\"},{\"name\":\"tenant_assigned\",\"ok\":true,\"detail\":\"已归属租户：租户一\"}]}\n```\n\n## 输出样例（warn）\n```json\n{\"schema\":\"hiveteam.business-health/v1\",\"series\":\"beta\",\"status\":\"warn\",\"checks\":[{\"name\":\"snapshot_recent\",\"ok\":false,\"detail\":\"最近快照已超过 7 天（40 天前）\"},{\"name\":\"signed_not_stale\",\"ok\":false,\"detail\":\"无签字记录\"},{\"name\":\"tenant_assigned\",\"ok\":false,\"detail\":\"尚未归属任何租户\"}]}\n```\n\n## 边界\n- 只读检查、不写文件、不联网；未改既有 `/api/business` 输出；share 返回 detail 不含内部路径；告警条仅内部模式显示。\n- 仅改动卡面 paths 所列 4 个文件。",
+  "error": "",
+  "declared_paths": [
+    "scripts/dashboard_api.py",
+    "scripts/business_view.py",
+    "web/dashboard.html",
+    "tests/test_T1461_business_health.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "web/dashboard.html",
+    "tests/test_T1461_business_health.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "84dc6796bb20484db926663eaf5deaef"
+}
