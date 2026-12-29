@@ -1,0 +1,41 @@
+{
+  "task": "T-1413",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1413",
+  "base": "main",
+  "head": "da663508046a72cf66631d47e22a214d72dc04f9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T09:32:37+08:00",
+  "finished_at": "2026-12-29T09:41:04+08:00",
+  "duration_s": 508.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1380_fde_projection.py tests/test_T1381_board_group_view.py tests/test_T1382_business_view.py tests/test_T1383_business_ui.py tests/test_T1396_business_share.py tests/test_T1397_business_share_api.py tests/test_T1398_business_share_ui.py tests/test_T1399_business_overview.py tests/test_T1400_business_report.py tests/test_T1401_status_map_check.py tests/test_T1402_business_demo.py tests/test_T1403_business_glossary.py tests/test_T1404_deploy_files.py tests/test_T1405_business_trial.py tests/test_T1406_post_release_business.py tests/test_public_projection.py tests/test_dashboard_api.py tests/test_dashboard_html.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 31%]",
+        "........................................................................ [ 62%]",
+        "........................................................................ [ 94%]",
+        ".............                                                            [100%]",
+        "229 passed in 87.35s (0:01:27)"
+      ]
+    }
+  ],
+  "summary": "# T-1413 完成说明（系列 verify 卡）\n\n- 全量回归（18 个判据文件）：`python -m pytest -q ...` → **229 passed**（75.7s）。\n- 端到端走查（临时脚本，不落仓库）24/24 全过：\n  - mint 分享令牌 → `GET /api/business?share=` 200，外部投影无 `state` / `blocked_reason` / `card_title`，含 glossary / compliance_redlines；跨组 403 `share_scope_denied`；撤销后 401 `share_invalid`；\n  - `overview=1` 排序与 needs_you 计数正确（gamma(2,2) → beta(1,2) → alpha(1,1)）；share+overview 只回本组；freshness 随注入时间翻转（fresh→stale）；\n  - `GET /api/business/report?series=alpha&format=md` 200 `text/markdown`，五节齐全且第三节 needs_you 置顶（「等待业务负责人确认问题 —— 需要您确认」）；\n  - 术语表 `discovery/alpha.memory.json` 出现在 `/api/business` 与外部投影；非法 demo_ref（`C:\\...`）不进 ready，进 pending_demo 且 `demo_ref_invalid=true` / `demo_status.shape_ok=false`；\n  - `business_demo_check.py --hive-dir <coord> --json` 输出清单（invalid=1），`--check` 遇 invalid 退出码 1；`business_status_map_check.py --check` exit 0。\n- 反证：缺/非法 demo 不进 ready；无密钥（清 env + 指向不存在的默认密钥路径）mint 抛 `no_secret`；外部分享不泄露工程字段/工程标题；删掉映射表 `labels` 键后 `business_status_map_check.py --check` 非零。\n- 核验中发现并做最小修复的 3 处跨卡集成/平台问题（否则全量回归红）：\n  1. `deploy/incremental.sh` FILES/targets_for 补 `scripts/business_share.py`（T-1397 让 dashboard_api 懒加载它，漏发会线上 500；T-1404 静态门禁报红）；\n  2. `_external_blocked_item` 的 `title` 优先用 `biz_title`（业务标题），避免把工程任务标题带进外部分享；\n  3. Windows 平台测试兼容：`test_T1396` 的 0600 权限断言仅在非 nt 生效、`test_T1401` 的 map_path 断言归一化反斜杠。\n- 结论：hiveteam 侧业务视图 v0.2 全链路验收通过（分享 / 总览 / 导出 / 术语表 / demo 检查 / 发布后核验）。\n- 遗留风险：全部离线 stub/临时夹具验证，未连真实线上；界面交互为静态结构断言，未跑真实浏览器点击。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [
+    "deploy/incremental.sh",
+    "scripts/business_view.py",
+    "tests/test_T1396_business_share.py",
+    "tests/test_T1401_status_map_check.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "70cdad7fd0d4426ebaf363f9c3052e18"
+}
