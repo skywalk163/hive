@@ -22,6 +22,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -106,12 +107,119 @@ def plan_has_change_table(text: str) -> bool:
     return bool(_CHANGE_HEADER_RE.search(section))
 
 
-def check_hive(hive_dir: Path) -> dict:
+DOC_FIELDS = (
+    "客户原始诉求", "真实问题假设", "伪需求 / 排除项", "最小验证实验",
+    "成功标准", "业务负责人签字", "当前状态", "关联任务组",
+)
+
+
+def _field_key(name: str) -> str:
+    s = str(name or "").strip().strip("*").strip()
+    s = s.replace("·", "/").replace("／", "/")
+    if "排除项" in s:
+        return "伪需求 / 排除项"
+    return s
+
+
+def parse_doc_fields(text: str) -> dict:
+    """兼容表格行 `| 字段 | 内容 | ...` 与 `- 字段：内容` 两种写法。"""
+    out: dict = {}
+    for line in str(text or "").splitlines():
+        s = line.strip()
+        if s.startswith("|") and s.endswith("|") and len(s) > 2:
+            cells = [c.strip() for c in s.strip("|").split("|")]
+            if len(cells) >= 2:
+                key = _field_key(cells[0])
+                if key in DOC_FIELDS and key not in out:
+                    out[key] = cells[1]
+        else:
+            m = re.match(r"^\s*[-*]\s*(.+?)\s*[：:]\s*(.*)$", line)
+            if m:
+                key = _field_key(m.group(1))
+                if key in DOC_FIELDS and key not in out:
+                    out[key] = m.group(2).strip()
+    return out
+
+
+def _is_placeholder(value: str) -> bool:
+    s = str(value or "").strip()
+    if not s:
+        return True
+    if "<" in s or ">" in s:
+        return True
+    return False
+
+
+def _exclusion_count(value: str) -> int:
+    raw = str(value or "").strip()
+    if not raw:
+        return 0
+    parts = re.split(r"[;；\n]+", raw)
+    count = 0
+    for part in parts:
+        s = part.strip()
+        s = re.sub(r"^(?:\d+\s*[.、)）]|[-*•])\s*", "", s).strip()
+        if s and not _is_placeholder(s) and s not in ("无", "暂无", "N/A", "n/a"):
+            count += 1
+    return count
+
+
+def doc_content_issues(hive_dir: Path, rel_doc: str) -> list[dict]:
+    """对被 FDE 卡引用的 Discovery 文档做 8 字段完整性检查（T-1391）。"""
+    p = hive_dir / rel_doc
+    try:
+        text = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    fields = parse_doc_fields(text)
+    machine = hive_fde.parse_discovery_doc(text)
+    has_block = ("## 字段说明" in text) or bool(fields)
+    if not has_block:
+        # 兼容仅含机读行的最小夹具文档；有字段块时才做内容完整性判定
+        return []
+    missing: list[str] = []
+    for name in DOC_FIELDS:
+        val = fields.get(name, "")
+        if name in ("当前状态", "关联任务组", "业务负责人签字"):
+            mval = (machine.get("status_raw") if name == "当前状态" else
+                    machine.get("series") if name == "关联任务组" else
+                    machine.get("signer")) or ""
+            if not str(mval).strip() or _is_placeholder(str(mval)):
+                missing.append(name)
+                continue
+        if _is_placeholder(val):
+            missing.append(name)
+            continue
+        if name == "伪需求 / 排除项" and _exclusion_count(val) < 1:
+            missing.append(name)
+    if missing:
+        return [_issue(
+            "ERROR", "incomplete_discovery_doc",
+            f"Discovery 文档 {rel_doc} 内容不完整（缺/占位/空排除项）："
+            + "、".join(missing))]
+    return []
+
+
+def _parse_event_time(value) -> datetime | None:
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def check_hive(hive_dir: Path, stale_days: int = 30) -> dict:
     """对协调仓做只读巡检，返回结构化结果。"""
     issues: list[dict] = []
     card_files = iter_card_files(hive_dir)
     fde_cards = 0
     groups: dict[str, dict] = {}
+    referenced_docs: dict[str, set] = {}
 
     for path in card_files:
         card = read_card(path)
@@ -145,6 +253,7 @@ def check_hive(hive_dir: Path) -> dict:
                                  f"{tid} 的 discovery_ref 非法：{exc}", tid))
             continue
         rel_doc = norm.split("#", 1)[0]
+        referenced_docs.setdefault(rel_doc, set()).add(tid)
         doc_path = hive_dir / rel_doc
         if not doc_path.is_file():
             issues.append(_issue("ERROR", "missing_discovery_doc",
@@ -209,6 +318,50 @@ def check_hive(hive_dir: Path) -> dict:
                 "WARN", "plan_missing_change_log",
                 f"组 {group} 的 plans/{group}-plan.md 缺「## 变更记录」表"
                 f"（表头：| 日期 | 变化 | 原因 | 影响 |）"))
+
+    # ---- T-1391：被引用 Discovery 文档 8 字段完整性 + 签字过期 WARN ----
+    for rel_doc in sorted(referenced_docs):
+        issues.extend(doc_content_issues(hive_dir, rel_doc))
+
+    if stale_days and int(stale_days) > 0:
+        now_dt = datetime.now(timezone.utc)
+        disc_dir_early = hive_dir / "discovery"
+        if disc_dir_early.is_dir():
+            for dp in sorted(disc_dir_early.glob("*.md")):
+                if dp.name.startswith("_"):
+                    continue
+                try:
+                    dtext = dp.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+                d = hive_fde.parse_discovery_doc(dtext)
+                if d.get("status") != "signed":
+                    continue
+                group = dp.name[:-3]
+                sign_path = disc_dir_early / f"{group}.sign.json"
+                sig_dt = None
+                if sign_path.is_file():
+                    try:
+                        rec = json.loads(sign_path.read_text(encoding="utf-8"))
+                        vr = hive_fde.verify_sign_chain(rec)
+                        if vr.get("ok"):
+                            latest = vr.get("latest") or {}
+                            sig_dt = _parse_event_time(latest.get("at"))
+                    except (OSError, ValueError):
+                        sig_dt = None
+                else:
+                    try:
+                        sig_dt = datetime.fromtimestamp(dp.stat().st_mtime, timezone.utc)
+                    except OSError:
+                        sig_dt = None
+                if sig_dt is None:
+                    continue
+                age_days = (now_dt - sig_dt).total_seconds() / 86400.0
+                if age_days > float(stale_days):
+                    issues.append(_issue(
+                        "WARN", "discovery_signed_stale",
+                        f"Discovery 文档 discovery/{group}.md 签字已 "
+                        f"{int(age_days)} 天（> {int(stale_days)} 天），建议复核续签"))
 
     # ---- T-1388：签字记录 / 哈希链 / 文档篡改 / 过期一致性 ----
     signed_groups: dict[str, list[str]] = {}
@@ -356,6 +509,8 @@ def main(argv=None) -> int:
     ap.add_argument("--json", action="store_true", help="输出 JSON")
     ap.add_argument("--md", action="store_true", help="输出 Markdown")
     ap.add_argument("--strict", action="store_true", help="WARN 也算失败")
+    ap.add_argument("--stale-days", dest="stale_days", type=int, default=30,
+                    help="signed Discovery 签字超过 N 天给 WARN（默认 30；0 关闭）")
     args = ap.parse_args(argv)
 
     hive_dir = Path(args.dir).expanduser().resolve()
@@ -363,7 +518,7 @@ def main(argv=None) -> int:
         print(f"错误：协调仓目录不存在：{hive_dir}", file=sys.stderr)
         return 2
 
-    result = check_hive(hive_dir)
+    result = check_hive(hive_dir, stale_days=args.stale_days)
     failed = result["errors"] > 0 or (args.strict and result["warnings"] > 0)
     result["strict"] = bool(args.strict)
     result["ok"] = not failed

@@ -63,6 +63,21 @@ def _doc(status="已签字", series="internal-light") -> str:
     if series is not None:
         lines.append(f"> 关联任务组：{series}")
     lines.append("> 业务负责人签字：张三（负责人）")
+    status_v = status if status is not None else ""
+    series_v = series if series is not None else ""
+    lines += [
+        "", "## 字段说明", "",
+        "| 字段 | 内容 | 填写要求 |",
+        "|---|---|---|",
+        "| 客户原始诉求 | 每周手工拼进度 | 原话 |",
+        "| 真实问题假设 | 每周多花 3 小时 | 问题 |",
+        "| 伪需求 / 排除项 | 1. 不做权限系统；2. 不做外部服务 | 至少 1 条 |",
+        "| 最小验证实验 | 一屏看板演示 | 1 周 |",
+        "| 成功标准 | 每周少做 3 次手工核对 | 可感知 |",
+        f"| 业务负责人签字 | 张三（负责人） | 与机读行一致 |",
+        f"| 当前状态 | {status_v} | 与机读行一致 |",
+        f"| 关联任务组 | {series_v} | 与卡面一致 |",
+    ]
     return "\n".join(lines) + "\n"
 
 
