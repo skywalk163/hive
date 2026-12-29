@@ -1,0 +1,45 @@
+{
+  "task": "T-1439",
+  "agent": "trae-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1439",
+  "base": "main",
+  "head": "98ca9f09c87c94a2781dcc5bf04cdd9ad9c613cb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:54:04+08:00",
+  "finished_at": "2026-12-29T12:56:24+08:00",
+  "duration_s": 140.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1439_fde_memory_docs.py tests/test_fde_memory.py",
+      "code": 0,
+      "tail": [
+        "..................                                                       [100%]",
+        "18 passed in 4.33s"
+      ]
+    }
+  ],
+  "summary": "# T-1439 交付摘要\n\n- 更新 `docs/fde-memory.md`：新增「6. v0.3 新增能力（T-1435 ~ T-1438）」章节，覆盖 `diff`、`from-discovery --merge`、`query`、`redact --rules`、`check --summary` 的用途、命令示例、输出 schema（`fde.memory.diff/v1`、`fde.memory.query/v1`、`fde.memory.redact-rules/v1`、`fde.memory.redact-summary/v1`）与边界（离线、不编造、脱敏不回显原文）。\n- 更新 `examples/fde-memory/README.md`：补 v0.3 文件清单与 diff/query/merge/规则/摘要演示命令（全假数据）。\n- 新增样例：\n  - `examples/fde-memory/internal-light.v03.memory.json`（合法 `fde.memory/v1`，组 `internal-light`，与既有 `internal-light.memory.json` 五个列表均有差异，可形成 diff，无敏感信息）\n  - `examples/fde-memory/redact-rules.sample.json`（合法 `fde.memory.redact-rules/v1`：手机号/员工号/合同号规则）\n- 新增纯静态测试 `tests/test_T1439_fde_memory_docs.py`（6 例）：样例合法性与可 diff 性、规则文件 schema/regex、文档与 README 关键词/命令、样例无密钥/token/内部信息。\n- 未改 `scripts/fde_memory.py` 与既有 `internal-light.memory.json`。\n\n## 验证\n\n`python -m pytest -q tests/test_T1439_fde_memory_docs.py tests/test_fde_memory.py`\n→ 18 passed in 2.64s",
+  "error": "",
+  "declared_paths": [
+    "docs/fde-memory.md",
+    "examples/fde-memory/README.md",
+    "examples/fde-memory/internal-light.v03.memory.json",
+    "examples/fde-memory/redact-rules.sample.json",
+    "tests/test_T1439_fde_memory_docs.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/fde-memory.md",
+    "examples/fde-memory/README.md",
+    "examples/fde-memory/internal-light.v03.memory.json",
+    "examples/fde-memory/redact-rules.sample.json",
+    "tests/test_T1439_fde_memory_docs.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "239c615d58934bc3b13b5b8db46f6bde"
+}
