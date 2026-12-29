@@ -1,0 +1,56 @@
+{
+  "task": "T-1414",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1414",
+  "base": "main",
+  "head": "da881e3532f2c598d574bb40bc661a4ac1ff8639",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T10:23:24+08:00",
+  "finished_at": "2026-12-29T10:41:45+08:00",
+  "duration_s": 1101.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1376_fde_templates.py tests/test_T1385_fde_examples.py tests/test_T1395_template_v2.py",
+      "code": 0,
+      "tail": [
+        "......................                                                   [100%]",
+        "22 passed in 56.41s"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1414",
+        "卡片扫描 864 张（FDE 卡 29 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1414 完成摘要：FDE v0.2 文档收口 + 验收记录（hive 仓）\n\n- 做了什么：按 FDE v0.2 计划完成文档收口并新增验收记录 `docs/FDE-v02落地验收.md`（主线 A–E / T-1386~T-1414 逐卡 → 状态、实测命令输出、试点组 `fde-v02` 真实数据、未做项与下一步）。\n- 改了哪些文件（仅 paths 内 6 个 docs 文件）：\n  - `docs/FDE落地.md`：重写为 v0.2 口径（140 行 ≤150）：文档分工含 `sign.json`、模板 v0.2 可选节、状态枚举补「已过期」、`fde.sign/v1` 哈希链规则、`hive discovery/plan/task --from-discovery/--demo-ref/doctor/fde_check --stale-days/fde_digest/CI` 速查与检查项表。\n  - `docs/操作手册.md`：§17 标题扩为 T-1376~T-1414 + 新增 §17.1 FDE v0.2 命令速查（discovery 生命周期、plan append-change、--from-discovery 建卡、--demo-ref 约定、fde_check --strict、fde_digest、doctor [FDE]）。\n  - `docs/使用指南.md`：命令块与 §11.5 增补 v0.2 命令、签字留痕/建卡联动/demo_ref 形状/巡检新检查。\n  - `docs/任务卡模板.md`：模板 F 增补先 sign 再 `--from-discovery` 一条命令建卡示例、--demo-ref 约定、sign/expire 用法、fde_check --strict / fde_digest 要点。\n  - `docs/FDE-v02落地验收.md`（新增）：验收记录（29/29 done；fde_check --strict 864 卡/FDE 29/0 error 0 warn/exit 0；discovery list/show、fde_digest --group fde-v02 输出；试点组 29 张 FDE 卡已签字、sign.json events=1）。\n  - `docs/FDE落地验收-20261228.md`：末尾仅加一行指向 v0.2 验收记录，未改历史事实。\n- 跑了什么验证（worktree 实测 2026-12-29）：\n  - `python -m pytest -q tests/test_T1376_fde_templates.py tests/test_T1385_fde_examples.py tests/test_T1395_template_v2.py` → 22 passed in 4.64s。\n  - `python scripts/fde_check.py --dir . --strict` → 卡片扫描 864 张（FDE 卡 29 张），全部通过（0 error，0 warn，strict），exit 0。\n- 遗留风险：Windows 本机复跑 hive 全量 15 个 FDE 测试文件出现 14 例平台相关失败（测试夹具在 Windows 写 CRLF 致 `signed_doc_tampered`；POSIX 侧 T-1412 为 123 passed），已写入验收记录「未做项/下一步」；不在本卡 verify 范围。\n- 边界遵守：未改代码/测试，未改 `discovery/`、`plans/` 正文与签字记录，未动其它任务卡与 agents 配置。",
+  "error": "",
+  "declared_paths": [
+    "docs/FDE落地.md",
+    "docs/操作手册.md",
+    "docs/使用指南.md",
+    "docs/任务卡模板.md",
+    "docs/FDE-v02落地验收.md",
+    "docs/FDE落地验收-20261228.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/FDE落地.md",
+    "docs/FDE落地验收-20261228.md",
+    "docs/任务卡模板.md",
+    "docs/使用指南.md",
+    "docs/操作手册.md",
+    "docs/FDE-v02落地验收.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2a13ab9c302c4884bfe1da8e0a826be7"
+}
