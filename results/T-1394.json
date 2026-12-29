@@ -1,0 +1,39 @@
+{
+  "task": "T-1394",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1394",
+  "base": "main",
+  "head": "97d74ccb8ac5a3a3a702c86ca868743704c07fc6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T08:47:19+08:00",
+  "finished_at": "2026-12-29T08:48:49+08:00",
+  "duration_s": 90.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1394_fde_ci_workflow.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 0.19s"
+      ]
+    }
+  ],
+  "summary": "# T-1394 完成摘要\n\n- 新增 `.github/workflows/fde-check.yml`：`on: [push, pull_request]`，ubuntu + setup-python 3.12（与 cross-platform.yml 一致），直接执行 `python scripts/fde_check.py --dir . --strict` 与 15 个 FDE 测试文件清单，无 `continue-on-error` / 吞错写法。\n- 新增 `tests/test_T1394_fde_ci_workflow.py`（6 条）：yaml 形状、strict 命令、15 个测试清单、无绕过写错、python 版本与 cross-platform.yml 比对、清单测试文件存在性。\n- 验证：`python -m pytest -q tests/test_T1394_fde_ci_workflow.py` → 6 passed。\n- 关键片段：`run: python scripts/fde_check.py --dir . --strict`；`run: >- python -m pytest -q tests/test_T1376_fde_templates.py ... tests/test_T1395_template_v2.py`。\n- 风险：仅静态检查，未实际触发 GitHub Actions。",
+  "error": "",
+  "declared_paths": [
+    ".github/workflows/fde-check.yml",
+    "tests/test_T1394_fde_ci_workflow.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".github/workflows/fde-check.yml",
+    "tests/test_T1394_fde_ci_workflow.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e35e3df72cf64432b055ebae71f9dba5"
+}
