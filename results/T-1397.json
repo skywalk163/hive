@@ -1,0 +1,43 @@
+{
+  "task": "T-1397",
+  "agent": "doubao-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1397",
+  "base": "main",
+  "head": "aa6bb63490d8c7f8050253a10dca5717d929d8a9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T08:26:32+08:00",
+  "finished_at": "2026-12-29T08:29:55+08:00",
+  "duration_s": 203.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1397_business_share_api.py tests/test_T1382_business_view.py tests/test_dashboard_api.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 93%]",
+        ".....                                                                    [100%]",
+        "77 passed in 8.69s"
+      ]
+    }
+  ],
+  "summary": "# T-1397 完成说明\n\n- 做了什么：新增 `business_view.external_projection()` 纯函数（外部分享只保留业务语言字段，去掉 `state` / `card_title` / `blocked_reason` / `discovery.ref` / 内部文档路径，并标记 `share.mode=external`）；`dashboard_api._handle_business` 支持 `?share=<token>`，走 `business_share.verify`（含台账吊销检查与审计写入），失败统一 401 `share_invalid`，跨组 403 `share_scope_denied`，无 `share` 时保持内部视图原行为不变。\n- 改了哪些文件：`scripts/business_view.py`、`scripts/dashboard_api.py`、`tests/test_T1397_business_share_api.py`。\n- 跑了什么验证：`python -m pytest -q tests/test_T1397_business_share_api.py tests/test_T1382_business_view.py tests/test_dashboard_api.py` → 77 passed。\n- 测试覆盖：mint 后 200 三问与外部投影；响应无工程字段；跨组 403；过期/撤销/篡改/缺失 401；无 share 内部视图完整；审计 ok/fail 记录。\n- 遗留风险：无新增依赖；外部投影为白名单字段，后续卡新增业务字段时需同步更新白名单。",
+  "error": "",
+  "declared_paths": [
+    "scripts/dashboard_api.py",
+    "scripts/business_view.py",
+    "tests/test_T1397_business_share_api.py",
+    "tests/test_T1382_business_view.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1397_business_share_api.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2ac99381e96745d9ae52bd775b93befb"
+}
