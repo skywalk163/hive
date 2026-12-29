@@ -214,6 +214,21 @@ def test_fde_check_old_doc_without_new_sections_no_new_warning(tmp_path):
     (tmp_path / "discovery").mkdir()
     shutil.copyfile(DISCOVERY / "internal-light.md",
                     tmp_path / "discovery" / "internal-light.md")
+    # T-1388 起，被 signed FDE 卡引用的组必须有有效签字记录；
+    # 这里只补签字夹具，本用例仍验证旧文档缺 v0.2 新节不产生新告警。
+    doc_path = tmp_path / "discovery" / "internal-light.md"
+    ev = {
+        "seq": 1, "action": "sign", "signer": "周明",
+        "role": "内部研发负责人", "at": "2026-12-28T09:00:00+08:00",
+        "note": "", "doc_sha256": hive_fde.doc_sha256(doc_path),
+        "prev_hash": "",
+    }
+    ev["hash"] = hive_fde.sign_event_hash(ev)
+    (tmp_path / "discovery" / "internal-light.sign.json").write_text(
+        json.dumps({
+            "schema": "fde.sign/v1", "series": "internal-light",
+            "doc": "discovery/internal-light.md", "events": [ev],
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
     (tmp_path / "plans").mkdir()
     (tmp_path / "plans" / "internal-light-plan.md").write_text(
         PLAN_OK, encoding="utf-8")
