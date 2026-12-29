@@ -187,6 +187,194 @@ def new_tenant(root, tenant, name, series, status="active") -> str:
     return f"tenants/{tname}.json"
 
 
+# --------------------------------------------------------------------------- #
+# 租户维护（T-1453）：assign / remove + 按租户卡数概要
+# --------------------------------------------------------------------------- #
+def _clean_series_args(series_list) -> list:
+    if isinstance(series_list, str):
+        series_list = [series_list]
+    raw = [str(x or "").strip() for x in (series_list or [])]
+    raw = [x for x in raw if x]
+    if not raw:
+        raise TenantError("至少给出一个 series")
+    out = []
+    for item in raw:
+        s = check_slug(item, "series")
+        if s not in out:
+            out.append(s)
+    return out
+
+
+def _other_series_owners(root_p: Path, tname: str) -> dict:
+    """其它租户档案声明的 series → 所属租户列表（跳过坏文件与自身）。"""
+    owners: dict = {}
+    tdir = root_p / "tenants"
+    if not tdir.is_dir():
+        return owners
+    for p in sorted(tdir.glob("*.json")):
+        if not p.is_file() or p.stem == tname:
+            continue
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        owner = str(data.get("tenant") or p.stem)
+        if owner == tname:
+            continue
+        series = data.get("series")
+        if not isinstance(series, list):
+            continue
+        for x in series:
+            sx = str(x or "").strip()
+            if not sx:
+                continue
+            owners.setdefault(sx, [])
+            if owner not in owners[sx]:
+                owners[sx].append(owner)
+    return owners
+
+
+def _load_valid_tenant(root_p: Path, tname: str) -> tuple:
+    path = root_p / "tenants" / f"{tname}.json"
+    data = load_tenant(root_p, tname)
+    errs = validate_tenant_data(data, tname)
+    if errs:
+        raise TenantError("租户档案字段非法：" + "；".join(errs))
+    return path, data
+
+
+def assign_series(root, tenant, series_list) -> dict:
+    """给租户增补 series（T-1453）。
+
+    任一所给 series 已归属其它租户 → 整体报 tenant_conflict 且不改文件；
+    已在本租户的跳过（幂等）；有变化才写盘。
+    """
+    tname = check_slug(tenant)
+    root_p = Path(root)
+    path, data = _load_valid_tenant(root_p, tname)
+    wanted = _clean_series_args(series_list)
+    owners = _other_series_owners(root_p, tname)
+    conflicts = [s for s in wanted if s in owners]
+    if conflicts:
+        detail = "；".join(
+            f"series {s} 已归属租户 {'、'.join(owners[s])}" for s in conflicts)
+        raise TenantError(f"tenant_conflict：{detail}")
+    existing = [str(x) for x in (data.get("series") or [])]
+    added = [s for s in wanted if s not in existing]
+    skipped = [s for s in wanted if s in existing]
+    if added:
+        updated = dict(data)
+        updated["series"] = existing + added
+        errs = validate_tenant_data(updated, tname)
+        if errs:
+            raise TenantError("更新后租户档案字段非法：" + "；".join(errs))
+        _write_tenant(path, updated)
+    return {
+        "tenant": tname, "added": added, "skipped": skipped,
+        "changed": bool(added),
+        "series": existing + added,
+        "path": f"tenants/{tname}.json",
+    }
+
+
+def remove_series(root, tenant, series_list) -> dict:
+    """从租户移除 series（T-1453）。
+
+    不在该租户的 series 跳过并回显；若移除会把 series 删空则整体报错拒绝
+    （保持 fde.tenant/v1 的非空约束），不改文件。
+    """
+    tname = check_slug(tenant)
+    root_p = Path(root)
+    path, data = _load_valid_tenant(root_p, tname)
+    wanted = _clean_series_args(series_list)
+    existing = [str(x) for x in (data.get("series") or [])]
+    removed = [s for s in wanted if s in existing]
+    skipped = [s for s in wanted if s not in existing]
+    remaining = [s for s in existing if s not in set(removed)]
+    if removed and not remaining:
+        raise TenantError(
+            f"不能移除租户 {tname} 的全部 series（删除后 series 为空，"
+            "保持非空约束）；请保留至少一个 series，或改用其它归属方案")
+    if removed:
+        updated = dict(data)
+        updated["series"] = remaining
+        errs = validate_tenant_data(updated, tname)
+        if errs:
+            raise TenantError("更新后租户档案字段非法：" + "；".join(errs))
+        _write_tenant(path, updated)
+    return {
+        "tenant": tname, "removed": removed, "skipped": skipped,
+        "changed": bool(removed),
+        "series": remaining,
+        "path": f"tenants/{tname}.json",
+    }
+
+
+def _iter_task_files(root_p: Path) -> list:
+    tasks_dir = root_p / "tasks"
+    if not tasks_dir.is_dir():
+        return []
+    out = []
+    for p in sorted(tasks_dir.rglob("*.md")):
+        if not p.is_file():
+            continue
+        try:
+            rel = p.relative_to(tasks_dir)
+        except ValueError:
+            continue
+        if "archive" in rel.parts:
+            continue
+        out.append(p)
+    return out
+
+
+def _card_series(card_text: str) -> str:
+    """从任务卡 frontmatter 取 series（缺省空串）。"""
+    lines = str(card_text or "").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return ""
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        if ":" not in line or line.lstrip().startswith("#"):
+            continue
+        key, val = line.split(":", 1)
+        if key.strip() != "series":
+            continue
+        v = val.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+            v = v[1:-1]
+        return v.strip()
+    return ""
+
+
+def tenant_card_counts(root, tenant_detail) -> dict:
+    """该租户各 series 的卡数概要（只读；tasks/**/*.md 跳过 archive）。"""
+    root_p = Path(root)
+    series_list = [str(x) for x in ((tenant_detail or {}).get("series") or [])]
+    counts: dict = {s: 0 for s in series_list}
+    for p in _iter_task_files(root_p):
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        s = _card_series(text)
+        if s in counts:
+            counts[s] += 1
+    rows = [{"series": s, "cards": counts.get(s, 0)} for s in series_list]
+    return {"series": rows, "total": sum(counts.values())}
+
+
+def format_tenant_counts(counts: dict) -> str:
+    rows = (counts or {}).get("series") or []
+    if not rows:
+        return "各 series 卡数：无"
+    parts = [f"{r['series']}={r['cards']}" for r in rows]
+    return f"各 series 卡数：{'、'.join(parts)}（合计 {(counts or {}).get('total', 0)} 张）"
+
+
 def format_list(rows: list) -> str:
     if not rows:
         return "（tenants/ 下没有租户档案）"
