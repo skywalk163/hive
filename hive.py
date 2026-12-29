@@ -7176,11 +7176,53 @@ class Hive:
             print(f"[ERR ] {e}")
         if errors:
             print(f"[FAIL] {len(errors)} 个错误，{len(warns)} 个警告")
+            self._doctor_fde_summary(cards)
             return False
         print(f"[ OK ] {len(cards)} 张任务，{len(agents)} 个 agent，"
               f"{running_claims} 个进行中租约，{merge_ready} 个待合入结果"
               + (f"（另有 {len(stale_res)} 个残留 res 分支）" if stale_res else ""))
+        self._doctor_fde_summary(cards)
         return True
+
+    def _doctor_fde_summary(self, cards: dict) -> None:
+        """T-1392：doctor 末尾追加只读 FDE 巡检摘要，任何失败都降级不影响原判定。"""
+        try:
+            fde_cards: list[dict] = []
+            blocked = 0
+            if hive_fde is not None:
+                fde_cards = [c for c in cards.values()
+                             if hive_fde.is_fde_card(c)]
+                blocked = sum(1 for c in fde_cards
+                              if hive_fde.fde_block_reason(c))
+            script = self.dir / "scripts" / "fde_check.py"
+            if not script.is_file():
+                print("[FDE] 跳过：fde_check 不可用")
+                return
+            import importlib.util
+            spec = importlib.util.spec_from_file_location(
+                "hive_fde_check_for_doctor", str(script))
+            if spec is None or spec.loader is None:
+                print("[FDE] 跳过：fde_check 不可用")
+                return
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            result = mod.check_hive(self.dir)
+            errs = int(result.get("errors") or 0)
+            warns_n = int(result.get("warnings") or 0)
+            print(f"[FDE] FDE 卡 {len(fde_cards)} 张 · 被阻塞 {blocked} 张 · "
+                  f"巡检 ERROR {errs} / WARN {warns_n}")
+            if errs:
+                err_issues = [i for i in (result.get("issues") or [])
+                              if i.get("level") == "ERROR"][:5]
+                for issue in err_issues:
+                    msg = str(issue.get("message") or "")
+                    if len(msg) > 120:
+                        msg = msg[:117] + "..."
+                    print(f"[FDE] {issue.get('code', '')}: {msg}")
+            elif warns_n == 0:
+                print("[FDE] 巡检全部通过")
+        except Exception:
+            print("[FDE] 跳过：fde_check 不可用")
 
     def cmd_repair(self, apply: bool = False) -> None:
         """修 doctor 检出的两类状态分叉（默认 dry-run，`--apply` 才动手）。
