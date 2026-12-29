@@ -1,0 +1,42 @@
+{
+  "task": "T-1506",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1506",
+  "base": "main",
+  "head": "f0b758a26be9e7449e51f3ce8fd37d57148a9ac1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:34:24+08:00",
+  "finished_at": "2026-12-30T07:36:20+08:00",
+  "duration_s": 116.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1506_business_notify_sign.py tests/test_T1428_business_notify_send.py tests/test_T1458_business_notify_v2.py",
+      "code": 0,
+      "tail": [
+        "24 passed in 8.30s",
+        "/Users/skywalk/py311/lib/python3.11/site-packages/pytest_asyncio/plugin.py:208: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.",
+        "The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"",
+        "",
+        "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+      ]
+    }
+  ],
+  "summary": "# T-1506 摘要：通知 webhook 签名（send --secret-file → X-Hive-Signature）\n\n## 结果\n- `scripts/business_notify.py`：\n  - 新增 `load_sign_secret`（拒绝不存在/目录/空文件 → `NotifyError(\"bad_secret_file\")`）、`payload_bytes`、`sign_payload`、`verify_signature`（常量时间比较）。\n  - `send_webhook(url, payload, timeout=2.0, secret=None)`：body 改用统一 `payload_bytes`；给 secret 时请求头 `X-Hive-Signature: sha256=<hex>`，`hex = HMAC-SHA256(secret_bytes, 实际发送 body 字节)`。\n  - `send_outbox(..., secret_file=None)`：webhook 条目发送带签名，outbox 行写 `signature_alg:\"hmac-sha256\"` 与 `signature`（hex，计算值）；channel=dry-run 条目不发请求但同样按同口径记签名；不写 secret 本身；未给 `--secret-file` 时字段缺省、旧行为不变（send_webhook 调用保持 3 参数兼容 monkeypatch）。\n  - CLI `send` 新增 `--secret-file <路径>`。\n- 新增 `tests/test_T1506_business_notify_sign.py`：本地 http.server stub 捕获头与 body、验签一致/错签名拒绝、CLI 签名发送 outbox 不泄密钥、dry-run 记签名不发请求、无 secret 兼容、坏 secret 文件 exit 2。\n\n## 验收命令与输出\n- `python -m pytest -q tests/test_T1506_business_notify_sign.py tests/test_T1428_business_notify_send.py tests/test_T1458_business_notify_v2.py`\n  - `24 passed in 7.83s`\n\n## 边界\n- 仅改卡面 paths 内 2 个文件；不带 secret 时行为与 schema 兼容；测试仅本地回环 stub，无外网请求；未写入真实密钥。\n__agent_infra_status=$?\npwd > '/Users/skywalk/Library/Application Support/Doubao/Default/agent_infra/to/lr_d7dcfd203d56df9a/non_interactive_cwd_14c5c746-e956-45a0-bc7d-f7c31dd5cf66.txt'\nexit \"$__agent_infra_status\"",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_notify.py",
+    "tests/test_T1506_business_notify_sign.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_notify.py",
+    "tests/test_T1506_business_notify_sign.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ce6b1845c7a547feaf22df65433d637d"
+}
