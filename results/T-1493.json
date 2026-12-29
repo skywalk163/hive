@@ -1,0 +1,41 @@
+{
+  "task": "T-1493",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1493",
+  "base": "main",
+  "head": "7fc2f41c50e3826bab445a5017dc9f90aeea6be4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T02:39:58+08:00",
+  "finished_at": "2026-12-30T02:44:01+08:00",
+  "duration_s": 243.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1493_contract_milestone.py tests/test_T1452_contract_lifecycle.py tests/test_T1418_contract_ledger.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]",
+        "15 passed in 84.22s (0:01:24)"
+      ]
+    }
+  ],
+  "summary": "# T-1493 summary\n\n## 做了什么\n- `hive_contract.py` 新增合同里程碑：`milestone_add`（追加 `{\"name\",\"due\",\"done\":false}`；重名/缺合同/ended 合同报错）、`milestone_list`（name/due/done/done_at/overdue，旧合同无 milestones 按空数组）、`milestone_done`（置 `done:true` 并记 `done_at`；不存在/ended 报错）、`format_milestones`；`validate_contract_data` 增补 milestones 可选校验。\n- `format_show` 输出含「里程碑：done/total 已完成」及逐条状态（`[x]`/`[ ]`）。\n- `hive.py`：`hive contract milestone add/list/done <组> [--name …] [--due …] [--json]` 子命令（add/done 写盘并提交推送），contract parser 增 `milestone` 与 `--name/--due`。\n- 新增 `tests/test_T1493_contract_milestone.py`（add/list/done、重名报错、过期标注、不存在报错、show 进度、缺合同/ended 合同拒绝）。\n\n## 改了哪些文件\n- `hive.py`\n- `hive_contract.py`\n- `tests/test_T1493_contract_milestone.py`（新增）\n\n## 验证结果\n`PATH=/Users/skywalk/py312/bin:$PATH python -m pytest -q tests/test_T1493_contract_milestone.py tests/test_T1452_contract_lifecycle.py tests/test_T1418_contract_ledger.py` → **15 passed**。\n\n## 卡在哪 / 遗留风险\n无。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_contract.py",
+    "tests/test_T1493_contract_milestone.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_contract.py",
+    "tests/test_T1493_contract_milestone.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cb101c72d74f4d2c889f94c39fb53d16"
+}
