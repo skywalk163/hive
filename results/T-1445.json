@@ -1,0 +1,44 @@
+{
+  "task": "T-1445",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1445",
+  "base": "main",
+  "head": "c6d9f622ce1196eec9651b295c67808bb1925a84",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T15:16:55+08:00",
+  "finished_at": "2026-12-29T15:30:23+08:00",
+  "duration_s": 808.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1376_fde_templates.py tests/test_T1377_fde_fields.py tests/test_T1378_discovery_gate.py tests/test_T1379_fde_check.py tests/test_T1385_fde_examples.py tests/test_T1386_discovery_cli.py tests/test_T1387_discovery_sign.py tests/test_T1388_fde_check_sign.py tests/test_T1389_plan_change.py tests/test_T1390_task_from_discovery.py tests/test_T1391_fde_check_content.py tests/test_T1392_doctor_fde.py tests/test_T1393_fde_digest.py tests/test_T1394_fde_ci_workflow.py tests/test_T1395_template_v2.py tests/test_T1415_discovery_renew_diff.py tests/test_T1416_discovery_cosign.py tests/test_T1417_discovery_attest.py tests/test_T1418_contract_ledger.py tests/test_T1419_tenant_model.py tests/test_T1420_fde_brief.py tests/test_T1421_fde_check_v03.py tests/test_T1422_fde_metrics.py tests/test_T1444_demo_coverage.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 39%]",
+        "........................................................................ [ 79%]",
+        ".....................................                                    [100%]",
+        "181 passed in 260.06s (0:04:20)"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：/Users/skywalk/.hive/wt/doubao-mac/T-1445",
+        "卡片扫描 899 张（FDE 卡 64 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1445 工作说明（系列 verify 卡，未改业务代码）\n\n## 1. 全量回归\n\n`python -m pytest -q`（卡面 24 个判据文件，含 T-1444 新增）→ **181 passed in 267.13s**（0 failed / 0 error）。\n\n## 2. 真实协调仓巡检\n\n- `python scripts/fde_check.py --dir . --strict` → 卡片扫描 899 张（FDE 卡 64 张），结果：全部通过（0 error，0 warn，strict），exit 0。\n- `python hive.py --dir . discovery list` → fde-v02 / fde-v03 / internal-light 三组均为「已签字（signed）」，fde-v03 关联 35 张 FDE 卡、计划 1 条、签字记录 events=1。\n- `python hive.py --dir . discovery show fde-v03` → 状态已签字、关联任务组 fde-v03、签字人 skywalk、FDE 卡 35 张、计划变更 1 条、签字记录 events=1（sign @2026-12-29T11:21:21+08:00）。\n- `python hive.py --dir . fde brief fde-v03` → 正常输出只读简报：Discovery 已签字、外部签署凭证「无（未登记）」、签约台账「未建档」、所属租户「未归属」、轻量计划/变更记录可读。\n- `python scripts/fde_digest.py --dir . --group fde-v03 --metrics` → 正常输出度量；`--json` 解析合法 JSON（schema=fde.metrics/v1，cards_total=35、done=30、demo 覆盖率 10.0%（3/30）、平均完成 197.97 秒、签字到建卡 0.07 小时）。\n- `python scripts/fde_check.py --dir . --require-demo` → fde-v02 的 `missing_demo_ref` 已为 0（T-1444 合入生效）；全仓仍有 27 条 WARN，全部来自 `fde-v03` 的 done 卡（本系列 35 张卡尚未逐卡补 demo_ref，非本卡边界），故 `--require-demo --strict` exit 1；fde-v02 侧全绿。\n\n## 3. 端到端反证（临时 git 协调仓 / 临时目录，未落仓库）\n\n1. `discovery sign` → 初始 `diff` changed=false/fields=[]；改「客户原始诉求」「成功标准」两字段 → `diff` changed=true、changed_fields=['客户原始诉求','成功标准']；`discovery renew` rc0（seq 1→2：sign→renew）后 `diff` changed=false/fields=[]，`verify_sign_chain` ok=true/count=2。\n2. 会签：`sign --cosigner 李四:交付负责人` rc0；带 `--require-cosign` 时仅无会签人的组报 `missing_cosigner`（有会签人的组无告警），默认不带时无 `missing_cosigner`。\n3. 凭证：`discovery attest add` rc0 后 `fde_check` rc0 / 无 issues；篡改 proof 文件后 rc1，报 `attest_proof_mismatch`。\n4. 台账：`contract new` + `contract status g4 active` rc0（文件 status=active），`fde_check` 在其余数据干净时 rc0；写入坏合同 `contracts/bad-json.json` 后 rc1 报 `contract_invalid`。\n5. 租户：`t1`/`t2` 同时声明 series `g1` → `tenant check` rc1 且含 `tenant_conflict`，`fde_check` 同步报 `tenant_conflict`；删掉冲突后恢复 rc0。\n6. `--require-demo`：done 卡 T-3001 缺 `demo_ref` → 报 `missing_demo_ref`（WARN，task=T-3001），非 strict rc0、strict rc1；补/有 demo_ref 时无该告警。\n\n## 4. 遗留\n\n- 真实协调仓 `fde-v03` 的 27 张 done 卡尚无 `demo_ref`，`--require-demo --strict` 全仓仍非 0；属 v0.3 卡面数据补齐事项，建议另行开卡（本卡为 verify 卡不改卡面）。\n- 外部签署凭证/签约台账/租户在真实仓库仍为「未建档/未注册」空态（`fde brief` 如实显示），符合当前阶段设计。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "18ba6c61d92b4682b7be319e3e76a9cf"
+}
