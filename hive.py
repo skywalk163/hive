@@ -368,6 +368,12 @@ try:
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_contract = None  # type: ignore[assignment]
 
+# 多租户模型（T-1419）：`hive tenant list|show|new|check`，可选依赖。
+try:
+    import hive_tenant
+except ImportError:  # pragma: no cover - 只在残缺部署上走到
+    hive_tenant = None  # type: ignore[assignment]
+
 # 轻量计划解析与变更记录（T-1389）：`hive plan show|append-change`，可选依赖。
 try:
     import hive_plan
@@ -12797,6 +12803,53 @@ def cmd_contract(args) -> None:
     raise HiveError(f"未知 contract 动作：{action}")
 
 
+def cmd_tenant(args) -> None:
+    """`hive tenant list|show|new|check`：多租户模型（T-1419，fde.tenant/v1）。"""
+    if hive_tenant is None:
+        raise HiveError("缺少 hive_tenant.py：把它拷到 hive.py 同目录再试")
+    h = Hive(args.dir)
+    action = str(getattr(args, "action", "") or "list")
+    if action == "list":
+        rows = hive_tenant.load_tenants(h.dir)
+        if getattr(args, "json", False):
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return
+        print(hive_tenant.format_list(rows))
+        return
+    if action == "show":
+        try:
+            detail = hive_tenant.load_tenant(h.dir, getattr(args, "tenant", ""))
+        except hive_tenant.TenantError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            print(json.dumps(detail, ensure_ascii=False, indent=2))
+            return
+        print(hive_tenant.format_show(detail))
+        return
+    if action == "new":
+        tname = getattr(args, "tenant", "")
+        try:
+            rel = hive_tenant.new_tenant(
+                h.dir, tname, getattr(args, "name", "") or "",
+                getattr(args, "series", None) or [])
+        except hive_tenant.TenantError as e:
+            raise HiveError(str(e)) from e
+        h.commit_and_push(f"tenant: new {str(tname).strip()}", [rel])
+        print(f"已新建租户档案：{rel}")
+        return
+    if action == "check":
+        issues = hive_tenant.tenancy_issues(h.dir)
+        if getattr(args, "json", False):
+            print(json.dumps({"ok": not issues, "errors": len(issues),
+                              "issues": issues}, ensure_ascii=False, indent=2))
+        else:
+            print(hive_tenant.format_check(issues))
+        if issues:
+            raise SystemExit(1)
+        return
+    raise HiveError(f"未知 tenant 动作：{action}")
+
+
 DRAFT_TEMPLATE = """---
 id: {tid}
 title: （一句话说清要做什么）
@@ -14802,6 +14855,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--status", dest="status_opt", default="draft",
                    help="new 用：初始状态（缺省 draft；status 子动作请用位置参数）")
     s.set_defaults(func=cmd_contract)
+
+    s = sub.add_parser("tenant", help="多租户模型（fde.tenant/v1）：list / show / new / check")
+    s.add_argument("action", choices=["list", "show", "new", "check"], nargs="?", default="list")
+    s.add_argument("tenant", nargs="?", help="show/new 用：租户 slug")
+    s.add_argument("--json", action="store_true", help="list/show/check 用：输出 JSON")
+    s.add_argument("--name", help="new 用：显示名")
+    s.add_argument("--series", nargs="+", default=None,
+                   help="new 用：租户声明的 series 列表（空格分隔）")
+    s.set_defaults(func=cmd_tenant)
 
     s = sub.add_parser("take", help="手工领取并准备 worktree（不启动 worker）")
     s.add_argument("task")
