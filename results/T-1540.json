@@ -1,0 +1,51 @@
+{
+  "task": "T-1540",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1540",
+  "base": "main",
+  "head": "0485d0671f949032adfadd802b25e1f2d3d9b709",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T01:18:54+08:00",
+  "finished_at": "2026-12-30T01:21:43+08:00",
+  "duration_s": 169.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_attr_syn25c.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/attr_syn25c.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1540 SYN25-C attribution: total=60 NameError=25 ParseError=5 template=21 constant=9 other=0; L1_paragraph=25 L1_traverse=21; aligned_char_share=0.0574"
+      ]
+    }
+  ],
+  "summary": "# T-1540 Summary — SYN25-C 失败归因与 ALIGN100 预注册（零训练）\n\n- 基于已合入 T-1490 eval JSON 固化 60/60 互斥归因：`runtime_nameerror` 25（L1-03/05/06/07/10）、`truncated_parseerror` 5（L1-08）、`check_pass_template_reuse` 21（L1-01/04/09/12 + L1-11-04）、`check_pass_constant_output` 9（L1-02 5 + L1-11 4）、other 0；L0 `counts_toward=47/60`（truncated 13、loop_ge100 3）、L1 `semantic_ok=0/60`、`check_pass=30`。\n- 关键字：L1 输出含 `段落` 25/60、含 `遍历` 21/60（基线 0/5、SYN50 0/0）；L0 输出含 `段落` 6、`遍历` 10；语法形态提升但无语义绑定。\n- 新证据（C500 实测）：T-1490 训练数据对齐短解 8,831 行（24.99% 行）但仅 1,646,985 字符 = **5.74%** 序列字符量；长池 26,494 行 instruction 通用脱钩，仅 47 行（**0.18%**）题面数字与代码数字有交集 → 94.26% 训练序列教模型忽略 prompt、复现模板；30 道 check_pass L1 全部输出模板/常量（如 `[38,38,48,45,48,48]`、`阿工`、`36/36`）。\n- 归因根因：不是 L1 可达上限 45/60 问题，而是 prompt-代码操作数绑定未被训练出来；多步模板同时引入 NameError 25/截断 5，使 check_pass 44→30、L0 51→47。\n- 预注册下一单变量 **ALIGN100**（`reports/下一单变量训练预注册_ALIGN100_2026-12.md`）：唯一变量＝prompt-code 对齐样本占比→100%；总行数 35,325 全部改为对齐短解（7,920 唯一、24 族各约 1,471/1,472、max reuse≤5、min≥4、两源 17,662/17,663、long_rows=0）、decisions 241 拷贝；base/306 步/20,054,016 token/seed 20261112/配置/评测不变；主判据仍 L1 semantic≥15/60 且 L0 counts_toward≥51/60；先开数据构建审计卡过闸再开训练卡。\n- 产物：`scripts/attr_syn25c.py`、`tests/test_attr_syn25c.py`、`reports/t1358_syn25c_attribution_2026-12.json`、`reports/SYN25C失败归因_2026-12.md`、`reports/下一单变量训练预注册_ALIGN100_2026-12.md`。\n- 本地验收：pytest 7 passed；`python scripts/attr_syn25c.py --selftest` 通过（SELFTEST OK T-1540）。\n- 零训练、未改 T-1490/T-1358 等既有产物、未解锁 T-0580。",
+  "error": "",
+  "declared_paths": [
+    "scripts/attr_syn25c.py",
+    "tests/test_attr_syn25c.py",
+    "reports/t1358_syn25c_attribution_2026-12.json",
+    "reports/SYN25C失败归因_2026-12.md",
+    "reports/下一单变量训练预注册_ALIGN100_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/SYN25C失败归因_2026-12.md",
+    "reports/t1358_syn25c_attribution_2026-12.json",
+    "reports/下一单变量训练预注册_ALIGN100_2026-12.md",
+    "scripts/attr_syn25c.py",
+    "tests/test_attr_syn25c.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "02cbff3a7db540c28b1a6911f05de018"
+}
