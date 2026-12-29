@@ -1,0 +1,45 @@
+{
+  "task": "T-1433",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1433",
+  "base": "main",
+  "head": "b910f887d7de12a99d5d91ba80d7320bdbb5703c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:48:12+08:00",
+  "finished_at": "2026-12-29T12:52:55+08:00",
+  "duration_s": 283.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1433_deploy_v03.py tests/test_T1404_deploy_files.py tests/test_T1406_post_release_business.py tests/test_post_release_verify.py",
+      "code": 0,
+      "tail": [
+        "..................................                                       [100%]",
+        "34 passed in 78.56s (0:01:18)"
+      ]
+    }
+  ],
+  "summary": "# T-1433 完成摘要\n\n- `deploy/incremental.sh`：`FILES` 与 `targets_for()` 补齐 `config/tenants.json` → `$API_DIR/config/tenants.json`、`scripts/business_snapshot.py` → `$API_DIR/scripts/business_snapshot.py`（/api/business/diff lazy import）、`scripts/business_notify.py` → `$API_DIR/scripts/business_notify.py`（v0.3 运维工具，注释写明不被 dashboard_api import 的理由）；既有 FILES 保留，新目录沿用已有 `mkdir -p \"$(dirname \"$dst\")\"` 逻辑；`bash -n` 通过。\n- `scripts/post_release_verify.py`：新增 `check_business_diff`（`/api/business/diff?series=<组>` 200 且 JSON 含 `available` 键，available=false 也算通过）与 `check_business_metrics`（`/api/business/metrics?series=<组>` 200 且 `schema==\"hiveteam.business-metrics/v1\"`），纳入 `ok = all(...)` 与 `--json` checks；新增 `--business-series`（默认 fde-v03）；stub 补对应路由与 `business_diff`/`business_metrics` 开关，selftest 新增两条缺失红例（共 10 例）。\n- `docs/业务视图-上线清单.md`：上线前回归命令增补 v0.3 测试与配置/台账路径说明；部署段写明 `config/tenants.json` 与两个新脚本落点；上线后列出 `business_diff`/`business_metrics` 检查与 v0.3 抽查 curl；回滚段补 tenants 配置兼容检查。\n- 新增 `tests/test_T1433_deploy_v03.py` 9 项（import 闭包/FILES+targets 落点、v0.3 文件精确落点、bash 语法与 mkdir、selftest 新红例、checks 名单与 available=false 通过、diff/metrics 404 变红、缺 available 键失败、清单要素）；同步 `tests/test_post_release_verify.py` 期望 checks 名单增两项。\n- 验证：`python -m pytest -q tests/test_T1433_deploy_v03.py tests/test_T1404_deploy_files.py tests/test_T1406_post_release_business.py tests/test_post_release_verify.py` → 34 passed。\n- `--selftest` 输出：`PASS selftest 9/10：/api/business/diff 缺失（rc=1）`、`PASS selftest 10/10：/api/business/metrics 缺失（rc=1）`、`[post_release_verify] selftest 全过：该绿的绿、该红的红（10 例）`。\n- 风险：无。",
+  "error": "",
+  "declared_paths": [
+    "deploy/incremental.sh",
+    "scripts/post_release_verify.py",
+    "docs/业务视图-上线清单.md",
+    "tests/test_T1433_deploy_v03.py",
+    "tests/test_post_release_verify.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "deploy/incremental.sh",
+    "docs/业务视图-上线清单.md",
+    "scripts/post_release_verify.py",
+    "tests/test_post_release_verify.py",
+    "tests/test_T1433_deploy_v03.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3ba498ce01444beda15e9cfd128bc6e6"
+}
