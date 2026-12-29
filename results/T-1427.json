@@ -1,0 +1,39 @@
+{
+  "task": "T-1427",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1427",
+  "base": "main",
+  "head": "bfe495ef97375e7aeee4935320a974ad14196e92",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:20:21+08:00",
+  "finished_at": "2026-12-29T12:24:19+08:00",
+  "duration_s": 238.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1427_business_notify.py",
+      "code": 0,
+      "tail": [
+        ".............                                                            [100%]",
+        "13 passed in 3.77s"
+      ]
+    }
+  ],
+  "summary": "# T-1427 完成说明\n\n- 做了什么：\n  - 新增 `scripts/business_notify.py`（纯标准库）：\n    - 订阅台账：`HIVE_BUSINESS_SUBSCRIPTIONS` 或 `~/.hive/business_subscriptions.json`，schema `hiveteam.business-subscriptions/v1`，条目 `{id,series,channel,target,label,created_at,active}`；`id` 由 series/channel/target/label 稳定哈希生成（重复 subscribe 幂等返回同一条）。\n    - outbox：`HIVE_BUSINESS_OUTBOX` 或 `~/.hive/business_outbox.jsonl`，每行 `{id,subscription_id,series,week,channel,target,created_at,markdown,status:\"draft\",attempts:0}`，不写密钥/token。\n    - CLI：`subscribe --series --channel dry-run|webhook [--target] [--label] [--json]`；`list [--json]`；`run --week YYYY-Www [--series] [--hive-dir] [--dry-run] [--json]`。\n    - `run`：周报 Markdown 复用 `business_view.build_business_view` + `render_report_markdown(today=week)`（不另造口径），同 `(subscription_id, series, week)` 去重记 `duplicate`；`--dry-run` 只计算并打印 `previews`，绝不写 outbox；校验 `bad_series/bad_channel/target_required/bad_target/bad_week`。\n  - 新增 `tests/test_T1427_business_notify.py`。\n- 改了哪些文件：`scripts/business_notify.py`（新）、`tests/test_T1427_business_notify.py`（新）。\n- 跑了什么验证：`python -m pytest -q tests/test_T1427_business_notify.py` → 13 passed。\n- 输出样例：\n  - `subscribe --series alpha --channel webhook --target https://hooks.example.com/hive --json` → `{\"id\":\"sub_...\",\"series\":\"alpha\",\"channel\":\"webhook\",\"target\":\"https://hooks.example.com/hive\",\"label\":\"\",\"created_at\":\"...\",\"active\":true}`\n  - `subscribe --series alpha --channel webhook --json` → 非 0 退出，`{\"error\":\"target_required\",\"detail\":\"webhook 渠道必须提供 target URL\"}`\n  - `run --week 2026-W52 --hive-dir <coord> --json` → `{\"schema\":\"hiveteam.business-notify-run/v1\",\"week\":\"2026-W52\",\"dry_run\":false,\"results\":[...],\"written\":2,\"duplicates\":0,\"previews\":[]}`；同周再跑 → `written:0, duplicates:2` 且 outbox 不增行\n  - outbox 行 markdown 以「【alpha 业务进展 · 2026-W52】」开头并含「一、正在验证什么 / 已经能用什么」章节\n- 遗留风险：outbox 仅 draft，不发送（发送桩在 T-1428）；target URL 原样存台账，请勿把密钥放进 URL。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_notify.py",
+    "tests/test_T1427_business_notify.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_notify.py",
+    "tests/test_T1427_business_notify.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3629b7ad30d04ed5ae0ef578a6167fb8"
+}
