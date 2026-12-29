@@ -1,0 +1,39 @@
+{
+  "task": "T-1393",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1393",
+  "base": "main",
+  "head": "6a2536861c898e1291882a9682cc21e564450bc6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T07:35:39+08:00",
+  "finished_at": "2026-12-29T08:03:55+08:00",
+  "duration_s": 1697.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1393_fde_digest.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 17.98s"
+      ]
+    }
+  ],
+  "summary": "# T-1393 交付说明\n\n## 结论\n\n新增只读周报 CLI `scripts/fde_digest.py`（纯标准库，复用 `hive_fde`）：\n`python scripts/fde_digest.py --dir <协调仓> [--group <组>] [--json] [--md] [--out FILE] [--limit N]`。\n按 Discovery 组输出：Discovery 状态（中文+枚举）/ 签字人 / 签字记录有无（events 数 + 最近事件）、\n计划变更最近 3 条、卡统计（total/done/running/blocked）、被门禁阻塞卡（含原因 `等待 Discovery 签字`）、\n待补 demo 卡（done 无 demo_ref）、已可用卡（done + demo_ref）；无 FDE 卡输出「本组暂无 FDE 卡」并 exit 0。\n判据 `tests/test_T1393_fde_digest.py` 8 passed。\n\n## 改动文件\n\n- `scripts/fde_digest.py`（新增）：只读扫描 `discovery/*.md`（跳过 `_template.md`）、关联 FDE 卡\n  （`tasks/**/*.md`，跳过 `tasks/archive/`；`discovery_ref` 指向本文档，或无 ref 时 `series==组`）、\n  `plans/<组>-plan.md`（`## 变更记录` 表取最近 3 条）、`discovery/<组>.sign.json`（可选，概要）。\n  缺省输出 Markdown；`--json` 输出 `fde.digest/v1` 结构化 JSON；`--out` 写 UTF-8（LF）文件且 stdout 同内容；\n  `--limit N` 限制每类卡列表条数（缺省 10，0=不限；JSON 同时给出 `*_total` 计数），超出在 md 注明「…另有 K 条」；\n  `--group` 过滤（非法组名 / 文档不存在 → 非零退出）。\n  卡状态口径：done=`state==done`；blocked=`state==blocked`；running=`state ∈ assigned/running/submitted`；\n  被门禁阻塞=`hive_fde.fde_block_reason(card)` 非空（signed 卡不阻塞）。\n  只读：除显式 `--out` 外不写协调仓任何文件（测试用文件快照逐项比对）。\n- `tests/test_T1393_fde_digest.py`（新增，8 条）：Markdown 关键小节与数字（含最近 3 条截取、archive/老卡不出现、\n  signed ready 卡不算阻塞反证）；`--json` 全字段结构（alpha 8 卡 + beta 空组）；`--group` 过滤与非法/缺失报错；\n  `--out` md/json 落盘且与 stdout 一致；`--limit` 截断与 `*_total`；空仓/仅模板仓不报错；目录不存在非零；\n  只读快照不变。\n\n## 真实协调仓输出摘要\n\n`python scripts/fde_digest.py --dir . --group fde-v02`（在 T-1393 worktree 基线 f8fe29b4 上）：\n\n```\n# FDE 进展摘要\n\n- 协调仓：`G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1393`\n- 生成时间：2026-12-29T08:02:14+08:00\n- 过滤组：fde-v02\n\n## 组：fde-v02\n\n- Discovery 状态：已签字（signed）\n- 关联任务组：fde-v02\n- 业务负责人签字：skywalk（项目负责人）\n- 签字记录：有（events=1，最近 sign @2026-12-28T23:03:22+08:00 by skywalk）\n- 计划：有（变更记录 2 条）\n- 卡统计：total 29 · done 0 · running 1 · blocked 0\n\n### 计划变更（最近 3 条）\n\n| 日期 | 变化 | 原因 | 影响 |\n|---|---|---|---|\n| 2026-12-28 | 首版计划建立（29 张卡，试点组 fde-v02） | R232 规划：v0.1 已半天交付，下一阶段工作量加大 2–3 倍 | 基线冻结：本组 29 张卡即试点 Build 卡 |\n| 2026-12-28 | 执行顺序改为按项目依次：hive → hiveteam → lightmem → lightharness → 收口 docs；用 depends_on 门控跨组入口卡 | 主控要求「先完成一个项目的一组任务，再完成下一个项目的一组任务」 | 跨组根卡新增依赖：… |\n```\n\n## 验收\n\n- `python -m pytest -q tests/test_T1393_fde_digest.py` → 8 passed in 10.90s。\n- 未调外网 / 不依赖 hiveteam；不写协调仓卡/文档；未改 `scripts/fde_check.py`。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_digest.py",
+    "tests/test_T1393_fde_digest.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_digest.py",
+    "tests/test_T1393_fde_digest.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e8157e5327b94a529014504f2e1f72b8"
+}
