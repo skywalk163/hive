@@ -12997,22 +12997,42 @@ def cmd_tenant(args) -> None:
 
 
 def cmd_fde(args) -> None:
-    """`hive fde brief <组> [--json]`：一页 FDE 简报（T-1420，只读）。"""
+    """`hive fde brief [<组>|--all] [--json] [--out FILE]`：一页 FDE 简报（T-1420/T-1454，只读）。"""
     if hive_fde_brief is None:
         raise HiveError("缺少 hive_fde_brief.py：把它拷到 hive.py 同目录再试")
     h = Hive(args.dir)
     action = str(getattr(args, "action", "") or "brief")
     if action == "brief":
-        try:
-            data = hive_fde_brief.build_brief(h.dir, getattr(args, "group", ""))
-        except hive_fde_brief.BriefError as e:
-            raise HiveError(str(e)) from e
-        if getattr(args, "json", False):
-            print(json.dumps(data, ensure_ascii=False, indent=2))
-            return
-        print(hive_fde_brief.format_brief(data), end="")
+        out_file = str(getattr(args, "out", "") or "").strip()
+        if getattr(args, "all_groups", False):
+            try:
+                data = hive_fde_brief.build_all_briefs(h.dir)
+            except hive_fde_brief.BriefError as e:
+                raise HiveError(str(e)) from e
+            if getattr(args, "json", False):
+                text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+            else:
+                text = hive_fde_brief.format_all_briefs(data)
+        else:
+            try:
+                data = hive_fde_brief.build_brief(h.dir, getattr(args, "group", ""))
+            except hive_fde_brief.BriefError as e:
+                raise HiveError(str(e)) from e
+            if getattr(args, "json", False):
+                text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+            else:
+                text = hive_fde_brief.format_brief(data)
+        if out_file:
+            try:
+                out_path = Path(out_file).expanduser()
+                if out_path.parent and not out_path.parent.exists():
+                    out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_bytes(text.encode("utf-8"))
+            except OSError as e:
+                raise HiveError(f"写入 --out 失败：{e}") from e
+        sys.stdout.write(text)
         return
-    raise HiveError(f"未知 fde 动作：{action}（支持 brief <组>）")
+    raise HiveError(f"未知 fde 动作：{action}（支持 brief <组> / brief --all）")
 
 
 DRAFT_TEMPLATE = """---
@@ -15040,11 +15060,14 @@ def build_parser() -> argparse.ArgumentParser:
                    help="new/assign/remove 用：series 列表（空格分隔）")
     s.set_defaults(func=cmd_tenant)
 
-    s = sub.add_parser("fde", help="FDE 视图：brief <组> 一页 FDE 简报（只读，fde.brief/v1）")
+    s = sub.add_parser("fde", help="FDE 视图：brief [<组>|--all] 一页 FDE 简报（只读，fde.brief/v1 / fde.brief.all/v1）")
     s.add_argument("action", choices=["brief"], nargs="?", default="brief",
                    help="brief <组> 一页 FDE 简报（缺省）")
-    s.add_argument("group", nargs="?", help="brief 用：Discovery 组名")
-    s.add_argument("--json", action="store_true", help="输出结构化 JSON（fde.brief/v1）")
+    s.add_argument("group", nargs="?", help="brief 用：Discovery 组名（--all 时可省）")
+    s.add_argument("--all", action="store_true", dest="all_groups",
+                   help="brief 用：汇总 discovery/ 下所有正式组（--json 为 fde.brief.all/v1）")
+    s.add_argument("--out", help="brief 用：把最终输出 UTF-8 写入 FILE（父目录不存在自动建）")
+    s.add_argument("--json", action="store_true", help="输出结构化 JSON（fde.brief/v1 或 fde.brief.all/v1）")
     s.set_defaults(func=cmd_fde)
 
     s = sub.add_parser("take", help="手工领取并准备 worktree（不启动 worker）")

@@ -376,3 +376,50 @@ def format_brief(data: dict) -> str:
         "- 已可用：" + ("、".join(data.get("available_cards") or []) or "无"),
     ]
     return "\n".join(lines) + "\n"
+
+
+# --------------------------------------------------------------------------- #
+# 多组简报汇总与落盘（T-1454，fde.brief.all/v1）
+# --------------------------------------------------------------------------- #
+ALL_SCHEMA = "fde.brief.all/v1"
+
+
+def list_brief_groups(root) -> list:
+    """discovery/ 下所有正式 Discovery 组名（跳过 _ 开头模板文件），按组名排序。"""
+    ddir = Path(root).expanduser().resolve() / "discovery"
+    if not ddir.is_dir():
+        return []
+    out = []
+    for p in sorted(ddir.glob("*.md")):
+        if not p.is_file() or p.name.startswith("_"):
+            continue
+        out.append(p.stem)
+    return sorted(out)
+
+
+def build_all_briefs(root) -> dict:
+    """对 discovery/ 下所有正式组生成单组简报集合（只读，schema fde.brief.all/v1）。"""
+    groups = [build_brief(root, g) for g in list_brief_groups(root)]
+    return {"schema": ALL_SCHEMA, "groups": groups}
+
+
+def format_all_briefs(data: dict) -> str:
+    """多组简报的文本汇总：按组名分组，每组只列核心行。"""
+    groups = data.get("groups") or []
+    if not groups:
+        return "# FDE 简报汇总\n\n（没有正式 Discovery 文档）\n"
+    parts = ["# FDE 简报汇总"]
+    for d in groups:
+        c = d.get("cards") or {}
+        block = [
+            f"## 组：{d.get('series')}",
+            "",
+            f"- 状态：{d.get('status_raw') or '（空）'}（{d.get('status') or '未知'}）",
+            f"- 业务负责人签字：{d.get('signer') or '—'}",
+            f"- 卡统计：total {c.get('total', 0)} · done {c.get('done', 0)} · "
+            f"running {c.get('running', 0)} · blocked {c.get('blocked', 0)}",
+            "- 待补 demo：" + ("、".join(d.get("pending_demo") or []) or "无"),
+            "- 已可用：" + ("、".join(d.get("available_cards") or []) or "无"),
+        ]
+        parts.append("\n".join(block))
+    return "\n\n".join(parts) + "\n"
