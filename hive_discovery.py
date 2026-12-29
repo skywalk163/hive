@@ -221,10 +221,13 @@ def read_sign_record(root, group: str) -> dict | None:
     latest = None
     if events and isinstance(events[-1], dict):
         ev = events[-1]
+        cs = ev.get("cosigners")
         latest = {
             "action": str(ev.get("action") or ""),
             "at": str(ev.get("at") or ""),
             "signer": str(ev.get("signer") or ""),
+            "role": str(ev.get("role") or ""),
+            "cosigners": list(cs) if isinstance(cs, list) else [],
         }
     out = {"events": len(events), "latest": latest}
     if isinstance(data, dict) and data.get("schema"):
@@ -300,6 +303,45 @@ def field_digests_of(text) -> dict:
     }
 
 
+def parse_cosigner(value) -> tuple:
+    """解析 ``--cosigner "姓名:角色"``（T-1416）；非法格式抛 DiscoveryError。"""
+    raw = str(value or "").strip()
+    if not raw:
+        raise DiscoveryError("--cosigner 不能为空（格式：姓名:角色）")
+    m = re.match(r"^([^:：]+)[:：]([^:：]+)$", raw)
+    if not m:
+        raise DiscoveryError(f"非法 --cosigner {raw!r}：格式必须为 姓名:角色")
+    name, role = m.group(1).strip(), m.group(2).strip()
+    if not name or not role:
+        raise DiscoveryError(f"非法 --cosigner {raw!r}：姓名和角色都不能为空")
+    return name, role
+
+
+def normalize_cosigners(cosigners) -> list:
+    """把 cosigners（字符串 `姓名:角色` 或 (name, role)）归一成事件里的对象数组。"""
+    out = []
+    for item in cosigners or []:
+        if isinstance(item, (tuple, list)) and len(item) == 2:
+            name = str(item[0] or "").strip()
+            role = str(item[1] or "").strip()
+            if not name or not role:
+                raise DiscoveryError("--cosigner 姓名和角色都不能为空")
+        else:
+            name, role = parse_cosigner(item)
+        out.append({"name": name, "role": role})
+    return out
+
+
+def _latest_cosigners_from_record(sign_record) -> list:
+    if not isinstance(sign_record, dict):
+        return []
+    latest = sign_record.get("latest") or {}
+    if not isinstance(latest, dict):
+        return []
+    cs = latest.get("cosigners")
+    return list(cs) if isinstance(cs, list) else []
+
+
 # --------------------------------------------------------------------------- #
 # 读取 / 汇总
 # --------------------------------------------------------------------------- #
@@ -326,6 +368,7 @@ def load_doc(root, path) -> dict:
         "status_raw": machine.get("status_raw", ""),
         "doc_series": machine.get("series", ""),
         "signer": machine.get("signer", ""),
+        "cosigners": _latest_cosigners_from_record(sign_record),
         "fde_cards": len(fde_tids),
         "plan_exists": bool(plan_exists),
         "sign_record_exists": sign_record is not None,
@@ -403,6 +446,17 @@ def _yes_no(flag) -> str:
     return "有" if flag else "无"
 
 
+def _format_cosigners(cosigners) -> str:
+    items = []
+    for item in cosigners or []:
+        if isinstance(item, dict):
+            name = str(item.get("name") or "").strip()
+            role = str(item.get("role") or "").strip()
+            if name:
+                items.append(f"{name}（{role}）" if role else name)
+    return "、".join(items) if items else "无"
+
+
 def format_list(rows: list) -> str:
     if not rows:
         return "（discovery/ 下没有正式 Discovery 文档）"
@@ -442,6 +496,7 @@ def format_show(detail: dict) -> str:
         f"当前状态：{detail.get('status_raw') or '（空）'}（{status}）",
         f"关联任务组：{detail.get('doc_series') or '—'}",
         f"业务负责人签字：{detail.get('signer') or '—'}",
+        f"会签人：{_format_cosigners(detail.get('cosigners'))}",
         f"FDE 卡：{detail.get('fde_cards', 0)} 张"
         + (f"（{'、'.join(detail.get('card_ids') or [])}）"
            if detail.get("card_ids") else ""),
@@ -544,7 +599,7 @@ def _require_doc_machine(root: Path, name: str):
     return doc_path, text, machine
 
 
-def sign_doc(root, group, by, role, note="") -> dict:
+def sign_doc(root, group, by, role, note="", cosigners=None) -> dict:
     """签字并追加 fde.sign/v1 sign 事件；更新机读行与 8 字段表格。"""
     name = check_group_slug(group)
     root_p = _root(root)
@@ -555,6 +610,7 @@ def sign_doc(root, group, by, role, note="") -> dict:
     if not role_s:
         raise DiscoveryError("--role 不能为空：签字人角色必填")
     note_s = str(note or "").strip()
+    cs = normalize_cosigners(cosigners)
     doc_path, text, _machine = _require_doc_machine(root_p, name)
 
     text = _set_machine_value(text, "当前状态", "已签字")
@@ -595,6 +651,8 @@ def sign_doc(root, group, by, role, note="") -> dict:
         "prev_hash": prev_hash,
         "field_digests": digests,
     }
+    if cs:
+        event["cosigners"] = cs
     event["hash"] = hive_fde.sign_event_hash(event)
     events.append(event)
     record = {"schema": "fde.sign/v1", "series": name,
@@ -604,6 +662,7 @@ def sign_doc(root, group, by, role, note="") -> dict:
         "series": name, "doc": _doc_rel(name), "sign_json": _sign_rel(name),
         "seq": event["seq"], "action": "sign", "signer": signer,
         "role": role_s, "note": note_s, "at": event["at"],
+        "cosigners": list(cs),
         "doc_sha256": sha, "hash": event["hash"],
     }
 
@@ -664,11 +723,12 @@ def _latest_effective_event(events: list):
     return None
 
 
-def renew_doc(root, group, by, role, note="") -> dict:
-    """续签（T-1415）：要求最新事件为有效签字（sign/renew；expire 拒绝）。
+def renew_doc(root, group, by, role, note="", cosigners=None) -> dict:
+    """续签（T-1415/T-1416）：要求最新事件为有效签字（sign/renew；expire 拒绝）。
 
     重新写机读行/字段表（当前状态=已签字、业务负责人签字=by（role））→
-    重算文档字节 sha256 → 追加 action="renew" 事件（含 field_digests，链延续）。
+    重算文档字节 sha256 → 追加 action="renew" 事件（含 field_digests 与可选
+    cosigners，链延续）。
     """
     name = check_group_slug(group)
     root_p = _root(root)
@@ -679,6 +739,7 @@ def renew_doc(root, group, by, role, note="") -> dict:
     if not role_s:
         raise DiscoveryError("--role 不能为空：续签人角色必填")
     note_s = str(note or "").strip()
+    cs = normalize_cosigners(cosigners)
     doc_path, text, _machine = _require_doc_machine(root_p, name)
     sign_path = root_p / "discovery" / f"{name}.sign.json"
     if not sign_path.is_file():
@@ -722,6 +783,8 @@ def renew_doc(root, group, by, role, note="") -> dict:
         "prev_hash": prev_hash,
         "field_digests": digests,
     }
+    if cs:
+        event["cosigners"] = cs
     event["hash"] = hive_fde.sign_event_hash(event)
     events.append(event)
     record = {"schema": "fde.sign/v1", "series": name,
@@ -731,6 +794,7 @@ def renew_doc(root, group, by, role, note="") -> dict:
         "series": name, "doc": _doc_rel(name), "sign_json": _sign_rel(name),
         "seq": event["seq"], "action": "renew", "signer": signer,
         "role": role_s, "note": note_s, "at": event["at"],
+        "cosigners": list(cs),
         "doc_sha256": sha, "hash": event["hash"],
     }
 

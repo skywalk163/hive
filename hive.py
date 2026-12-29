@@ -12653,7 +12653,8 @@ def cmd_discovery(args) -> None:
         try:
             r = hive_discovery.sign_doc(
                 h.dir, getattr(args, "group", ""), getattr(args, "by", "") or "",
-                getattr(args, "role", "") or "", getattr(args, "note", "") or "")
+                getattr(args, "role", "") or "", getattr(args, "note", "") or "",
+                cosigners=getattr(args, "cosigner", None))
         except hive_discovery.DiscoveryError as e:
             raise HiveError(str(e)) from e
         h.commit_and_push(f"discovery: sign {r['series']}",
@@ -12679,7 +12680,8 @@ def cmd_discovery(args) -> None:
         try:
             r = hive_discovery.renew_doc(
                 h.dir, getattr(args, "group", ""), getattr(args, "by", "") or "",
-                getattr(args, "role", "") or "", getattr(args, "note", "") or "")
+                getattr(args, "role", "") or "", getattr(args, "note", "") or "",
+                cosigners=getattr(args, "cosigner", None))
         except hive_discovery.DiscoveryError as e:
             raise HiveError(str(e)) from e
         h.commit_and_push(f"discovery: renew {r['series']}",
@@ -14679,9 +14681,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("target", nargs="?", help="attest add/show 用：attest 子动作后的 Discovery 组名")
     s.add_argument("--json", action="store_true", help="list/show 用：输出 JSON")
     s.add_argument("--scenario", help="new 用：业务场景名（替换模板标题占位）")
-    s.add_argument("--by", help="sign/expire 用：签字人姓名或操作人")
-    s.add_argument("--role", help="sign 用：签字人角色")
-    s.add_argument("--note", help="sign 用：可选说明")
+    s.add_argument("--by", help="sign/renew/expire 用：签字人姓名或操作人")
+    s.add_argument("--role", help="sign/renew 用：签字人角色")
+    s.add_argument("--note", help="sign/renew 用：可选说明")
+    s.add_argument("--cosigner", action="append", default=None,
+                   metavar="姓名:角色",
+                   help="sign/renew 用：会签人（可多次，如 --cosigner 李四:交付负责人）")
     s.add_argument("--reason", help="expire 用：过期原因")
     s.set_defaults(func=cmd_discovery)
 

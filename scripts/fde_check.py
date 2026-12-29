@@ -213,7 +213,8 @@ def _parse_event_time(value) -> datetime | None:
     return dt
 
 
-def check_hive(hive_dir: Path, stale_days: int = 30) -> dict:
+def check_hive(hive_dir: Path, stale_days: int = 30,
+               require_cosign: bool = False) -> dict:
     """对协调仓做只读巡检，返回结构化结果。"""
     issues: list[dict] = []
     card_files = iter_card_files(hive_dir)
@@ -420,6 +421,13 @@ def check_hive(hive_dir: Path, stale_days: int = 30) -> dict:
                 f"组 {group} 签字链校验失败：{first}"))
             continue
         latest = vr.get("latest") or {}
+        if require_cosign and str(latest.get("action") or "") in ("sign", "renew"):
+            cs = latest.get("cosigners")
+            if not isinstance(cs, list) or not cs:
+                issues.append(_issue(
+                    "WARN", "missing_cosigner",
+                    f"组 {group} 最新有效签字事件缺少会签人"
+                    f"（cosigners 为空，--require-cosign）"))
         if doc_path.is_file():
             doc_bytes = doc_path.read_bytes()
             import hashlib as _hashlib
@@ -511,6 +519,8 @@ def main(argv=None) -> int:
     ap.add_argument("--strict", action="store_true", help="WARN 也算失败")
     ap.add_argument("--stale-days", dest="stale_days", type=int, default=30,
                     help="signed Discovery 签字超过 N 天给 WARN（默认 30；0 关闭）")
+    ap.add_argument("--require-cosign", dest="require_cosign", action="store_true",
+                    help="最新有效签字事件 cosigners 为空 → WARN missing_cosigner")
     args = ap.parse_args(argv)
 
     hive_dir = Path(args.dir).expanduser().resolve()
@@ -518,7 +528,8 @@ def main(argv=None) -> int:
         print(f"错误：协调仓目录不存在：{hive_dir}", file=sys.stderr)
         return 2
 
-    result = check_hive(hive_dir, stale_days=args.stale_days)
+    result = check_hive(hive_dir, stale_days=args.stale_days,
+                        require_cosign=args.require_cosign)
     failed = result["errors"] > 0 or (args.strict and result["warnings"] > 0)
     result["strict"] = bool(args.strict)
     result["ok"] = not failed
