@@ -1,0 +1,14 @@
+{
+  "schema": "fde.contract/v1",
+  "series": "fde-v04",
+  "customer": "Hive 内部试点",
+  "contract_no": "HIVE-FDE-V04-PILOT-2026",
+  "scope": "FDE v0.4 试点范围：hive / hiveteam / lightmem / lightharness 四仓可上线运行、多租户实战与外部对接可插拔能力验收（R234 试点组 34 张卡，内部试点狗粮）",
+  "start": "2026-12-29",
+  "end": "2027-12-31",
+  "status": "active",
+  "deliverables": [
+    "FDE v0.4 试点工具链与治理数据",
+    "fde-v04 demo 索引与验收记录"
+  ]
+}
