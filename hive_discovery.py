@@ -26,8 +26,10 @@ FDE v0.2 主线 A：把 Discovery 从「手改 Markdown」升级为可查询、�
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 import hive_fde
@@ -429,3 +431,184 @@ if __name__ == "__main__":  # pragma: no cover —— 手工排查用
     import sys
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     print(format_list(list_docs(root)))
+
+# --------------------------------------------------------------------------- #
+# 签字 / 过期 / 审计链（T-1387，fde.sign/v1）
+# --------------------------------------------------------------------------- #
+def _now_iso() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _doc_rel(group: str) -> str:
+    return f"discovery/{group}.md"
+
+
+def _sign_rel(group: str) -> str:
+    return f"discovery/{group}.sign.json"
+
+
+def _set_machine_value(text: str, key: str, value: str) -> str:
+    lines = str(text or "").splitlines()
+    pat = re.compile(r"^\s*>\s*" + re.escape(key) + r"\s*[：:]\s*.*$")
+    for i, line in enumerate(lines):
+        if pat.match(line):
+            lines[i] = f"> {key}：{value}"
+            return "\n".join(lines) + "\n"
+    # 机读行缺失时补在末尾机读块附近（模板/正式文档一般都有，仅兜底）。
+    lines.append(f"> {key}：{value}")
+    return "\n".join(lines) + "\n"
+
+
+def _set_table_row_value(text: str, field: str, value: str) -> str:
+    lines = str(text or "").splitlines()
+    changed = False
+    out = []
+    for line in lines:
+        s = line.strip()
+        if s.startswith("|") and s.endswith("|"):
+            cells = [c.strip() for c in s.strip("|").split("|")]
+            if cells and cells[0] == field and len(cells) >= 2:
+                cells[1] = value
+                out.append("| " + " | ".join(cells) + " |")
+                changed = True
+                continue
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def _load_sign_record(sign_path: Path) -> dict:
+    try:
+        data = json.loads(sign_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise DiscoveryError(f"签字记录读不到或不是合法 JSON：{sign_path.name}（{exc}）") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("events"), list):
+        raise DiscoveryError(f"签字记录结构非法：{sign_path.name}（缺 events 数组）")
+    return data
+
+
+def _write_sign_record(sign_path: Path, record: dict) -> None:
+    sign_path.parent.mkdir(parents=True, exist_ok=True)
+    sign_path.write_bytes(
+        (json.dumps(record, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+
+
+def _require_doc_machine(root: Path, name: str):
+    doc_path = root / "discovery" / f"{name}.md"
+    if not doc_path.is_file():
+        raise DiscoveryError(f"没有 Discovery 文档：discovery/{name}.md")
+    text = doc_path.read_text(encoding="utf-8")
+    machine = hive_fde.parse_discovery_doc(text)
+    if not machine.get("status_raw") or not machine.get("series"):
+        raise DiscoveryError(
+            f"Discovery 文档缺少机读行（当前状态 / 关联任务组）：discovery/{name}.md")
+    return doc_path, text, machine
+
+
+def sign_doc(root, group, by, role, note="") -> dict:
+    """签字并追加 fde.sign/v1 sign 事件；更新机读行与 8 字段表格。"""
+    name = check_group_slug(group)
+    root_p = _root(root)
+    signer = str(by or "").strip()
+    role_s = str(role or "").strip()
+    if not signer:
+        raise DiscoveryError("--by 不能为空：签字人姓名必填")
+    if not role_s:
+        raise DiscoveryError("--role 不能为空：签字人角色必填")
+    note_s = str(note or "").strip()
+    doc_path, text, _machine = _require_doc_machine(root_p, name)
+
+    text = _set_machine_value(text, "当前状态", "已签字")
+    text = _set_machine_value(text, "业务负责人签字", f"{signer}（{role_s}）")
+    text = _set_table_row_value(text, "业务负责人签字", f"{signer}（{role_s}）")
+    text = _set_table_row_value(text, "当前状态", "已签字")
+    doc_bytes = text.encode("utf-8")
+    doc_path.write_bytes(doc_bytes)
+    sha = hashlib.sha256(doc_bytes).hexdigest()
+
+    sign_path = root_p / "discovery" / f"{name}.sign.json"
+    if sign_path.exists():
+        record = _load_sign_record(sign_path)
+        if str(record.get("schema") or "") not in ("", "fde.sign/v1"):
+            raise DiscoveryError(f"签字记录 schema 非 fde.sign/v1：{record.get('schema')!r}")
+        if record.get("series") and str(record.get("series")) != name:
+            raise DiscoveryError(f"签字记录 series={record.get('series')!r} 与组 {name} 不一致")
+        if record.get("doc") and str(record.get("doc")) != _doc_rel(name):
+            raise DiscoveryError(f"签字记录 doc={record.get('doc')!r} 与 {_doc_rel(name)} 不一致")
+        vr = hive_fde.verify_sign_chain(record)
+        if not vr["ok"]:
+            raise DiscoveryError("现有签字链校验失败：" + (vr["errors"][0] if vr["errors"] else "未知错误"))
+        events = record.get("events") or []
+    else:
+        record = {"schema": "fde.sign/v1", "series": name,
+                  "doc": _doc_rel(name), "events": []}
+        events = []
+    prev_hash = str(events[-1].get("hash") or "") if events else ""
+    event = {
+        "seq": len(events) + 1,
+        "action": "sign",
+        "signer": signer,
+        "role": role_s,
+        "at": _now_iso(),
+        "note": note_s,
+        "doc_sha256": sha,
+        "prev_hash": prev_hash,
+    }
+    event["hash"] = hive_fde.sign_event_hash(event)
+    events.append(event)
+    record = {"schema": "fde.sign/v1", "series": name,
+              "doc": _doc_rel(name), "events": events}
+    _write_sign_record(sign_path, record)
+    return {
+        "series": name, "doc": _doc_rel(name), "sign_json": _sign_rel(name),
+        "seq": event["seq"], "action": "sign", "signer": signer,
+        "role": role_s, "note": note_s, "at": event["at"],
+        "doc_sha256": sha, "hash": event["hash"],
+    }
+
+
+def expire_doc(root, group, reason, by="") -> dict:
+    """把 Discovery 置为已过期，并追加 fde.sign/v1 expire 事件（链延续）。"""
+    name = check_group_slug(group)
+    root_p = _root(root)
+    reason_s = str(reason or "").strip()
+    if not reason_s:
+        raise DiscoveryError("--reason 不能为空：过期原因必填")
+    operator = str(by or "").strip()
+    doc_path, text, _machine = _require_doc_machine(root_p, name)
+    sign_path = root_p / "discovery" / f"{name}.sign.json"
+    if not sign_path.is_file():
+        raise DiscoveryError(f"没有签字记录 discovery/{name}.sign.json，无法登记过期")
+    record = _load_sign_record(sign_path)
+    vr = hive_fde.verify_sign_chain(record)
+    if not vr["ok"]:
+        raise DiscoveryError("现有签字链校验失败：" + (vr["errors"][0] if vr["errors"] else "未知错误"))
+    events = list(record.get("events") or [])
+
+    text = _set_machine_value(text, "当前状态", "已过期")
+    text = _set_table_row_value(text, "当前状态", "已过期")
+    doc_bytes = text.encode("utf-8")
+    doc_path.write_bytes(doc_bytes)
+    sha = hashlib.sha256(doc_bytes).hexdigest()
+
+    prev_hash = str(events[-1].get("hash") or "") if events else ""
+    event = {
+        "seq": len(events) + 1,
+        "action": "expire",
+        "signer": operator,
+        "role": "",
+        "at": _now_iso(),
+        "note": reason_s,
+        "doc_sha256": sha,
+        "prev_hash": prev_hash,
+    }
+    event["hash"] = hive_fde.sign_event_hash(event)
+    events.append(event)
+    record = {"schema": "fde.sign/v1", "series": name,
+              "doc": _doc_rel(name), "events": events}
+    _write_sign_record(sign_path, record)
+    return {
+        "series": name, "doc": _doc_rel(name), "sign_json": _sign_rel(name),
+        "seq": event["seq"], "action": "expire", "signer": operator,
+        "reason": reason_s, "at": event["at"],
+        "doc_sha256": sha, "hash": event["hash"],
+    }

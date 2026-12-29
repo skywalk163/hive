@@ -12504,6 +12504,32 @@ def cmd_discovery(args) -> None:
         h.commit_and_push(f"discovery: new {getattr(args, 'group', '').strip()}", [rel])
         log(f"已创建 Discovery 文档 {rel}（状态：待访谈）")
         return
+    if action == "sign":
+        try:
+            r = hive_discovery.sign_doc(
+                h.dir, getattr(args, "group", ""), getattr(args, "by", "") or "",
+                getattr(args, "role", "") or "", getattr(args, "note", "") or "")
+        except hive_discovery.DiscoveryError as e:
+            raise HiveError(str(e)) from e
+        h.commit_and_push(f"discovery: sign {r['series']}",
+                          [r["doc"], r["sign_json"]])
+        print(f"已签字：组 {r['series']}；签字人 {r['signer']}（{r['role']}）；"
+              f"seq={r['seq']}；doc_sha256={r['doc_sha256']}；hash={r['hash']}；"
+              f"记录 {r['sign_json']}")
+        return
+    if action == "expire":
+        try:
+            r = hive_discovery.expire_doc(
+                h.dir, getattr(args, "group", ""), getattr(args, "reason", "") or "",
+                getattr(args, "by", "") or "")
+        except hive_discovery.DiscoveryError as e:
+            raise HiveError(str(e)) from e
+        h.commit_and_push(f"discovery: expire {r['series']}",
+                          [r["doc"], r["sign_json"]])
+        print(f"已过期：组 {r['series']}；操作人 {r['signer'] or '（未填）'}；"
+              f"原因 {r['reason']}；seq={r['seq']}；doc_sha256={r['doc_sha256']}；"
+              f"hash={r['hash']}；记录 {r['sign_json']}")
+        return
     raise HiveError(f"未知 discovery 动作：{action}")
 
 
@@ -14459,12 +14485,17 @@ def build_parser() -> argparse.ArgumentParser:
                    help="tag 用：把这些卡设成该角色（缺省保持原角色 / main）")
     s.set_defaults(func=cmd_series)
 
-    s = sub.add_parser("discovery", help="Discovery 文档生命周期：list / show / new（FDE v0.2）")
-    s.add_argument("action", choices=["list", "show", "new"], nargs="?", default="list",
-                   help="list 列表（缺省）/ show <组> 单组详情 / new <组> --scenario 建档")
-    s.add_argument("group", nargs="?", help="show/new 用：Discovery 组名（同 series slug）")
+    s = sub.add_parser("discovery", help="Discovery 文档生命周期：list / show / new / sign / expire（FDE v0.2）")
+    s.add_argument("action", choices=["list", "show", "new", "sign", "expire"], nargs="?", default="list",
+                   help="list 列表（缺省）/ show <组> 单组详情 / new <组> --scenario 建档 / "
+                        "sign <组> --by --role 签字 / expire <组> --reason 过期")
+    s.add_argument("group", nargs="?", help="show/new/sign/expire 用：Discovery 组名（同 series slug）")
     s.add_argument("--json", action="store_true", help="list/show 用：输出 JSON")
     s.add_argument("--scenario", help="new 用：业务场景名（替换模板标题占位）")
+    s.add_argument("--by", help="sign/expire 用：签字人姓名或操作人")
+    s.add_argument("--role", help="sign 用：签字人角色")
+    s.add_argument("--note", help="sign 用：可选说明")
+    s.add_argument("--reason", help="expire 用：过期原因")
     s.set_defaults(func=cmd_discovery)
 
     s = sub.add_parser("take", help="手工领取并准备 worktree（不启动 worker）")

@@ -20,6 +20,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 
 # 卡面可选的 4 个 FDE 字段（字段名 / 枚举 / 文案是跨仓契约，不许改）。
@@ -204,3 +206,62 @@ def build_new_card_fde_fields(discovery_ref=None, discovery_status=None,
     if demo:
         out["demo_ref"] = demo
     return out
+
+# --------------------------------------------------------------------------- #
+# 签字哈希链（T-1387，fde.sign/v1）
+# --------------------------------------------------------------------------- #
+def doc_sha256(path) -> str:
+    """Discovery 文档文件字节的 sha256 hex（LF 行尾口径由调用方保证）。"""
+    from pathlib import Path as _Path
+    return hashlib.sha256(_Path(path).read_bytes()).hexdigest()
+
+
+def sign_event_hash(event) -> str:
+    """按 fde.sign/v1 公式算事件哈希（忽略 hash 键）。"""
+    clean = {k: v for k, v in (event or {}).items() if k != "hash"}
+    payload = json.dumps(clean, ensure_ascii=False, sort_keys=True,
+                         separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def verify_sign_chain(record) -> dict:
+    """校验 fde.sign/v1 签字记录：events 非空 / hash 重算一致 / prev_hash 连续。"""
+    errors: list[str] = []
+    if not isinstance(record, dict):
+        return {"ok": False, "errors": ["签字记录不是 JSON 对象"],
+                "latest": {}, "count": 0}
+    events = record.get("events")
+    if not isinstance(events, list) or not events:
+        return {"ok": False, "errors": ["签字记录 events 为空"],
+                "latest": {}, "count": len(events) if isinstance(events, list) else 0}
+    prev_hash = ""
+    latest: dict = {}
+    for idx, ev in enumerate(events, 1):
+        if not isinstance(ev, dict):
+            errors.append(f"第 {idx} 条事件不是对象")
+            prev_hash = ""
+            continue
+        action = str(ev.get("action") or "")
+        if action not in ("sign", "expire"):
+            errors.append(f"第 {idx} 条 action 非法：{action!r}")
+        if "seq" in ev:
+            try:
+                seq = int(ev.get("seq"))
+                if seq != idx:
+                    errors.append(f"第 {idx} 条 seq={ev.get('seq')!r} 应为 {idx}")
+            except (TypeError, ValueError):
+                errors.append(f"第 {idx} 条 seq 非整数：{ev.get('seq')!r}")
+        stored = str(ev.get("hash") or "")
+        calc = sign_event_hash(ev)
+        if stored != calc:
+            errors.append(f"第 {idx} 条 hash 重算不一致")
+        got_prev = str(ev.get("prev_hash") or "")
+        if idx == 1:
+            if got_prev != "":
+                errors.append("第 1 条 prev_hash 应为空")
+        elif got_prev != prev_hash:
+            errors.append(f"第 {idx} 条 prev_hash 与上一条 hash 不连续")
+        prev_hash = stored
+        latest = dict(ev)
+    return {"ok": not errors, "errors": errors, "latest": latest,
+            "count": len(events)}
