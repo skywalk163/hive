@@ -362,6 +362,12 @@ try:
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_discovery = None  # type: ignore[assignment]
 
+# 轻量计划解析与变更记录（T-1389）：`hive plan show|append-change`，可选依赖。
+try:
+    import hive_plan
+except ImportError:  # pragma: no cover - 只在残缺部署上走到
+    hive_plan = None  # type: ignore[assignment]
+
 DEFAULT_MAX_PER_REPO = 1
 # 一张卡最多被看门狗**自动**回收几次；超了就转 blocked 退出流水线，不再无限重派。
 # 0 = 一次都不许自动重派（首次判死即 blocked）。人工显式 `hive retry` 不受此限。
@@ -12472,6 +12478,53 @@ def cmd_series(args) -> None:
     _print_series_list(groups, rows)
 
 
+def cmd_plan(args) -> None:
+    """`hive plan show|append-change`：轻量计划读取与变更记录登记（T-1389）。"""
+    if hive_plan is None:
+        raise HiveError("缺少 hive_plan.py：把它拷到 hive.py 同目录再试")
+    h = Hive(args.dir)
+    action = str(getattr(args, "action", "") or "show")
+    try:
+        group = hive_plan.validate_group(getattr(args, "group", ""))
+    except hive_plan.PlanError as e:
+        raise HiveError(str(e)) from e
+    rel = f"plans/{group}-plan.md"
+    path = h.dir / rel
+    if not path.is_file():
+        raise HiveError(f"计划不存在：{rel}")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
+        raise HiveError(f"计划读不到：{rel}（{e}）") from e
+    if action == "show":
+        parsed = hive_plan.parse_plan(text)
+        if getattr(args, "json", False):
+            payload = dict(parsed)
+            payload["group"] = group
+            payload["path"] = rel
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return
+        print(hive_plan.format_plan(group, parsed))
+        return
+    if action == "append-change":
+        try:
+            new_text = hive_plan.append_change(
+                text, getattr(args, "change", "") or "",
+                getattr(args, "reason", "") or "",
+                getattr(args, "impact", "") or "",
+                getattr(args, "date", None))
+        except hive_plan.PlanError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "dry_run", False):
+            print(new_text, end="" if new_text.endswith("\n") else "\n")
+            return
+        path.write_bytes(new_text.encode("utf-8"))
+        h.commit_and_push(f"plan: append change {group}", [rel])
+        log(f"已追加变更记录：{rel}")
+        return
+    raise HiveError(f"未知 plan 动作：{action}")
+
+
 def cmd_discovery(args) -> None:
     """`hive discovery list|show|new`：Discovery 文档生命周期查询与建档（T-1386）。"""
     if hive_discovery is None:
@@ -14484,6 +14537,19 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--series-role", dest="series_role", choices=SERIES_ROLE_CHOICES,
                    help="tag 用：把这些卡设成该角色（缺省保持原角色 / main）")
     s.set_defaults(func=cmd_series)
+
+    s = sub.add_parser("plan", help="轻量计划：show / append-change（FDE v0.2）")
+    s.add_argument("action", choices=["show", "append-change"], nargs="?", default="show",
+                   help="show 查看计划各节摘要（缺省）/ append-change 追加变更记录一行")
+    s.add_argument("group", nargs="?", help="计划组名（plans/<组>-plan.md）")
+    s.add_argument("--json", action="store_true", help="show 用：输出 JSON")
+    s.add_argument("--change", help="append-change 用：变化")
+    s.add_argument("--reason", help="append-change 用：原因")
+    s.add_argument("--impact", help="append-change 用：影响")
+    s.add_argument("--date", help="append-change 用：日期 YYYY-MM-DD（缺省当天）")
+    s.add_argument("--dry-run", dest="dry_run", action="store_true",
+                   help="append-change 用：只打印改后内容，不写盘")
+    s.set_defaults(func=cmd_plan)
 
     s = sub.add_parser("discovery", help="Discovery 文档生命周期：list / show / new / sign / expire（FDE v0.2）")
     s.add_argument("action", choices=["list", "show", "new", "sign", "expire"], nargs="?", default="list",
