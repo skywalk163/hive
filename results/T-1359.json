@@ -1,0 +1,32 @@
+{
+  "task": "T-1359",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1359",
+  "base": "master",
+  "head": "4d6272c20ab7a09561cac95f423091a3c80ae100",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-28T13:48:06+08:00",
+  "finished_at": "2026-12-28T14:31:01+08:00",
+  "duration_s": 2575.7,
+  "verify": [
+    {
+      "cmd": "python3 -c \"import subprocess; r=subprocess.run(['dsh','--profile','headless','--version'],capture_output=True,text=True,timeout=30); assert r.returncode==0 and '0.4.0-rc.1' in r.stdout, r.stderr; print(r.stdout.strip())\"",
+      "code": 0,
+      "tail": [
+        "0.4.0-rc.1"
+      ]
+    }
+  ],
+  "summary": "# T-1359 排查结论：FreeBSD 安装版 dsh headless 启动阶段长时间无输出\n\n## 结论\n\n**不是死锁，也不是“真卡死”**（不是无限循环、不是 CPU≈0 空转、不是无进展）。实际是 **profile 启动阶段被大量顺序同步的 package.json 扫描拖到分钟级**，最终能完成启动并进入 provider 请求、输出 JSON；在 fb98 当前环境下完整启动约 **162–182 秒**。\n\n直接触发点是 0.4.0-rc.1 的 runtime resolution 构建：\n\n- `apps/cli/src/profile-boot.ts:232`：`composeProfile()` 在 profile 启动时 `await createRuntimeResolution(resolutionOptions)`（`dsh --profile headless ...` 的 prompt 和 `--help` 都会走这里）。\n- `packages/boot/app-boot/src/profile.ts:333-383`：`collectInstallationScopePackages()` 对安装树做 BFS，遍历每个依赖的 `dependencies`/`peerDependencies`，对每个包执行 `readPackageManifest(join(realModuleDirectory(dir), 'package.json'))`（约 :361-370），**逐个同步读 package.json**。\n- 安装树规模：`/usr/local/libexec/deepseek-harness/node_modules/@deepseek-ai` 492 个顶层包，`.pnpm` 下 1778 个包目录；BFS 会扫数百个 manifest。\n- fb98 当前 I/O 条件极差：load average 14.56/10.83/9.62，内存仅约 1.4G Free、swap 已用 1.7G、VirtualBoxVM 24G RES，ZFS 上 node 进程绝大多数时间处于 `D` 态且 `wchan=zio->io_`（ZFS I/O 等待）；实测 package.json 打开/读取速率约 **4.6 个/秒**（5 秒 23 个），数百个 manifest 串行读取正好对应 2–3 分钟。\n\n> 补充：`packages/boot/app-boot/src/profile-resolution/resolver.ts` 的运行时拦截层也会在每次 bare import 解析时同步 `existsSync/readFileSync/realpathSync` 读取 package.json（如 :247、:298-302、:324-328），会进一步放大启动期同步 I/O；但本轮实测主要耗时落在安装树 `package.json` 全量扫描阶段。\n\n## 复现时间线\n\n### 冷启动全量复现（`dsh --profile headless --json \"reply with the single word OK\"`，fb98，14:04 启动）\n\n| elapsed | CPU%/累计 CPU | 进程状态 | socket | stdout/stderr |\n|---|---|---|---|---|\n| 0:20 | 88.6% | R/D | 0 | 0 / 0 |\n| 0:37 | 294.9% 瞬时（累计 32.77s） | D | 0 | 0 / 0 |\n| 0:56 | 103.7%（累计 46.33s） | D (`zio->io_`) | 0 | 0 / 0 |\n| 1:22 | 77.9%（累计 66.51s） | D (`zio->io_`) | 0 | 0 / 0 |\n| 3:02（结束） | — | 完成退出 | 进入 provider 阶段后退出 | 638 B / 389 B |\n\n- 结果：`RC=1`，耗时 **182s**；stdout 为完整 JSON 事件流（`session` → `status` → `final`），最终错误为 `raccoon: 登录态已过期，请重新登录`；stderr 含 `[openai-gateway] ... EADDRINUSE 127.0.0.1:8326`、`llm-deepseek-api-key` 模型列表加载、`raccoon` 登录态过期。\n- 说明：没有永久卡死；启动完成并走到 provider 后因外部登录态失败退出（rc=1），不是启动 deadlock。\n\n### 暖启动对照\n\n再次运行同一 headless 命令：耗时 **162s**，`RC=1`，同样到达 `raccoon: 登录态已过期`。说明耗时来自启动阶段的固定扫描成本，而不是首次冷缓存唯一导致。\n\n### 快路径对照\n\n| 命令 | 结果 |\n|---|---|\n| `dsh --version` | ~1.76s |\n| `dsh --profile headless --version` | ~0.54s，输出 `0.4.0-rc.1`（不上 profile boot/runtime resolution） |\n| `node -e 'console.log(1)'` | ~0.35s |\n| `dsh --profile headless --help` | >20s、本次 120s 内未完成（仅启动扫描）；repo dev 入口 `pnpm dsh:freebsd headless --help` 40s 超时同样卡在启动扫描；`pnpm dsh:freebsd headless --version` 可快速返回 |\n\n## 热点统计证据（dtrace / openat 采样）\n\n在运行中的 `dsh --profile headless --help` 上抓取：\n\n- 3s dtrace syscall 计数（启动早期）：仅 62 次系统调用（`_umtx_op 2 / __realpathat 10 / access 10 / close 10 / openat 10 / read 20`），进程 `D` 等待 `zio->io_`。\n- 8s dtrace syscall 计数（启动中段，共 523 次）：`access 189`、`read 126`、`openat 63`、`close 63`、`__realpathat 63`、`_umtx_op 16`、`mmap 1`、`munmap 2`；速率约 **65 syscall/s**，不是死循环刷 syscall，而是每次文件 I/O 被 ZFS 延迟到约 0.2–0.3s。\n- 5s `openat` 路径采样：共 23 个 `.../node_modules/.../package.json`，全部为安装树依赖包（`@deepseek-ai/dsh-session-query`、`dsh-jobs`、`dsh-timeout`、`@modelcontextprotocol/client`、`dsh-error`、`dsh-subprocess`、`dsh-credentials`、`dsh-host-webserver`、`dsh-output-retention`、`dsh-shell`、`dsh-sandbox`、`@js-temporal/polyfill`、`dsh-api-session-controller`、`dsh-session-persistence` 等），即 `collectInstallationScopePackages` 的全量 manifest 扫描。\n\n## 根因与最小修复建议（仅建议，未改安装树/profile/服务）\n\n1. **代码侧最小修复**：为 `createRuntimeResolution` / `collectInstallationScopePackages` 增加持久化缓存（例如 `$DSH_HOME/cache/runtime-resolution-<install-version>.json`，按安装 package.json 版本/路径与 profile bundle 变化失效），避免每次启动全量 BFS 读 400+ 个 package.json；首次后启动成本降为 profile 自身插件数级别。\n2. **并发/懒解析**：若不能缓存，可把 BFS 的 manifest 读取改为有界并发，或仅解析 profile bundle/实际被引用的依赖子图；但需保持 resolver 语义测试通过。\n3. **交互快速路径**：`--help` 在进入 `createRuntimeResolution` 前直接输出帮助；`--version` 已有快速路径，保持现状。\n4. **环境缓解（非根治）**：降低 fb98 的 ZFS I/O 争用与内存压力（当前 swap 1.7G、VirtualBoxVM 24G RES、load 14+），并让安装树文件驻留 ARC/快速盘，可把启动从分钟级降到秒级。\n5. 不建议将 `raccoon 登录态过期` 误判为本问题根因：它只是启动完成后 provider 返回的独立错误；启动慢的根因是上述同步 manifest 扫描叠加 ZFS I/O 延迟。\n\n## 机器校验\n\n验收命令 `dsh --profile headless --version` 返回 `0.4.0-rc.1` 且退出码 0（已在本轮对照中确认）。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0cdfe19736a6404194dd4997444dab9d"
+}
