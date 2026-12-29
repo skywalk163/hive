@@ -1,0 +1,39 @@
+{
+  "task": "T-1430",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1430",
+  "base": "main",
+  "head": "18ffc6dc341ca4a44f9b0eb42dd4a175c0d46cf8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:37:34+08:00",
+  "finished_at": "2026-12-29T12:39:06+08:00",
+  "duration_s": 92.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1430_business_share_polish.py tests/test_T1383_business_ui.py tests/test_T1398_business_share_ui.py",
+      "code": 0,
+      "tail": [
+        "........................                                                 [100%]",
+        "24 passed in 0.31s"
+      ]
+    }
+  ],
+  "summary": "# T-1430 完成摘要\n\n- `web/dashboard.html` 新增 `@media print` 打印样式：隐藏顶部按钮/导航/分享提示/工程折叠块（`#bizAuditWrap`、`#bizChanges`），保留三问、指标条与「本阶段明确不做」，白底黑字并对 `.biz-q`/`.biz-persistent`/`.biz-metrics`/`.biz-card` 设置 `break-inside:avoid` 防跨页截断；不影响屏幕样式。\n- 顶部新增「复制摘要」按钮 `#bizCopyBtn` 与 `#bizCopyStatus` 提示：`copyBusinessSummary()` 优先 `navigator.clipboard.writeText`，不可用/失败回退隐藏 textarea + `document.execCommand('copy')`；复制内容 `bizCopySummaryText()` 仅从已渲染外部投影 DOM 拼纯文本三问（正在验证/已能用/卡在等谁/明确不做），成功后显示「已复制」短暂提示；内部分支与 share 只读分支共用同一顶部按钮与 `renderBusiness`，不引用 state/blocked_reason/card_title 等工程字段。\n- 术语提示增强：`renderBusinessGlossary()` 为每个术语渲染 `<span class=\"biz-term\" title=\"含义\">`，鼠标悬停可见含义；无 glossary/stakeholders 等时仍隐藏空块。\n- 新增 `tests/test_T1430_business_share_polish.py` 7 项静态断言（打印样式、复制函数/回退、复制文本仅读业务 DOM、share 模式保留增强、术语 tooltip 空态、无第三方 JS/工程字段）。\n- 验证：`python -m pytest -q tests/test_T1430_business_share_polish.py tests/test_T1383_business_ui.py tests/test_T1398_business_share_ui.py` → 24 passed；相关业务/页面回归 65 passed。\n- 风险：无。",
+  "error": "",
+  "declared_paths": [
+    "web/dashboard.html",
+    "tests/test_T1430_business_share_polish.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "web/dashboard.html",
+    "tests/test_T1430_business_share_polish.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "63c01847371841e89266895e1a188f0d"
+}
