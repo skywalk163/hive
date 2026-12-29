@@ -1,0 +1,41 @@
+{
+  "task": "T-1497",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1497",
+  "base": "main",
+  "head": "708b59770300b60590feca9c9b927011897a0699",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T02:51:36+08:00",
+  "finished_at": "2026-12-30T02:53:49+08:00",
+  "duration_s": 133.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1497_fde_export.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 9.49s"
+      ]
+    }
+  ],
+  "summary": "# T-1497 summary\n\n## 做了什么\n- 新增 `hive_fde_export.py`（`fde.export/v1`）：`build_export(root, only_group)` 汇总每组 brief 摘要（状态/签字人/客户原始诉求/卡统计/计划变更数）、治理状态（合同/租户/凭证）、风险清单（优先复用 `hive_fde_risk`，未合入时用同结构兜底）、交付检查清单（优先复用 `hive_fde_checklist`，否则同结构兜底）、演示索引入口（available_cards/pending_demo）；`format_export_json` 与 `render_export_html`（单文件、内联 `<style>`、无外链无脚本、全量 `html.escape`）。\n- `hive.py`：`hive fde export [<组>|--all] --format html|json [--out FILE]`（缺 --out 写 stdout；组不存在报错非零；`--all`/缺省覆盖全部有 Discovery 文档的组）；fde parser 增 `export`、`--format`、`--group`。\n- 新增 `tests/test_T1497_fde_export.py`（JSON 结构；HTML 单文件/无外链/无 `<script`/注入转义；`--out` 落盘与 stdout 一致；`--all` 覆盖多组；不存在组报错；非法 format 报错）。\n\n## 改了哪些文件\n- `hive.py`\n- `hive_fde_export.py`（新增）\n- `tests/test_T1497_fde_export.py`（新增）\n\n## 验证结果\n`PATH=/Users/skywalk/py312/bin:$PATH python -m pytest -q tests/test_T1497_fde_export.py` → **3 passed**。\n\n## 卡在哪 / 遗留风险\n当前 main 尚未合入 T-1495/T-1496 时，export 使用内嵌兜底计算风险/清单（字段结构一致）；两卡 land 后自动切换为复用其输出。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_fde_export.py",
+    "tests/test_T1497_fde_export.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_fde_export.py",
+    "tests/test_T1497_fde_export.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e1e21732a7d849bdab20939737fa6e8f"
+}
