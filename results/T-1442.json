@@ -1,0 +1,42 @@
+{
+  "task": "T-1442",
+  "agent": "deepseek-harness",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1442",
+  "base": "main",
+  "head": "105caaa347ecf0bf1d2aaeb99bdc0685664d9f4a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-29T12:51:24+08:00",
+  "finished_at": "2026-12-29T13:00:55+08:00",
+  "duration_s": 571.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1442_demo_serve.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 72.79s (0:01:12)"
+      ]
+    }
+  ],
+  "summary": "# T-1442 工作说明\n\n- 新增 `scripts/demo_serve.py`（纯标准库）：`--root <dir> [--port 0] [--host 127.0.0.1] [--check] [--json]`；只允许回环地址（`127.0.0.1`/`localhost`/`::1`），其它 host 拒绝并 exit 1。\n- 基于 `SimpleHTTPRequestHandler` 的只读 `BaseHTTPRequestHandler` 子类：仅 GET/HEAD，POST/PUT/DELETE/PATCH 返回 405；URL 解码后禁止 `..`、反斜杠、绝对路径、NUL 及 `resolve()` 越界，越界返回 404；目录默认找 `index.html` 否则 404；`/healthz` 返回 200 `{\"ok\":true,\"root\":\"<abs>\"}`。\n- `--check` 后台起服务（端口 0）、GET `/healthz` 与 `/demo.json`（若存在）、`shutdown()+server_close()+join()` 关闭，输出 `{\"ok\",\"url\",\"checks\"}`，exit 0/1；无 `--check` 前台运行并打印监听 URL，Ctrl+C 退出。\n- 新增 `tests/test_T1442_demo_serve.py`：带/不带 demo.json 的 `--check`、越界与编码越界 404、非回环 host 拒绝、`--json` 结构、无残留线程/子进程，共 5 用例。\n- 验证：`python -m pytest -q -n 0 tests/test_T1442_demo_serve.py` → 5 passed；`python scripts/demo_serve.py --root examples/fde_demo --check --json` → `{\"ok\": true, \"url\": \"http://127.0.0.1:30606\", \"checks\": [{\"name\": \"healthz\", \"path\": \"/healthz\", \"code\": 200, \"ok\": true}, {\"name\": \"demo.json\", \"path\": \"/demo.json\", \"code\": 200, \"ok\": true}]}`。\n- 遗留风险：无。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_serve.py",
+    "tests/test_T1442_demo_serve.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/demo_serve.py",
+    "tests/test_T1442_demo_serve.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2f8441f540094272945dd31da139a4f5"
+}
