@@ -1,0 +1,53 @@
+{
+  "task": "T-1651",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1651",
+  "base": "main",
+  "head": "f6277ce8a8a8949dd250cbb94082532f4be280fc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T21:56:19+08:00",
+  "finished_at": "2026-12-30T21:59:07+08:00",
+  "duration_s": 168.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1651_pilot_governance_v02.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 1.43s"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：/Users/skywalk/.hive/wt/doubao-mac/T-1651",
+        "卡片扫描 1095 张（FDE 卡 235 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1651 fde-v02 治理数据补齐：合同/租户/外部凭证（诚实保留 cosigner 缺项）\n\n## 做了什么\n- 用既有 CLI 新建 `contracts/fde-v02.json`（fde.contract/v1，内部试点合同，status=active）。\n- `tenants/default.json` 已含 fde-v02 归属（`hive tenant assign default fde-v02` 输出已存在跳过，未重复写 history）。\n- `hive discovery attest sign fde-v02 --signer skywalk --role 项目负责人 --key-file proofs/pilot-demo.key`：生成 `discovery/fde-v02.attest.json` + `proofs/fde-v02.hmac.json`（local-hmac，演示 key 非敏感）。\n- 未改 `discovery/fde-v02.md` 与 `discovery/fde-v02.sign.json`；**诚实保留 cosigner 缺项**：fde-v02 老签字事件无会签人，未虚构。\n- 新增 `tests/test_T1651_pilot_governance_v02.py` 6 项：合同/租户/凭证一致性 + cosigner 缺项如实断言 + 演示 key 脱敏 + 清单全绿。\n\n## 验证\n- `python -m pytest -q tests/test_T1651_pilot_governance_v02.py` → `6 passed`\n- `hive fde checklist fde-v02` → 结论：全部通过（8 项全 PASS）\n- `python scripts/fde_check.py --dir . --strict` → `结果：全部通过（0 error，0 warn，strict）`",
+  "error": "",
+  "declared_paths": [
+    "contracts/fde-v02.json",
+    "tenants/default.json",
+    "discovery/fde-v02.attest.json",
+    "proofs/fde-v02.hmac.json",
+    "tests/test_T1651_pilot_governance_v02.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "contracts/fde-v02.json",
+    "discovery/fde-v02.attest.json",
+    "proofs/fde-v02.hmac.json",
+    "tests/test_T1651_pilot_governance_v02.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "137395910a0d42419361b17dfb431808"
+}
