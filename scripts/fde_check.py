@@ -363,7 +363,8 @@ def check_hive(hive_dir: Path, stale_days: int = 30,
                require_cosign: bool = False,
                require_attest: bool = False,
                require_contract: bool = False,
-               require_demo: bool = False) -> dict:
+               require_demo: bool = False,
+               require_tenant: bool = False) -> dict:
     """对协调仓做只读巡检，返回结构化结果。"""
     issues: list[dict] = []
     card_files = iter_card_files(hive_dir)
@@ -704,6 +705,23 @@ def check_hive(hive_dir: Path, stale_days: int = 30,
                     "WARN", "missing_demo_ref",
                     f"{tid} 状态为 done 但缺 demo_ref（--require-demo）", tid))
 
+    # ---- T-1552：--require-tenant 无租户认领的 FDE 组 → WARN missing_tenant ----
+    if require_tenant and hive_tenant is not None:
+        tenant_owners: dict[str, list] = {}
+        for tdata in hive_tenant.load_tenants(hive_dir):
+            tname = str(tdata.get("tenant") or "?")
+            raw_series = tdata.get("series")
+            if isinstance(raw_series, list):
+                for s in raw_series:
+                    tenant_owners.setdefault(str(s), []).append(tname)
+        for group in sorted(groups):
+            if not tenant_owners.get(group):
+                tids = ",".join(groups[group]["tasks"])
+                issues.append(_issue(
+                    "WARN", "missing_tenant",
+                    f"组 {group} 被 FDE 卡（{tids}）引用，但没有租户认领该组"
+                    f"（tenants/*.json 无 series={group}，--require-tenant）"))
+
     errors = sum(1 for i in issues if i["level"] == "ERROR")
     warnings = sum(1 for i in issues if i["level"] == "WARN")
     return {
@@ -775,6 +793,13 @@ def main(argv=None) -> int:
                     help="被 signed 卡引用的组无签约台账 → WARN missing_contract")
     ap.add_argument("--require-demo", dest="require_demo", action="store_true",
                     help="state=done 的 FDE 卡缺 demo_ref → WARN missing_demo_ref")
+    ap.add_argument("--require-tenant", dest="require_tenant", action="store_true",
+                    help="被 FDE 卡引用但无租户认领的组 → WARN missing_tenant")
+    ap.add_argument("--profile", default=None, choices=["pilot", "release"],
+                    help="体检档位：pilot = --strict --require-demo；"
+                         "release = --strict --require-demo --require-cosign "
+                         "--require-attest --require-contract --max-sign-age-days 30；"
+                         "与显式开关取并集")
     args = ap.parse_args(argv)
 
     hive_dir = Path(args.dir).expanduser().resolve()
@@ -782,22 +807,40 @@ def main(argv=None) -> int:
         print(f"错误：协调仓目录不存在：{hive_dir}", file=sys.stderr)
         return 2
 
+    try:
+        eff = hive_fde.resolve_check_profile({
+            "strict": args.strict,
+            "require_demo": args.require_demo,
+            "require_cosign": args.require_cosign,
+            "require_attest": args.require_attest,
+            "require_contract": args.require_contract,
+            "require_tenant": args.require_tenant,
+            "max_sign_age_days": args.max_sign_age_days,
+        }, profile=args.profile)
+    except hive_fde.FdeError as exc:
+        print(f"错误：{exc}", file=sys.stderr)
+        return 2
+    strict = bool(eff["strict"])
+
     result = check_hive(hive_dir, stale_days=args.stale_days,
-                        max_sign_age_days=args.max_sign_age_days,
-                        require_cosign=args.require_cosign,
-                        require_attest=args.require_attest,
-                        require_contract=args.require_contract,
-                        require_demo=args.require_demo)
-    failed = result["errors"] > 0 or (args.strict and result["warnings"] > 0)
-    result["strict"] = bool(args.strict)
+                        max_sign_age_days=eff["max_sign_age_days"],
+                        require_cosign=eff["require_cosign"],
+                        require_attest=eff["require_attest"],
+                        require_contract=eff["require_contract"],
+                        require_demo=eff["require_demo"],
+                        require_tenant=eff["require_tenant"])
+    failed = result["errors"] > 0 or (strict and result["warnings"] > 0)
+    result["strict"] = bool(strict)
+    if eff.get("profile"):
+        result["profile"] = eff["profile"]
     result["ok"] = not failed
 
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     elif args.md:
-        print(format_md(result, args.strict))
+        print(format_md(result, strict))
     else:
-        print(format_text(result, args.strict))
+        print(format_text(result, strict))
     return 1 if failed else 0
 
 

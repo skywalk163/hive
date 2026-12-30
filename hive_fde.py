@@ -308,6 +308,55 @@ def build_new_card_fde_fields(discovery_ref=None, discovery_status=None,
 
 
 # --------------------------------------------------------------------------- #
+# fde_check 体检档位（T-1552）：--profile pilot|release 与显式开关取并集
+# --------------------------------------------------------------------------- #
+CHECK_PROFILES = {
+    "pilot": {
+        "strict": True,
+        "require_demo": True,
+    },
+    "release": {
+        "strict": True,
+        "require_demo": True,
+        "require_cosign": True,
+        "require_attest": True,
+        "require_contract": True,
+        "max_sign_age_days": 30,
+    },
+}
+_CHECK_PROFILE_FLAGS = ("strict", "require_demo", "require_cosign",
+                        "require_attest", "require_contract", "require_tenant")
+
+
+def resolve_check_profile(flags, profile=None) -> dict:
+    """把 --profile 与显式开关合并成最终体检口径（并集；显式开关只增不减）。
+
+    - pilot   ≡ --strict --require-demo；
+    - release ≡ --strict --require-demo --require-cosign --require-attest
+                --require-contract --max-sign-age-days 30；
+    - 显式 --max-sign-age-days N 与 profile 的 30 取更严（min，且 >0）。
+    非法 profile 抛 FdeError。
+    """
+    flags = flags or {}
+    out = {k: bool(flags.get(k, False)) for k in _CHECK_PROFILE_FLAGS}
+    max_age = int(flags.get("max_sign_age_days") or 0)
+    p = str(profile or "").strip().lower()
+    if p:
+        if p not in CHECK_PROFILES:
+            raise FdeError(
+                f"非法 --profile {profile!r}：只能是 pilot / release")
+        for k, v in CHECK_PROFILES[p].items():
+            if k == "max_sign_age_days":
+                v_i = int(v)
+                max_age = v_i if max_age <= 0 else min(max_age, v_i)
+            else:
+                out[k] = bool(out.get(k) or v)
+    out["max_sign_age_days"] = max_age
+    out["profile"] = p or ""
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # 交付包旁路签名（T-1549，fde.bundle.sig/v1，HMAC-SHA256）
 # --------------------------------------------------------------------------- #
 BUNDLE_SIG_SCHEMA = "fde.bundle.sig/v1"
