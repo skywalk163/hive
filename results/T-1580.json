@@ -1,0 +1,42 @@
+{
+  "task": "T-1580",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1580",
+  "base": "main",
+  "head": "dc0015ab7e714b2289a428614f4448e95769792a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:11:43+08:00",
+  "finished_at": "2026-12-30T14:13:58+08:00",
+  "duration_s": 135.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1580_demo_report_compare.py tests/test_T1522_demo_report.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "................                                                         [100%]",
+        "16 passed in 7.02s"
+      ]
+    }
+  ],
+  "summary": "# T-1580 Demo 报告对比：demo_report.py compare\n\n- 在 `scripts/demo_report.py` 增加 `compare --before JSON --after JSON [--format md|html] [--out FILE] [--json]`，保留原 `--smoke/--out` 报告模式兼容。\n- 输出 `schema: demo.report.compare/v1`：before/after 总/通过/失败、delta、new_failures/fixed/added/removed、has_regression；Markdown 表格正确转义 `|` 与换行；HTML 复用内联样式，无 script/link/外链并全部 HTML 转义。\n- 坏输入（缺文件/坏 JSON/顶层非对象/形态不对/缺参/非法 format）stderr 报错并 exit 2，且不写 `--out`。\n- 新增 `tests/test_T1580_demo_report_compare.py` 9 条用例（含新增失败/修复/新增/移除、单结果形态、转义防注入、legacy 兼容）。\n- 实测：`python -m pytest -q tests/test_T1580_demo_report_compare.py tests/test_T1522_demo_report.py` → `16 passed in 6.21s`。\n- 反证：坏输入均 exit 2；HTML 不含 `<script`、`<link`、href/src 属性及 http(s) 外链；T-1522 既有 7 条回归全绿。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_report.py",
+    "tests/test_T1580_demo_report_compare.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/demo_report.py",
+    "tests/test_T1580_demo_report_compare.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "723125dd8a91467d81074cfc3cdf08bb"
+}
