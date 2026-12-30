@@ -1,0 +1,39 @@
+{
+  "task": "T-1623",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1623",
+  "base": "main",
+  "head": "7896cd0a72ceda5a158e7eb218dc067624daa578",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:59:24+08:00",
+  "finished_at": "2026-12-30T20:01:25+08:00",
+  "duration_s": 121.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1623_agent_gateway_cli.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 3.41s"
+      ]
+    }
+  ],
+  "summary": "# T-1623 完成摘要\n\n- 新增 `scripts/agent_gateway_cli.py`（纯标准库）：`token-hash` 从 stdin 读明文 token 输出 `agent:sha256:scope:quota[:expires]` 行（支持 `--append` 写 tokens 文件并 chmod 600，不回显明文）；`tokens list` 只显示摘要前缀（8 位+…），不显示明文/完整摘要；`submissions list|show|export`（export 先校验 manifest sha256/size，不一致拒绝导出且不落文件）；`review accept|reject` 支持本地文件模式与 HTTP admin 模式（`--url --token-file`，Bearer 不打印）。\n- 新增 `tests/test_T1623_agent_gateway_cli.py`：覆盖 token-hash 行格式/不回显/文件权限/可用 verify_token 校验、tokens list 隐藏明文与完整摘要、submissions list/show/export 正常与 sha 篡改拒绝、本地审核状态流转与重复审核退出码 1、fake HTTP server 校验路径/Authorization/body 与 403 错误退出码且不泄漏 token。\n- 验收命令：`python -m pytest -q tests/test_T1623_agent_gateway_cli.py`\n  - 输出：`5 passed in 3.63s`\n- 反证：stdout/stderr/tokens 文件均不含明文 token；完整摘要不出现在 tokens list 输出；篡改 manifest sha 后 export 退出码 1 且 out 文件不存在。\n- 仅改卡面 paths 内文件；未写入真实 token/密钥。",
+  "error": "",
+  "declared_paths": [
+    "scripts/agent_gateway_cli.py",
+    "tests/test_T1623_agent_gateway_cli.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/agent_gateway_cli.py",
+    "tests/test_T1623_agent_gateway_cli.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a3ea9a803a4b4125b16b0bd1e207f6b2"
+}
