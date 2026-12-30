@@ -1,0 +1,35 @@
+{
+  "task": "T-1653",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1653",
+  "base": "main",
+  "head": "e2ae327f067f231e0735461ac951764f3aa9f0d8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T22:07:18+08:00",
+  "finished_at": "2026-12-30T22:15:53+08:00",
+  "duration_s": 515.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1616_agent_gateway_auth.py tests/test_T1617_agent_tasks_api.py tests/test_T1618_agent_reservations.py tests/test_T1619_agent_submissions.py tests/test_T1620_agent_submissions_query.py tests/test_T1621_agent_artifacts_api.py tests/test_T1622_agent_admin_review.py tests/test_T1623_agent_gateway_cli.py tests/test_T1626_agent_demo_client.py tests/test_T1627_agent_review_ui.py tests/test_T1628_deploy_v07.py tests/test_T1629_agent_docs.py tests/test_T1630_agent_gateway_security.py tests/test_T1645_agent_status_api.py tests/test_T1648_security_docs.py tests/test_T1383_business_ui.py tests/test_T1508_business_health_history.py tests/test_T1511_deploy_v05.py tests/test_dashboard_api.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 43%]",
+        "........................................................................ [ 87%]",
+        "....................                                                     [100%]",
+        "164 passed in 153.18s (0:02:33)"
+      ]
+    }
+  ],
+  "summary": "# T-1653 hiveteam 侧外网 Agent 网关收尾核验\n\n## 做了什么\n- paths 留空，未改业务代码/测试；在 T-1653 worktree 全量复跑卡面 19 个 verify 文件。\n- 临时目录（`/var/folders/.../t1653_e2e_dhs8asb4`）起本地 `dashboard_api.make_server`（真实网关逻辑，tokens/runtime/audit 全在临时目录），端到端走查 26 项全 PASS：\n  - 鉴权：无 token 401 `missing_token`；普通 agent token 查 admin 403 `insufficient_scope`。\n  - 任务列表安全投影：仅返回 T-9001/9002/9003，不含 owner/agent/lease/internal_path（原文检查通过）。\n  - 预约：agent-a 201；agent-b 同卡 409 `already_reserved`。\n  - 提交：正常 zip 201 `pending_review`；坏 sha 400 `sha_mismatch`；超限 413 `body_too_large`；路径穿越 zip 400 `path_traversal`；zip bomb 400 `zip_bomb`。\n  - 审核：admin accept 200→accepted，重复审核 409 `not_pending`；第二单 reject 200→rejected；agent 自查可见 rejected。\n  - artifact：登记 201；agent-a 列表 1 条、agent-b 0 条（隔离）；含 `content_base64` 被 400 拒绝。\n  - agent status：schema `hiveteam.agent.status/v1`、quota_per_min=50、window 60s；响应不含 token 明文/sha256 哈希/digest，且 agent-b 隔离。\n  - CLI：`token-hash` exit 0，输出 sha256 行且无明文；demo client tasks/reserve/submit/status 全流程 exit 0（sid=sub_9c2a0623e05477c595055270，状态 pending_review）；`post_release_verify.py --selftest` exit 0 且输出「selftest 全过」。\n\n## 验证\n- `python -m pytest -q` 卡面 19 文件 → `164 passed in 157.17s (0:02:37)`\n- 端到端走查脚本 → `ALL PASS (26 checks)`；无遗留缺陷，未改代码。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "62ae518ce8ae467b8749a27a4f175a05"
+}
