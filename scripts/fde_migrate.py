@@ -7,6 +7,7 @@
   - discovery/*.attest.json  fde.attest/v1    （外部签署凭证：series/attests 关键字段）
   - contracts/*.json         fde.contract/v1  （合同台账：复用 hive_contract 校验）
   - tenants/*.json           fde.tenant/v1    （租户档案：复用 hive_tenant 校验）
+  - artifacts/*.json         hive.artifact/v1 （大文件指针：复用 hive_fde 校验关键字段与 sha256 形状，T-1638）
 
 用法：
     python scripts/fde_migrate.py --check [--dir .] [--json]
@@ -43,6 +44,7 @@ KNOWN_SCHEMAS = {
     "attest": "fde.attest/v1",
     "contract": "fde.contract/v1",
     "tenant": "fde.tenant/v1",
+    "artifact": "hive.artifact/v1",
 }
 
 
@@ -141,11 +143,29 @@ def _check_tenant(data, stem: str) -> tuple:
     return schema, True, f"series {len(data.get('series') or [])} 个"
 
 
+def _check_artifact(data, stem: str) -> tuple:
+    """校验大文件指针（hive.artifact/v1）：关键字段 + sha256 形状 + 文件名=id。"""
+    expected = KNOWN_SCHEMAS["artifact"]
+    schema = str(data.get("schema") or "") if isinstance(data, dict) else ""
+    if not isinstance(data, dict):
+        return schema, False, "不是 JSON 对象"
+    if schema != expected:
+        return schema, False, f"未知或缺失 schema：{schema!r}（应为 {expected}）"
+    errs = list(hive_fde.artifact_pointer_errors(data))
+    if str(data.get("id") or "") != stem:
+        errs.append(f"id={data.get('id')!r} 与文件名 {stem!r} 不一致")
+    if errs:
+        return schema, False, "；".join(str(e) for e in errs)
+    return schema, True, (f"task={data.get('task')} kind={data.get('kind')} "
+                          f"state={data.get('state')}")
+
+
 _CHECKERS = {
     "sign": _check_sign,
     "attest": _check_attest,
     "contract": _check_contract,
     "tenant": _check_tenant,
+    "artifact": _check_artifact,
 }
 
 
@@ -170,6 +190,11 @@ def _collect(root: Path) -> list:
         for p in tdir.glob("*.json"):
             if p.is_file():
                 found.append((p.relative_to(root).as_posix(), "tenant", p))
+    adir = root / "artifacts"
+    if adir.is_dir():
+        for p in adir.glob("*.json"):
+            if p.is_file():
+                found.append((p.relative_to(root).as_posix(), "artifact", p))
     found.sort(key=lambda x: x[0])
     return found
 
