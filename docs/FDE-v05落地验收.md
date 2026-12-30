@@ -234,3 +234,5 @@ demo_hub.py --root examples --json --title "Smoke Hub" -> count=1 stats.ok=1/fai
 - **既有样例**：`lightharness/examples/fde_demo/demo.json` 仍为 schema v1，`demo_manifest --strict` 会如实报错 exit 1；strict 逻辑正确，待样例升级 v2。
 - **未做**：真实第三方 CA/电子签名、真实外网通知、计费结算、真实 ECS 部署联调与真实浏览器 E2E（缺 playwright 时如实 skip）。
 - **下一步**：按 `docs/FDE落地.md` §12 与 `docs/操作手册.md` §17.4 使用交付前体检（`fde_check --max-sign-age-days`、`fde risk`、`fde checklist`、`fde export`、`fde bundle`/`bundle verify`、`fde_trend_report.py`、`doctor --fde`），补齐 fde-v05 治理数据并收敛上述旧测试断言。
+
+> 后续：FDE v0.6（fde-v06，T-1547～T-1592）已补齐本系列遗留的 fde-v05 治理数据（合同/租户/外部凭证）与 fde_demo v2，见 [FDE-v06落地验收](FDE-v06落地验收.md)。

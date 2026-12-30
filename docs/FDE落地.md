@@ -1,6 +1,6 @@
 # FDE 落地手册（Discovery / 轻量计划 / 签字哈希链 / 会签·凭证·台账·租户 / 巡检）
 
-> 任务组：`fde-business-view`（T-1376～T-1385）、`fde-v02`（T-1386～T-1414）、`fde-v03`（T-1415～T-1449）、`fde-v04`（T-1450～T-1483）、`fde-v05`（T-1491～T-1530）。
+> 任务组：`fde-business-view`（T-1376～T-1385）、`fde-v02`（T-1386～T-1414）、`fde-v03`（T-1415～T-1449）、`fde-v04`（T-1450～T-1483）、`fde-v05`（T-1491～T-1530）、`fde-v06`（T-1547～T-1592）。
 > 实现真源：`hive_fde.py`（字段/解析/签字哈希链）、`hive_discovery.py`（Discovery CLI + 续签/会签/凭证/历史/验链）、
 > `hive_fde_brief.py`（多组简报）、`hive_plan.py`、`hive_contract.py`、`hive_tenant.py`、`scripts/fde_check.py`、`scripts/fde_digest.py`、`scripts/fde_weekly.py`。
 
@@ -21,7 +21,7 @@ Discovery、签字记录、轻量计划、合同台账与租户声明放在**协
 | `contracts/<组>.json` | 签约台账（`fde.contract/v1`，`hive contract new/status` 维护） |
 | `tenants/<tenant>.json` | 租户声明（`fde.tenant/v1`，一个 series 只能归属一个租户） |
 | `docs/FDE落地.md` | 本手册：字段、状态枚举、门禁、哈希链、会签/凭证/台账/租户与巡检纪律 |
-| `docs/FDE-v02落地验收.md` / `docs/FDE-v03落地验收.md` / `docs/FDE-v04落地验收.md` / `docs/FDE-v05落地验收.md` | v0.2 / v0.3 / v0.4 / v0.5 系列验收记录与逐卡对照 |
+| `docs/FDE-v02落地验收.md` / `docs/FDE-v03落地验收.md` / `docs/FDE-v04落地验收.md` / `docs/FDE-v05落地验收.md` / `docs/FDE-v06落地验收.md` | v0.2 / v0.3 / v0.4 / v0.5 / v0.6 系列验收记录与逐卡对照 |
 | `docs/FDE演示索引.md` / `docs/FDE演示索引-v03.md` | v0.2 / v0.3 试点组可演示索引（卡面 `demo_ref` 锚点入口） |
 
 轻量计划模板在 `plans/_template.md`，固定 5 节：`## 当前假设`、`## 本阶段目标`、`## 验证路径`、
@@ -104,12 +104,9 @@ python3 hive.py doctor
 - `--demo-ref` 形状：`http(s)://` URL 或仓库内相对路径；不允许空白、反斜杠、`..`、盘符、`javascript:`。
 - `--metrics`：输出 `fde.metrics/v1`（签字到建卡时长、平均完成时长、demo 覆盖率、卡统计等），`--json` 为合法 JSON。
 - 上述命令在协调仓根执行，其它目录加 `--dir <协调仓>`；详细示例见 `docs/操作手册.md` §17 与 `docs/使用指南.md` §11.5。
-
 ## 9. 巡检与 CI（fde_check / fde_digest / doctor）
-
 `fde_check` 只读校验 Discovery ↔ 卡片 ↔ series ↔ 签字记录 ↔ 会签 ↔ 外部凭证 ↔ 合同台账 ↔ 租户；ERROR 阻断，WARN 提示，
 `--strict` 时 WARN 也失败；`--stale-days N`（默认 30，0 关闭）对签字超期给 WARN；`--test-crlf` 校验测试夹具 LF。
-
 | 级别 | code | 触发 |
 |---|---|---|
 | ERROR | `invalid_discovery_ref`/`missing_discovery_doc`/`missing_doc_status`/`status_mismatch`/`missing_doc_series`/`series_mismatch` | 引用或机读行缺失/不一致 |
@@ -118,7 +115,6 @@ python3 hive.py doctor
 | ERROR | `attest_invalid`/`attest_proof_missing`/`attest_proof_mismatch`/`attest_doc_mismatch` | 外部凭证 JSON/字段/文件/sha/文档不一致（v0.3） |
 | ERROR | `contract_invalid` / `tenant_invalid` / `tenant_conflict` | 台账/租户 JSON 或字段非法；同 series 多租户冲突（v0.3） |
 | WARN | `missing_plan`/`plan_missing_change_log`/`discovery_signed_stale` | 缺计划或变更记录表；签字超期 |
-
 - 开关：`--require-cosign` → `missing_cosigner`；`--require-attest` → `missing_attest`；`--require-contract` → `missing_contract`；
   `--require-demo` → `missing_demo_ref`（state=done 的 FDE 卡缺 `demo_ref`）。
 - 非 FDE 卡、`*_template.md`、`tasks/archive/` 不参与；`hive doctor` 末尾追加 `[FDE]` 摘要（失败降级不影响原判定）。
@@ -139,7 +135,7 @@ python3 hive.py doctor
 - 新增命令：`discovery attest sign|verify --key-file`（local-hmac 演示凭证 `fde.attest.hmac/v1`）、`discovery history|verify`（事件史 + 一键验链）、
   `contract renew|end|expiring`、`tenant assign|remove` + `hive status --tenant <t>`、`fde brief --all [--out FILE]`、
   `fde_digest --record|--trend`、`scripts/fde_weekly.py`（巡检 + 指标 + 多组简报 → 周报）；完整速查见 `docs/操作手册.md` §17.3。
-- 治理数据样例：`contracts/fde-v03.json` / `fde-v04.json`、`tenants/default.json`（覆盖 fde-v02/v03/v04）、`discovery/fde-v03.attest.json` / `fde-v04.attest.json` + `proofs/fde-v03.hmac.json` / `fde-v04.hmac.json`（本地演示 key `proofs/pilot-demo.key`，**非敏感、非真实凭证**）；fde-v05 暂无合同/租户/外部凭证。
+- 治理数据样例：`contracts/fde-v03.json` / `fde-v04.json`、`tenants/default.json`（覆盖 fde-v02/v03/v04）、`discovery/fde-v03.attest.json` / `fde-v04.attest.json` + `proofs/fde-v03.hmac.json` / `fde-v04.hmac.json`（本地演示 key `proofs/pilot-demo.key`，**非敏感、非真实凭证**）；fde-v05 已于 v0.6（T-1586）补齐合同/租户/外部凭证。
 - **四仓口径**：hive（治理数据/巡检/简报/周报）、hiveteam（业务视图 v0.4 接口/通知/健康/历史/详情）、lightmem（业务记忆历史/发布/合并策略/内置脱敏）、lightharness（demo hub / serve --index / smoke --jobs/--junit-xml）。
 - **边界**：不接真实第三方 CA / 电子签名服务，不发真实外网通知（webhook 仅本地 stub），不计费；`local-hmac` 仅演示验签。
 - 全仓口径：`fde_check --require-demo --strict` 要求全部 done FDE 卡（v0.2/v0.3/v0.4）`demo_ref` 非空；无 `missing_demo_ref`，详见 `docs/FDE-v04落地验收.md`。
@@ -147,4 +143,8 @@ python3 hive.py doctor
 ## 12. V0.5 交付前体检与离线交付（T-1491～T-1530）
 
 - 新增命令：`fde_check --max-sign-age-days N`、`discovery attest revoke`、`contract milestone`、`tenant audit`、`fde risk`、`fde checklist`、`fde export`、`fde bundle`/`bundle verify`、`scripts/fde_trend_report.py`、`doctor --fde`；四仓 v0.5 补业务视图接口治理（OpenAPI/审计链/令牌/限流/通知签名/订阅/健康历史/搜索）、LightMem 快照清理/合并/签名验签/规则导入导出/检索、Demo 统计/严格清单/CSV/冒烟重试/报告；速查见 `docs/操作手册.md` §17.4。
-- 治理现状：fde-v03/fde-v04 已有合同、租户与 local-hmac 外部凭证样例；fde-v05 暂缺合同/租户/外部凭证，`fde checklist fde-v05` 会如实报缺项；验收与逐卡对照见 `docs/FDE-v05落地验收.md`，演示总览见 `docs/FDE演示总览.md`。
+- 治理现状：fde-v03/fde-v04 已有合同、租户与 local-hmac 外部凭证样例；fde-v05 已于 v0.6（T-1586）补齐合同/租户/外部凭证，`fde checklist fde-v05` 全部通过；v0.5 验收与逐卡对照见 `docs/FDE-v05落地验收.md`，演示总览见 `docs/FDE演示总览.md`。
+
+## 13. V0.6 运营保障与发布工程化（T-1547～T-1592）
+
+- 新增命令：`discovery renewal-due`、`discovery attest verify --all`、`fde bundle sign|verify`、`fde backup`/`restore [--force]`、`fde events`、`fde export --format md`、`fde release-notes`、`fde portfolio`、`scripts/fde_migrate.py --check`、`fde_check --profile pilot|release`、`fde_weekly`（checklist/risk/trend）、`fde_memory report/diff/history verify/bundle/query --min-score/--limit/rules lint/scan`、`demo_report compare`、`demo_smoke --fail-fast/--shard`、`demo_lint`、`demo_manifest --migrate-v1`、`demo_index --format md`；速查见 `docs/操作手册.md` §17.5，四仓验收见 `docs/FDE-v06落地验收.md`。
