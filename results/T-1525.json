@@ -1,0 +1,48 @@
+{
+  "task": "T-1525",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1525",
+  "base": "main",
+  "head": "999f33956fa936a3267b58f91dcaf5e04b81162d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T03:02:01+08:00",
+  "finished_at": "2026-12-30T03:04:15+08:00",
+  "duration_s": 134.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1525_fde_demo_overview.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 2.11s"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_demo_overview.py --dir . --check",
+      "code": 0,
+      "tail": [
+        "演示总览校验通过（4 组，/Users/skywalk/.hive/wt/doubao-mac/T-1525/docs/FDE演示总览.md）"
+      ]
+    }
+  ],
+  "summary": "# T-1525 summary\n\n## 做了什么\n- 新增 `scripts/fde_demo_overview.py [--dir .] [--out docs/FDE演示总览.md] [--check] [--json]`：扫描 `^^fde-v\\d+$` 组 done 卡 `demo_ref` 与目标文档，按组输出覆盖数/缺失 demo_ref/演示与验收文档清单（含被引用卡数与锚点校验）；`--check` 校验总览与当前仓一致且被引用文件/锚点存在，不一致 exit 1；`--json` 输出 `fde.demo.overview/v1`。跨仓引用（卡面 `repo` 非 hive）在兄弟仓不在旁边时标记未校验而非崩溃/误报。\n- 生成 `docs/FDE演示总览.md`（fde-v02 29/29、fde-v03 35/35、fde-v04 34/34、fde-v05 0/0；缺失 0）。\n- 新增 `tests/test_T1525_fde_demo_overview.py`（生成→check 通过；改卡后 check 失败、重生成恢复并列出缺失；缺目标文件/缺锚点如实列出且 --check exit 1）。\n\n## 改了哪些文件\n- `scripts/fde_demo_overview.py`（新增）\n- `docs/FDE演示总览.md`（新增）\n- `tests/test_T1525_fde_demo_overview.py`（新增）\n\n## 验证结果\n- `python -m pytest -q tests/test_T1525_fde_demo_overview.py` → **3 passed**\n- `python scripts/fde_demo_overview.py --dir . --check` → **演示总览校验通过（4 组）**\n\n## 卡在哪 / 遗留风险\nfde-v05 验收文档待 T-1530 产出，当前该组 done=0 无 demo_ref 条目，缺失清单为空；T-1530 完成后重新生成总览即可纳入。",
+  "error": "",
+  "declared_paths": [
+    "docs/FDE演示总览.md",
+    "scripts/fde_demo_overview.py",
+    "tests/test_T1525_fde_demo_overview.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/FDE演示总览.md",
+    "scripts/fde_demo_overview.py",
+    "tests/test_T1525_fde_demo_overview.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b0644d48638247c8a32cb9b9a45277ba"
+}
