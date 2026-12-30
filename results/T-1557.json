@@ -1,0 +1,39 @@
+{
+  "task": "T-1557",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1557",
+  "base": "main",
+  "head": "ada505d5f853cbb528643ec574227b99e688f0f3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T16:27:42+08:00",
+  "finished_at": "2026-12-30T16:31:50+08:00",
+  "duration_s": 248.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1557_fde_migrate_check.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]",
+        "4 passed in 55.28s"
+      ]
+    }
+  ],
+  "summary": "# T-1557 治理 schema 体检（scripts/fde_migrate.py --check [--json]）\n\n## 做了什么\n- 新增 `scripts/fde_migrate.py`（仅 --check 只读模式）：扫描 `discovery/*.sign.json`（fde.sign/v1：series/doc/events 关键字段 + `hive_fde.verify_sign_chain` 哈希链）、`discovery/*.attest.json`（fde.attest/v1：series/doc/attests 关键字段 provider/signer/at/doc_sha256/proof/proof_sha256）、`contracts/*.json`（fde.contract/v1，复用 `hive_contract.validate_contract_data`）、`tenants/*.json`（fde.tenant/v1，复用 `hive_tenant.validate_tenant_data`），输出 `fde.schema.check/v1` `{schema,ok,checked,items:[{path,schema,ok,detail}]}` 按路径排序；未知 schema / 坏 JSON / invalid 字段 / 链坏 → 该项 ok=False、整体 exit 1；空仓 checked=0 ok=True exit 0；不给 `--check` → 提示「当前只支持 --check，不提供破坏性迁移」exit 2；目录不存在 exit 2；全程只读不改文件。\n- 新增 `tests/test_T1557_fde_migrate_check.py`（4 个用例：四类合法治理 JSON 全 OK + 只读快照一致 + 文本输出；空仓空态；未知 schema / 坏 JSON / 合同与租户 invalid / 签字链篡改 / attest 缺 proof_sha256 八项逐项判 FAIL 且合法项仍 OK、exit 1；模式缺失与坏目录 exit 2）。\n\n## 验证\n- `python -m pytest -q tests/test_T1557_fde_migrate_check.py` → `4 passed in 56.31s`。\n- 真实协调仓试跑：`python scripts/fde_migrate.py --check --dir .` → 检查 10 个文件（2 合同 + 2 attest + 5 sign + 1 租户）未通过 0 个，结论通过 exit 0；不带 `--check` → 提示并 exit 2。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_migrate.py",
+    "tests/test_T1557_fde_migrate_check.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_migrate.py",
+    "tests/test_T1557_fde_migrate_check.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "78ffc6912f674747bebb0e83d05ddc28"
+}
