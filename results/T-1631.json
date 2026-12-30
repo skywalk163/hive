@@ -1,0 +1,39 @@
+{
+  "task": "T-1631",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1631",
+  "base": "main",
+  "head": "6c89564207ac328d8a72f6d782b7dd87ccbf4124",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:41:32+08:00",
+  "finished_at": "2026-12-30T19:46:28+08:00",
+  "duration_s": 296.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1631_artifact_registry.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 51.42s"
+      ]
+    }
+  ],
+  "summary": "# T-1631 完成摘要：Artifact 指针登记\n\n- 新增 `scripts/artifact_relay.py`：`add/list/show/verify` 四个子命令，写 `artifacts/<id>.json`（schema `hive.artifact/v1`，含 id/task/kind/name/sha256/size/backend/local_path/remote_ref/state/created_at/expires_at/note/mtime）。\n- id 稳定可读：`<task>-<kind>-<slug(name)>`（如 `t-1631-dataset-mnist-train`），非 ASCII 名称退回 `art-<hash8>`，不含空格/路径分隔符。\n- 安全边界：拒绝目录、不存在文件、`.git` 内文件、密钥后缀/`.env`/私钥内容；不复制二进制（artifacts/ 下只有 JSON 指针）；重复 add 同内容幂等，同 id 不同内容 exit 1，`--force` 才覆盖并保留 created_at、重置 state=local。\n- verify 校验 schema + 本地文件存在时 sha256/size 一致 + 过期标记（`expired` 列表，不改变完整性结论）；本地缺失且 state=local 记失败；exit 0/1 对应通过/失败。\n- 退出码约定：0 成功、1 校验失败、2 参数/输入不合法（3 预留传输失败，供 T-1634 起使用）。\n\n## 实测\n\n```\n> python -m pytest -q tests/test_T1631_artifact_registry.py\n........                                                                 [100%]\n8 passed in 13.85s\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/artifact_relay.py",
+    "tests/test_T1631_artifact_registry.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/artifact_relay.py",
+    "tests/test_T1631_artifact_registry.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ee4db3f9f09b40e396ff485fcb9b2bad"
+}
