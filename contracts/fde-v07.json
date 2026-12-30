@@ -1,0 +1,15 @@
+{
+  "schema": "fde.contract/v1",
+  "series": "fde-v07",
+  "customer": "Hive 内部试点",
+  "contract_no": "HIVE-FDE-V07-PILOT-2026",
+  "scope": "FDE v0.7 试点范围：hive / hiveteam / lightmem / lightharness 四仓内存硬化/安全/外网 Agent 网关/大文件中转/文档收口能力验收（R237 试点组 51 张卡，内部试点狗粮）",
+  "start": "2026-12-30",
+  "end": "2027-12-31",
+  "status": "active",
+  "deliverables": [
+    "FDE v0.7 试点工具链与治理数据",
+    "fde-v07 demo 索引与验收记录"
+  ],
+  "created_at": "2026-12-30T23:40:29+08:00"
+}
