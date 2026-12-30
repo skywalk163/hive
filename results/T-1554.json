@@ -1,0 +1,39 @@
+{
+  "task": "T-1554",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1554",
+  "base": "main",
+  "head": "d40359155781bb5f219cc1623c4d303ffff7d1d2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T15:56:31+08:00",
+  "finished_at": "2026-12-30T16:03:58+08:00",
+  "duration_s": 447.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1554_fde_weekly_v06.py tests/test_T1456_fde_weekly.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 121.66s (0:02:01)"
+      ]
+    }
+  ],
+  "summary": "# T-1554 周报 v0.6（fde_weekly.py 集成 checklist/risk/trend 与 --profile）\n\n## 做了什么\n- `scripts/fde_weekly.py`：新增 `run_checklist`（对各组 `hive_fde_checklist.build_checklist` 汇总成 `fde.checklist.all/v1`，坏组标 ok=False+fail≥1+error）、`run_risk`（复用 `hive_fde_risk.build_risk_report` 的 `fde.risk/v1`）、`run_trend`（子进程跑 `fde_trend_report.py --json` 得 `fde.trend.report/v1`，失败/无台账为空态+error 不造数）；`render_report` 追加「检查清单摘要 / 风险摘要 / 趋势摘要」三段 Markdown（含非 pass 检查项、风险等级计数、趋势环比表与告警）；`--profile pilot|release` 透传 `fde_check --profile`（缺省仍 `--strict`，与 `--skip-check` 同给时跳过巡检）；JSON 顶层只增 `profile/checklist/risk/trend`，`check` 字典原样保持 `{errors,warnings,ok}`；退出码仍由巡检结论决定（坏数据 exit 1、参数错 2）。\n- 新增 `tests/test_T1554_fde_weekly_v06.py`（4 个用例：旧字段不变+三段新数据结构与内容；Markdown 六段标题/无问题列表/--out-dir 落盘一致；--profile pilot 通过 vs release 因缺 attest/contract exit 1 且标体检档位、--skip-check 组合 exit 0、非法 profile exit 2；篡改文档坏数据 exit 1 仍产出三段摘要、缺台账趋势空态）。\n\n## 验证\n- `python -m pytest -q tests/test_T1554_fde_weekly_v06.py tests/test_T1456_fde_weekly.py` → `8 passed in 83.06s`。\n- 真实协调仓试跑：`fde_weekly.py --dir . --skip-check --json` 顶层含 checklist/risk/trend/profile（6 组 checklist：fde-v03/v04 通过，fde-v02/v05/v06/internal-light 未通过项如实列出；risk 6 组 high0/warn1/ok5；trend 无台账空态）；Markdown 输出三段摘要正常。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_weekly.py",
+    "tests/test_T1554_fde_weekly_v06.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_weekly.py",
+    "tests/test_T1554_fde_weekly_v06.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "aa545d5cc043412cacc8d4abcb8a6fd6"
+}
