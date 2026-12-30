@@ -1,0 +1,39 @@
+{
+  "task": "T-1635",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1635",
+  "base": "main",
+  "head": "5e220acf81d17f8a34f3768352b5eb7ff1f6d1cb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T20:17:22+08:00",
+  "finished_at": "2026-12-30T20:21:26+08:00",
+  "duration_s": 244.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1635_openi_resume_retry.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 2.09s"
+      ]
+    }
+  ],
+  "summary": "# T-1635 完成摘要：OpenI 传输韧性（分片重试/超时/断点续传/半截文件清理）\n\n- 扩展 `scripts/openi_backend.py`：新增 `--chunk-size/--max-retries/--timeout/--backoff`（也可从构造参数传入），网络异常/HTTP 5xx/429 指数退避重试（base × 2^(n-1)），sleep 可注入。\n- 上传：分片 PUT 经 `_request_retry` 重试；断点文件 `<local_path>.part.json`（schema `hive.openi.upload_checkpoint/v1`，含 upload_id/completed_chunks/last_error），重跑自动跳过已完成分片并复用 upload_id，成功后删除断点；可重试失败保留断点（标记断点），非重试 4xx 不重试并尽力 DELETE 远端上传会话 + 删除断点（不留毒断点）。\n- 下载：按 Range 分块（`bytes=offset-end`）请求，短读/超时后从已收字节续传；服务端忽略 Range 返回 200 时从头重写并校验完整性；重试耗尽/校验失败清理半截 `.part` 临时文件，不留毒缓存；所有错误文本统一令牌脱敏。\n- 测试覆盖：第 1/2 次 503 第 3 次成功（sleep=[0.5,1.0]）、超时重试耗尽（已尝试 3 次、不含 token）、断点跳过已完成分片、4xx 清理会话、Range 续传（短读 20000 字节后从 bytes=20000- 续）、重试耗尽清半截文件、校验失败清临时件、CLI 选项。\n\n## 实测\n\n```\n> python -m pytest -q tests/test_T1635_openi_resume_retry.py tests/test_T1633_openi_backend.py\n..................                                                       [100%]\n18 passed in 19.55s\n> python -m pytest -q tests/test_T1634_artifact_openi_push_pull.py\n.........                                                                [100%]\n9 passed in 12.45s\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/openi_backend.py",
+    "tests/test_T1635_openi_resume_retry.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/openi_backend.py",
+    "tests/test_T1635_openi_resume_retry.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e6bc84fde9a2480997c502542ab17651"
+}
