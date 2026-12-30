@@ -41,15 +41,59 @@ REQUIRED_FIELDS = (
     "submission_id", "card_id", "agent_id", "base", "sha256", "size",
     "message", "status",
 )
-MAX_ENTRIES = 1000
-MAX_UNCOMPRESSED = 50 * 1024 * 1024
+DEFAULT_MAX_ENTRIES = 2000
+DEFAULT_MAX_UNCOMPRESSED = 20 * 1024 * 1024
+# 兼容旧引用；实际阈值每次经 _zip_limits() 从环境变量读取
+MAX_ENTRIES = DEFAULT_MAX_ENTRIES
+MAX_UNCOMPRESSED = DEFAULT_MAX_UNCOMPRESSED
 TRIAL_SCHEMA = "external.trial/v1"
 MAX_TRIAL_FILE_BYTES = 20 * 1024 * 1024
 DEFAULT_VERIFY_TIMEOUT = 600
 
+_SECRET_PATTERNS = (
+    re.compile(r"(?i)(bearer\s+)[^\s'\"`,;]+"),
+    re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{10,}\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{10,}\b"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{8,}\b"),
+    re.compile(r"(?i)((?:access[_-]?token|token|password|passwd|secret|api[_-]?key)\s*[=:]\s*)[^\s'\"&]+"),
+)
+_ABS_PATH_RE = re.compile(r"(?<![\w:/])(?:[A-Za-z]:[\\/]|/)[^\s'\"`,;()\[\]]+")
+
+
+def _redact(text) -> str:
+    """脱敏错误信息：去掉 token/密码样式与绝对路径，避免泄露本机/仓库路径。"""
+    out = str(text if text is not None else "")
+    for pat in _SECRET_PATTERNS:
+        if pat.groups:
+            out = pat.sub(lambda m: m.group(1) + "***", out)
+        else:
+            out = pat.sub("***", out)
+    out = _ABS_PATH_RE.sub("<path>", out)
+    return out
+
 
 class RelayError(Exception):
-    pass
+    def __init__(self, message=""):
+        super().__init__(_redact(message))
+
+
+def _env_int(name: str, default: int, minimum: int = 1) -> int:
+    raw = os.environ.get(name)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        val = int(str(raw).strip())
+    except ValueError:
+        return default
+    return val if val >= minimum else default
+
+
+def _zip_limits():
+    """返回 (max_entries, max_uncompressed_bytes)；环境变量可覆盖，缺省 2000 项 / 20MB。"""
+    return (
+        _env_int("HIVE_EXTERNAL_MAX_ENTRIES", DEFAULT_MAX_ENTRIES),
+        _env_int("HIVE_EXTERNAL_MAX_UNCOMPRESSED", DEFAULT_MAX_UNCOMPRESSED),
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -75,21 +119,34 @@ def _manifest_text(manifest: dict, field: str, *, max_len=1000) -> str:
     return text
 
 
+def _norm_zip_name(name: str) -> str:
+    norm = str(name or "").replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    parts = [p for p in norm.split("/") if p not in ("", ".")]
+    return "/".join(parts)
+
+
 def _unsafe_zip_name(name: str) -> bool:
     if not name or "\x00" in name:
         return True
-    norm = name.replace("\\", "/")
+    norm = str(name).replace("\\", "/")
     if norm.startswith("/"):
         return True
     if re.match(r"^[A-Za-z]:", norm):
         return True
-    return any(part == ".." for part in norm.split("/"))
+    parts = norm.split("/")
+    if any(part == ".." for part in parts):
+        return True
+    return False
 
 
 def validate_zip(data: bytes, *, max_file_bytes=None) -> dict:
+    max_entries, max_uncompressed = _zip_limits()
     if not data:
         raise RelayError("提交包为空")
-    if len(data) > MAX_UNCOMPRESSED * 2:
+    # 压缩包本身大于「解压上限*2」时必然超限，提前拒绝
+    if len(data) > max_uncompressed * 2:
         raise RelayError("提交包过大")
     if not zipfile.is_zipfile(io.BytesIO(data)):
         raise RelayError("提交包不是合法 zip")
@@ -103,34 +160,57 @@ def validate_zip(data: bytes, *, max_file_bytes=None) -> dict:
         infos = zf.infolist()
         if not infos:
             raise RelayError("zip 是空包")
-        if len(infos) > MAX_ENTRIES:
+        if len(infos) > max_entries:
             raise RelayError("zip 条目数超过上限")
+        seen_paths = set()
         for info in infos:
             if _unsafe_zip_name(info.filename):
                 raise RelayError("zip 含路径穿越或绝对路径")
+            norm = _norm_zip_name(info.filename)
+            key = norm.rstrip("/").casefold()
+            if not key:
+                raise RelayError("zip 条目路径不合法")
+            if key in seen_paths:
+                raise RelayError("zip 含重复路径")
+            seen_paths.add(key)
             mode = (info.external_attr >> 16) & 0xFFFF
-            if stat.S_ISLNK(mode):
+            fmt = stat.S_IFMT(mode)
+            if fmt == stat.S_IFLNK:
                 raise RelayError("zip 不允许符号链接")
+            if fmt not in (0, stat.S_IFREG, stat.S_IFDIR):
+                raise RelayError("zip 不允许设备或特殊文件")
             if info.flag_bits & 0x1:
                 raise RelayError("zip 不支持加密")
             size = int(info.file_size or 0)
-            if size < 0 or size > MAX_UNCOMPRESSED:
-                raise RelayError("zip 单文件解压大小超限")
+            if size < 0 or size > max_uncompressed:
+                raise RelayError("zip 单文件解压大小过大（超限）")
             if max_file_bytes is not None and size > int(max_file_bytes):
                 raise RelayError("提交包单文件过大")
             total += size
-            if total > MAX_UNCOMPRESSED:
+            if total > max_uncompressed:
                 raise RelayError("zip 解压总大小超限")
             if not info.is_dir():
                 has_file = True
         if not has_file:
             raise RelayError("zip 内没有文件")
-        try:
-            bad = zf.testzip()
-        except (zipfile.BadZipFile, OSError, ValueError, RuntimeError):
-            raise RelayError("zip 损坏")
-        if bad is not None:
-            raise RelayError("zip CRC 校验失败")
+        # 有界解压校验 CRC：任何时刻实际解压字节不超过上限，防伪造头部 zip bomb
+        actual_total = 0
+        for info in infos:
+            if info.is_dir():
+                continue
+            try:
+                with zf.open(info) as fh:
+                    while True:
+                        chunk = fh.read(64 * 1024)
+                        if not chunk:
+                            break
+                        actual_total += len(chunk)
+                        if actual_total > max_uncompressed:
+                            raise RelayError("zip 解压总大小超限")
+            except RelayError:
+                raise
+            except (zipfile.BadZipFile, OSError, ValueError, RuntimeError, EOFError):
+                raise RelayError("zip 损坏")
     return {"entries": len(infos), "uncompressed_size": total}
 
 
@@ -408,10 +488,6 @@ def _http_get(url: str, token: str, timeout: int = 20) -> bytes:
         raise RelayError("无法连接网关: " + _redact(str(reason)))
 
 
-def _redact(text: str) -> str:
-    return re.sub(r"(?i)(bearer\s+)\S+", r"\1***", str(text))
-
-
 def pull_from_url(hive_dir, url: str, token_file: str, submission_id: str = "") -> list:
     base = str(url or "").strip().rstrip("/")
     if not base:
@@ -468,7 +544,92 @@ def _run_git(args, cwd, timeout=120):
 
 
 def _git_err(proc):
-    return _tail_text((proc.stderr or "") + "\n" + (proc.stdout or ""), 12).strip()
+    return _redact(_tail_text((proc.stderr or "") + "\n" + (proc.stdout or ""), 12).strip())
+
+
+def _resolve_commit(repo, ref):
+    proc = _run_git(["rev-parse", "--verify", str(ref) + "^{commit}"], repo)
+    if proc.returncode != 0:
+        return ""
+    return proc.stdout.strip()
+
+
+def _resolve_branch_tip(repo, branch):
+    for ref in ("refs/heads/" + branch, "refs/remotes/origin/" + branch, branch):
+        sha = _resolve_commit(repo, ref)
+        if sha:
+            return sha
+    return ""
+
+
+def _validate_repo_relpath(raw: str) -> str:
+    """校验并规范化仓库内相对路径：拒绝绝对路径/../.git/ADS 冒号。"""
+    val = str(raw or "").strip()
+    if not val:
+        raise RelayError("补丁包含空路径")
+    norm = val.replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    if (not norm or norm.startswith("/") or re.match(r"^[A-Za-z]:", norm)
+            or "\x00" in norm):
+        raise RelayError("路径越界或为绝对路径: " + val[:80])
+    parts = [p for p in norm.split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        raise RelayError("路径越界或为绝对路径: " + val[:80])
+    if any(p.casefold() == ".git" for p in parts):
+        raise RelayError("不允许修改 .git 或仓库外路径: " + val[:80])
+    if any(":" in p for p in parts):
+        raise RelayError("路径不合法: " + val[:80])
+    return "/".join(parts)
+
+
+def _ensure_in_worktree(clone, rel: str):
+    """拒绝经符号链接或 .. 逃出临时工作树的路径。"""
+    cur = Path(clone)
+    for part in rel.split("/"):
+        cur = cur / part
+        try:
+            if cur.is_symlink():
+                raise RelayError("改动路径经符号链接越出工作树: " + rel[:80])
+        except OSError:
+            raise RelayError("改动路径不可检查: " + rel[:80])
+    try:
+        root = Path(clone).resolve()
+        resolved = (Path(clone) / rel).resolve()
+    except OSError:
+        raise RelayError("改动路径无法解析: " + rel[:80])
+    if resolved != root and root not in resolved.parents:
+        raise RelayError("改动路径越出工作树: " + rel[:80])
+
+
+def _bundle_changed_files(clone, base_sha, tip_sha):
+    proc = _run_git(["diff", "--raw", "-z", "--no-renames", base_sha, tip_sha], clone)
+    if proc.returncode != 0:
+        raise RelayError("计算改动文件失败: " + _git_err(proc))
+    tokens = (proc.stdout or "").split("\x00")
+    changed = []
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if not tok:
+            i += 1
+            continue
+        if not tok.startswith(":"):
+            raise RelayError("无法解析 bundle 改动列表")
+        fields = tok[1:].split()
+        if len(fields) < 5:
+            raise RelayError("无法解析 bundle 改动列表")
+        new_mode = fields[1]
+        path_tok = tokens[i + 1] if i + 1 < len(tokens) else ""
+        i += 2
+        rel = _validate_repo_relpath(path_tok)
+        if new_mode == "120000":
+            raise RelayError("bundle 不允许符号链接改动: " + rel[:80])
+        if new_mode == "160000":
+            raise RelayError("bundle 不允许子模块改动: " + rel[:80])
+        _ensure_in_worktree(clone, rel)
+        changed.append(rel)
+    return changed
 
 
 def _normalize_allowed(paths):
@@ -524,11 +685,7 @@ def _parse_patch_paths(text: str) -> set:
         val = raw.strip().strip('"')
         if not val:
             continue
-        norm = val.replace("\\", "/")
-        if (norm.startswith("/") or re.match(r"^[A-Za-z]:", norm)
-                or ".." in norm.split("/") or "\x00" in val):
-            raise RelayError("补丁包含越界/绝对路径: " + val[:80])
-        clean.add(norm)
+        clean.add(_validate_repo_relpath(val))
     return clean
 
 
@@ -598,16 +755,22 @@ def trial_submission(hive_dir, submission_id, *, repo_path, card, verify_runner=
         raise RelayError("提交未声明 base")
     card = dict(card or {})
     card_base = str(card.get("base") or "").strip()
-    if card_base and card_base != base:
-        raise RelayError(f"base 不匹配: 提交={base} 卡面={card_base}")
     card_id = str(card.get("id") or meta.get("card_id") or "").strip()
     src_repo = Path(repo_path).expanduser().resolve()
     if not (src_repo / ".git").exists():
         raise RelayError(f"代码仓不是 git 仓库: {src_repo}")
-    proc = _run_git(["rev-parse", "--verify", base + "^{commit}"], src_repo)
-    if proc.returncode != 0:
+    base_sha = _resolve_commit(src_repo, base)
+    if not base_sha:
+        if card_base and base != card_base:
+            raise RelayError(f"base 不匹配（base 不存在）: 声明 base 不在卡面允许的 base 分支（卡面={card_base}）")
         raise RelayError(f"base 不存在: {base}")
-    base_sha = proc.stdout.strip()
+    if card_base:
+        tip_sha = _resolve_branch_tip(src_repo, card_base)
+        if not tip_sha:
+            raise RelayError(f"base 不匹配: 卡面 base 分支不存在: {card_base}")
+        anc = _run_git(["merge-base", "--is-ancestor", base_sha, tip_sha], src_repo)
+        if anc.returncode != 0:
+            raise RelayError(f"base 不匹配: 提交 base 不是卡面 base 分支 {card_base} 的祖先")
     kind, parts = _extract_trial_payload(data)
     allowed = _normalize_allowed(card.get("paths") or [])
     runner = verify_runner or _default_verify_runner
@@ -647,13 +810,13 @@ def trial_submission(hive_dir, submission_id, *, repo_path, card, verify_runner=
             proc = _run_git(["merge-base", "--is-ancestor", base_sha, tip_sha], clone)
             if proc.returncode != 0:
                 raise RelayError("bundle 与声明 base 不匹配（base 不是其祖先）")
+            changed = _bundle_changed_files(clone, base_sha, tip_sha)
+            outside = sorted(p for p in changed if not _path_allowed(p, allowed))
+            if outside:
+                raise RelayError("改动越界（不在卡面 paths）: " + ", ".join(outside))
             proc = _run_git(["checkout", "-q", "--detach", tip_sha], clone)
             if proc.returncode != 0:
                 raise RelayError("bundle 切换到结果提交失败: " + _git_err(proc))
-            proc = _run_git(["diff", "--name-only", base_sha, tip_sha], clone)
-            if proc.returncode != 0:
-                raise RelayError("计算改动文件失败: " + _git_err(proc))
-            changed = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
         else:
             for idx, (fname, pdata) in enumerate(parts):
                 if b"\x00" in pdata or b"GIT binary patch" in pdata:
@@ -666,6 +829,8 @@ def trial_submission(hive_dir, submission_id, *, repo_path, card, verify_runner=
                 outside = sorted(p for p in touched if not _path_allowed(p, allowed))
                 if outside:
                     raise RelayError("补丁改动越界（不在卡面 paths）: " + ", ".join(outside))
+                for rel in sorted(touched):
+                    _ensure_in_worktree(clone, rel)
                 ppath = tmp_root / f"input_{idx}.patch"
                 ppath.write_text(text, encoding="utf-8")
                 proc = _run_git(["apply", "--check", "--whitespace=nowarn", str(ppath)], clone)
@@ -675,10 +840,15 @@ def trial_submission(hive_dir, submission_id, *, repo_path, card, verify_runner=
                 if proc.returncode != 0:
                     raise RelayError("补丁应用失败: " + _git_err(proc))
             _run_git(["add", "-A"], clone)
-            proc = _run_git(["diff", "--cached", "--name-only", base_sha], clone)
+            proc = _run_git(["diff", "--cached", "--name-only", "-z", base_sha], clone)
             if proc.returncode != 0:
                 raise RelayError("计算改动文件失败: " + _git_err(proc))
-            changed = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+            changed = []
+            for raw in (proc.stdout or "").split("\x00"):
+                if not raw.strip():
+                    continue
+                rel = _validate_repo_relpath(raw)
+                changed.append(rel)
         outside = sorted(p for p in changed if not _path_allowed(p, allowed))
         if outside:
             raise RelayError("改动越界（不在卡面 paths）: " + ", ".join(outside))
@@ -704,7 +874,7 @@ def trial_submission(hive_dir, submission_id, *, repo_path, card, verify_runner=
                     code, tail = 1, str(exc)[:500]
             if code != 0:
                 all_ok = False
-            results.append({"cmd": cmd, "code": code, "tail": tail[-4000:]})
+            results.append({"cmd": cmd, "code": code, "tail": _redact(tail)[-4000:]})
         return {
             "schema": TRIAL_SCHEMA,
             "ok": bool(all_ok),
