@@ -1,0 +1,41 @@
+{
+  "task": "T-1624",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1624",
+  "base": "main",
+  "head": "44702143db9cbbdc904bf6a603008d7a9c3d1531",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T20:02:35+08:00",
+  "finished_at": "2026-12-30T20:05:27+08:00",
+  "duration_s": 172.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1624_external_relay_import.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 7.70s"
+      ]
+    }
+  ],
+  "summary": "# T-1624 完成摘要\n\n- 新增 `scripts/external_relay.py`：校验 manifest 必填项（submission_id/card_id/agent_id/base/sha256/size/message/status）、只导入 pending_review、校验 sha256/size/zip 安全（空包/路径穿越/符号链接/条目数与解压总大小/CRC），原子落 `inbox/external/<submission_id>/submission.zip` + `metadata.json`（schema `hive.external.submission/v1`，含 source/imported_at）；同 id 同 sha 幂等跳过、同 id 异 sha 拒绝覆盖；失败清理临时目录、不落半成品。\n- 支持两种来源：`--from-dir` 目录（`<id>.zip+<id>.json`、`<id>/submission.zip+metadata.json`、根目录 `submission.zip+metadata.json`，可 `--submission` 过滤）与 `--url --token-file` 走 hiveteam admin API（列表+下载，Bearer 不打印）；提供 `list/show` 只读查看。\n- `hive.py` 新增 `external pull|list|show [--from-dir|--url --token-file] [--submission] [--json]` 子命令；不自动合入、不写主仓 main。\n- 新增 `tests/test_T1624_external_relay_import.py`：覆盖目录两种布局与幂等、坏 sha/缺字段/同批一好一坏不落盘、同 id 异 sha 拒绝、路径穿越 zip 拒绝、CLI pull/list/show、stub HTTP 来源与坏 token 401 且不泄漏 token。\n- 验收命令：`python -m pytest -q tests/test_T1624_external_relay_import.py`\n  - 输出：`6 passed in 6.26s`\n- 反证：坏条目后 `inbox/external/<id>` 不存在且无 `.tmp-*` 残留；stdout/stderr 不含明文 token。\n- 仅改卡面 paths 内文件；未写入真实 token/密钥。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "scripts/external_relay.py",
+    "tests/test_T1624_external_relay_import.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "scripts/external_relay.py",
+    "tests/test_T1624_external_relay_import.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "78aa2ca2452542c1973773d42b2c1632"
+}
