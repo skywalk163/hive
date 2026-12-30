@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 import re
 import zipfile
 from datetime import datetime, timezone
@@ -558,12 +559,184 @@ def format_bundle_verify(result: dict) -> str:
 
 
 # --------------------------------------------------------------------------- #
-# 治理目录备份与恢复（T-1550，fde.backup/v1 / fde.restore/v1）
+# artifact 指针集成（T-1638）：bundle/backup 带上 hive.artifact/v1 指针
+# --------------------------------------------------------------------------- #
+ARTIFACT_SCHEMA = "hive.artifact/v1"
+ARTIFACT_DIRNAME = "artifacts"
+BUNDLE_MANIFEST_NAME = "manifest.json"
+
+_ARTIFACT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,95}$")
+_ARTIFACT_TASK_RE = re.compile(r"^T-\d{4,}$")
+_ARTIFACT_SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+_ARTIFACT_KINDS = ("dataset", "model", "bundle")
+_ARTIFACT_BACKENDS = ("local", "openi")
+_ARTIFACT_STATES = ("local", "uploaded", "expired")
+
+
+def _iso_parseable(value) -> bool:
+    s = str(value or "").strip()
+    if not s:
+        return False
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        datetime.fromisoformat(s)
+    except ValueError:
+        return False
+    return True
+
+
+def artifact_pointer_errors(data) -> list:
+    """校验 `hive.artifact/v1` 指针关键字段与 sha256 形状（空列表 = 合法）。"""
+    if not isinstance(data, dict):
+        return ["不是 JSON 对象"]
+    errs = []
+    if str(data.get("schema") or "") != ARTIFACT_SCHEMA:
+        errs.append(f"schema={data.get('schema')!r}（应为 {ARTIFACT_SCHEMA}）")
+    aid = data.get("id")
+    if not isinstance(aid, str) or not _ARTIFACT_ID_RE.match(aid):
+        errs.append(f"id={aid!r} 非法（小写 ASCII、不含空格/路径）")
+    task = data.get("task")
+    if not isinstance(task, str) or not _ARTIFACT_TASK_RE.match(task):
+        errs.append(f"task={task!r} 非法（应形如 T-1631）")
+    if data.get("kind") not in _ARTIFACT_KINDS:
+        errs.append(f"kind={data.get('kind')!r} 非法（应为 {'/'.join(_ARTIFACT_KINDS)}）")
+    name = data.get("name")
+    if not isinstance(name, str) or not name.strip():
+        errs.append("name 缺失或为空")
+    sha = data.get("sha256")
+    if not isinstance(sha, str) or not _ARTIFACT_SHA_RE.match(sha):
+        errs.append(f"sha256={sha!r} 不是 64 位小写十六进制")
+    size = data.get("size")
+    if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+        errs.append(f"size={size!r} 应为非负整数")
+    if data.get("backend") not in _ARTIFACT_BACKENDS:
+        errs.append(f"backend={data.get('backend')!r} 非法（应为 {'/'.join(_ARTIFACT_BACKENDS)}）")
+    if data.get("state") not in _ARTIFACT_STATES:
+        errs.append(f"state={data.get('state')!r} 非法（应为 {'/'.join(_ARTIFACT_STATES)}）")
+    lp = data.get("local_path")
+    if not isinstance(lp, str) or not lp.strip():
+        errs.append("local_path 缺失或为空")
+    if not _iso_parseable(data.get("created_at")):
+        errs.append(f"created_at={data.get('created_at')!r} 不是合法 ISO 时间")
+    return errs
+
+
+def collect_artifact_pointers(root):
+    """收集 artifacts/*.json 里的合法 `hive.artifact/v1` 指针。
+
+    返回 (pointers, skipped)：pointers = {相对路径: bytes}（只收顶层 *.json 且通过
+    schema 校验的指针；不读取 local_path 指向的二进制本体，也不打包二进制/远端数据）；
+    skipped = 无法解析或 schema 非法的文件名列表。
+    """
+    root_p = Path(root).expanduser().resolve()
+    d = root_p / ARTIFACT_DIRNAME
+    pointers: dict = {}
+    skipped: list = []
+    if not d.is_dir():
+        return pointers, skipped
+    for p in sorted(d.glob("*.json")):
+        if not p.is_file():
+            continue
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            skipped.append(p.name)
+            continue
+        if artifact_pointer_errors(data):
+            skipped.append(p.name)
+            continue
+        pointers[f"{ARTIFACT_DIRNAME}/{p.name}"] = p.read_bytes()
+    return pointers, skipped
+
+
+def augment_bundle_with_artifacts(zip_path, root) -> dict:
+    """给已有交付包补打 artifacts/*.json 指针并更新 manifest 的 sha256/bytes。
+
+    明确不打包二进制 / 远端数据；没有合法指针时不改写压缩包（向后兼容）。
+    返回 {out, added:[...], artifacts:N, skipped:[...]}。
+    """
+    pointers, skipped = collect_artifact_pointers(root)
+    zp = Path(str(zip_path or "")).expanduser()
+    if not zp.is_file():
+        raise FdeError(f"交付包不存在：{zp}")
+    if not pointers:
+        return {"out": str(zp), "added": [], "artifacts": 0, "skipped": skipped}
+    try:
+        with zipfile.ZipFile(zp, "r") as zf:
+            items = {n: zf.read(n) for n in zf.namelist()}
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise FdeError(f"读取交付包失败：{exc}") from exc
+    if BUNDLE_MANIFEST_NAME not in items:
+        raise FdeError(f"交付包缺 {BUNDLE_MANIFEST_NAME}，不是合法交付包")
+    try:
+        manifest = json.loads(items[BUNDLE_MANIFEST_NAME].decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise FdeError(f"{BUNDLE_MANIFEST_NAME} 不是合法 JSON：{exc}") from exc
+    entries = manifest.get("files") if isinstance(manifest, dict) else None
+    if not isinstance(entries, list):
+        raise FdeError(f"{BUNDLE_MANIFEST_NAME} 缺 files 列表")
+    by_path = {str(e.get("path") or ""): e for e in entries
+               if isinstance(e, dict)}
+    added = []
+    for rel, data in sorted(pointers.items()):
+        items[rel] = data
+        by_path[rel] = {
+            "path": rel,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "bytes": len(data),
+        }
+        added.append(rel)
+    manifest["files"] = [by_path[k] for k in sorted(by_path)]
+    manifest["artifact_pointers"] = sorted(pointers.keys())
+    items[BUNDLE_MANIFEST_NAME] = (
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    tmp = zp.with_name(zp.name + f".tmp.{os.getpid()}")
+    try:
+        with zipfile.ZipFile(tmp, "w",
+                             compression=zipfile.ZIP_DEFLATED) as zf:
+            for n in sorted(items):
+                zf.writestr(n, items[n])
+        os.replace(tmp, zp)
+    except OSError as exc:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise FdeError(f"写入交付包失败：{exc}") from exc
+    return {"out": str(zp), "added": added, "artifacts": len(added),
+            "skipped": skipped}
+
+
+def build_bundle_with_artifacts(root, group, out_zip) -> dict:
+    """交付包（含 artifacts/*.json 指针）构建：build_bundle + 补打指针更新 manifest。
+
+    说明：`_patch_bundle_module_for_artifacts()` 已让 `hive_fde_bundle.build_bundle`
+    自带指针补打（`hive fde bundle` CLI 走同一入口），因此这里直接调用即可；
+    若钩子不可用（缺 hive_fde_bundle 等）则回退到显式补打。
+    """
+    import hive_fde_bundle
+    _patch_bundle_module_for_artifacts()
+    r = hive_fde_bundle.build_bundle(root, group, out_zip)
+    out = dict(r)
+    if "artifacts" not in out:
+        aug = augment_bundle_with_artifacts(out_zip, root)
+        out["artifacts"] = aug["artifacts"]
+        out["artifact_pointers"] = aug["added"]
+        out["artifact_skipped"] = aug["skipped"]
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# 治理目录备份与恢复（T-1550，fde.backup/v1 / fde.restore/v1；T-1638 含 artifacts 指针）
 # --------------------------------------------------------------------------- #
 BACKUP_SCHEMA = "fde.backup/v1"
 RESTORE_SCHEMA = "fde.restore/v1"
 BACKUP_MANIFEST_NAME = "manifest.json"
 BACKUP_DIRS = ("discovery", "plans", "contracts", "tenants", "proofs")
+BACKUP_ARTIFACT_DIR = ARTIFACT_DIRNAME
+# _safe_backup_rel 允许的顶层目录：治理目录 + artifacts（仅指针 JSON 会被真正打包）
+_SAFE_BACKUP_ROOTS = tuple(BACKUP_DIRS) + (BACKUP_ARTIFACT_DIR,)
 _SECRET_SUFFIXES = (".key", ".pem", ".p12", ".pfx", ".secret")
 _SECRET_NAMES = ("id_rsa", "id_dsa", "id_ecdsa", "id_ed25519")
 
@@ -579,7 +752,7 @@ def _is_secret_file(name: str) -> bool:
 
 
 def _safe_backup_rel(value):
-    """校验备份条目相对路径：仅允许 BACKUP_DIRS 下的 posix 相对路径。
+    """校验备份条目相对路径：仅允许治理目录或 artifacts 下的 posix 相对路径。
 
     拒绝绝对路径/盘符/.. 越界/反斜杠规范化后不一致/密钥文件；非法返回 None。
     """
@@ -590,7 +763,7 @@ def _safe_backup_rel(value):
     parts = [p for p in norm.split("/") if p not in ("", ".")]
     if not parts or any(p == ".." for p in parts):
         return None
-    if parts[0] not in BACKUP_DIRS:
+    if parts[0] not in _SAFE_BACKUP_ROOTS:
         return None
     if _is_secret_file(parts[-1]):
         return None
@@ -600,6 +773,8 @@ def _safe_backup_rel(value):
 def backup_governance(root, out_zip) -> dict:
     """打包治理目录 discovery/plans/contracts/tenants/proofs（跳过 *.key 等密钥文件）。
 
+    T-1638：存在 artifacts/*.json 时一并打包合法 `hive.artifact/v1` 指针 JSON
+    （只收指针，不打包二进制本体/远端数据）；非指针文件/坏指针跳过并计数。
     写 manifest.json（schema=fde.backup/v1，逐文件 sha256/bytes）；只读协调仓。
     """
     root_p = Path(root).expanduser().resolve()
@@ -627,6 +802,8 @@ def backup_governance(root, out_zip) -> dict:
                 files[safe] = p.read_bytes()
             except OSError as exc:
                 raise FdeError(f"读取 {rel} 失败：{exc}") from exc
+    pointers, pointer_skipped = collect_artifact_pointers(root_p)
+    files.update(pointers)
     generated_at = datetime.now().astimezone().isoformat(timespec="seconds")
     entries = [
         {"path": rel, "sha256": hashlib.sha256(data).hexdigest(),
@@ -637,6 +814,7 @@ def backup_governance(root, out_zip) -> dict:
         "schema": BACKUP_SCHEMA,
         "generated_at": generated_at,
         "dirs": list(BACKUP_DIRS),
+        "artifact_pointers": sorted(pointers.keys()),
         "files": entries,
     }
     try:
@@ -655,7 +833,9 @@ def backup_governance(root, out_zip) -> dict:
         "ok": True,
         "out": str(out_path),
         "files": len(entries),
+        "artifacts": len(pointers),
         "excluded_secrets": excluded,
+        "excluded_pointers": len(pointer_skipped),
         "generated_at": generated_at,
     }
 
@@ -1497,3 +1677,42 @@ def verify_sign_chain(record) -> dict:
         latest = dict(ev)
     return {"ok": not errors, "errors": errors, "latest": latest,
             "count": len(events)}
+
+
+# --------------------------------------------------------------------------- #
+# 交付包 CLI 挂钩（T-1638）：让 `hive fde bundle` 也自动带上 artifact 指针
+# --------------------------------------------------------------------------- #
+def _patch_bundle_module_for_artifacts() -> bool:
+    """包装 hive_fde_bundle.build_bundle：先原样打包，再补打 artifacts/*.json 指针。
+
+    - hive_fde_bundle 只在函数内惰性 import hive_fde_brief，模块级无循环依赖，
+      可在 hive_fde 导入期安全加载（残缺部署缺该模块时静默跳过）；
+    - 幂等（已挂钩直接返回 True）；没有合法指针时不改写压缩包（旧行为/旧测试不变）；
+    - `hive fde bundle verify` 走 hive_fde_bundle.verify_bundle，按更新后的 manifest
+      校验，天然兼容。
+    """
+    try:
+        import hive_fde_bundle
+    except Exception:  # noqa: BLE001 - 残缺部署降级
+        return False
+    if getattr(hive_fde_bundle, "_hive_artifacts_hooked", False):
+        return True
+    orig_build = getattr(hive_fde_bundle, "build_bundle", None)
+    if not callable(orig_build):
+        return False
+
+    def build_bundle(root, group, out_zip):
+        r = orig_build(root, group, out_zip)
+        aug = augment_bundle_with_artifacts(out_zip, root)
+        out = dict(r)
+        out["artifacts"] = aug["artifacts"]
+        out["artifact_pointers"] = aug["added"]
+        out["artifact_skipped"] = aug["skipped"]
+        return out
+
+    hive_fde_bundle.build_bundle = build_bundle
+    hive_fde_bundle._hive_artifacts_hooked = True
+    return True
+
+
+_patch_bundle_module_for_artifacts()
