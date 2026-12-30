@@ -7,7 +7,8 @@
     "fde-v03",
     "fde-v04",
     "fde-v05",
-    "fde-v06"
+    "fde-v06",
+    "fde-v07"
   ],
   "status": "active",
   "history": [
@@ -23,6 +24,13 @@
       "action": "assign",
       "series": [
         "fde-v06"
+      ]
+    },
+    {
+      "at": "2026-12-30T23:40:41+08:00",
+      "action": "assign",
+      "series": [
+        "fde-v07"
       ]
     }
   ]
