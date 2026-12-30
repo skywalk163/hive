@@ -1,0 +1,48 @@
+{
+  "task": "T-1727",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1727",
+  "base": "main",
+  "head": "aeacf8f376f8491e8db69569d1f2a68753b60a7d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T07:18:42+08:00",
+  "finished_at": "2026-12-31T07:20:05+08:00",
+  "duration_s": 83.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_copyrepair_artifacts.py",
+      "code": 0,
+      "tail": [
+        "..                                                                       [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1727 完成摘要\n- 复制课程方向复验：COPYFT2（COPYFT 续训 306 步 C3 全量）L0 60/60、L1 sem 13/60、cp54、G2 FAIL（L1-09 升至 3/5 但 L1-04/10/01 回落）。\n- COPYREPAIR（从 COPYFT2 再 306 步，数据 C3 全量 35,325 + repair_copy 20,000（倒序 12k + 三数复制 8k），sha c9efaa8c…）：L0 59/60（trunc L0-08-04）、L1 sem 16/60、cp43/60、timeout 0、trunc 0，G2 PASS；model sha 7b0aefea83c199026d6318150d795b969c233d172feaebfae2b140b346a27b91。\n- 逐组 sem/cp：L1-01 2/4、L1-04 1/3、L1-05 3/5、L1-09 1/2、L1-10 5/5、L1-11 4/5。\n- 结论：复制课程方向可复验（COPYFT 15/60 与 COPYREPAIR 16/60 均 G2 PASS）；同分布续训会漂移，混入修复复制集提升 semantic margin；不自动解锁 T-0580。\n- 产物：build_repair_copy.py、test_copyrepair_artifacts.py、报告/汇总/eval JSON/训练日志；pytest 通过。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_repair_copy.py",
+    "tests/test_copyrepair_artifacts.py",
+    "reports/COPYREPAIR复验_2026-12.md",
+    "reports/copyrepair_summary_2026-12.json",
+    "reports/t1358_copyrepair_g2_eval_2026-12.json",
+    "reports/t1358_copyft2_g2_eval_2026-12.json",
+    "reports/t1358_copyrepair_train.log"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/COPYREPAIR复验_2026-12.md",
+    "reports/copyrepair_summary_2026-12.json",
+    "reports/t1358_copyft2_g2_eval_2026-12.json",
+    "reports/t1358_copyrepair_g2_eval_2026-12.json",
+    "reports/t1358_copyrepair_train.log",
+    "scripts/build_repair_copy.py",
+    "tests/test_copyrepair_artifacts.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "bbb08b6a944f45f2938d5704cf579bf3"
+}
