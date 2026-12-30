@@ -1,0 +1,41 @@
+{
+  "task": "T-1622",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1622",
+  "base": "main",
+  "head": "bff5ef4384db97545d80cf220b3763b20bb9950b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:56:32+08:00",
+  "finished_at": "2026-12-30T19:58:14+08:00",
+  "duration_s": 102.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1622_agent_admin_review.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]",
+        "4 passed in 0.55s"
+      ]
+    }
+  ],
+  "summary": "# T-1622 完成摘要\n\n- `scripts/agent_gateway.py` 增加 admin 审核：`admin_list_submissions`（支持 status 过滤/未知 400）、`review_submission`（仅 pending_review → accepted/rejected，终态/重复 409，写 review_by/review_at/review_note）、`admin_download_submission`（缺文件 404，sha/大小与元数据不一致 500 integrity_error）。\n- `scripts/dashboard_api.py` 注册 `GET /api/agent/admin/submissions`、`POST /api/agent/admin/submissions/<id>/accept|reject`、`GET /api/agent/admin/submissions/<id>/download`；全部要求 admin scope：无 token 401，普通 agent token 403。\n- 下载返回 `application/zip` + `Content-Disposition` + `X-Content-Type-Options: nosniff`，字节与上传一致；审核/下载/拒绝均写脱敏审计。\n- 新增 `tests/test_T1622_agent_admin_review.py`：覆盖列表权限与过滤、accept/reject 状态机与重复审核 409、下载权限/字节一致/篡改 500/缺失 404/未知 404、审计无明文 token。\n- 验收命令：`python -m pytest -q tests/test_T1622_agent_admin_review.py`\n  - 输出：`4 passed in 0.82s`\n- 反证：普通 agent 调 admin 接口 403；篡改提交包触发 integrity_error；缺失文件 404；重复审核 409。\n- 仅改卡面 paths 内文件；未写入真实 token/密钥。",
+  "error": "",
+  "declared_paths": [
+    "scripts/agent_gateway.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1622_agent_admin_review.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/agent_gateway.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1622_agent_admin_review.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1f4c7185bd814ddca202f19388d7efa6"
+}
