@@ -1,0 +1,41 @@
+{
+  "task": "T-1611",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1611",
+  "base": "main",
+  "head": "924709b0adb7be6fc8c1d93e28dbeb7a39560c53",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:02:25+08:00",
+  "finished_at": "2026-12-30T19:04:12+08:00",
+  "duration_s": 107.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1611_install_scripts.py",
+      "code": 0,
+      "tail": [
+        "..s....                                                                  [100%]",
+        "6 passed, 1 skipped in 3.08s"
+      ]
+    }
+  ],
+  "summary": "# T-1611 跨平台安装脚本：scripts/install-hive.sh + install-hive.ps1\n\n- 新增 `scripts/install-hive.sh`（POSIX sh）与 `scripts/install-hive.ps1`（Windows PowerShell）：支持目标目录（`-d/--target`；ps1 `-Target/-d`）、`--remote`、`--branch`（默认 official repo `https://github.com/skywalk163/hive.git` + main，可覆盖）、默认 fresh（ps1 另有 `-Fresh`/`-NoFresh`）、`--python`；流程 git clone → `hive.py --dir <target> init --fresh --force` → 打印下一步（workspace status/doctor/status、升级提示）；无任何硬编码 token/密钥。\n- 安全：目标路径存在且非空时直接拒绝并退出非零（不删/不覆盖任何已有文件、不调用 git）；clone 失败给出明确错误恢复提示；HIVE_GIT/HIVE_PYTHON 环境变量便于测试注入假 git。\n- 实测：`sh -n scripts/install-hive.sh` rc=0；假 git + 临时目录模拟 clone（含 T-9999 live 卡）→ 安装后 T-9999 消失、`.hive/workspace.json` kind=seed、输出含下一步；非空目标拒绝且 keep.txt 原样；`-b seed -r fake://repo.git` 透传日志验证。\n- 判据：`python -m pytest -q tests/test_T1611_install_scripts.py` → **6 passed, 1 skipped in 2.17s**（pwsh 不在本机，PowerShell 解析用例 skip；其余含 sh -n/静态关键字/假 git 流程全绿）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/install-hive.sh",
+    "scripts/install-hive.ps1",
+    "tests/test_T1611_install_scripts.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/install-hive.ps1",
+    "scripts/install-hive.sh",
+    "tests/test_T1611_install_scripts.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d10c294fb7fd41ebbe10d633976bbc0e"
+}
