@@ -1,0 +1,56 @@
+{
+  "task": "T-1592",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1592",
+  "base": "main",
+  "head": "9fa09c03c86b8b43349c9a3c260a6d06bfbf3300",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T17:45:44+08:00",
+  "finished_at": "2026-12-30T17:48:13+08:00",
+  "duration_s": 150.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1376_fde_templates.py tests/test_T1385_fde_examples.py tests/test_T1395_template_v2.py",
+      "code": 0,
+      "tail": [
+        "......................                                                   [100%]",
+        "22 passed in 2.79s"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：/Users/skywalk/.hive/wt/doubao-mac/T-1592",
+        "卡片扫描 1037 张（FDE 卡 184 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1592 FDE v0.6 文档收口与落地验收\n\n- `docs/FDE落地.md`：更新系列列表与文档表补 fde-v06 链接、fde-v05 治理现状改为已于 v0.6（T-1586）补齐，新增 §13 V0.6 口径（全部新命令 + §17.5/验收文档入口）；保持 **150 行**（≤150，test_T1376 通过）。\n- `docs/操作手册.md` 新增 §17.5 v0.6 命令速查（renewal-due/attest verify --all/bundle sign|verify/backup|restore/events/--profile/export md/release-notes/portfolio/fde_migrate + 四仓 v0.6 体验命令与治理数据现状）；`docs/使用指南.md` §11.5 增补 v0.6 要点；`docs/任务卡模板.md` 模板 F 增补 v0.6 速查；`docs/FDE-v05落地验收.md` 末尾追加一行指向 v0.6。\n- 新增 `docs/FDE-v06落地验收.md`：含 46 节 `### T-1547`~`### T-1592` 逐卡对照、A–E 主线对照（11+14+8+6+7=46/46）、四仓 verify 摘要（T-1588 hive 86 passed / T-1589 hiveteam 117 / T-1590 lightmem 91 / T-1591 lightharness 76）、本卡实测输出、未做项与下一步。\n- 实测：`python -m pytest -q tests/test_T1376_fde_templates.py tests/test_T1385_fde_examples.py tests/test_T1395_template_v2.py` → `22 passed in 4.52s`；`scripts/fde_check.py --dir . --strict` 与 `--require-demo --strict` → `卡片扫描 1037 张（FDE 卡 184 张）结果：全部通过（0 error，0 warn，strict）` exit 0。\n- 遗留：`--profile release` 对 fde-v02/fde-v06 缺治理数据报 10 warn、fde-v06 自身治理数据未补、internal-light 历史 fail，均如实写入验收文档 §6。",
+  "error": "",
+  "declared_paths": [
+    "docs/FDE落地.md",
+    "docs/操作手册.md",
+    "docs/使用指南.md",
+    "docs/任务卡模板.md",
+    "docs/FDE-v06落地验收.md",
+    "docs/FDE-v05落地验收.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/FDE-v05落地验收.md",
+    "docs/FDE落地.md",
+    "docs/任务卡模板.md",
+    "docs/使用指南.md",
+    "docs/操作手册.md",
+    "docs/FDE-v06落地验收.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7c8773add14c44beb64d7fd2c662e5cd"
+}
