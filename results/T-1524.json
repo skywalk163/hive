@@ -1,0 +1,65 @@
+{
+  "task": "T-1524",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1524",
+  "base": "main",
+  "head": "5c433bfda397ff6043763df447a8f751e878ff33",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T02:59:56+08:00",
+  "finished_at": "2026-12-30T03:01:37+08:00",
+  "duration_s": 101.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1524_pilot_governance_v04.py tests/test_T1478_pilot_governance.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 0.35s"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：/Users/skywalk/.hive/wt/doubao-mac/T-1524",
+        "卡片扫描 985 张（FDE 卡 138 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    },
+    {
+      "cmd": "python hive.py --dir . discovery attest verify fde-v04 --key-file proofs/pilot-demo.key --json",
+      "code": 0,
+      "tail": [
+        "  \"proof_ok\": true,",
+        "  \"doc_sha_ok\": true,",
+        "  \"mac_checked\": true,",
+        "  \"mac_ok\": true",
+        "}"
+      ]
+    }
+  ],
+  "summary": "# T-1524 summary\n\n## 做了什么\n- 用既有 CLI 为 fde-v04 补齐治理数据（只增文件，不改 discovery 正文与 fde-v04.sign.json 签字链）：\n  - `hive contract new fde-v04 --customer \"Hive 内部试点\" --contract-no HIVE-FDE-V04-PILOT-2026 --scope \"FDE v0.4 试点范围...\" --start 2026-12-29 --end 2027-12-31 --deliverables ... --status active` → `contracts/fde-v04.json`（fde.contract/v1）。\n  - `hive tenant assign default fde-v04` → `tenants/default.json` series 增 fde-v04（现为 fde-v02/v03/v04）。\n  - `hive discovery attest sign fde-v04 --signer skywalk --role 项目负责人 --key-file proofs/pilot-demo.key` → `proofs/fde-v04.hmac.json`（fde.attest.hmac/v1）+ `discovery/fde-v04.attest.json`（seq=1，doc_sha256=377df6a2…，复用非敏感演示 key）。\n- 新增 `tests/test_T1524_pilot_governance_v04.py`（合同/租户字段校验与无租户冲突；attest 与 proof/签字链 doc_sha256 一致且 HMAC 重算一致、verify 带 key ok；discovery 正文与签字链未动；文件 LF 无 CRLF、key 非敏感且不泄露）。\n\n## 改了哪些文件\n- `contracts/fde-v04.json`（新增）\n- `tenants/default.json`\n- `proofs/fde-v04.hmac.json`（新增）\n- `discovery/fde-v04.attest.json`（新增）\n- `tests/test_T1524_pilot_governance_v04.py`（新增）\n\n## 验证结果\n- `python -m pytest -q tests/test_T1524_pilot_governance_v04.py tests/test_T1478_pilot_governance.py` → **9 passed**\n- `python scripts/fde_check.py --dir . --strict` → **全部通过（0 error，0 warn，strict）**\n\n## 卡在哪 / 遗留风险\n无。",
+  "error": "",
+  "declared_paths": [
+    "contracts/",
+    "tenants/",
+    "proofs/",
+    "discovery/fde-v04.attest.json",
+    "tests/test_T1524_pilot_governance_v04.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "contracts/fde-v04.json",
+    "discovery/fde-v04.attest.json",
+    "proofs/fde-v04.hmac.json",
+    "tenants/default.json",
+    "tests/test_T1524_pilot_governance_v04.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "62952ed10e1a46e6b624b4129fa63640"
+}
