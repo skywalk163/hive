@@ -1,0 +1,37 @@
+{
+  "task": "T-1725",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1725",
+  "base": "main",
+  "head": "7a744c06383ea99d4348152dabd084624b8a850c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T00:54:06+08:00",
+  "finished_at": "2026-12-31T00:55:34+08:00",
+  "duration_s": 88.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lightmem_bluegreen_soak.py",
+      "code": 0,
+      "tail": [
+        ".....sss                                                                 [100%]",
+        "5 passed, 3 skipped in 0.69s"
+      ]
+    }
+  ],
+  "summary": "# T-1725 修 lightmem bluegreen soak 脚本 Windows 导入失败\n\n- 修改 `scripts/lightmem_bluegreen_soak.py` 模块级 `_CHILD_UNBLOCK`：由直接引用 `signal.SIGTERM/SIGUSR2/SIGUSR1/SIGINT/SIGHUP/SIGQUIT` 改为按 `hasattr(signal, name)` 过滤构造，保留 POSIX 行为不变（`preexec_fn` 仍只在有 `pthread_sigmask` 时传入）。\n- 原因：Windows 无 SIGUSR2/SIGUSR1/SIGHUP/SIGQUIT，import 即报 `AttributeError: module 'signal' has no attribute 'SIGUSR2'`，阻断 T-1717 收集 `tests/test_lightmem_bluegreen_soak.py`。\n- 实测：`python -m pytest -q tests/test_lightmem_bluegreen_soak.py` → `5 passed, 3 skipped in 1.29s`（3 skipped 为本机无 Go 工具链的真实二进制 soak 用例，按既有逻辑显式 skip，非假 PASS）。\n\n## 验证\n- `python -m pytest -q tests/test_lightmem_bluegreen_soak.py` → `5 passed, 3 skipped`\n- 遗留：无。",
+  "error": "",
+  "declared_paths": [
+    "scripts/lightmem_bluegreen_soak.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/lightmem_bluegreen_soak.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c1d60e3f5fda499ab105c34039415c9d"
+}
