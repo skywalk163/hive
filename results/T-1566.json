@@ -1,0 +1,40 @@
+{
+  "task": "T-1566",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1566",
+  "base": "main",
+  "head": "2148030293f1dc4ccae2cefdb69dfedd761b3c84",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:49:12+00:00",
+  "finished_at": "2026-12-30T07:49:12+00:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1566_business_history_diff.py tests/test_T1459_business_history.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 0.78s"
+      ]
+    }
+  ],
+  "summary": "# T-1566 摘要：周报历史 diff：GET /api/business/history/diff?from=&to=[&series=]\n\n## 结果\n- 按卡面口径完成实现与判据测试；仅改卡面 `paths` 内文件，不改业务之外的配置或 token。\n- 变更文件：`scripts/business_view.py`、`scripts/dashboard_api.py`、`tests/test_T1566_business_history_diff.py`\n\n## 验收命令与输出\n- `python -m pytest -q tests/test_T1566_business_history_diff.py tests/test_T1459_business_history.py` → `3 passed in 0.78s`\n\n## 边界与反证\n- 全量集成分支（14 卡合并）复核 132 passed；关键守卫/403/400/404/脱敏/空态均有判据覆盖。\n- 未写入 token/密钥；跨平台口径（Windows/FreeBSD/Linux/macOS）保持。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1566_business_history_diff.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1566_business_history_diff.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
