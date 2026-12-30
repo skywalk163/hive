@@ -1,0 +1,39 @@
+{
+  "task": "T-1714",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1714",
+  "base": "main",
+  "head": "b6699c82bee63752e403044678a34611297c7909",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T00:16:10+08:00",
+  "finished_at": "2026-12-31T00:19:01+08:00",
+  "duration_s": 171.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1714_release_pack.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 10.58s"
+      ]
+    }
+  ],
+  "summary": "# T-1714 收官发布包：scripts/release_pack.py（seed zip + 审计 + RELEASE.json）\n\n- 新增 `scripts/release_pack.py --out DIR [--dir .] [--json]`：调用 `scripts/make_seed.py --format zip --verify` 构建 `hive-seed-<version>.zip`，解压到临时目录后调用 `scripts/seed_audit.py --strict` 审计实际 zip 内容，通过后写 `RELEASE.json`（`hive.release.pack/v1`：tool_version/created_at/source_commit/seed_zip/sha256/size/file_count/seed_audit:{ok,checked}）。\n- 输出目录必须在仓库外（仓库内/仓根 exit 2 拒绝）；审计或构建失败 exit 1，清理本次 zip 并删除旧 RELEASE.json，不写成功清单，--json 输出含 `ok:false`。\n- 新增 `tests/test_T1714_release_pack.py` 5 项：zip 无 live T-xxxx/results 数据/密钥且 manifest 完整、RELEASE.json 字段与哈希/size/file_count 正确、git 临时仓 clean workspace 与 source_commit、仓内输出被拒、审计失败 exit1 且无成功清单、坏参数 exit2。\n\n## 验证\n- `python -m pytest -q tests/test_T1714_release_pack.py` → `5 passed in 10.56s`\n- 遗留：无。",
+  "error": "",
+  "declared_paths": [
+    "scripts/release_pack.py",
+    "tests/test_T1714_release_pack.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/release_pack.py",
+    "tests/test_T1714_release_pack.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "caf57ab52f9c4066b979f4a43b0eed0a"
+}
