@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.17.01 — 2026-12-30（R238 收官发布：FDE v0.8 收口）
+
+> 第十轮收官小版本（patch +0.0.1）。本轮不新增功能主线，只做四仓版本递增、
+> 治理数据补齐、发布材料/总检/发布包与收官验收；以下条目依据各仓既有声明与实测记录归集。
+
+### Added
+
+- **FDE v0.5 ~ v0.7 能力收口**（fde-v05 ~ fde-v07 已合入）：发现/计划/签字/凭证（attest）、合同签约台账、
+  多租户模型、FDE 业务视图（brief/risk/checklist/export/bundle/backup/restore）、业务记忆（fde_memory）、
+  Demo 清单与巡检、干净分发（init --fresh / make_seed / seed 分支 / seed_audit / clone-fresh）、
+  外网 Agent 网关（hive external pull/import/trial）与大文件中转（artifact 指针 / 分片 / OpenI 桥 / relay）。
+
+### Changed
+
+- **hive 版本号 0.17.00 → 0.17.01**：`hive.py` `VERSION` 与 `pyproject.toml` 同步；保持两位 PATCH 格式，不改历史版本条目。
+
+### Docs
+
+- 收官轮（fde-v08，R238）：版本矩阵与发布说明、收官发布核对单、`scripts/release_check.py` /
+  `scripts/release_pack.py` 与 `docs/FDE-v08收官验收.md` 由本组对应任务卡落地。
+
 ## 0.17.00 — 2026-12-21（T-0817、T-0890、T-1060 ~ T-1068）
 
 > 0.16.11 之后、0.17.00 之前的变更归集：辩论卡型与技能匹配、派单声誉影子（只读）、
