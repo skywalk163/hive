@@ -14,6 +14,7 @@ metadata.json schema 为 ``hive.external.submission/v1``。失败不落半成品
 """
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import hmac
 import io
@@ -23,6 +24,8 @@ import re
 import secrets
 import shutil
 import stat
+import subprocess
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -40,6 +43,9 @@ REQUIRED_FIELDS = (
 )
 MAX_ENTRIES = 1000
 MAX_UNCOMPRESSED = 50 * 1024 * 1024
+TRIAL_SCHEMA = "external.trial/v1"
+MAX_TRIAL_FILE_BYTES = 20 * 1024 * 1024
+DEFAULT_VERIFY_TIMEOUT = 600
 
 
 class RelayError(Exception):
@@ -80,7 +86,7 @@ def _unsafe_zip_name(name: str) -> bool:
     return any(part == ".." for part in norm.split("/"))
 
 
-def validate_zip(data: bytes) -> dict:
+def validate_zip(data: bytes, *, max_file_bytes=None) -> dict:
     if not data:
         raise RelayError("提交包为空")
     if len(data) > MAX_UNCOMPRESSED * 2:
@@ -110,6 +116,8 @@ def validate_zip(data: bytes) -> dict:
             size = int(info.file_size or 0)
             if size < 0 or size > MAX_UNCOMPRESSED:
                 raise RelayError("zip 单文件解压大小超限")
+            if max_file_bytes is not None and size > int(max_file_bytes):
+                raise RelayError("提交包单文件过大")
             total += size
             if total > MAX_UNCOMPRESSED:
                 raise RelayError("zip 解压总大小超限")
@@ -444,8 +452,277 @@ def pull_from_url(hive_dir, url: str, token_file: str, submission_id: str = "") 
     return results
 
 
+# --------------------------------------------------------------------------- #
+# T-1625：external trial —— 临时 clone 到声明 base，应用 bundle/patch 并跑卡面 verify
+# --------------------------------------------------------------------------- #
+def _tail_text(text, lines=30):
+    rows = str(text or "").replace("\r\n", "\n").splitlines()
+    return "\n".join(rows[-int(lines):])
+
+
+def _run_git(args, cwd, timeout=120):
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return subprocess.run(["git"] + list(args), cwd=str(cwd), env=env,
+                          capture_output=True, text=True, timeout=timeout)
+
+
+def _git_err(proc):
+    return _tail_text((proc.stderr or "") + "\n" + (proc.stdout or ""), 12).strip()
+
+
+def _normalize_allowed(paths):
+    out = []
+    for raw in paths or []:
+        text = str(raw or "").strip().replace("\\", "/")
+        while text.startswith("./"):
+            text = text[2:]
+        if text:
+            out.append(text)
+    return out
+
+
+def _path_allowed(path, allowed):
+    p = str(path or "").replace("\\", "/")
+    for pat in allowed:
+        if p == pat or fnmatch.fnmatch(p, pat):
+            return True
+        if pat.endswith("/") and p.startswith(pat):
+            return True
+        if not any(ch in pat for ch in "*?[") and p.startswith(pat.rstrip("/") + "/"):
+            return True
+    return False
+
+
+def _parse_patch_paths(text: str) -> set:
+    paths = set()
+    for line in text.splitlines():
+        if re.match(r"^(?:new file mode|old mode|new mode) 120000\b", line.strip()):
+            raise RelayError("补丁不允许符号链接改动")
+        m = re.match(r"^diff --git a/(.+) b/(.+)$", line)
+        if m:
+            paths.add(m.group(1).strip())
+            paths.add(m.group(2).strip())
+            continue
+        m = re.match(r"^--- (?:a/)?([^\t]+)", line)
+        if m:
+            val = m.group(1).strip()
+            if val not in ("/dev/null", "dev/null"):
+                paths.add(val)
+            continue
+        m = re.match(r"^\+\+\+ (?:b/)?([^\t]+)", line)
+        if m:
+            val = m.group(1).strip()
+            if val not in ("/dev/null", "dev/null"):
+                paths.add(val)
+            continue
+        m = re.match(r"^(?:rename from|rename to|copy from|copy to) (.+)$", line)
+        if m:
+            paths.add(m.group(1).strip())
+    clean = set()
+    for raw in paths:
+        val = raw.strip().strip('"')
+        if not val:
+            continue
+        norm = val.replace("\\", "/")
+        if (norm.startswith("/") or re.match(r"^[A-Za-z]:", norm)
+                or ".." in norm.split("/") or "\x00" in val):
+            raise RelayError("补丁包含越界/绝对路径: " + val[:80])
+        clean.add(norm)
+    return clean
+
+
+def _extract_trial_payload(data: bytes):
+    """校验 zip 并取出 bundle 或 unified patch 条目，返回 (kind, [(name, bytes)])。"""
+    validate_zip(data, max_file_bytes=MAX_TRIAL_FILE_BYTES)
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        files = [i for i in zf.infolist() if not i.is_dir()]
+        bundles = [i for i in files if i.filename.lower().endswith(".bundle")]
+        patches = [i for i in sorted(files, key=lambda x: x.filename)
+                   if i.filename.lower().endswith((".patch", ".diff"))]
+        if bundles and patches:
+            raise RelayError("提交包同时包含 bundle 与 patch，拒绝")
+        if len(bundles) > 1:
+            raise RelayError("提交包包含多个 git bundle，拒绝")
+        if bundles:
+            b = zf.read(bundles[0])
+            if not (b.startswith(b"# v2 git bundle") or b.startswith(b"# v3 git bundle")):
+                raise RelayError("bundle 文件头非法")
+            return "bundle", [(bundles[0].filename, b)]
+        if patches:
+            return "patch", [(p.filename, zf.read(p)) for p in patches]
+        if len(files) == 1:
+            b = zf.read(files[0])
+            head = b[:4096]
+            if b"GIT binary patch" in head or b"\x00" in head:
+                raise RelayError("只支持文本 unified patch")
+            if b"diff --git " in head or (head.startswith(b"--- ") and b"\n+++ " in head):
+                return "patch", [(files[0].filename, b)]
+    raise RelayError("提交包内未找到 git bundle 或 unified patch")
+
+
+def _default_verify_runner(cmd, cwd, timeout):
+    try:
+        proc = subprocess.run(cmd, shell=True, cwd=str(cwd), capture_output=True,
+                              text=True, timeout=timeout)
+        return proc.returncode, _tail_text((proc.stdout or "") + (proc.stderr or ""))
+    except subprocess.TimeoutExpired:
+        return 124, f"timeout after {timeout}s"
+    except OSError as exc:
+        return 1, str(exc)
+
+
+def trial_submission(hive_dir, submission_id, *, repo_path, card, verify_runner=None,
+                     keep=False, verify_timeout=DEFAULT_VERIFY_TIMEOUT) -> dict:
+    """隔离试跑：clone 到提交声明 base → 应用 bundle/patch → 跑卡面 verify。
+
+    成功/verify 失败都返回 `external.trial/v1` 结果（ok 区分）；前置/安全/
+    冲突校验失败抛 RelayError。绝不写主仓 main。无论成败清理临时目录（keep 除外）。
+    """
+    sid = str(submission_id or "").strip()
+    if not SUBMISSION_ID_RE.fullmatch(sid):
+        raise RelayError("submission_id 不合法")
+    meta = load_imported(hive_dir, sid)
+    if not meta:
+        raise RelayError(f"未找到已导入提交: {sid}")
+    target = submission_dir(hive_dir, sid)
+    try:
+        data = (target / "submission.zip").read_bytes()
+    except OSError:
+        raise RelayError(f"提交包文件缺失: {sid}")
+    if int(meta.get("size") or -1) != len(data) or not hmac.compare_digest(
+            _sha256_hex(data), str(meta.get("sha256") or "")):
+        raise RelayError("提交包与 metadata sha256/size 不一致")
+    base = str(meta.get("base") or "").strip()
+    if not base:
+        raise RelayError("提交未声明 base")
+    card = dict(card or {})
+    card_base = str(card.get("base") or "").strip()
+    if card_base and card_base != base:
+        raise RelayError(f"base 不匹配: 提交={base} 卡面={card_base}")
+    card_id = str(card.get("id") or meta.get("card_id") or "").strip()
+    src_repo = Path(repo_path).expanduser().resolve()
+    if not (src_repo / ".git").exists():
+        raise RelayError(f"代码仓不是 git 仓库: {src_repo}")
+    proc = _run_git(["rev-parse", "--verify", base + "^{commit}"], src_repo)
+    if proc.returncode != 0:
+        raise RelayError(f"base 不存在: {base}")
+    base_sha = proc.stdout.strip()
+    kind, parts = _extract_trial_payload(data)
+    allowed = _normalize_allowed(card.get("paths") or [])
+    runner = verify_runner or _default_verify_runner
+    tmp_root = Path(tempfile.mkdtemp(prefix="hive-external-trial-" + sid[-8:] + "-"))
+    clone = tmp_root / "repo"
+    try:
+        proc = _run_git(["clone", "-q", "--no-hardlinks", str(src_repo), str(clone)],
+                        tmp_root, timeout=180)
+        if proc.returncode != 0:
+            raise RelayError("临时 clone 失败: " + _git_err(proc))
+        proc = _run_git(["checkout", "-q", "--detach", base_sha], clone)
+        if proc.returncode != 0:
+            _run_git(["fetch", "-q", str(src_repo),
+                      "refs/heads/*:refs/remotes/src/*", base_sha], clone)
+            proc = _run_git(["checkout", "-q", "--detach", base_sha], clone)
+            if proc.returncode != 0:
+                raise RelayError("临时仓切换到 base 失败: " + _git_err(proc))
+        if kind == "bundle":
+            bname, bdata = parts[0]
+            bundle_path = tmp_root / "submission.bundle"
+            bundle_path.write_bytes(bdata)
+            proc = _run_git(["bundle", "list-heads", str(bundle_path)], tmp_root)
+            if proc.returncode != 0:
+                raise RelayError("git bundle 无法解析: " + _git_err(proc))
+            heads = [ln.split() for ln in proc.stdout.splitlines() if ln.strip()]
+            if not heads or len(heads[0]) < 2:
+                raise RelayError("git bundle 没有可用 ref")
+            ref = heads[0][1]
+            proc = _run_git(["fetch", "-q", str(bundle_path), ref], clone)
+            if proc.returncode != 0:
+                raise RelayError("bundle 应用失败（可能缺 prereq 或 base 不匹配）: "
+                                 + _git_err(proc))
+            proc = _run_git(["rev-parse", "FETCH_HEAD"], clone)
+            if proc.returncode != 0:
+                raise RelayError("bundle 解析 FETCH_HEAD 失败")
+            tip_sha = proc.stdout.strip()
+            proc = _run_git(["merge-base", "--is-ancestor", base_sha, tip_sha], clone)
+            if proc.returncode != 0:
+                raise RelayError("bundle 与声明 base 不匹配（base 不是其祖先）")
+            proc = _run_git(["checkout", "-q", "--detach", tip_sha], clone)
+            if proc.returncode != 0:
+                raise RelayError("bundle 切换到结果提交失败: " + _git_err(proc))
+            proc = _run_git(["diff", "--name-only", base_sha, tip_sha], clone)
+            if proc.returncode != 0:
+                raise RelayError("计算改动文件失败: " + _git_err(proc))
+            changed = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+        else:
+            for idx, (fname, pdata) in enumerate(parts):
+                if b"\x00" in pdata or b"GIT binary patch" in pdata:
+                    raise RelayError("只支持文本 unified patch")
+                try:
+                    text = pdata.decode("utf-8")
+                except UnicodeDecodeError:
+                    raise RelayError("patch 必须是 UTF-8 文本")
+                touched = _parse_patch_paths(text)
+                outside = sorted(p for p in touched if not _path_allowed(p, allowed))
+                if outside:
+                    raise RelayError("补丁改动越界（不在卡面 paths）: " + ", ".join(outside))
+                ppath = tmp_root / f"input_{idx}.patch"
+                ppath.write_text(text, encoding="utf-8")
+                proc = _run_git(["apply", "--check", "--whitespace=nowarn", str(ppath)], clone)
+                if proc.returncode != 0:
+                    raise RelayError("补丁无法应用（冲突或格式错误）: " + _git_err(proc))
+                proc = _run_git(["apply", "--whitespace=nowarn", str(ppath)], clone)
+                if proc.returncode != 0:
+                    raise RelayError("补丁应用失败: " + _git_err(proc))
+            _run_git(["add", "-A"], clone)
+            proc = _run_git(["diff", "--cached", "--name-only", base_sha], clone)
+            if proc.returncode != 0:
+                raise RelayError("计算改动文件失败: " + _git_err(proc))
+            changed = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+        outside = sorted(p for p in changed if not _path_allowed(p, allowed))
+        if outside:
+            raise RelayError("改动越界（不在卡面 paths）: " + ", ".join(outside))
+        verify_cmds = [str(c) for c in (card.get("verify") or []) if str(c).strip()]
+        results = []
+        all_ok = True
+        for cmd in verify_cmds:
+            try:
+                res = runner(cmd, clone, int(verify_timeout))
+                if isinstance(res, dict):
+                    code = int(res.get("code", 1))
+                    tail = str(res.get("tail") or "")
+                elif isinstance(res, tuple):
+                    code, tail = int(res[0]), str(res[1] or "")
+                else:
+                    code = int(getattr(res, "returncode", 1))
+                    tail = _tail_text((getattr(res, "stdout", "") or "")
+                                      + (getattr(res, "stderr", "") or ""))
+            except Exception as exc:  # noqa: BLE001
+                if "TimeoutExpired" in type(exc).__name__:
+                    code, tail = 124, f"timeout after {int(verify_timeout)}s"
+                else:
+                    code, tail = 1, str(exc)[:500]
+            if code != 0:
+                all_ok = False
+            results.append({"cmd": cmd, "code": code, "tail": tail[-4000:]})
+        return {
+            "schema": TRIAL_SCHEMA,
+            "ok": bool(all_ok),
+            "submission_id": sid,
+            "card": card_id,
+            "base": base,
+            "changed_files": sorted(set(changed)),
+            "verify": results,
+            "worktree": str(clone) if keep else "",
+        }
+    finally:
+        if not keep:
+            shutil.rmtree(tmp_root, ignore_errors=True)
+
+
 __all__ = [
     "SCHEMA", "RelayError", "validate_zip", "validate_manifest",
     "external_inbox_root", "submission_dir", "load_imported", "list_imported",
     "import_submission", "pull_from_dir", "pull_from_url",
+    "TRIAL_SCHEMA", "trial_submission",
 ]

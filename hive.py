@@ -15530,6 +15530,74 @@ def cmd_external(args) -> int:
                 return 1
             print(json.dumps(meta, ensure_ascii=False, indent=2))
             return 0
+        if action == "trial":
+            sid = str(getattr(args, "submission_id", "") or "").strip()
+            meta = relay.load_imported(hive_dir, sid)
+            if not meta:
+                print(f"错误: 未找到已导入提交: {sid}", file=sys.stderr)
+                return 1
+            card_id = (str(getattr(args, "card", "") or "").strip()
+                       or str(meta.get("card_id") or "").strip())
+            card = None
+            for cp in iter_card_paths(hive_dir, card_id):
+                try:
+                    data, _body = parse_card(cp)
+                except HiveError:
+                    continue
+                data.setdefault("id", card_id)
+                data["_path"] = cp
+                card = data
+                break
+            if card is None:
+                print(f"错误: 任务卡不存在: {card_id}", file=sys.stderr)
+                return 1
+            repo_arg = str(getattr(args, "repo", "") or "").strip()
+            if repo_arg:
+                repo_path = Path(repo_arg).expanduser().resolve()
+                if not (repo_path / ".git").exists():
+                    print(f"错误: 代码仓不是 git 仓库: {repo_path}", file=sys.stderr)
+                    return 1
+            else:
+                repo_name = str(card.get("repo") or "hive").strip()
+                env_path = hive_repos.env_override(repo_name) if hive_repos is not None else ""
+                if env_path and Path(env_path).expanduser().is_dir():
+                    repo_path = Path(env_path).expanduser().resolve()
+                else:
+                    try:
+                        hv = Hive(hive_dir)
+                        repo_path = local_repo_path(hv, repo_name, None)
+                    except HiveError as exc:
+                        print(f"错误: 无法解析代码仓 {repo_name}: {exc}", file=sys.stderr)
+                        return 1
+            def _trial_runner(cmd, cwd, timeout):
+                try:
+                    proc = run_verify(cmd, cwd=cwd, timeout=timeout)
+                    text = ((proc.stdout or "") + (proc.stderr or "")).replace("\r\n", "\n")
+                    return proc.returncode, "\n".join(text.splitlines()[-30:])
+                except Exception as exc:  # noqa: BLE001
+                    if "TimeoutExpired" in type(exc).__name__:
+                        return 124, f"timeout after {timeout}s"
+                    return 1, str(exc)[:500]
+            result = relay.trial_submission(
+                hive_dir, sid, repo_path=repo_path, card=card,
+                verify_runner=_trial_runner,
+                keep=bool(getattr(args, "keep", False)),
+                verify_timeout=int(getattr(args, "timeout", 600) or 600),
+            )
+            if as_json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                print("external trial %s: %s card=%s base=%s" % (
+                    "PASS" if result.get("ok") else "FAIL", sid,
+                    result.get("card"), result.get("base")))
+                print("changed_files: " + ", ".join(result.get("changed_files") or []))
+                for v in result.get("verify") or []:
+                    print("- [%s] %s" % (v.get("code"), v.get("cmd")))
+                    if v.get("code") != 0 and v.get("tail"):
+                        print(v.get("tail"))
+                if result.get("worktree"):
+                    print("worktree: " + str(result["worktree"]))
+            return 0 if result.get("ok") else 1
         print("错误: 未知 external 子命令", file=sys.stderr)
         return 2
     except relay.RelayError as exc:
@@ -16419,6 +16487,14 @@ def build_parser() -> argparse.ArgumentParser:
     es.add_argument("submission_id")
     es.add_argument("--json", action="store_true")
     es.set_defaults(func=cmd_external)
+    et = esub.add_parser("trial", help="临时 clone 到声明 base 应用提交并跑卡面 verify")
+    et.add_argument("submission_id")
+    et.add_argument("--card", default="", help="覆盖使用的 hive 任务卡（默认用提交卡号）")
+    et.add_argument("--keep", action="store_true", help="保留临时 worktree 供排查")
+    et.add_argument("--repo", default="", help="代码仓路径（默认按卡面 repo 本机解析）")
+    et.add_argument("--timeout", type=int, default=600, help="单条 verify 超时秒数（默认 600）")
+    et.add_argument("--json", action="store_true")
+    et.set_defaults(func=cmd_external)
     return p
 
 
