@@ -1,0 +1,75 @@
+{
+  "task": "T-1701",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1701",
+  "base": "main",
+  "head": "bf5de2d88f8126461d2469028d0faed23bbcd98e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:13:15+08:00",
+  "finished_at": "2026-12-30T20:11:14+08:00",
+  "duration_s": 3479.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_copy_loss.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/verify_copyloss.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1701 COPYLOSS: L0 counts_toward=58/60 L1 semantic_ok=0/60 L1 check_pass=42/60 g2={'L0_min': 51, 'L1_min': 15, 'L0_pass': True, 'L1_pass': False, 'pass': False}"
+      ]
+    },
+    {
+      "cmd": "python scripts/attr_copyloss.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1701 COPYLOSS attribution: total=60 semantic=0 check_pass=42 L0=58/60 L1_semantic=0/60 g2=False"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_copyloss_artifacts.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1701 完成摘要\n\n- 按 T-1700 预注册实现唯一变量 `--copy-loss-weight 5.0`（默认 1.0）：仅 `<CODE>` 内完整数字/字符串字面量出现在 `<TASK>` 题面时加权 5.0×（数字独立边界，避免 16→6 误命中）；控制 token 0.35，其余 1.0；meta copy_literal_tokens=334,255（6.14%）；`tests/test_copy_loss.py` 7 项及既有 literal/mask 回归全过。\n- C500 真训 306 步（C 数据 sha b33d779e…、底座 step=3663、seed 20261112、`--no-loss-mask`、`--literal-loss-weight 1.0`）：loss 3.52021→0.32161（均值 0.76735，末50 0.34047），trainer 2656.8s/驱动 2721.5s，20,054,016 token；model sha `621dd35909e822d9a30fe575a205753368a0d1d6d7d8a3b5884ae8dcf1fd766e`。\n- 全量 G2（247.4s）：L0 counts_toward **58/60**（trunc L0-08-04/L0-08-05）；L1 semantic **0/60**，check_pass **42/60**，timeout 0，trunc 0；**G2 FAIL**。\n- 归因：check_pass_template_constant 42、NameError 12、TypeError 4、ParseError 1、other(IndexError) 1；L1-05 5/5 cp 但分数表仍模板常量（如题面 95/75/45 → 生成 [96,54,88]）；L1-09 4/5 cp 但列表仍模板常量；全部目标组 semantic 0。结论：token 加权（全字面量或题面内字面量）均不足以促成题面条件化复制，建议下一步 C2 多骨架/多常量数据卡。\n- 产物：trainer 修改、`scripts/verify_copyloss.py`、`scripts/attr_copyloss.py`、`tests/test_copy_loss.py`、`tests/test_copyloss_artifacts.py`、eval JSON、训练日志包、归因 JSON/报告、训练报告；4 项验证全过。\n- 红线：未改题面/expect/checker/守卫/G2 阈值；未注入 eval 题面；未解锁 T-0580；未写 token。",
+  "error": "",
+  "declared_paths": [
+    "src/lightprism/demo/train_demo.py",
+    "tests/test_copy_loss.py",
+    "scripts/verify_copyloss.py",
+    "scripts/attr_copyloss.py",
+    "tests/test_copyloss_artifacts.py",
+    "reports/t1358_copyloss_g2_eval_2026-12.json",
+    "reports/t1358_copyloss_train.log",
+    "reports/t1358_copyloss_attribution_2026-12.json",
+    "reports/COPYLOSS短解真训_2026-12.md",
+    "reports/COPYLOSS失败归因_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/COPYLOSS失败归因_2026-12.md",
+    "reports/COPYLOSS短解真训_2026-12.md",
+    "reports/t1358_copyloss_attribution_2026-12.json",
+    "reports/t1358_copyloss_g2_eval_2026-12.json",
+    "reports/t1358_copyloss_train.log",
+    "scripts/attr_copyloss.py",
+    "scripts/verify_copyloss.py",
+    "src/lightprism/demo/train_demo.py",
+    "tests/test_copy_loss.py",
+    "tests/test_copyloss_artifacts.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "16ccba6643e647e987a760ea38dc6cc0"
+}
