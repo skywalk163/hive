@@ -1,0 +1,42 @@
+{
+  "task": "T-1547",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1547",
+  "base": "main",
+  "head": "a7ed034eea206ab159464862a7a7cef7e9628a3c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:12:39+08:00",
+  "finished_at": "2026-12-30T14:17:05+08:00",
+  "duration_s": 266.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1547_renewal_due.py tests/test_T1491_fde_check_sign_age.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 28.14s"
+      ]
+    }
+  ],
+  "summary": "# T-1547 续签提醒聚合（hive discovery renewal-due）\n\n## 做了什么\n- `hive_discovery.py`：新增 `renewal_due(root, days=30, now=None)` + `format_renewal_due`（`fde.renewal/v1`：schema/days/groups[{series,signer,signed_at,age_days,due}]），复用 T-1491 口径（只看 `discovery/*.md` 非 `_` 模板且状态 signed → sign.json 哈希链校验通过 → 最新事件 action 为 sign/renew 且 at 可解析，`age_days > days` 记 due）；按超龄降序排列；`--days` 非法/负数抛 DiscoveryError。\n- `hive.py`：`discovery` 子命令新增动作 `renewal-due` 与 `--days`（默认 30），有 due 组 exit 1、无 due/空 exit 0，`--json` 输出合法 JSON，文本输出 DUE/OK 摘要；既有 discovery 子命令行为未动。\n- 新增 `tests/test_T1547_renewal_due.py`（5 个用例：JSON 字段与 exit 码、阈值边界、文本输出、空态、非签字/模板/缺 sign.json/链篡改/最新 expire 跳过、sign→renew 以 renew 为准、注入 now 的单测）。\n\n## 验证\n- `python -m pytest -q tests/test_T1547_renewal_due.py tests/test_T1491_fde_check_sign_age.py` → `8 passed in 27.58s`。\n- 真实协调仓实测：`python hive.py --dir . discovery renewal-due --days 30 --json` → 5 个已签组（fde-v02~v06）age 0.02~1.63 天、全部 due=false、exit 0；`--days 1` 反证走夹具（g1 45 天 → due=true、exit 1）。\n- 反证：缺 sign.json / 链被篡改 / 最新事件 expire 的 signed 组均被跳过（由 fde_check 报错），`groups` 只余有效 renew 组。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_fde.py",
+    "hive_discovery.py",
+    "tests/test_T1547_renewal_due.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_discovery.py",
+    "tests/test_T1547_renewal_due.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3c1a5ca1ba2a444f96a84e30036a3c15"
+}
