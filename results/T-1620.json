@@ -1,0 +1,41 @@
+{
+  "task": "T-1620",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1620",
+  "base": "main",
+  "head": "612c2f8df740a69c42154214ee93e28120e7f4c7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:50:11+08:00",
+  "finished_at": "2026-12-30T19:52:02+08:00",
+  "duration_s": 111.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1620_agent_submissions_query.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 0.53s"
+      ]
+    }
+  ],
+  "summary": "# T-1620 完成摘要\n\n- `scripts/agent_gateway.py` 增加：`submission_public_view`（白名单字段 submission_id/card_id/status/created_at/sha256/size/message/review_note/base/bundle_type）、`query_submissions`（只查本 agent，card/status 过滤，limit 1..200，非法 400）、`get_submission_for_agent`（跨 agent/不存在统一 404）、`cancel_submission`（仅 pending_review → cancelled，终态 409）。\n- `scripts/dashboard_api.py` 注册 `GET /api/agent/submissions`、`GET /api/agent/submissions/<id>`、`POST /api/agent/submissions/<id>/cancel`；均需 Bearer + 对应 scope，成功/拒绝写脱敏审计。\n- 新增 `tests/test_T1620_agent_submissions_query.py`：覆盖列表隔离与字段、card/status/limit 过滤与坏参数、详情跨 agent 404、取消状态机（cancelled 后可查、重复取消 409、accepted 终态 409）、鉴权 401/403、审计事件。\n- 验收命令：`python -m pytest -q tests/test_T1620_agent_submissions_query.py`\n  - 输出：`3 passed in 0.51s`\n- 反证：审计 JSONL 不含明文 token；`agent.submission.cancel.denied` 有留痕；跨 agent 访问统一 404 不泄漏存在性。\n- 仅改卡面 paths 内文件；未写入真实 token/密钥。",
+  "error": "",
+  "declared_paths": [
+    "scripts/agent_gateway.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1620_agent_submissions_query.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/agent_gateway.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1620_agent_submissions_query.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "846bb48624d34b2ab2f6af654e90f622"
+}
