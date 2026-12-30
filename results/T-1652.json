@@ -1,0 +1,53 @@
+{
+  "task": "T-1652",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1652",
+  "base": "main",
+  "head": "2694017765484f37ccf9a19b3bc220079d27a615",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T22:16:53+08:00",
+  "finished_at": "2026-12-30T22:36:00+08:00",
+  "duration_s": 1147.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1606_init_fresh.py tests/test_T1607_make_seed.py tests/test_T1608_publish_seed_branch.py tests/test_T1609_workspace_status.py tests/test_T1610_upgrade_from_seed.py tests/test_T1611_install_scripts.py tests/test_T1612_seed_audit.py tests/test_T1613_docs_fresh.py tests/test_T1614_clone_fresh.py tests/test_T1615_seed_ci.py tests/test_T1624_external_relay_import.py tests/test_T1625_external_trial.py tests/test_T1631_artifact_registry.py tests/test_T1632_artifact_local_staging.py tests/test_T1633_openi_backend.py tests/test_T1634_artifact_openi_push_pull.py tests/test_T1635_openi_resume_retry.py tests/test_T1636_artifact_prune_gc.py tests/test_T1637_artifact_relay_orchestrator.py tests/test_T1638_artifact_fde_integration.py tests/test_T1639_openi_docs.py tests/test_T1640_transfer_docs.py tests/test_T1641_artifact_relay_demo.py tests/test_T1642_openi_cache.py tests/test_T1643_external_relay_security.py tests/test_T1644_secret_scan.py tests/test_T1646_artifact_audit.py tests/test_T1647_docs_v07.py tests/test_T1649_remote_sync.py tests/test_T1650_pilot_governance_v06.py tests/test_T1651_pilot_governance_v02.py",
+      "code": 0,
+      "tail": [
+        "....................................s................................... [ 35%]",
+        "........................................................................ [ 70%]",
+        "...........................................................              [100%]",
+        "202 passed, 1 skipped in 240.58s (0:04:00)"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：/Users/skywalk/.hive/wt/doubao-mac/T-1652",
+        "卡片扫描 1096 张（FDE 卡 235 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --require-demo --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：/Users/skywalk/.hive/wt/doubao-mac/T-1652",
+        "卡片扫描 1096 张（FDE 卡 235 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1652 全仓发布前核对与 v0.7 判据全量复跑\n\n## 做了什么\n- paths 留空，未改业务代码；在 T-1652 worktree 全量复跑卡面 31 个 v0.7 判据测试文件。\n- 首轮发现真实回归：`test_T1615_seed_ci.py::test_workflow_commands_pass_on_repo` 失败（seed_audit 对 T-1631/T-1644 测试里的假 PEM 字面量报 `secret_content:private_key_block`）。按流程建 T-1705 最小修复卡（测试夹具改运行期拼接）并合入 main 后，T-1652 rebase 重跑全绿。\n- 真实协调仓执行：\n  - `hive workspace status` → schema hive.workspace/v1，counts tasks=1498 results=1379 discovery=18 contracts=5 tenants=1 proofs=6 agents=29；推断 live 工作区提示。\n  - `make_seed.py --out <tmp>/seed --format dir --verify --json` → ok=true、total_files=496、verify ok；`seed_audit.py --dir <tmp>/seed --strict` → checked=497 errors=0 warnings=0 ok=true；`hive workspace status` on seed → clean=true total_live=0。\n  - `hive remotes status --json` → ok=true，origin aligned，gitcode/github ahead 17 可快进。\n  - `hive fde checklist fde-v05` 与 `fde-v06` → 均「全部通过」8 项全 PASS。\n  - `fde_check.py --dir . --strict` 与 `--require-demo --strict` → 均「全部通过（0 error，0 warn，strict）」，扫描 1096 张卡（FDE 卡 235 张）。\n- 临时目录反证：\n  - fake token（ghp_ 样例）种子审计 exit 1，issues codes=['secret_content:github_token']，输出 raw_leaked=False（不打印明文）。\n  - external_relay.validate_zip：`../evil.patch` 与 `/etc/passwd` 均 RelayError 拒绝；正常 `fix.patch` accepted。\n  - artifact：正常 verify exit 0（1 个通过）；篡改文件字节后 verify exit 1（sha_mismatch）；过期指针（expires_at=2020）`audit --strict` exit 1（issues 含 expired）。\n  - OpenI：`HIVE_OPENI_BACKEND=fake` push exit 0 → state=uploaded ref=openi://dataset/openi-ds/openi_syn.zip，pull exit 0 落盘 8192 字节；失败重试用例 `test_flaky_upload_retries_with_exponential_backoff`、`test_timeout_retries_exhausted_error_no_token_leak` 2 passed。\n\n## 验证\n- `python -m pytest -q` 卡面 31 文件 → `202 passed, 1 skipped in 226.79s (0:03:46)`（skip 为既有环境条件跳过）\n- 所有 checklist/strict 巡检全过；触发发现的 T-1615 集成假阳性已由 T-1705 修复并合入。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e6fcceb8d86245608eda0b934616f077"
+}
