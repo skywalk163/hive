@@ -1,0 +1,43 @@
+{
+  "task": "T-1628",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1628",
+  "base": "main",
+  "head": "822cf3d1497f2793524920ffd57e8da2a594bfbb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T20:21:19+08:00",
+  "finished_at": "2026-12-30T20:28:45+08:00",
+  "duration_s": 446.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1628_deploy_v07.py tests/test_T1511_deploy_v05.py",
+      "code": 0,
+      "tail": [
+        "...............                                                          [100%]",
+        "15 passed in 146.16s (0:02:26)"
+      ]
+    }
+  ],
+  "summary": "## T-1628 完成总结\n\n- `deploy/incremental.sh`：`FILES` 与 `targets_for()` 补齐 `scripts/agent_gateway.py`（dashboard_api `/api/agent/*` lazy import 依赖）、`scripts/agent_gateway_cli.py`、`scripts/agent_demo_client.py`，落点均为 `$API_DIR/scripts/`；补充 T-1628 部署注释与 `HIVE_AGENT_TOKENS_FILE` / `HIVE_AGENT_RUNTIME_DIR` 挂载提示。\n- `scripts/post_release_verify.py`：新增 `check_agent_gateway(base)` 并接入 `evaluate()` 的 `agent_gateway` 检查——无令牌 `GET /api/agent/tasks` 必须 401 且 JSON 错误 schema 为 `hiveteam.agent.error/v1`（含 error 字段），`GET /api/agent/admin/submissions` 无令牌必须 401 或 403 且同为标准错误 schema；非 JSON/错 schema/越权 200 均判红。\n- selftest：StubState 新增 `agent_gateway` / `agent_admin_gateway` 开关，stub 增加两条无令牌边界路由，新增“tasks 无令牌竟放行”和“admin 无令牌竟放行”两条红灯用例，原有红绿用例保持。\n- `docs/业务视图-上线清单.md`：上线前回归列表加入 `tests/test_T1628_deploy_v07.py`；部署段补充 v0.7 部署闭包与环境变量核对；上线后新增无令牌 401/401-403 抽查与 `--selftest` 说明；回滚段新增第 8 条 v0.7 回滚注意（追加式 runtime/收件箱/审计不随代码删除，回滚期间停发并轮换令牌）。\n- 新增 `tests/test_T1628_deploy_v07.py` 7 个用例：闭包 FILES/targets、dashboard_api import 闭包、bash -n、发布核验绿例、两路越权红例、check_agent_gateway 直接失败原因（200/错 schema/非 JSON/admin 404/admin 403 错 schema + admin 403 合法绿例）、selftest 新用例、上线清单关键字。\n- 验证命令：`/Users/skywalk/py312/bin/python -m pytest -q tests/test_T1628_deploy_v07.py` → `7 passed in 83.53s`；回归 `tests/test_T1511_deploy_v05.py` → `8 passed in 81.82s`。\n- 反证：stub 在 `agent_gateway=False` / `agent_admin_gateway=False` 时返回 200，发布核验均以 returncode=1 判红并在 detail 标出对应路径与 200；`bash -n deploy/incremental.sh` 通过；未改 `paths` 之外文件。",
+  "error": "",
+  "declared_paths": [
+    "deploy/incremental.sh",
+    "scripts/post_release_verify.py",
+    "docs/业务视图-上线清单.md",
+    "tests/test_T1628_deploy_v07.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "deploy/incremental.sh",
+    "docs/业务视图-上线清单.md",
+    "scripts/post_release_verify.py",
+    "tests/test_T1628_deploy_v07.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e06b59d949654be6904d77255df23ae0"
+}
