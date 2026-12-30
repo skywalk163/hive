@@ -12869,6 +12869,19 @@ def cmd_discovery(args) -> None:
                       f"reason={r.get('revoked_reason') or '—'}；记录 {r['attest_json']}")
             return
         if sub == "verify":
+            if getattr(args, "all_groups", False):
+                try:
+                    r = hive_discovery.attest_verify_all(
+                        h.dir, key_file=getattr(args, "key_file", "") or None)
+                except hive_discovery.DiscoveryError as e:
+                    raise HiveError(str(e)) from e
+                if getattr(args, "json", False):
+                    print(json.dumps(r, ensure_ascii=False, indent=2))
+                else:
+                    print(hive_discovery.format_attest_verify_all(r))
+                if not r.get("ok"):
+                    raise SystemExit(1)
+                return
             try:
                 r = hive_discovery.attest_verify(
                     h.dir, name, key_file=getattr(args, "key_file", "") or None)
@@ -15372,6 +15385,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="attest sign/verify 用：HMAC key 文件（协调仓内相对路径）")
     s.add_argument("--days", type=int, default=30,
                    help="renewal-due 用：签字龄期阈值天数（缺省 30，超过该天数记 due）")
+    s.add_argument("--all", action="store_true", dest="all_groups",
+                   help="attest verify 用：批量校验所有含 discovery/*.attest.json 的组")
     s.set_defaults(func=cmd_discovery)
 
     s = sub.add_parser("contract", help="签约台账（fde.contract/v1）：list / show / new / status / renew / end / expiring / milestone")
