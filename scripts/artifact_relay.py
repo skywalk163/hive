@@ -14,6 +14,13 @@
     show <id> [--json]
     verify [<id>] [--json]
 
+本卡 T-1632 新增（本地分片中转）：
+    stage <id|file> --dest DIR [--chunk-size N] [--resume] [--json]
+        流式分块复制到 DIR/.staging/<id>.part + <id>.meta.json，中断后
+        --resume 从已写偏移续传，完成后校验 sha256/size 并原子重命名；
+    fetch <id> --dest DIR --backend local [--chunk-size N] [--json]
+        从登记 local_path 校验后分片复制到 DIR（等价 stage 的登记指针版）。
+
 全局参数：
     --root DIR   协调仓根（含 tasks/ 与 artifacts/），缺省取环境变量
                  HIVE_ARTIFACT_ROOT 或当前目录 `.`。
@@ -39,6 +46,12 @@ from pathlib import Path
 SCHEMA = "hive.artifact/v1"
 LIST_SCHEMA = "hive.artifact.list/v1"
 VERIFY_SCHEMA = "hive.artifact.verify/v1"
+STAGING_SCHEMA = "hive.artifact.staging/v1"
+STAGE_SCHEMA = "hive.artifact.stage/v1"
+FETCH_SCHEMA = "hive.artifact.fetch/v1"
+
+STAGING_DIRNAME = ".staging"
+DEFAULT_CHUNK_SIZE = 1024 * 1024  # 1 MiB
 
 KINDS = ("dataset", "model", "bundle")
 BACKENDS = ("local", "openi")
@@ -551,6 +564,308 @@ def cmd_verify(args) -> int:
 
 
 # --------------------------------------------------------------------------- #
+# 本地分片中转：stage / fetch --backend local（T-1632）
+# --------------------------------------------------------------------------- #
+class _StageInterrupted(Exception):
+    """测试钩子：模拟写盘中段中断，留下 .part + .meta.json 供 --resume。"""
+
+
+def _unlink_quiet(path) -> None:
+    try:
+        Path(path).unlink()
+    except OSError:
+        pass
+
+
+def _chunk_size_arg(value) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        raise RelayError(f"--chunk-size 非法：{value!r}", EXIT_USAGE)
+    if n <= 0:
+        raise RelayError(f"--chunk-size 必须为正整数：{value}", EXIT_USAGE)
+    return n
+
+
+def _require_dest(dest) -> Path:
+    raw = str(dest or "").strip()
+    if not raw:
+        raise RelayError("缺少 --dest DIR", EXIT_USAGE)
+    p = Path(raw).expanduser()
+    if p.exists() and not p.is_dir():
+        raise RelayError(f"--dest 不是目录：{raw}", EXIT_USAGE)
+    p.mkdir(parents=True, exist_ok=True)
+    return p.resolve()
+
+
+def _safe_dest_name(name: str, fallback: str) -> str:
+    """落盘文件名只取 basename，拒绝空名/`.`/`..`/盘符/路径分隔符。"""
+    raw = str(name or "").replace("\\", "/")
+    base = raw.rsplit("/", 1)[-1].strip()
+    if not base or base in (".", "..") or ":" in base or "\x00" in base:
+        return fallback
+    return base
+
+
+def _staging_paths(dest_root: Path, key: str):
+    st = Path(dest_root) / STAGING_DIRNAME
+    return st, st / f"{key}.part", st / f"{key}.meta.json"
+
+
+def _write_staging_meta(meta_path: Path, meta: dict) -> None:
+    _atomic_write_text(meta_path, _dump_json(meta))
+
+
+def _read_staging_meta(meta_path: Path):
+    try:
+        data = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("schema") != STAGING_SCHEMA:
+        return None
+    return data
+
+
+def _check_stage_key(key: str) -> str:
+    if not validate_artifact_id(key):
+        raise RelayError(
+            f"非法 staging id：{key!r}（只允许小写字母/数字/._-）", EXIT_USAGE)
+    return key
+
+
+def _resolve_stage_source(root, target: str) -> dict:
+    """stage 的 <id|file> → {key, source, sha256, size}。
+
+    已登记 id 用指针的 local_path 与预期 sha/size；否则按文件路径现场计算。
+    """
+    raw = str(target or "").strip()
+    if not raw:
+        raise RelayError("缺少 <id|file>", EXIT_USAGE)
+    if validate_artifact_id(raw) and pointer_path(root, raw).is_file():
+        ptr = load_pointer(root, raw)
+        src = Path(str(ptr["local_path"]))
+        if not src.is_file():
+            raise RelayError(f"artifact 本地文件不存在：{src}", EXIT_CHECK)
+        return {"key": raw, "source": src.resolve(),
+                "sha256": str(ptr["sha256"]), "size": int(ptr["size"]),
+                "pointer": ptr}
+    p = Path(raw).expanduser()
+    if p.exists() or p.is_absolute() or any(s in raw for s in ("/", "\\")):
+        if not p.exists():
+            raise RelayError(f"文件不存在：{raw}", EXIT_USAGE)
+        if p.is_dir():
+            raise RelayError(f"拒绝 stage 目录：{raw}（只支持单个普通文件）",
+                             EXIT_USAGE)
+        if not p.is_file():
+            raise RelayError(f"不是普通文件：{raw}", EXIT_USAGE)
+        rp = p.resolve()
+        if is_secret_name(rp.name) or looks_like_secret_content(rp):
+            raise RelayError(f"拒绝 stage 疑似密钥/凭据文件：{rp.name}",
+                             EXIT_USAGE)
+        sha = sha256_file(rp)
+        size = rp.stat().st_size
+        # 文件恰好登记过 → 沿用登记 id，并核对内容一致
+        for pf in iter_pointer_files(root):
+            data, errs = load_pointer_file(pf)
+            if errs or not isinstance(data, dict):
+                continue
+            try:
+                same = Path(str(data.get("local_path"))).resolve() == rp
+            except OSError:
+                same = False
+            if same:
+                if data.get("sha256") != sha or data.get("size") != size:
+                    raise RelayError(
+                        f"校验失败：文件与已登记指针 {data.get('id')} 的 "
+                        f"sha256/size 不一致", EXIT_CHECK)
+                return {"key": str(data["id"]), "source": rp,
+                        "sha256": sha, "size": size, "pointer": data}
+        slug = slugify(rp.name, max_len=40) or hashlib.sha1(
+            str(rp).encode("utf-8")).hexdigest()[:8]
+        key = _check_stage_key(f"file-{slug}")
+        return {"key": key, "source": rp, "sha256": sha, "size": size,
+                "pointer": None}
+    raise RelayError(f"artifact 或文件不存在：{raw}", EXIT_CHECK)
+
+
+def _stage_copy(key: str, source: Path, dest_root: Path, expected_sha: str,
+                expected_size: int, chunk_size: int, resume: bool,
+                orig_name: str, stop_after_chunks=None,
+                schema: str = STAGE_SCHEMA) -> dict:
+    """流式分块复制 source → DEST/.staging/<key>.part，校验后原子改名。"""
+    _check_stage_key(key)
+    st_dir, part, meta_path = _staging_paths(dest_root, key)
+    st_dir.mkdir(parents=True, exist_ok=True)
+    now = _now_iso()
+    meta = None
+    offset = 0
+    if resume:
+        old = _read_staging_meta(meta_path)
+        try:
+            old_bw = int(old.get("bytes_written")) if isinstance(old, dict) else -1
+        except (TypeError, ValueError):
+            old_bw = -1
+        if (isinstance(old, dict) and part.is_file()
+                and old.get("id") == key
+                and old.get("sha256") == expected_sha
+                and int(old.get("size", -1)) == int(expected_size)
+                and str(old.get("source")) == str(source)
+                and 0 <= old_bw <= part.stat().st_size):
+            offset = old_bw
+            meta = old
+    if meta is None:
+        offset = 0
+        meta = {
+            "schema": STAGING_SCHEMA,
+            "id": key,
+            "source": str(source),
+            "sha256": expected_sha,
+            "size": int(expected_size),
+            "chunk_size": int(chunk_size),
+            "bytes_written": 0,
+            "resumed_from": 0,
+            "created_at": now,
+            "updated_at": now,
+        }
+        with open(part, "wb"):
+            pass
+        _write_staging_meta(meta_path, meta)
+    else:
+        meta["resumed_from"] = offset
+        meta["chunk_size"] = int(chunk_size)
+        meta["updated_at"] = now
+
+    try:
+        with open(part, "r+b") as out_f, open(source, "rb") as in_f:
+            out_f.seek(offset)
+            out_f.truncate(offset)
+            in_f.seek(offset)
+            done_chunks = 0
+            while True:
+                block = in_f.read(chunk_size)
+                if not block:
+                    break
+                out_f.write(block)
+                out_f.flush()
+                offset += len(block)
+                done_chunks += 1
+                meta["bytes_written"] = offset
+                meta["updated_at"] = _now_iso()
+                _write_staging_meta(meta_path, meta)
+                if stop_after_chunks is not None \
+                        and done_chunks >= int(stop_after_chunks):
+                    raise _StageInterrupted(
+                        f"测试中断：已写 {offset}/{expected_size} 字节")
+    except _StageInterrupted:
+        raise
+    except OSError as exc:
+        raise RelayError(f"分片复制失败（已写 {offset} 字节，可 --resume 续传）：{exc}",
+                         EXIT_TRANSFER) from exc
+
+    actual_size = part.stat().st_size
+    hash_block = max(4096, min(int(chunk_size), HASH_CHUNK))
+    actual_sha = sha256_file(part, chunk_size=hash_block)
+    chunks = (int(expected_size) + chunk_size - 1) // chunk_size
+    resumed_from = int(meta.get("resumed_from") or 0)
+    if actual_size != int(expected_size) or actual_sha != expected_sha:
+        # 毒临时文件不留：校验失败即清理 part/meta
+        _unlink_quiet(part)
+        _unlink_quiet(meta_path)
+        raise RelayError(
+            f"校验失败：期望 sha256={expected_sha[:16]}… size={expected_size}，"
+            f"实际 sha256={actual_sha[:16]}… size={actual_size}（已清理临时文件）",
+            EXIT_CHECK)
+
+    target = Path(dest_root) / _safe_dest_name(orig_name, key)
+    summary = {
+        "ok": True, "schema": schema, "id": key, "source": str(source),
+        "dest": str(target), "bytes": int(expected_size),
+        "sha256": expected_sha, "verified": True, "chunks": chunks,
+        "chunk_size": int(chunk_size), "resumed_from": resumed_from,
+        "already": False,
+    }
+    if target.exists():
+        same = (target.is_file() and target.stat().st_size == expected_size
+                and sha256_file(target, chunk_size=hash_block) == expected_sha)
+        if not same:
+            _unlink_quiet(part)
+            _unlink_quiet(meta_path)
+            raise RelayError(
+                f"目标已存在且内容不同，拒绝覆盖：{target}", EXIT_CHECK)
+        _unlink_quiet(part)
+        _unlink_quiet(meta_path)
+        summary["already"] = True
+        return summary
+    try:
+        os.replace(part, target)
+    except OSError as exc:
+        raise RelayError(f"原子重命名失败：{exc}", EXIT_TRANSFER) from exc
+    _unlink_quiet(meta_path)
+    return summary
+
+
+def cmd_stage(args) -> int:
+    dest = _require_dest(args.dest)
+    chunk_size = _chunk_size_arg(args.chunk_size)
+    src = _resolve_stage_source(args.root, args.target)
+    try:
+        res = _stage_copy(
+            key=src["key"], source=src["source"], dest_root=dest,
+            expected_sha=src["sha256"], expected_size=src["size"],
+            chunk_size=chunk_size, resume=bool(args.resume),
+            orig_name=src["source"].name, schema=STAGE_SCHEMA)
+    except _StageInterrupted as exc:  # pragma: no cover - 仅测试直调内部函数
+        print(f"错误：{exc}", file=sys.stderr)
+        return EXIT_TRANSFER
+    if args.json:
+        print(_dump_json(res).rstrip("\n"))
+    else:
+        verb = "已存在（幂等）" if res.get("already") else "已完成 staging"
+        print(f"{verb}：{res['id']} → {res['dest']}"
+              f"（{res['bytes']} 字节 / {res['chunks']} 块，"
+              f"续传起点 {res['resumed_from']}，sha256 校验通过）")
+    return EXIT_OK
+
+
+def cmd_fetch(args) -> int:
+    backend = str(args.backend or "local").strip() or "local"
+    if backend != "local":
+        raise RelayError(
+            f"fetch 仅支持 --backend local（openi 后端请用 pull）：{backend}",
+            EXIT_USAGE)
+    ptr = load_pointer(args.root, args.id)
+    if ptr.get("backend") != "local":
+        raise RelayError(
+            f"artifact {args.id} 的 backend={ptr.get('backend')!r} 不是 local；"
+            f"请用 pull --backend openi（T-1634）", EXIT_CHECK)
+    src = Path(str(ptr["local_path"]))
+    if not src.is_file():
+        raise RelayError(f"本地文件不存在：{src}", EXIT_CHECK)
+    actual_sha = sha256_file(src)
+    actual_size = src.stat().st_size
+    if actual_sha != ptr["sha256"] or actual_size != ptr["size"]:
+        raise RelayError(
+            f"校验失败：本地文件与指针不一致（期望 sha256={str(ptr['sha256'])[:16]}… "
+            f"size={ptr['size']}，实际 sha256={actual_sha[:16]}… "
+            f"size={actual_size}）", EXIT_CHECK)
+    dest = _require_dest(args.dest)
+    chunk_size = _chunk_size_arg(args.chunk_size)
+    res = _stage_copy(
+        key=args.id, source=src.resolve(), dest_root=dest,
+        expected_sha=str(ptr["sha256"]), expected_size=int(ptr["size"]),
+        chunk_size=chunk_size, resume=False, orig_name=src.name,
+        schema=FETCH_SCHEMA)
+    res["backend"] = "local"
+    if args.json:
+        print(_dump_json(res).rstrip("\n"))
+    else:
+        verb = "已存在（幂等）" if res.get("already") else "已拉取"
+        print(f"{verb} {res['id']} → {res['dest']}（{res['bytes']} 字节 / "
+              f"{res['chunks']} 块，sha256 校验通过）")
+    return EXIT_OK
+
+
+# --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
 def build_parser() -> argparse.ArgumentParser:
@@ -593,6 +908,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_verify.add_argument("id", nargs="?", default="", help="缺省校验全部")
     p_verify.add_argument("--json", action="store_true")
     p_verify.set_defaults(func=cmd_verify)
+
+    p_stage = sub.add_parser(
+        "stage", help="本地分片中转：流式分块复制到 DIR/.staging，可断点续传")
+    p_stage.add_argument("target", help="已登记 artifact id 或普通文件路径")
+    p_stage.add_argument("--dest", required=True, help="中转目标目录 DIR")
+    p_stage.add_argument("--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE,
+                         help=f"分块字节数（缺省 {DEFAULT_CHUNK_SIZE}）")
+    p_stage.add_argument("--resume", action="store_true",
+                         help="从 .staging/<id>.part 已写偏移继续")
+    p_stage.add_argument("--json", action="store_true")
+    p_stage.set_defaults(func=cmd_stage)
+
+    p_fetch = sub.add_parser(
+        "fetch", help="从登记的 local_path 校验后分片复制到 DIR（--backend local）")
+    p_fetch.add_argument("id")
+    p_fetch.add_argument("--dest", required=True, help="落盘目录 DIR")
+    p_fetch.add_argument("--backend", default="local", choices=list(BACKENDS))
+    p_fetch.add_argument("--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE)
+    p_fetch.add_argument("--json", action="store_true")
+    p_fetch.set_defaults(func=cmd_fetch)
 
     return ap
 
