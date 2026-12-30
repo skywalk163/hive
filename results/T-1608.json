@@ -1,0 +1,39 @@
+{
+  "task": "T-1608",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1608",
+  "base": "main",
+  "head": "bc57efedb86ec0fdc4d99d61b0cba4d9fb187eca",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T18:57:31+08:00",
+  "finished_at": "2026-12-30T19:06:33+08:00",
+  "duration_s": 542.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1608_publish_seed_branch.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 45.83s"
+      ]
+    }
+  ],
+  "summary": "# T-1608 干净 seed 分支发布：scripts/publish_seed_branch.py\n\n- 新增 `scripts/publish_seed_branch.py [--repo .] [--branch seed] [--out-worktree DIR] [--dry-run] [--json]`：复用 `make_seed.build_seed(verify=True)` 产物，在隔离目录 `git init -b seed` + `add -A -f` + `write-tree` + `commit-tree`（固定身份/时间）得到**孤儿单提交**，再 `git fetch +refs/heads/seed:refs/heads/seed` 更新当前仓本地 ref（不自动 push，不碰 main/工作区）。\n- 树审计：断言 `rev-list --parents` 仅 1 个提交（无父）、`ls-tree` 文件清单与 `seed-manifest.json` 一致、无 live 任务卡/results/inbox/.hive/密钥文件名；`core.quotepath=false` 处理中文路径。重复运行同内容同 commit（changed=false 幂等），源码变更则生成新 commit 并更新 ref。\n- 安全/边界：当前仓正检出 `seed` 分支时拒绝更新 ref；`--out-worktree` 非空目录拒绝覆盖；`--dry-run` 不写任何 ref；verify 失败（密钥/live 卡）不落 ref 且不回显命中明文；`git add -f` 避免仓内 `.gitignore` 漏掉 `.gitkeep` 占位。\n- 实测：`python scripts/publish_seed_branch.py --repo . --dry-run --json` → ok=true, orphan=true, verified=true, files=453, total_bytes=7,713,257, hive_version=0.17.00, commit=e0bc7a7b5f92, would_change=true。\n- 判据：`python -m pytest -q tests/test_T1608_publish_seed_branch.py` → **6 passed in 45.29s**（覆盖孤儿分支、bare 远端 push+`git clone -b seed`、幂等/变更更新、dry-run、密钥/伪造 live 卡失败、out-worktree）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/publish_seed_branch.py",
+    "tests/test_T1608_publish_seed_branch.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/publish_seed_branch.py",
+    "tests/test_T1608_publish_seed_branch.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "479f9da28c1240558e0120b8a0850b30"
+}
