@@ -1,0 +1,41 @@
+{
+  "task": "T-1618",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1618",
+  "base": "main",
+  "head": "1ace6cef06b5797ee850cad8103c41300b222755",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:43:02+08:00",
+  "finished_at": "2026-12-30T19:44:46+08:00",
+  "duration_s": 104.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1618_agent_reservations.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 0.95s"
+      ]
+    }
+  ],
+  "summary": "# T-1618 完成摘要\n\n- `scripts/agent_gateway.py` 增加 TTL 预约账本：`reserve_task` / `list_reservations` / `cancel_reservation`，落 `runtime/external_agent/reservations.json`，记录 schema `hiveteam.agent.reservation/v1`，含 `reservation_id/card_id/agent_id/created_at/expires_at/ttl_seconds/status`。\n- 同卡存在未过期预约时返回 409 `already_reserved`；过期记录自动置 `expired` 并释放；列表只返回本 token agent 的有效预约；取消仅限本人（他人 403、无有效预约 404），动作全部写脱敏审计。\n- `scripts/dashboard_api.py` 注册 `POST /api/agent/tasks/<id>/reserve`、`POST /api/agent/tasks/<id>/reserve/cancel`、`GET /api/agent/reservations`；卡不存在 404、非 ready 409、非法 TTL/JSON 400；不写 hive 目录、不锁内网卡。\n- 新增 `tests/test_T1618_agent_reservations.py`：覆盖鉴权/错 scope、成功落盘 schema、冲突、列表隔离、TTL=0 自动过期、越权取消、状态机、坏参数、审计。\n- 验收命令：`python -m pytest -q tests/test_T1618_agent_reservations.py`\n  - 输出：`6 passed in 0.85s`\n- 反证：测试断言 `fake_hive_should_not_be_written` 目录不存在（无 hive 写入）；审计原文不含明文 token。\n- 仅改卡面 paths 内文件；未改其他任务卡或 agents 配置。",
+  "error": "",
+  "declared_paths": [
+    "scripts/agent_gateway.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1618_agent_reservations.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/agent_gateway.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1618_agent_reservations.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4d850161f2c748f18a7b181eab222ad0"
+}
