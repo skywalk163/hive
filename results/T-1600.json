@@ -1,0 +1,49 @@
+{
+  "task": "T-1600",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1600",
+  "base": "main",
+  "head": "6fc3d00b2df55bf4997412e69da82b540442bbdd",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:44:19+08:00",
+  "finished_at": "2026-12-30T14:46:04+08:00",
+  "duration_s": 105.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_audit_l1_spec.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/audit_l1_spec.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1600"
+      ]
+    }
+  ],
+  "summary": "# T-1600 完成摘要\n\n- 完成 L1 题面→期望可确定性审计（零训练）：新增 `scripts/audit_l1_spec.py`，读取已合入 STEPS612 eval JSON 与 T-1488 compositional summary，覆盖 12 组/60 题并输出 `reports/t1358_l1_spec_audit_2026-12.json`。\n- 分类结论：`fully_specified` 4 组/20 题（L1-01/05/09/10）；`underspecified_output_or_label` 5 组/25 题（L1-03/04/07/08/11）；`missing_operand` 3 组/15 题（L1-02/06/12）。严格 prompt 可推导上限 20/60。\n- 训练族对齐：L1-01↔列表求和与最大差（match_stdout）、L1-10↔区间累加与校验函数（match_stdout）、L1-11↔列表最小与最大（match_expect_prompt_underspecified，但题面欠定）；L1-05 为 label_mismatch（甲/乙/丙档 vs 优秀/及格/不及格），L1-09 为 order_mismatch（训练先总和再倒序，L1 先倒序再总和）。训练族同构上限 15/60（L1-01+10+11）。\n- 报告：`reports/L1题面可确定性审计_2026-12.md`，逐项列出欠定证据（L1-03 42/结束、L1-04 30、L1-07 末尾重复 2 次、L1-08 后大/168/336、L1-11 min/max、L1-02/06/12 缺操作数）。\n- 测试：`tests/test_audit_l1_spec.py` 5 项全过；`python scripts/audit_l1_spec.py --selftest` 输出 `SELFTEST OK T-1600`。\n- 未改题面/expect/checker/守卫/G2 阈值；未训练；未解锁 T-0580。下一步按已批准路线做 B：在 ALIGN100 + `--no-loss-mask` + 306 步基线上预注册并执行操作数/字面量加权 loss 单变量训练，重点目标 L1-01/10/11；后续 C 数据卡修 L1-05 标签与 L1-09 输出顺序。",
+  "error": "",
+  "declared_paths": [
+    "scripts/audit_l1_spec.py",
+    "tests/test_audit_l1_spec.py",
+    "reports/t1358_l1_spec_audit_2026-12.json",
+    "reports/L1题面可确定性审计_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/L1题面可确定性审计_2026-12.md",
+    "reports/t1358_l1_spec_audit_2026-12.json",
+    "scripts/audit_l1_spec.py",
+    "tests/test_audit_l1_spec.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0a0b31fceab9478397f7e61a3fee49e5"
+}
