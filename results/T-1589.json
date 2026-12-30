@@ -1,0 +1,36 @@
+{
+  "task": "T-1589",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1589",
+  "base": "main",
+  "head": "4b79d6c02e45830f67daf8f718d7d6f914bebe75",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T17:31:16+08:00",
+  "finished_at": "2026-12-30T17:37:23+08:00",
+  "duration_s": 367.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1558_fix_t1383_guard.py tests/test_T1383_business_ui.py tests/test_T1559_business_ops.py tests/test_T1560_business_audit_jsonl.py tests/test_T1561_business_audit_archive.py tests/test_T1562_business_share_tokens.py tests/test_T1563_business_subscriptions_filter.py tests/test_T1564_business_health_svg.py tests/test_T1565_business_cards_export.py tests/test_T1566_business_history_diff.py tests/test_T1567_business_dead_letter.py tests/test_T1568_business_audit_stats.py tests/test_T1569_business_browser_e2e_v4.py tests/test_T1570_deploy_v06.py tests/test_T1571_business_docs_v06.py tests/test_T1460_business_audit_export.py tests/test_T1501_prune_now.py tests/test_T1502_business_openapi.py tests/test_T1503_business_audit_chain.py tests/test_T1504_share_token_governance.py tests/test_T1507_business_subscriptions.py tests/test_T1508_business_health_history.py tests/test_T1509_business_cards_search.py tests/test_T1510_business_browser_e2e_v3.py tests/test_T1511_deploy_v05.py tests/test_T1458_business_notify_v2.py tests/test_T1459_business_history.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 61%]",
+        ".............................................                            [100%]",
+        "117 passed in 111.45s (0:01:51)",
+        "----------------------------------------",
+        "Exception occurred during processing of request from"
+      ]
+    }
+  ],
+  "summary": "# T-1589 hiveteam 业务视图 v0.6 收尾核验\n\n- 卡面 verify 全绿（27 个判据文件）：`python -m pytest -q ...` → **117 passed in 113.91s**；重点 `test_T1383_business_ui.py` 与 `test_T1508_business_health_history.py` 同时通过（T-1558 旧断言冲突修复回归确认）。\n- 临时目录端到端走查（/tmp/ht1589_*，Stub Dashboard + 独立台账文件）：`/api/business/ops?series=fde-v06` → 200 hiveteam.business-ops/v1；带 share → 403 audit_forbidden；`/api/business/audit/export?format=jsonl&include_chain=1` → 200、`X-Hive-Audit-Verify: ok`、每条含 prev_hash/entry_hash（2 条）；`business_audit_prune.py --archive --apply` → 归档 1 条后审计剩 1 条 exit 0；`/api/business/share/tokens` → 200、jti 全脱敏（含 ****）且不回落 token 正文、带 share 查 → 403 audit_forbidden；`/api/business/subscriptions?series=fde-v06&channel=webhook&week=2026-W53` → 200 total=1、target 脱敏不含 hooks.example.com/ops@example.com；`/api/business/cards/export?format=csv` → 200 仅外部安全字段（含 business_outcome/demo_ref/demo_status 等，无 owner/agent）、跨组 share → 403 share_scope_denied；`/api/business/history/diff` 正常周对 → 200 delta {total:4,done:3,blocked:-1,demo_ratio:0.2222}、缺周 → 404 history_not_found；dead-letter retry（stub 一成一败）→ attempted=2 delivered=1 still_dead=1；`/api/business/audit/stats` → 200 hiveteam.business-audit-stats/v1 total=3 failed=2。\n- 健康趋势 SVG：静态检查 `web/dashboard.html` 由 renderBusinessHealthTrend 内联生成 `<svg class=\"biz-health-spark\">`（polyline+circle，无外链/外部库，T-1564 判据通过）；`scripts/post_release_verify.py --selftest` → `[post_release_verify] selftest 全过：该绿的绿、该红的红（17 例）` exit 0；`tests/test_T1569_business_browser_e2e_v4.py` → 4 passed（本机已有 playwright，未 skip）。\n- 遗留：无新增缺陷；既有只读约束保持（POST /api/business/* 404 由 T-1559/T-1562 判据覆盖）。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "38c85e4cf43b417caaddd38170eb6b51"
+}
