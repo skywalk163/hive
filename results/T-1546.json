@@ -1,0 +1,51 @@
+{
+  "task": "T-1546",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1546",
+  "base": "main",
+  "head": "de7a2d8555046f3913e88e20b096bbf0a4c12b41",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T12:40:58+08:00",
+  "finished_at": "2026-12-30T14:21:06+08:00",
+  "duration_s": 6008.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_verify_steps612.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/verify_steps612.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1546 STEPS612: L0 counts_toward=58/60 L1 semantic_ok=0/60 L1 check_pass=34/60 g2={'L0_min': 51, 'L1_min': 15, 'L0_pass': True, 'L1_pass': False, 'pass': False}"
+      ]
+    }
+  ],
+  "summary": "# T-1546 Summary — STEPS612 单变量真训（G2 fail，L0 58/60）\n\n- 在 C500 按预注册完成 STEPS612 单次训练：沿用 ALIGN100 数据 sha `cbfb853a…`（35,325 行全对齐短解，long 0，decisions 241）、base `c5ec3971…` step 3663；唯一变量 `--steps 3969→4275`（306→612 步，20,054,016→40,108,032 token），保持 `--no-loss-mask`。\n- 训练 612 step（3663→4275），wall elapsed 5385.2 s（约 89.8 分钟），loss 3.34971→0.14044（612 步均值 0.35215，末 50 步均值 0.14911，末步 code 0.14335），较 PROMPTLOSS 末 50 步 0.25037 明显下降；模型 sha256 `e6674700c979cf55939653cfbe5c8928e9930ceb7736cd4ee61db220f59d9a9c`。\n- 同驱动全量 L0+L1 评测（480/贪心/constrain_structure/max_same_token_run=0/InProcChecker+10s SIGALRM，耗时 221.1 s）：**L0 counts_toward=58/60 达标**（truncated 2：L0-02-02/04，loop_ge100 0、empty 0）；L1 **semantic_ok=0/60**（未达）、check_pass=34、truncated=0、check_timeout=0。\n- **主判据 FAIL**：L0_pass=true、L1_pass=false、g2.pass=false；如实记录，不追加训练/变量、不调阈值、不重挑 seed、不解锁 T-0580。\n- L1 诊断：34 道可跑题全语义错，26 道失败为 NameError 13/TypeError 7/ParseError 5/LexerError 1；L1-08 首题输出 `84/84/0/后者大/168/336` 与期望 `84/84/0/后大/168/336` 仅差「后者大」vs「后大」，其余 4 题仍模板操作数；L1-01/02/11 退化（check_pass 45→34）。L1 输出含 `段落` 13/60、`遍历` 14/60；L0 含 `段落` 0、`遍历` 0。\n- 结论：训练预算翻倍使 loss 0.25→0.15，但 L1 semantic 仍 0/60 且 check_pass 下降，排除「单纯训练步数/预算」；单纯对齐数据/prompt loss/步数均未达语义阈值，需另开新卡预注册新方向。\n- 产物：`reports/STEPS612短解真训_2026-12.md`、`reports/t1358_steps612_g2_eval_2026-12.json`、`reports/t1358_steps612_train.log`、`scripts/verify_steps612.py`、`tests/test_verify_steps612.py`。\n- 本地验收：pytest 9 passed；`python scripts/verify_steps612.py --selftest` 通过（SELFTEST OK T-1546 STEPS612）。\n- 下一步：由 owner 另开新卡重新预注册（本卡不自动追加训练）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/verify_steps612.py",
+    "tests/test_verify_steps612.py",
+    "reports/STEPS612短解真训_2026-12.md",
+    "reports/t1358_steps612_g2_eval_2026-12.json",
+    "reports/t1358_steps612_train.log"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/STEPS612短解真训_2026-12.md",
+    "reports/t1358_steps612_g2_eval_2026-12.json",
+    "reports/t1358_steps612_train.log",
+    "scripts/verify_steps612.py",
+    "tests/test_verify_steps612.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "74c0062c07594000a9d3c381a77c1004"
+}
