@@ -1284,6 +1284,162 @@ def format_release_notes(data: dict) -> str:
 
 
 # --------------------------------------------------------------------------- #
+# 组合总览（T-1556，fde.portfolio/v1，纯只读）
+# --------------------------------------------------------------------------- #
+PORTFOLIO_SCHEMA = "fde.portfolio/v1"
+_PORTFOLIO_GROUP_RE = re.compile(r"^fde-v[0-9][a-z0-9-]*$")
+
+
+def build_portfolio(root) -> dict:
+    """汇总所有 fde-v* 组：卡统计 / demo 覆盖率 / 风险等级 / checklist 结论。
+
+    输出 fde.portfolio/v1：{schema, generated_at, summary, groups:[...]}；
+    无 fde-v* 组返回空 groups 空态；单组风险/清单生成失败如实记 null+error，
+    不拖垮整份总览；纯只读，不修改任何治理文件。
+    """
+    root_p = Path(root).expanduser().resolve()
+    try:
+        import hive_fde_brief
+        brief_groups = hive_fde_brief.list_brief_groups(root_p)
+    except Exception as exc:  # noqa: BLE001
+        raise FdeError(f"读取组列表失败：{exc}") from exc
+    target = sorted(g for g in brief_groups if _PORTFOLIO_GROUP_RE.match(g))
+    try:
+        risk_mod = __import__("hive_fde_risk")
+    except Exception:  # noqa: BLE001
+        risk_mod = None
+    try:
+        checklist_mod = __import__("hive_fde_checklist")
+    except Exception:  # noqa: BLE001
+        checklist_mod = None
+    groups_out = []
+    for g in target:
+        try:
+            brief = hive_fde_brief.build_brief(root_p, g)
+        except Exception as exc:  # noqa: BLE001 - 坏组如实空态
+            groups_out.append({
+                "series": g, "status": "", "cards": {"total": 0, "done": 0,
+                                                     "running": 0, "blocked": 0},
+                "demo_coverage": None, "demo_covered_done": 0,
+                "pending_demo": [], "risk_level": None, "risk_items": 0,
+                "checklist_ok": None, "checklist": None,
+                "error": str(exc),
+            })
+            continue
+        cards = brief.get("cards") or {}
+        total = int(cards.get("total") or 0)
+        done = int(cards.get("done") or 0)
+        running = int(cards.get("running") or 0)
+        blocked = int(cards.get("blocked") or 0)
+        available = list(brief.get("available_cards") or [])
+        pending = list(brief.get("pending_demo") or [])
+        demo_cov = (round(len(available) / float(done), 4) if done > 0 else None)
+
+        risk_level = None
+        risk_items = 0
+        risk_error = ""
+        if risk_mod is not None:
+            try:
+                rep = risk_mod.build_risk_report(root_p, only_group=g)
+                gl = (rep.get("groups") or []) if isinstance(rep, dict) else []
+                if gl:
+                    risk_level = str(gl[0].get("level") or "") or None
+                    risk_items = len(gl[0].get("items") or [])
+                else:
+                    risk_level = "ok"
+            except Exception as exc:  # noqa: BLE001
+                risk_error = str(exc)
+        else:
+            risk_error = "hive_fde_risk 不可用"
+
+        checklist_ok = None
+        checklist_counts = None
+        checklist_error = ""
+        if checklist_mod is not None:
+            try:
+                ck = checklist_mod.build_checklist(root_p, g)
+                items = [it for it in (ck.get("items") or []) if isinstance(it, dict)]
+                levels = [str(it.get("level") or "") for it in items]
+                checklist_ok = bool(ck.get("ok"))
+                checklist_counts = {"pass": levels.count("pass"),
+                                    "warn": levels.count("warn"),
+                                    "fail": levels.count("fail")}
+            except Exception as exc:  # noqa: BLE001
+                checklist_error = str(exc)
+        else:
+            checklist_error = "hive_fde_checklist 不可用"
+
+        entry = {
+            "series": g,
+            "status": str(brief.get("status") or ""),
+            "cards": {"total": total, "done": done, "running": running,
+                      "blocked": blocked},
+            "demo_coverage": demo_cov,
+            "demo_covered_done": len(available),
+            "pending_demo": pending,
+            "risk_level": risk_level,
+            "risk_items": risk_items,
+            "checklist_ok": checklist_ok,
+            "checklist": checklist_counts,
+        }
+        if risk_error:
+            entry["risk_error"] = risk_error
+        if checklist_error:
+            entry["checklist_error"] = checklist_error
+        groups_out.append(entry)
+    summary = {
+        "groups": len(groups_out),
+        "cards_total": sum(int(g["cards"]["total"]) for g in groups_out),
+        "done": sum(int(g["cards"]["done"]) for g in groups_out),
+        "blocked": sum(int(g["cards"]["blocked"]) for g in groups_out),
+        "high_risk": sum(1 for g in groups_out if g.get("risk_level") == "high"),
+        "checklist_failed": sum(1 for g in groups_out
+                                if g.get("checklist_ok") is False),
+    }
+    return {
+        "schema": PORTFOLIO_SCHEMA,
+        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "summary": summary,
+        "groups": groups_out,
+    }
+
+
+def format_portfolio(data: dict) -> str:
+    """组合总览 Markdown：一行汇总 + 每组一行表格（缺失数据用 — 表示）。"""
+    s = data.get("summary") or {}
+    lines = [
+        f"# FDE 组合总览（{data.get('schema') or PORTFOLIO_SCHEMA}）",
+        "",
+        f"- 生成时间：{data.get('generated_at') or '—'}",
+        f"- 组数：{s.get('groups', 0)} · 卡总数：{s.get('cards_total', 0)} · "
+        f"done：{s.get('done', 0)} · 阻塞：{s.get('blocked', 0)} · "
+        f"高风险：{s.get('high_risk', 0)} · checklist 未通过：{s.get('checklist_failed', 0)}",
+        "",
+    ]
+    groups = data.get("groups") or []
+    if not groups:
+        lines.append("（暂无 fde-v* 组）")
+        return "\n".join(lines) + "\n"
+    lines += [
+        "| 组 | 卡总数 | 完成 | 阻塞 | demo 覆盖率 | 风险等级 | checklist |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for g in groups:
+        cards = g.get("cards") or {}
+        cov = g.get("demo_coverage")
+        cov_txt = "—" if cov is None else f"{float(cov) * 100:.1f}%"
+        rl = g.get("risk_level")
+        ck = g.get("checklist_ok")
+        ck_txt = "—" if ck is None else ("通过" if ck else "未通过")
+        lines.append(
+            f"| {_md_cell(g.get('series'))} | {_md_cell(cards.get('total', 0))} | "
+            f"{_md_cell(cards.get('done', 0))} | {_md_cell(cards.get('blocked', 0))} | "
+            f"{_md_cell(cov_txt)} | {_md_cell(rl if rl is not None else '—')} | "
+            f"{_md_cell(ck_txt)} |")
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+# --------------------------------------------------------------------------- #
 # 签字哈希链（T-1387，fde.sign/v1）
 # --------------------------------------------------------------------------- #
 def doc_sha256(path) -> str:
