@@ -1,0 +1,52 @@
+{
+  "task": "T-1709",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1709",
+  "base": "main",
+  "head": "be6dfcab10f23bbd731e8b0fc1e3aa3d522d01b3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T23:34:39+08:00",
+  "finished_at": "2026-12-30T23:44:52+08:00",
+  "duration_s": 613.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1709_version_bump.py tests/test_T1587_fde_demo_manifest_v2.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........                                                                [100%]",
+        "9 passed in 4.11s"
+      ]
+    }
+  ],
+  "summary": "# T-1709 完成摘要\n\n- 目标：lightharness 版本号 patch +0.0.1（0.7.0rc1 → 0.7.1rc1，展示 0.7.1-rc1），界面/示例/CHANGELOG 一致。\n- 改动（仅卡面 paths 内）：\n  - `pyproject.toml`：`version = \"0.7.1rc1\"`，上方注释同步 PEP 440 写法。\n  - `src/设置引导.light`：welcome 文案、`引导版本()` 与注释改为 `0.7.1-rc1`（PEP 注释 `0.7.1rc1`）。\n  - `src/设置页.light`：`本仓版本` 与注释改为 `0.7.1-rc1`。\n  - `examples/test_设置引导.light`：期望文案与 `引导版本()` 断言改为 `0.7.1-rc1`。\n  - `CHANGELOG.md`：顶部新增 `## [v0.7.1-rc1] — 2026-12-30（FDE v0.8 收官发布）`，历史 `v0.7.0-rc1` 段落未改。\n  - `tests/test_T0875_首启与添加所选.py`：`test_引导版本键随文案改版` 由硬编码 `0.7.0-rc1` 改为按 pyproject 动态推导，消除旧版本硬编码。\n  - 新增 `tests/test_T1709_version_bump.py`：校验 pyproject（0.7.1rc1）/展示（0.7.1-rc1）/src/示例一致与 CHANGELOG 顶部条目、历史段落保留。\n- 实测命令：`/Users/skywalk/py312/bin/python3 -m pytest -q tests/test_T1709_version_bump.py tests/test_T1587_fde_demo_manifest_v2.py tests/test_T0875_首启与添加所选.py`\n  输出：`19 passed in 27.23s`（含 C 线引导 `.light` 用例全量通过）。\n- 反证/说明：修改前首轮 T0875 精确报 1 处硬编码旧版本失败，已按卡面允许范围同步为动态推导后转绿；未改光明编译器行尾逻辑。",
+  "error": "",
+  "declared_paths": [
+    "pyproject.toml",
+    "src/设置引导.light",
+    "src/设置页.light",
+    "examples/test_设置引导.light",
+    "CHANGELOG.md",
+    "tests/test_T0875_首启与添加所选.py",
+    "tests/test_T1709_version_bump.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "examples/test_设置引导.light",
+    "pyproject.toml",
+    "src/设置引导.light",
+    "src/设置页.light",
+    "tests/test_T0875_首启与添加所选.py",
+    "tests/test_T1709_version_bump.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "de970dcd140f48838adf5aea90c26df4"
+}
