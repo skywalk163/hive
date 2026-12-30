@@ -467,3 +467,5 @@ python scripts/fde_check.py --dir . --require-demo --strict
 - **计划外补充**：T-1705（seed_audit 假阳性最小修复：两处测试夹具 PEM 字面量改运行期拼接）由 T-1652 核对发现触发，未计入 R237 的 51 张计划卡。
 - **环境事实**：T-1652 全量判据 1 skipped 为测试自身环境条件跳过；T-1652 时 `remotes status` 显示 gitcode/github 落后 17 个提交（可安全快进），发布对齐时执行 `hive remotes sync --apply` 将三远端 main 推齐。
 - **下一步**：按 `docs/操作手册.md` §18 与 `docs/使用指南.md` §13 执行 v0.7 干净分发/外网接入/大文件中转命令；真实 OpenI 凭据联调、真实部署机发布核验另开卡按试点推进。
+
+> 后继版本：FDE v0.8 收官发布与验收记录见 `docs/FDE-v08收官验收.md`，版本矩阵与发布核对单见 `docs/版本矩阵与发布说明-v0.8.md`、`docs/收官发布核对单.md`。

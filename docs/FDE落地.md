@@ -1,14 +1,12 @@
 # FDE 落地手册（Discovery / 轻量计划 / 签字哈希链 / 会签·凭证·台账·租户 / 巡检）
 
-> 任务组：`fde-business-view`（T-1376～T-1385）、`fde-v02`（T-1386～T-1414）、`fde-v03`（T-1415～T-1449）、`fde-v04`（T-1450～T-1483）、`fde-v05`（T-1491～T-1530）、`fde-v06`（T-1547～T-1592）。
+> 任务组：`fde-business-view`（T-1376～T-1385）、`fde-v02`（T-1386～T-1414）、`fde-v03`（T-1415～T-1449）、`fde-v04`（T-1450～T-1483）、`fde-v05`（T-1491～T-1530）、`fde-v06`（T-1547～T-1592）、`fde-v07`（T-1606～T-1656）、`fde-v08`（T-1706～T-1720）。
 > 实现真源：`hive_fde.py`（字段/解析/签字哈希链）、`hive_discovery.py`（Discovery CLI + 续签/会签/凭证/历史/验链）、
 > `hive_fde_brief.py`（多组简报）、`hive_plan.py`、`hive_contract.py`、`hive_tenant.py`、`scripts/fde_check.py`、`scripts/fde_digest.py`、`scripts/fde_weekly.py`。
-
 ## 1. 为什么文档放在协调仓
 
 Discovery、签字记录、轻量计划、合同台账与租户声明放在**协调仓（hive 仓根）**的 `discovery/`、`plans/`、
 `contracts/`、`tenants/` 下：看板（HiveTeam）与巡检脚本只读读取，不依赖任何写接口；文档与卡片同仓版本对齐。
-
 ## 2. 文档与记录分工
 
 | 文件 | 作用 |
@@ -26,7 +24,6 @@ Discovery、签字记录、轻量计划、合同台账与租户声明放在**协
 
 轻量计划模板在 `plans/_template.md`，固定 5 节：`## 当前假设`、`## 本阶段目标`、`## 验证路径`、
 `## 明确不做`、`## 变更记录`（表头固定 `| 日期 | 变化 | 原因 | 影响 |`）。
-
 ## 3. Discovery 8 个最小字段
 
 1. 客户原始诉求（原话，不加工） 2. 真实问题假设（谁/场景/卡点/量化损失） 3. 伪需求 / 排除项（至少 1 条）
@@ -36,7 +33,6 @@ Discovery、签字记录、轻量计划、合同台账与租户声明放在**协
 机读行固定（不改字段名、不改冒号）：`> 当前状态：<…>`、`> 关联任务组：<series>`、`> 业务负责人签字：<姓名>（<角色>）`。
 模板 v0.2（T-1395）追加 4 个**可选**二级节：`## 业务术语表`、`## 组织与干系人`、`## 合规红线`、`## 数据 quirks`；
 缺失不影响门禁/巡检/解析，老文档零迁移。
-
 ## 4. 状态枚举（中文 ↔ 英文）
 
 | 中文 | 英文枚举 | 含义 |
@@ -47,7 +43,6 @@ Discovery、签字记录、轻量计划、合同台账与租户声明放在**协
 | 未引用 | `unreferenced` | FDE 卡没有引用有效 Discovery |
 
 卡面枚举取值固定为 `unreferenced`、`pending`、`signed`、`expired`（中文标签：未引用 / 待验证 / 已签字 / 已过期）。
-
 ## 5. 签字、续签、会签、外部凭证与门禁（v0.2/v0.3）
 
 - `discovery sign <组> --by <姓名> --role <角色> [--note "…"] [--cosigner "姓名:角色" ...]`：改写机读行/表格为已签字，
@@ -64,13 +59,11 @@ Discovery、签字记录、轻量计划、合同台账与租户声明放在**协
   **仍是哈希链留痕，不是电子签名**（不接 CA、不验证签署人身份），过期后需重新 `sign`。
 - 只有 `discovery_ref` 非空 **且** `discovery_status == "signed"` 的 FDE 卡才放行领取/派发；未签字一律阻塞，
   原因固定 **`等待 Discovery 签字`**，不产生任何领取副作用；老卡（无 FDE 字段）行为不变。
-
 ## 6. 卡片分组口径
 
 - **不新增卡片类型**；只在现有任务卡上增加可选 FDE 字段（`discovery_ref`/`discovery_status`/`business_outcome`/`demo_ref`）。
 - **任务分组统一复用已有 `series` 字段**：Discovery 的 `关联任务组` 就是卡面 `series` 名；`tenants/` 按 series 声明归属。
 - `project` 仍是可见性 / 派发边界，不混用、**不新造 `group` 字段**。老卡一个键都不补齐，零迁移。
-
 ## 7. 轻量计划、台账与租户纪律
 
 - 轻量计划允许边开发边改，但**每次变化**必须在 `## 变更记录` 补一行：`hive plan append-change <组> --change "…" --reason "…" --impact "…"`。
@@ -82,7 +75,6 @@ Discovery、签字记录、轻量计划、合同台账与租户声明放在**协
   `tenant list/show/check`；同一 series 被多个租户声明 → `tenant_conflict`，JSON/字段非法 → `tenant_invalid`。
 - `hive fde brief <组>`：一页只读合并简报（Discovery+签字/会签+外部凭证+台账+租户+计划+卡统计），
   对应 T12 评估结论——**不合并 Discovery 与计划文档**，只提供合并且只读的视图。
-
 ## 8. 命令速查（v0.2 + v0.3）
 
 ```sh
@@ -119,7 +111,6 @@ python3 hive.py doctor
   `--require-demo` → `missing_demo_ref`（state=done 的 FDE 卡缺 `demo_ref`）。
 - 非 FDE 卡、`*_template.md`、`tasks/archive/` 不参与；`hive doctor` 末尾追加 `[FDE]` 摘要（失败降级不影响原判定）。
 - CI：`.github/workflows/fde-check.yml` 在 push/PR 上跑 `fde_check --dir . --strict` + FDE 测试清单（T-1394）。
-
 ## 10. 实现口径与数据流（T-1377～T-1483）
 - `hive task new` 写 4 字段；`take/claim/accept` 锁前拦截（不建 worktree、不写租约），`dispatch`/worker 跳过，原因固定 `等待 Discovery 签字`；
   `status --json` 附加 4 字段 + `discovery_ok`/`blocked_reason`（非 FDE 卡零新键）。
@@ -128,7 +119,6 @@ python3 hive.py doctor
   看板 `?view=business` 三问；LightMem `fde.memory/v1` 业务记忆快照（diff/merge/query/redact）供术语表；业务视图只读。
 - 跨平台：Windows 下 FDE 测试夹具统一 LF（写 bytes 或 `newline="\n"`），`--test-crlf` 防止 CRLF 假失败（T-1423）。
 - 真实试点：`discovery/fde-v02.md`（29 张卡）+ `discovery/fde-v03.md`（35 张卡）+ `discovery/fde-v04.md`（34 张卡）+ `discovery/fde-v05.md`（40 张卡）；详细验收见 `docs/FDE-v02落地验收.md`、`docs/FDE-v03落地验收.md`、`docs/FDE-v04落地验收.md`、`docs/FDE-v05落地验收.md`。
-
 ## 11. V0.4 治理数据与四仓收口（T-1450～T-1483）
 - 新增命令：`discovery attest sign|verify --key-file`（local-hmac 演示凭证 `fde.attest.hmac/v1`）、`discovery history|verify`（事件史 + 一键验链）、
   `contract renew|end|expiring`、`tenant assign|remove` + `hive status --tenant <t>`、`fde brief --all [--out FILE]`、
@@ -137,14 +127,16 @@ python3 hive.py doctor
 - **四仓口径**：hive（治理数据/巡检/简报/周报）、hiveteam（业务视图 v0.4 接口/通知/健康/历史/详情）、lightmem（业务记忆历史/发布/合并策略/内置脱敏）、lightharness（demo hub / serve --index / smoke --jobs/--junit-xml）。
 - **边界**：不接真实第三方 CA / 电子签名服务，不发真实外网通知（webhook 仅本地 stub），不计费；`local-hmac` 仅演示验签。
 - 全仓口径：`fde_check --require-demo --strict` 要求全部 done FDE 卡（v0.2/v0.3/v0.4）`demo_ref` 非空；无 `missing_demo_ref`，详见 `docs/FDE-v04落地验收.md`。
-
 ## 12. V0.5 交付前体检与离线交付（T-1491～T-1530）
 - 新增命令：`fde_check --max-sign-age-days N`、`discovery attest revoke`、`contract milestone`、`tenant audit`、`fde risk`、`fde checklist`、`fde export`、`fde bundle`/`bundle verify`、`scripts/fde_trend_report.py`、`doctor --fde`；四仓 v0.5 补业务视图接口治理（OpenAPI/审计链/令牌/限流/通知签名/订阅/健康历史/搜索）、LightMem 快照清理/合并/签名验签/规则导入导出/检索、Demo 统计/严格清单/CSV/冒烟重试/报告；速查见 `docs/操作手册.md` §17.4。
 - 治理现状：fde-v03/fde-v04 已有合同、租户与 local-hmac 外部凭证样例；fde-v05 已于 v0.6（T-1586）补齐合同/租户/外部凭证，`fde checklist fde-v05` 全部通过；v0.5 验收与逐卡对照见 `docs/FDE-v05落地验收.md`，演示总览见 `docs/FDE演示总览.md`。
-
 ## 13. V0.6 运营保障与发布工程化（T-1547～T-1592）
 - 新增命令：`discovery renewal-due`、`discovery attest verify --all`、`fde bundle sign|verify`、`fde backup`/`restore [--force]`、`fde events`、`fde export --format md`、`fde release-notes`、`fde portfolio`、`scripts/fde_migrate.py --check`、`fde_check --profile pilot|release`、`fde_weekly`（checklist/risk/trend）、`fde_memory report/diff/history verify/bundle/query --min-score/--limit/rules lint/scan`、`demo_report compare`、`demo_smoke --fail-fast/--shard`、`demo_lint`、`demo_manifest --migrate-v1`、`demo_index --format md`；速查见 `docs/操作手册.md` §17.5，四仓验收见 `docs/FDE-v06落地验收.md`。
-
 ## 14. V0.7 干净分发、外网 Agent 接入与大文件中转（T-1606～T-1656）
 - 新增命令：`hive init --fresh`、`scripts/make_seed.py`/`seed_audit.py`/`publish_seed_branch.py`/`upgrade_from_seed.py`/`install-hive.*`、`hive workspace status`、`hive clone-fresh`、`hiveteam scripts/agent_gateway.py`（`/api/agent/*` 网关）+ `agent_gateway_cli.py` + `agent_demo_client.py`、`hive external pull|import|trial`、`scripts/artifact_relay.py`（add/list/show/verify/stage/fetch/push/pull/prune/gc/relay/audit）+ `scripts/openi_backend.py`、`scripts/secret_scan.py`、`hive remotes status|sync`；速查见 `docs/操作手册.md` §18，验收见 `docs/FDE-v07落地验收.md`。
 - 治理现状：fde-v06 与 fde-v02 已于 v0.7（T-1650/T-1651）补齐合同/租户/local-hmac 外部凭证（fde-v02 诚实保留 cosigner 缺项），`hive fde checklist fde-v05|fde-v06` 均「全部通过」；四仓 verify 见 T-1652~T-1655；边界仍为外网 Agent 不直连 hive/gitea、大文件与真实密钥不进 git/seed。
+
+## 15. V0.8 收官发布与四仓版本矩阵（T-1706～T-1720）
+- 四仓 patch +0.0.1：hive `0.17.01` / hiveteam `0.8.1` / lightmem `0.2.1` / lightharness `0.7.1rc1`（展示 `0.7.1-rc1`）；fde-v07/fde-v08 治理补齐，`fde-v02`～`fde-v08` checklist 均「全部通过」。
+- 发布材料：[版本矩阵与发布说明-v0.8](版本矩阵与发布说明-v0.8.md)、[收官发布核对单](收官发布核对单.md)、[FDE-v08收官验收](FDE-v08收官验收.md)；总检 `python scripts/release_check.py --dir . --version 0.17.01 --json`，发布包 `python scripts/release_pack.py --dir . --out <仓库外目录> --json`。
+- 边界：不接真实 CA / OpenAI 凭据 / ECS / 计费；fde-v02 cosigner 历史缺口如实保留；FDE 系列首期于第十轮收官，后续仅外部凭据联调与运营。
