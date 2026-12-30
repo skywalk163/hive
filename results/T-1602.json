@@ -1,0 +1,66 @@
+{
+  "task": "T-1602",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1602",
+  "base": "main",
+  "head": "74d5bfe9e2e8f05310dd86aea52249a6bce13080",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T15:02:07+08:00",
+  "finished_at": "2026-12-30T16:07:18+08:00",
+  "duration_s": 3911.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_literal_weight.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/verify_literalweight.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1602 LITERALWEIGHT: L0 counts_toward=58/60 L1 semantic_ok=0/60 L1 check_pass=41/60 g2={'L0_min': 51, 'L1_min': 15, 'L0_pass': True, 'L1_pass': False, 'pass': False}"
+      ]
+    },
+    {
+      "cmd": "python scripts/attr_literalweight.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1602 LITERALWEIGHT attribution: total=60 semantic=0 check_pass=41 L0=58/60 L1_semantic=0/60 g2=False"
+      ]
+    }
+  ],
+  "summary": "# T-1602 完成摘要\n\n- 实现并验证唯一变量 `--literal-loss-weight 5.0`（默认 1.0 保持旧行为）：`<CODE>` 内数字/引号字符串字面量 token 权重 5.0，控制 token 0.35、其余文本 1.0；新增 `tests/test_literal_weight.py` 6 项全过，既有 `test_train_mask.py` 11 项回归通过。\n- C500 真训 306 步（15:06:20→15:53:15，driver 2812.5s，trainer 2765.1s，20,054,016 token）：loss 3.41926→0.27163（均值 0.75836，末50 0.34317），literal_tokens=433,803（8.04%），model sha256 `0f439546a88236924838132b1e967f9a1996c3189707601965566c8c083db833`。\n- 全量 G2（60 L0+60 L1，328.7s）：L0 counts_toward **58/60**（trunc L0-08-02/L0-08-05）；L1 semantic **0/60**，check_pass 41，timeout 2，trunc 0；G2 **FAIL**（L1≥15 未达）。\n- 归因：semantic 0、check_pass_template 41、NameError 17、timeout 2；目标组 L1-01/10/11 semantic 均 0，L1-08 5/5 check_pass 但恢复为模板随机操作数（未复制 30/12），5× 权重未促成题面→代码复制；按预注册不追加第二变量。\n- 产物：`src/lightprism/demo/train_demo.py`、`scripts/verify_literalweight.py`、`scripts/attr_literalweight.py`、`tests/test_literal_weight.py`、eval JSON、训练日志包、归因 JSON/报告、训练报告；verify/attr selftest 与 pytest 全过。\n- 红线：未改题面/expect/checker/守卫/G2 阈值；未注入 eval 题面；未解锁 T-0580；未写 token。下一步：C 数据卡（修 L1-05 标签、L1-09 输出顺序，按 T-1600 可达族重建训练族）。",
+  "error": "",
+  "declared_paths": [
+    "src/lightprism/demo/train_demo.py",
+    "tests/test_literal_weight.py",
+    "scripts/verify_literalweight.py",
+    "scripts/attr_literalweight.py",
+    "reports/t1358_literalweight_g2_eval_2026-12.json",
+    "reports/t1358_literalweight_train.log",
+    "reports/t1358_literalweight_attribution_2026-12.json",
+    "reports/LITERALWEIGHT短解真训_2026-12.md",
+    "reports/LITERALWEIGHT失败归因_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/LITERALWEIGHT失败归因_2026-12.md",
+    "reports/LITERALWEIGHT短解真训_2026-12.md",
+    "reports/t1358_literalweight_attribution_2026-12.json",
+    "reports/t1358_literalweight_g2_eval_2026-12.json",
+    "reports/t1358_literalweight_train.log",
+    "scripts/attr_literalweight.py",
+    "scripts/verify_literalweight.py",
+    "src/lightprism/demo/train_demo.py",
+    "tests/test_literal_weight.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8d4e9c5881ca4d5a92d5b114a15b587e"
+}
