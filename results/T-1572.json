@@ -1,0 +1,39 @@
+{
+  "task": "T-1572",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1572",
+  "base": "main",
+  "head": "17e9688f7bc010e0d3bb94e04e2326c407235146",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:35:00+08:00",
+  "finished_at": "2026-12-30T14:37:28+08:00",
+  "duration_s": 148.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1572_fde_memory_report.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 0.52s"
+      ]
+    }
+  ],
+  "summary": "# T-1572 快照报告：fde_memory report <file> --format md|html [--out FILE]\n\n## 做了什么\n- `scripts/fde_memory.py` 新增 `report <file> [--format md|html] [--out FILE] [--redact-builtin phone_cn,email] [--json]`：输出业务术语/干系人/合规红线/数据 quirks/历史摘要，报告 schema `fde.memory.report/v1`。\n- HTML 为单文件内联 `<style>`，无 http(s)/link/src/href 外链，所有动态文本经 html.escape 全转义；`--out` 原子写文件。\n- `--redact-builtin` 复用内置规则先脱敏再渲染（手机号/邮箱不出现在输出）；坏快照与未知规则名 `拒绝：…` exit 2。\n- 新增测试 `tests/test_T1572_fde_memory_report.py`（5 个用例）。\n\n## 验证\n- `/Users/skywalk/py312/bin/python3 -m pytest -q tests/test_T1572_fde_memory_report.py` → 5 passed\n- `/Users/skywalk/py312/bin/python3 -m pytest -q tests/test_fde_memory.py tests/test_T1435_fde_memory_diff.py` → 19 passed\n- 冒烟：`report examples/fde-memory/internal-light.v05.memory.json --format md` 输出含五类内容与 `fde.memory.report/v1`。\n\n## 没做 / 风险\n- 仅改卡面 paths 内两个文件；未改其他命令默认行为。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1572_fde_memory_report.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1572_fde_memory_report.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "48562fa76bd3403c89d560e5f83dad83"
+}
