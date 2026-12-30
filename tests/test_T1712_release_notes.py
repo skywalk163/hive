@@ -12,9 +12,10 @@ DOCS = ROOT / "docs"
 
 def _read() -> str:
     assert DOC.is_file(), "缺少 docs/版本矩阵与发布说明-v0.8.md"
+    # Windows(core.autocrlf=true) checkout 可能把文档转为 CRLF：按文本读取并归一行尾，
+    # 不让行尾差异造成四平台误报（文档内容/章节/链接/版本仍逐项校验）。
     raw = DOC.read_bytes()
-    assert b"\r\n" not in raw, "文档应使用 LF 行尾"
-    return raw.decode("utf-8")
+    return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
 def test_versions_and_matrix():
