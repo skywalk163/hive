@@ -1194,6 +1194,96 @@ def render_export_md(data: dict) -> str:
 
 
 # --------------------------------------------------------------------------- #
+# 发布说明（T-1555，fde.release_notes/v1，只读）
+# --------------------------------------------------------------------------- #
+RELEASE_NOTES_SCHEMA = "fde.release_notes/v1"
+_REL_NOTES_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+
+
+def _rn_sort_key(cid: str):
+    m = re.match(r"^T-(\d+)$", str(cid or ""))
+    return (0, int(m.group(1)), str(cid)) if m else (1, 0, str(cid or ""))
+
+
+def build_release_notes(root, group) -> dict:
+    """读取组内 done 卡，按 repo/series_role 分组生成发布说明（T-1555，只读）。
+
+    输出 fde.release_notes/v1：{schema, group, generated_at, total,
+    groups:[{repo, series_role, count, cards:[{id,title,business_outcome,
+    demo_ref,repo,series_role}]}]}；组不存在（无文档且无 done 卡）报错；
+    组存在但无 done 卡返回空 groups（如实空态）；不改任何卡面。
+    """
+    group_s = str(group or "").strip()
+    if not _REL_NOTES_SLUG_RE.match(group_s):
+        raise FdeError(f"非法组名 {group_s!r}（须为 1~32 位小写字母/数字/连字符）")
+    root_p = Path(root).expanduser().resolve()
+    import hive_fde_brief
+    all_cards = hive_fde_brief._cards_for_group(root_p, group_s)
+    done = [c for c in all_cards
+            if str(c.get("state") or "").strip().lower() == "done"]
+    if not done and not (root_p / "discovery" / f"{group_s}.md").is_file():
+        raise FdeError(
+            f"没有 Discovery 文档 discovery/{group_s}.md，也没有该组的 done 卡")
+    buckets: dict = {}
+    for c in done:
+        repo = str(c.get("repo") or "").strip() or "(未标 repo)"
+        role = str(c.get("series_role") or "").strip() or "(未标 series_role)"
+        item = {
+            "id": str(c.get("id") or ""),
+            "title": str(c.get("title") or ""),
+            "business_outcome": str(c.get("business_outcome") or ""),
+            "demo_ref": str(c.get("demo_ref") or ""),
+            "repo": repo,
+            "series_role": role,
+        }
+        buckets.setdefault((repo, role), []).append(item)
+    groups_out = []
+    for repo, role in sorted(buckets):
+        cards = sorted(buckets[(repo, role)], key=lambda x: _rn_sort_key(x["id"]))
+        groups_out.append({
+            "repo": repo, "series_role": role, "count": len(cards),
+            "cards": cards,
+        })
+    return {
+        "schema": RELEASE_NOTES_SCHEMA,
+        "group": group_s,
+        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "total": len(done),
+        "groups": groups_out,
+    }
+
+
+def format_release_notes(data: dict) -> str:
+    """发布说明 Markdown：按 repo/series_role 分组的卡表格（单元格转义）。"""
+    lines = [
+        f"# FDE 发布说明：{data.get('group')}",
+        "",
+        f"- 生成时间：{data.get('generated_at') or '—'}",
+        f"- done 卡：{data.get('total', 0)} 张",
+        "",
+    ]
+    groups = data.get("groups") or []
+    if not groups:
+        lines.append("（该组暂无 done 卡）")
+        return "\n".join(lines) + "\n"
+    for g in groups:
+        lines += [
+            f"## 仓库：{_md_cell(g.get('repo'))} / 角色："
+            f"{_md_cell(g.get('series_role'))}（{g.get('count', 0)} 张）",
+            "",
+            "| 卡号 | 标题 | business_outcome | demo_ref |",
+            "|---|---|---|---|",
+        ]
+        for c in g.get("cards") or []:
+            lines.append(
+                f"| {_md_cell(c.get('id'))} | {_md_cell(c.get('title'))} | "
+                f"{_md_cell(c.get('business_outcome'))} | "
+                f"{_md_cell(c.get('demo_ref'))} |")
+        lines.append("")
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+# --------------------------------------------------------------------------- #
 # 签字哈希链（T-1387，fde.sign/v1）
 # --------------------------------------------------------------------------- #
 def doc_sha256(path) -> str:

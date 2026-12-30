@@ -13312,8 +13312,31 @@ def cmd_fde(args) -> None:
         else:
             print(hive_fde.format_events(data))
         return
+    if action == "release-notes":
+        group = str(getattr(args, "group", "") or "").strip()
+        if not group:
+            group = str(getattr(args, "group_opt", "") or "").strip()
+        out_file = str(getattr(args, "out", "") or "").strip()
+        try:
+            data = hive_fde.build_release_notes(h.dir, group)
+        except hive_fde.FdeError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+        else:
+            text = hive_fde.format_release_notes(data)
+        if out_file:
+            try:
+                out_path = Path(out_file).expanduser()
+                if out_path.parent and not out_path.parent.exists():
+                    out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_bytes(text.encode("utf-8"))
+            except OSError as e:
+                raise HiveError(f"写入 --out 失败：{e}") from e
+        sys.stdout.write(text if text.endswith("\n") else text + "\n")
+        return
     raise HiveError(
-        f"未知 fde 动作：{action}（支持 brief <组> / brief --all / risk / export / checklist <组> / bundle <组> --out <zip> / bundle sign <zip> --key-file <key> / bundle verify <zip> [--key-file <key>] / backup --out <zip> / restore <zip> / events [--group G|--all]）")
+        f"未知 fde 动作：{action}（支持 brief <组> / brief --all / risk / export / checklist <组> / bundle <组> --out <zip> / bundle sign <zip> --key-file <key> / bundle verify <zip> [--key-file <key>] / backup --out <zip> / restore <zip> / events [--group G|--all] / release-notes <组>）")
 DRAFT_TEMPLATE = """---
 id: {tid}
 title: （一句话说清要做什么）
@@ -15482,8 +15505,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_tenant)
 
     s = sub.add_parser("fde", help="FDE 视图：brief 一页 FDE 简报 / risk 跨组风险清单 / checklist <组> 交付前清单 / export 离线门户导出 / bundle 离线交付包 / backup 治理备份 / restore 治理恢复")
-    s.add_argument("action", choices=["brief", "risk", "checklist", "export", "bundle", "backup", "restore", "events"], nargs="?", default="brief",
-                   help="brief <组> 一页 FDE 简报（缺省）/ risk 跨组风险清单 / checklist <组> 交付前检查清单 / export 离线门户导出 / bundle <组> --out <zip> / bundle sign|verify <zip> / backup --out <zip> / restore <zip> [--dry-run|--apply] [--force] / events [--group G|--all]")
+    s.add_argument("action", choices=["brief", "risk", "checklist", "export", "bundle", "backup", "restore", "events", "release-notes"], nargs="?", default="brief",
+                   help="brief <组> 一页 FDE 简报（缺省）/ risk 跨组风险清单 / checklist <组> 交付前检查清单 / export 离线门户导出 / bundle <组> --out <zip> / bundle sign|verify <zip> / backup --out <zip> / restore <zip> [--dry-run|--apply] [--force] / events [--group G|--all] / release-notes <组> [--out FILE] [--json]")
     s.add_argument("group", nargs="?", help="brief/risk/checklist/export/bundle 用：Discovery 组名（--all 时可省；bundle verify 时写 verify，bundle sign 时写 sign；restore 时写备份 zip 路径）")
     s.add_argument("arg2", nargs="?", help="bundle verify/sign 用：压缩包路径")
     s.add_argument("--key-file", dest="key_file",
