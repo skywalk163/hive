@@ -1,0 +1,42 @@
+{
+  "task": "T-1584",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1584",
+  "base": "main",
+  "head": "dd31e3a47b06560867c5137ab2ad7dd81726ff02",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:24:22+08:00",
+  "finished_at": "2026-12-30T14:25:44+08:00",
+  "duration_s": 82.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1584_demo_index_md.py tests/test_T1520_demo_manifest_strict.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...............                                                          [100%]",
+        "15 passed in 5.54s"
+      ]
+    }
+  ],
+  "summary": "# T-1584 Markdown 索引：demo_index.py --format md [--out FILE]\n\n- `scripts/demo_index.py` 新增 `--format md`：输出紧凑 Markdown 表格，列为 `name/dir/description/ok`；`|` 转义为 `\\|`，`\\r\\n/\\r/\\n` 统一转成 `<br>`，空值占位 `-`。\n- 既有 `--format markdown`（默认六列表）也复用同一单元格转义修复换行破坏表格；`json`/`csv` 行为不变。\n- `--out` 改为显式 `newline=\"\\n\"` 写入 UTF-8 LF，stdout 与文件同内容；`--json` 与 `--format md` 冲突仍 exit 2。\n- 新增 `tests/test_T1584_demo_index_md.py` 6 条用例（列与行、竖线/换行转义、--out LF、既有格式回归、--json 冲突、空表）。\n- 实测：`python -m pytest -q tests/test_T1584_demo_index_md.py tests/test_T1520_demo_manifest_strict.py` → `15 passed in 5.68s`。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_index.py",
+    "tests/test_T1584_demo_index_md.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/demo_index.py",
+    "tests/test_T1584_demo_index_md.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4ce774aec7b44ca1a8f8c719d509f416"
+}
