@@ -1,0 +1,36 @@
+{
+  "task": "T-1722",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1722",
+  "base": "main",
+  "head": "c615dd3cc4e69095f0bb90339705462c077d2808",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T23:28:03+08:00",
+  "finished_at": "2026-12-30T23:29:21+08:00",
+  "duration_s": 78.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_build_c3_low_entropy.py",
+      "code": 0,
+      "tail": [
+        "..                                                                       [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1722 完成摘要\n- 完成 C3 数据单独预注册文档：唯一变量 C→C3、基线/306 步/超参/评测/G2 阈值固定；C3 数据已启动 C500 训练。",
+  "error": "",
+  "declared_paths": [
+    "reports/下一单变量训练预注册_C3DATA_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/下一单变量训练预注册_C3DATA_2026-12.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b8836325c7f04a0a9b4e20caa6d0973f"
+}
