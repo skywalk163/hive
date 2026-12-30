@@ -1,0 +1,41 @@
+{
+  "task": "T-1552",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1552",
+  "base": "main",
+  "head": "bc9ae06b90ba0a2917fdb7ab35d447cb73019463",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T15:37:45+08:00",
+  "finished_at": "2026-12-30T15:43:38+08:00",
+  "duration_s": 353.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1552_fde_check_profile.py tests/test_T1379_fde_check.py",
+      "code": 0,
+      "tail": [
+        ".................                                                        [100%]",
+        "17 passed in 55.42s"
+      ]
+    }
+  ],
+  "summary": "# T-1552 发布档体检（fde_check --profile pilot|release + --require-tenant）\n\n## 做了什么\n- `hive_fde.py`：新增 `CHECK_PROFILES`（pilot = `strict+require_demo`；release = `strict+require_demo+require_cosign+require_attest+require_contract+max_sign_age_days 30`）与 `resolve_check_profile(flags, profile)`：显式开关与 profile 取并集（bool 取或；`--max-sign-age-days` 与 release 的 30 取更严 min）；非法 profile 抛 FdeError。\n- `scripts/fde_check.py`：新增 `--profile pilot|release` 与 `--require-tenant`；`main()` 经 `resolve_check_profile` 合并后调 `check_hive(..., require_tenant=...)`，strict 用合并后的值；`check_hive` 在 `--require-tenant` 时对无租户认领（tenants/*.json 无该 series）的 FDE 组报 WARN `missing_tenant`；默认（无新开关）结果字段与退出码不变，JSON/MD 兼容（仅显式 profile 时 JSON 多 `profile` 字段）。\n- 新增 `tests/test_T1552_fde_check_profile.py`（5 个用例：pilot ≡ --strict --require-demo 且默认行为不变、文本/MD 输出；release 同时报 missing_demo_ref/missing_cosigner/missing_attest/missing_contract/stale_discovery 且显式开关并集与 min(30) 生效、非法 profile 非零退出；--require-tenant 无认领/认领别组/认领本组三态；完整合规夹具 release+require-tenant 0 error 0 warn exit 0）。\n\n## 验证\n- `python -m pytest -q tests/test_T1552_fde_check_profile.py tests/test_T1379_fde_check.py` → `17 passed in 60.65s`。\n- 真实协调仓试跑：`fde_check --dir . --profile pilot --json` → errors 0 / warnings 0 / strict true / ok true exit 0；`--profile release` → errors 0 / warnings 11，code 为 missing_attest、missing_contract、missing_cosigner（旧组缺治理数据如实报 WARN，exit 1）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_check.py",
+    "hive_fde.py",
+    "tests/test_T1552_fde_check_profile.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive_fde.py",
+    "scripts/fde_check.py",
+    "tests/test_T1552_fde_check_profile.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "dfd7448f50c442dcadd29baa89b8e511"
+}
