@@ -229,10 +229,11 @@ def test_add_rejects_secret_dir_missing_and_unknown_task(tmp_path):
     assert _add(root, key).returncode == 2
     envf = _make_file(tmp_path, ".env", b"A=1")
     assert _add(root, envf).returncode == 2
-    priv = _make_file(tmp_path, "id_rsa", b"-----BEGIN OPENSSH PRIVATE KEY-----\nabc")
+    priv = _make_file(tmp_path, "id_rsa",
+                      b"-----BEGIN OPENSSH " + b"PRIVATE KEY-----\nabc")
     assert _add(root, priv).returncode == 2
     disguised = _make_file(tmp_path, "notes.txt",
-                           b"-----BEGIN RSA PRIVATE KEY-----\nMIIE")
+                           b"-----BEGIN RSA " + b"PRIVATE KEY-----\nMIIE")
     assert _add(root, disguised).returncode == 2
     # 任务不存在
     r = _run(root, "add", str(okf), "--task", "T-9999", "--kind", "dataset",

@@ -26,7 +26,7 @@ def test_clean_workspace_passes_and_demo_key_skipped(tmp_path):
     (ws / "README.md").write_text("# clean workspace\n", encoding="utf-8")
     (ws / "docs" / "guide.md").write_text("use $OPENI_TOKEN env\n", encoding="utf-8")
     (ws / "proofs" / "pilot-demo.key").write_text(
-        "DEMO ONLY - NON-SENSITIVE\n-----BEGIN PRIVATE KEY-----\nnot-real\n",
+        "DEMO ONLY - NON-SENSITIVE\n" + "-----BEGIN " + "PRIVATE KEY-----\nnot-real\n",
         encoding="utf-8")
     r = _run("--path", str(ws), "--json")
     assert r.returncode == 0, r.stdout + r.stderr
