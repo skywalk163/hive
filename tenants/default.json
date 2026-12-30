@@ -5,7 +5,17 @@
   "series": [
     "fde-v02",
     "fde-v03",
-    "fde-v04"
+    "fde-v04",
+    "fde-v05"
   ],
-  "status": "active"
+  "status": "active",
+  "history": [
+    {
+      "at": "2026-12-30T17:10:45+08:00",
+      "action": "assign",
+      "series": [
+        "fde-v05"
+      ]
+    }
+  ]
 }
