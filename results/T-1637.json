@@ -1,0 +1,39 @@
+{
+  "task": "T-1637",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1637",
+  "base": "main",
+  "head": "e2e9ab4525091f59be4c9bff56120c0209d326fb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T20:43:03+08:00",
+  "finished_at": "2026-12-30T20:47:13+08:00",
+  "duration_s": 250.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1637_artifact_relay_orchestrator.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 3.64s"
+      ]
+    }
+  ],
+  "summary": "# T-1637 完成摘要：SCNet→OpenI 一键中转 relay 编排与交接 JSON\n\n- 扩展 `scripts/artifact_relay.py`：`cmd_add` 拆出可复用的 `_do_add()`；新增 `relay <file> --task T-xxxx --kind dataset|model --name <名> --to openi [--staging DIR] [--note] [--expire-days N] [--chunk-size N] [--dataset-name|--model-name] [--resume] [--dry-run] [--out FILE] [--json]`。\n- 编排链路：`add`（登记指针，同 id 同内容幂等）→ `stage`（分片复制到 `<staging>`，缺省 `<root>/.hive/staging`，可选 `--resume`）→ `push`（openi_backend 上传并迁移指针 `state=uploaded/backend=openi/remote_ref/remote_name/uploaded_at`）→ `verify`（独立复核 schema+本地文件 sha256/size 且 state=uploaded）。\n- 交接 JSON schema `hive.artifact.handoff/v1`：artifact_id/task/kind/name/sha256/size/backend/remote_ref/download_cmd/openi_url_info/status（uploaded|dry_run|failed），另带 steps/staging_dir/dry_run，失败时带 failed_step/error；`--out` 可落盘文件。\n- 失败即停+退出码区分：参数/输入错误 exit 2（不写指针不落盘）；stage 校验失败 exit 1；push 传输失败 exit 3（缺 token/配置 exit 2），指针保持 local、已 staging 文件保留为断点；verify 失败 exit 1。\n- `--dry-run` 零副作用：不写指针、不建 staging、上传后端以 dry_run=True 短路（fake store 无对象），status=dry_run 并给 remote_ref 预览与 plan。\n\n## 实测\n\n```\n> python -m pytest -q tests/test_T1637_artifact_relay_orchestrator.py tests/test_T1636_artifact_prune_gc.py tests/test_T1634_artifact_openi_push_pull.py\n....................                                                     [100%]\n20 passed in 25.76s\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/artifact_relay.py",
+    "tests/test_T1637_artifact_relay_orchestrator.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/artifact_relay.py",
+    "tests/test_T1637_artifact_relay_orchestrator.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d558486f0be74da0a6e02ffc779aa448"
+}
