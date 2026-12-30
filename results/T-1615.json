@@ -1,0 +1,39 @@
+{
+  "task": "T-1615",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1615",
+  "base": "main",
+  "head": "ac96f45f9bfe268037db1cee14ea7c393695f2f3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:16:03+08:00",
+  "finished_at": "2026-12-30T19:18:00+08:00",
+  "duration_s": 117.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1615_seed_ci.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 3.58s"
+      ]
+    }
+  ],
+  "summary": "# T-1615 完成摘要\n\n- 新增 `.github/workflows/seed-check.yml`：push main / pull_request / workflow_dispatch 触发，`permissions: contents: read`，matrix 覆盖 `ubuntu-latest`、`windows-latest`。\n- 步骤依次为：checkout + setup-python 3.12 → `scripts/make_seed.py --out ... --format dir --verify` → `scripts/seed_audit.py --dir ... --strict` → 本地 bare origin + `init --remote` 建仓 → `init --fresh --force` 写 seed 标记 → `workspace status --json` → `doctor` 冒烟。\n- 不含 `continue-on-error`、`|| true`、`if: false` 等绕过，不引用任何仓库密钥/凭据变量；未改动已有 `cross-platform.yml`。\n- 新增 `tests/test_T1615_seed_ci.py`：静态检查触发/双平台/构建与审计命令/status+doctor 冒烟/无绕过与凭据，并在真仓复跑 make_seed --verify + seed_audit --strict。\n- 本地验证：\n  - `python -m pytest -q tests/test_T1615_seed_ci.py` → `5 passed in 2.95s`\n  - 手工按 workflow 步骤在 /tmp/wf1615 复跑：`seed_audit: checked=466 errors=0 warnings=0 strict=True ok=true`，`workspace status` kind=seed clean=true，`doctor` rc=0。",
+  "error": "",
+  "declared_paths": [
+    ".github/workflows/seed-check.yml",
+    "tests/test_T1615_seed_ci.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".github/workflows/seed-check.yml",
+    "tests/test_T1615_seed_ci.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "68a71fe22431479d9faed43d7a89657d"
+}
