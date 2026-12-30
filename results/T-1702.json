@@ -1,0 +1,49 @@
+{
+  "task": "T-1702",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1702",
+  "base": "main",
+  "head": "8889f475a7219a0ce0e15dda7ba6dea122d6cc76",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T21:11:36+08:00",
+  "finished_at": "2026-12-30T21:17:25+08:00",
+  "duration_s": 349.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_build_c2_multi_skeleton.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/build_c2_multi_skeleton.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1702 C2DATA: rows=35325 sha256=a0162cb416fde85dc4322f2de4cad542ba48dd7034988ab0aabc2da885b1c0ab changed=5887 unchanged=29438 verify=1320/1320"
+      ]
+    }
+  ],
+  "summary": "# T-1702 完成摘要\n\n- 完成 C2 数据卡（零训练）：`scripts/build_c2_multi_skeleton.py` 在 C500 真构建 `/home/lightprism/c2data_work/data/c2data/`，仅替换 L1-01/05/09/10 对应四族：\n  - `列表求和与最大差`（L1-01）4 套骨架 330 unique/1,472 行；\n  - `评级分档条件函数`（L1-05）4 套骨架 330 unique/1,471 行；\n  - `列表倒序求和加总和`（L1-09）4 套骨架 330 unique/1,472 行；\n  - `区间累加与校验函数`（L1-10）4 套骨架 330 unique/1,472 行。\n- 审计 verdict=pass：输出 35,325 行 sha256 `a0162cb416fde85dc4322f2de4cad542ba48dd7034988ab0aabc2da885b1c0ab`；changed_rows 5,887、unchanged_rows 29,438（其余 20 族逐字节不变）；simple 17,662/multi 17,663、24 族 1,471/1,472、unique 7,920、reuse {4:4275,5:3645}、decisions 241 行 sha 不变。\n- 四族各 4 骨架（每骨架 78–84 条）、330 命名 profiles、操作数对齐 1320/1320、InProcChecker 1320/1320 stdout 匹配；ladder 220 项指纹 AST/5-gram 0 命中、L1 题面 exact 0 命中；23 闸门全过。\n- 产物：脚本、`tests/test_build_c2_multi_skeleton.py` 7 项全过、`reports/c2_multi_skeleton_audit_2026-12.json`、`reports/C2数据卡_多骨架操作数对齐审计_2026-12.md`。\n- 红线：不改题面/expect/checker/守卫/G2 阈值；未复制 L1 题面/expect/reference；未训练/未解锁 T-0580；未写 token。下一步：以 C2 数据为基线单独预注册训练。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_c2_multi_skeleton.py",
+    "tests/test_build_c2_multi_skeleton.py",
+    "reports/c2_multi_skeleton_audit_2026-12.json",
+    "reports/C2数据卡_多骨架操作数对齐审计_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/C2数据卡_多骨架操作数对齐审计_2026-12.md",
+    "reports/c2_multi_skeleton_audit_2026-12.json",
+    "scripts/build_c2_multi_skeleton.py",
+    "tests/test_build_c2_multi_skeleton.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "31e6c0b243584a53a439a09ccb2f1b25"
+}
