@@ -11675,6 +11675,17 @@ class Worker:
 
 def cmd_init(args) -> None:
     d = Path(args.dir).expanduser().resolve()
+    if getattr(args, "fresh", False):
+        try:
+            import hive_init
+        except ImportError as exc:
+            raise HiveError("找不到 hive_init.py（init --fresh 需要它和 hive.py 同目录）") from exc
+        rc = hive_init.fresh_init(d, version=VERSION,
+                                  dry_run=bool(getattr(args, "dry_run", False)),
+                                  force=bool(getattr(args, "force", False)))
+        if rc:
+            sys.exit(rc)
+        return
     d.mkdir(parents=True, exist_ok=True)
     if not (d / ".git").exists():
         git(["init", "-b", "main"], d)
@@ -15299,6 +15310,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("init", help="初始化协调仓库")
     s.add_argument("--remote", help="git 远端 URL")
+    s.add_argument("--fresh", action="store_true",
+                   help="清理维护者运行数据（tasks/results/inbox 等），生成干净新用户系统")
+    s.add_argument("--dry-run", dest="dry_run", action="store_true",
+                   help="配合 --fresh：只列出将删除/保留的文件，不写任何文件")
+    s.add_argument("--force", action="store_true",
+                   help="配合 --fresh：确认清理非空工作区（不加只打印用法，不删任何东西）")
     s.add_argument("--cluster", action="store_true",
                    help="顺便拉起本机集群（秒级同步进度/租约；也可事后 hive cluster start）")
     s.set_defaults(func=cmd_init)
