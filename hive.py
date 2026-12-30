@@ -13183,8 +13183,8 @@ def cmd_fde(args) -> None:
             raise HiveError("缺少 hive_fde_export.py：把它拷到 hive.py 同目录再试")
         out_file = str(getattr(args, "out", "") or "").strip()
         fmt = str(getattr(args, "fmt", "") or "json").strip().lower()
-        if fmt not in ("html", "json"):
-            raise HiveError(f"非法 --format {fmt!r}（支持 html / json）")
+        if fmt not in ("html", "json", "md"):
+            raise HiveError(f"非法 --format {fmt!r}（支持 html / json / md）")
         only_group = str(getattr(args, "group_opt", "") or "").strip()
         if (not only_group and not getattr(args, "all_groups", False)
                 and str(getattr(args, "group", "") or "").strip()):
@@ -13196,6 +13196,8 @@ def cmd_fde(args) -> None:
             raise HiveError(str(e)) from e
         if fmt == "json":
             text = hive_fde_export.format_export_json(data)
+        elif fmt == "md":
+            text = hive_fde.render_export_md(data)
         else:
             text = hive_fde_export.render_export_html(data)
         if out_file:
@@ -15493,8 +15495,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--force", action="store_true",
                    help="restore 用：与 --apply 配合，允许覆盖内容不同的既有文件")
     s.add_argument("--group", dest="group_opt", help="risk 只体检该 Discovery 组；checklist/export 组名（可选写法）")
-    s.add_argument("--format", dest="fmt", choices=["html", "json"], default="json",
-                   help="export 用：输出格式 html 或 json（缺省 json）")
+    s.add_argument("--format", dest="fmt", choices=["html", "json", "md"], default="json",
+                   help="export 用：输出格式 html / json / md（缺省 json）")
     s.add_argument("--all", action="store_true", dest="all_groups",
                    help="brief/risk 用：汇总 discovery/ 下所有正式组")
     s.add_argument("--out", help="brief/risk 用：把最终输出 UTF-8 写入 FILE（父目录不存在自动建）")

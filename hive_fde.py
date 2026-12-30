@@ -1083,6 +1083,117 @@ def format_events(data: dict) -> str:
 
 
 # --------------------------------------------------------------------------- #
+# Markdown 离线门户（T-1553）：hive fde export --format md
+# --------------------------------------------------------------------------- #
+def _md_cell(value) -> str:
+    """Markdown 表格单元格转义：折叠换行，转义 | < >，防破坏表格/注入原始 HTML。"""
+    s = str(value if value is not None else "")
+    s = s.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    s = s.replace("|", "\\|")
+    s = s.replace("<", "&lt;").replace(">", "&gt;")
+    return s
+
+
+def render_export_md(data: dict) -> str:
+    """把 fde.export/v1 数据结构渲染为单文件 Markdown（无外链、全量转义）。
+
+    复用 build_export 的结果：组摘要 / 风险清单 / 交付前检查清单 / 演示入口表格。
+    """
+    groups = data.get("groups") or []
+    lines = [
+        "# FDE 离线交付门户",
+        "",
+        f"- 生成时间：{_md_cell(data.get('generated_at'))}",
+        f"- 格式：{_md_cell(data.get('schema'))}（Markdown）",
+        "",
+    ]
+    if not groups:
+        lines.append("（无正式 Discovery 文档组）")
+        return "\n".join(lines) + "\n"
+    for g in groups:
+        gov = g.get("governance") or {}
+        contract = gov.get("contract") or {}
+        if contract:
+            contract_txt = (
+                f"合同 {contract.get('contract_no') or '—'}（客户 "
+                f"{contract.get('customer') or '—'}，{contract.get('status') or '—'}，"
+                f"至 {contract.get('end') or '—'}）")
+        else:
+            contract_txt = "无合同台账"
+        tenants = gov.get("tenants") or []
+        tenant_txt = ", ".join(
+            f"{t.get('tenant') or '?'}（{t.get('name') or '—'}）"
+            for t in tenants if isinstance(t, dict)
+        ) or "未分配租户"
+        attest = gov.get("attest") or {}
+        attest_txt = (f"凭证 {attest.get('count', 0)} 条" if attest.get("exists")
+                      else "无凭证记录")
+        brief = g.get("brief") or {}
+        cards = brief.get("cards") or {}
+        demo = g.get("demo") or {}
+
+        lines += [
+            f"## 组：{_md_cell(g.get('series'))}",
+            "",
+            "### 摘要",
+            "",
+            "| 项 | 值 |",
+            "|---|---|",
+            f"| 状态 | {_md_cell(g.get('status') or '—')} |",
+            f"| 签字人 | {_md_cell(g.get('signer') or '—')} |",
+            f"| 客户原始诉求 | {_md_cell(brief.get('request') or '—')} |",
+            f"| 卡统计 | 总 {_md_cell(cards.get('total', 0))} / done "
+            f"{_md_cell(cards.get('done', 0))} / running "
+            f"{_md_cell(cards.get('running', 0))} / blocked "
+            f"{_md_cell(cards.get('blocked', 0))} |",
+            f"| 计划变更记录 | {_md_cell(brief.get('plan_change_count', 0))} 条 |",
+            f"| 合同 | {_md_cell(contract_txt)} |",
+            f"| 租户 | {_md_cell(tenant_txt)} |",
+            f"| 外部凭证 | {_md_cell(attest_txt)} |",
+            "",
+            "### 风险清单",
+            "",
+            "| 代码 | 说明 |",
+            "|---|---|",
+        ]
+        risks = g.get("risk") or []
+        if risks:
+            for it in risks:
+                lines.append(
+                    f"| {_md_cell(it.get('code'))} | {_md_cell(it.get('detail'))} |")
+        else:
+            lines.append("| — | 无风险项 |")
+        lines += [
+            "",
+            "### 交付前检查清单",
+            "",
+            "| 级别 | 检查项 | 标签 | 说明 |",
+            "|---|---|---|---|",
+        ]
+        checklist = g.get("checklist") or []
+        if checklist:
+            for it in checklist:
+                lines.append(
+                    f"| {_md_cell(it.get('level'))} | {_md_cell(it.get('key'))} | "
+                    f"{_md_cell(it.get('label'))} | {_md_cell(it.get('detail'))} |")
+        else:
+            lines.append("| — | — | 无检查项 | — |")
+        avail = ", ".join(str(x) for x in (demo.get("available_cards") or [])) or "无"
+        pending = ", ".join(str(x) for x in (demo.get("pending_demo") or [])) or "无"
+        lines += [
+            "",
+            "### 演示入口",
+            "",
+            "| 项 | 卡 |",
+            "|---|---|",
+            f"| 可用 demo 卡 | {_md_cell(avail)} |",
+            f"| 待补 demo_ref | {_md_cell(pending)} |",
+            "",
+        ]
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+# --------------------------------------------------------------------------- #
 # 签字哈希链（T-1387，fde.sign/v1）
 # --------------------------------------------------------------------------- #
 def doc_sha256(path) -> str:
