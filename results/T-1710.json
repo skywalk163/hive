@@ -1,0 +1,54 @@
+{
+  "task": "T-1710",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1710",
+  "base": "main",
+  "head": "fee62a8d5a395c9bd79119d822c4653e97f9448f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T23:39:57+08:00",
+  "finished_at": "2026-12-30T23:44:50+08:00",
+  "duration_s": 293.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1710_pilot_governance_v07.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 3.03s"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1710",
+        "卡片扫描 1113 张（FDE 卡 250 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1710 fde-v07 治理数据补齐：合同/租户/外部凭证\n\n- 用既有 CLI 新建 `contracts/fde-v07.json`（fde.contract/v1，内部试点合同，contract_no=HIVE-FDE-V07-PILOT-2026，status=active）。\n- `hive tenant assign default fde-v07`：`tenants/default.json` 追加 fde-v07 归属（history 记录 assign）。\n- `hive discovery attest sign fde-v07 --signer skywalk --role 项目负责人 --key-file proofs/pilot-demo.key`：生成 `discovery/fde-v07.attest.json` + `proofs/fde-v07.hmac.json`（local-hmac，演示 key 非敏感）。\n- 未改 `discovery/fde-v07.md` 与 `discovery/fde-v07.sign.json`；未虚构会签人（sign 记录无 cosigners）。\n- 新增 `tests/test_T1710_pilot_governance_v07.py` 6 项：合同/租户/凭证一致性 + 演示 key 脱敏 + 清单全绿。\n\n## 验证\n- `python -m pytest -q tests/test_T1710_pilot_governance_v07.py` → `6 passed`（TMP/TEMP=G:\\t）\n- `python hive.py --dir . fde checklist fde-v07` → `结论：全部通过`（8 项全 PASS：contract_exists / tenant_assigned / attest_valid 等）\n- `python scripts/fde_check.py --dir . --strict` → `卡片扫描 1113 张（FDE 卡 250 张）结果：全部通过（0 error，0 warn，strict）`\n- 遗留：无。",
+  "error": "",
+  "declared_paths": [
+    "contracts/fde-v07.json",
+    "tenants/default.json",
+    "discovery/fde-v07.attest.json",
+    "proofs/fde-v07.hmac.json",
+    "tests/test_T1710_pilot_governance_v07.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "contracts/fde-v07.json",
+    "discovery/fde-v07.attest.json",
+    "proofs/fde-v07.hmac.json",
+    "tenants/default.json",
+    "tests/test_T1710_pilot_governance_v07.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cb5d1b3015b4415d9486238e737c373d"
+}
