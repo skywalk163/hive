@@ -1,0 +1,39 @@
+{
+  "task": "T-1640",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1640",
+  "base": "main",
+  "head": "a7ec41b54c677489a85d5c4f69e2f70176f36b46",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T20:50:34+08:00",
+  "finished_at": "2026-12-30T20:53:06+08:00",
+  "duration_s": 152.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1640_transfer_docs.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 0.85s"
+      ]
+    }
+  ],
+  "summary": "# T-1640 完成摘要：大文件中转手册 docs/大文件中转与OpenI.md\n\n- 新增 `docs/大文件中转与OpenI.md`：何时不进 git（>1 MiB / 任何二进制 / 数据集 / 模型权重 / 交付包走指针；密钥永不登记）、artifact 指针生命周期（add/stage/fetch/push/pull/verify/relay/prune/gc 速查表 + 退出码 0/1/2/3）、SCNet→OpenI 完整可照抄剧本（SCNet 侧 relay 一键/分步命令与 `--dry-run`、手交 `handoff.json`；OpenI 推理环境侧 pull 与 openi_backend.py download 强校验；缓存命中 `cache_hit`）、OpenI API/MCP/CLI 入口引用 `docs/OpenI-数据集模型接口.md`、安全与清理（OPENI_TOKEN 只走环境变量不落盘打码 `***`、外网 Agent 不直连 hive/gitea、gc 防误删、缓存 GC 与 `.staging` 清理）、常见错误排障表（缺 token/校验失败/传输重试耗尽/4xx/Windows WinError 206 等）。\n- 静态测试 `tests/test_T1640_transfer_docs.py` 断言关键章节、阈值口径、全部子命令与实现一致、剧本命令齐备、安全口径与无真实密钥形态串。\n\n## 实测\n\n```\n> python -m pytest -q tests/test_T1640_transfer_docs.py\n......                                                                   [100%]\n6 passed in 1.33s\n```",
+  "error": "",
+  "declared_paths": [
+    "docs/大文件中转与OpenI.md",
+    "tests/test_T1640_transfer_docs.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/大文件中转与OpenI.md",
+    "tests/test_T1640_transfer_docs.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a3fddbae52934716a670af7aa7020374"
+}
