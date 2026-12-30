@@ -15460,6 +15460,83 @@ def cmd_whoami(args) -> None:
                 for s in covered:
                     print(f"  skills:    {s['id']}@{s.get('version')} (hash={s.get('_hash')})")
 
+def _load_external_relay():
+    """按路径加载同仓 scripts/external_relay.py（scripts 目录不是 Python 包）。"""
+    import importlib.util
+    relay_path = Path(__file__).resolve().parent / "scripts" / "external_relay.py"
+    spec = importlib.util.spec_from_file_location("hive_external_relay", relay_path)
+    if spec is None or spec.loader is None:
+        raise HiveError(f"无法加载外网中继模块: {relay_path}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def cmd_external(args) -> int:
+    """hive external pull|list|show：外网提交中继（不自动合入、不打印 token）。"""
+    relay = _load_external_relay()
+    action = getattr(args, "external_action", "")
+    hive_dir = Path(getattr(args, "dir", ".") or ".")
+    as_json = bool(getattr(args, "json", False))
+    try:
+        if action == "pull":
+            from_dir = str(getattr(args, "from_dir", "") or "").strip()
+            url = str(getattr(args, "url", "") or "").strip()
+            want = str(getattr(args, "submission", "") or "").strip()
+            if bool(from_dir) == bool(url):
+                print("错误: pull 需要且只能指定 --from-dir 或 --url 之一", file=sys.stderr)
+                return 2
+            if url:
+                results = relay.pull_from_url(
+                    hive_dir, url, str(getattr(args, "token_file", "") or ""), want)
+            else:
+                results = relay.pull_from_dir(hive_dir, from_dir, want)
+            slim = [{"status": r.get("status"), "submission_id": r.get("submission_id"),
+                     "path": r.get("path")} for r in results]
+            if as_json:
+                print(json.dumps({"ok": True, "count": len(slim), "results": slim},
+                                 ensure_ascii=False, indent=2))
+            elif not slim:
+                print("没有待导入的 pending 提交")
+            else:
+                for r in slim:
+                    print(f"{r['status']}: {r['submission_id']} -> {r['path']}")
+            return 0
+        if action == "list":
+            rows = relay.list_imported(hive_dir)
+            if as_json:
+                print(json.dumps({"schema": "hive.external.submissions/v1",
+                                  "count": len(rows), "submissions": rows},
+                                 ensure_ascii=False, indent=2))
+            elif not rows:
+                print("(no external submissions)")
+            else:
+                print("submission_id\tcard_id\tagent_id\tbase\tsize\timported_at")
+                for r in rows:
+                    print("\t".join([
+                        str(r.get("submission_id") or ""),
+                        str(r.get("card_id") or ""),
+                        str(r.get("agent_id") or ""),
+                        str(r.get("base") or ""),
+                        str(r.get("size") or 0),
+                        str(r.get("imported_at") or ""),
+                    ]))
+            return 0
+        if action == "show":
+            sid = str(getattr(args, "submission_id", "") or "").strip()
+            meta = relay.load_imported(hive_dir, sid)
+            if not meta:
+                print(f"错误: 未找到已导入提交: {sid}", file=sys.stderr)
+                return 1
+            print(json.dumps(meta, ensure_ascii=False, indent=2))
+            return 0
+        print("错误: 未知 external 子命令", file=sys.stderr)
+        return 2
+    except relay.RelayError as exc:
+        print("错误: " + str(exc), file=sys.stderr)
+        return 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="hive", description="多机 AI Agent 协同任务总线")
     p.add_argument("--dir", default=os.environ.get("HIVE_DIR", "."),
@@ -16323,6 +16400,25 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--all-projects", action="store_true", default=argparse.SUPPRESS,
                    help="一次 fetch 全部项目 ref（等价 HIVE_FETCH_ALL=1）")
     s.set_defaults(func=cmd_work)
+
+    s = sub.add_parser("external", help="外网提交中继（FDE v0.7，不自动合入）")
+    esub = s.add_subparsers(dest="external_action", required=True)
+    ep = esub.add_parser("pull", help="拉取 pending 外网提交到 inbox/external/<id>/")
+    ep.add_argument("--from-dir", dest="from_dir", default="",
+                    help="手动导出目录（<id>.zip+<id>.json 或 <id>/submission.zip+metadata.json）")
+    ep.add_argument("--url", default="", help="hiveteam 网关 base URL（admin API）")
+    ep.add_argument("--token-file", dest="token_file", default="",
+                    help="admin 明文 token 文件（URL 模式必填，不打印）")
+    ep.add_argument("--submission", default="", help="只拉取指定 submission_id")
+    ep.add_argument("--json", action="store_true")
+    ep.set_defaults(func=cmd_external)
+    el = esub.add_parser("list", help="列出已导入的外网提交")
+    el.add_argument("--json", action="store_true")
+    el.set_defaults(func=cmd_external)
+    es = esub.add_parser("show", help="查看单个已导入提交 metadata")
+    es.add_argument("submission_id")
+    es.add_argument("--json", action="store_true")
+    es.set_defaults(func=cmd_external)
     return p
 
 
