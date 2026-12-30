@@ -60,6 +60,68 @@ python3 hive\hive.py --dir hive cluster start
 
 ## 1. 协调仓库
 
+> **新用户先看这里**：维护者主分支 (`main`) 上带着大量 `tasks/T-*.md`、`results/`、`inbox/`
+> 等狗粮数据，直接 `git clone` 主分支拿到的是**维护者工作区**，不是给新用户的干净系统。
+> 新用户请用下面「1.1 干净安装」的三种方式之一取得 **干净 seed 工作区**（只含系统代码/
+> 模板/测试，不含维护者任务卡/结果/inbox，`.hive/workspace.json` 标记 `kind=seed`）；
+> 详细步骤、平台差异与 FAQ 见 **[docs/新用户安装.md](docs/新用户安装.md)**。
+
+### 1.1 新用户：干净安装（三选一）
+
+**方式 A：clone 后 `init --fresh`**（先 `--dry-run` 看清将删/保留什么，再加 `--force` 确认清理）：
+
+```sh
+# FreeBSD / Linux / macOS（公网）
+git clone https://github.com/skywalk163/hive.git hive
+python3 hive/hive.py --dir hive init --fresh --dry-run
+python3 hive/hive.py --dir hive init --fresh --force
+```
+
+```powershell
+# Windows（公网；国内慢可用 https://gitcode.com/skywalk163/hive.git）
+git clone https://github.com/skywalk163/hive.git hive
+python3 hive\hive.py --dir hive init --fresh --dry-run
+python3 hive\hive.py --dir hive init --fresh --force
+```
+
+**方式 B：直接克隆干净 `seed` 分支**（由 `scripts/publish_seed_branch.py` 发布；若远端暂无
+`seed` 分支，请退回方式 A 或 C）：
+
+```sh
+git clone -b seed https://github.com/skywalk163/hive.git hive
+```
+
+也可用一条命令 `clone-fresh`（本机已有 hive 系统时）：
+
+```sh
+python3 hive/hive.py clone-fresh hive --remote https://github.com/skywalk163/hive.git --branch seed
+```
+
+**方式 C：跨平台安装脚本**（自动 clone + `init --fresh --force`；目标目录非空会拒绝覆盖）：
+
+```sh
+# FreeBSD / Linux / macOS
+sh scripts/install-hive.sh -d hive
+```
+
+```powershell
+# Windows PowerShell
+powershell -ExecutionPolicy Bypass -File scripts\install-hive.ps1 -Target hive
+```
+
+安装完成后验证：
+
+```sh
+python3 hive/hive.py --dir hive workspace status   # 期望 kind: seed / clean: true
+python3 hive/hive.py --dir hive doctor
+```
+
+升级系统代码用 `python3 scripts/upgrade_from_seed.py <seed-dir|seed.zip> --target hive --apply`
+（只更新系统文件，不动你的 tasks/results/inbox 数据）。安装、初始化、升级全程**不写入任何
+token 或密钥**。
+
+### 1.2 维护者 / 从空仓库开始
+
 推荐做法：**把本工具仓直接推成你自己的 `hive` 仓**，这样 `hive.py`、`windows/`、`docs/`
 都跟着仓库走（下面地址是本项目在用的 Gitea，换成你自己的）：
 
@@ -83,6 +145,9 @@ python3 hive/hive.py --dir hive init
 git clone https://github.com/skywalk163/hive.git hive
 python3 hive\hive.py --dir hive init
 ```
+
+> 旧 `init` 只补齐目录/模板，**不会清理**维护者已有任务卡/结果/inbox（适合维护者工作区或
+> 空目录，不是干净安装）。新用户要干净系统请用上面的 `init --fresh` / seed 分支 / 安装脚本。
 
 也可以从空仓库开始（`init --remote ...` 会建目录并推第一版），但那样就没有现成的
 `windows/` 和 `docs/`，需要自己拷。
@@ -486,6 +551,7 @@ python3 hive/hive.py mcp --agent workbuddy --dir hive
 
 ## 12. 更多文档
 
+- **[新用户安装](docs/新用户安装.md)：干净安装（init --fresh / seed 分支 / 安装脚本 / clone-fresh）、平台差异、验证与升级、FAQ**
 - **[使用指南](docs/使用指南.md)：从单机到多机、从 Git claim 到 P2 store，人和 AI 都能照着做**
 - **[AGENT 快速上手](docs/AGENT快速上手.md)：第一次接 hive 的 agent 从这里开始（agent 视角，含实测输出和踩坑）**
 - [操作手册](docs/操作手册.md)：每天的命令、总控流程、故障处理（含 `prune` 代码仓/协调仓两种模式）
