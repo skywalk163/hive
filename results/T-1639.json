@@ -1,0 +1,41 @@
+{
+  "task": "T-1639",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1639",
+  "base": "main",
+  "head": "33cb3cbd2721a0d9caa026fdbc6c77c491be66ea",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T21:03:36+08:00",
+  "finished_at": "2026-12-30T21:06:37+08:00",
+  "duration_s": 181.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1639_openi_docs.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 1.07s"
+      ]
+    }
+  ],
+  "summary": "# T-1639 完成摘要：OpenI 接口调研契约 docs/OpenI-数据集模型接口.md + examples/openi 样例\n\n- 新增 `docs/OpenI-数据集模型接口.md`：入口总览表（openi CLI / openi-bridge MCP / openmind_hub / 云脑 SDK / HTTP 分片协议 / artifact_relay）、openi CLI 上传下载命令与参数、openmind_hub 启智适配要点、HTTP API 端点表（init/chunk/complete/abort/Range 下载、remote_ref 规则）、环境变量与凭据管理红线（OPENI_TOKEN 只在内存、绝不入 git、错误打码 `***`、占位符示例）、大小/分片/断点/限速/错误码/指数退避建议与错误码对照表、与 openi_backend.py 的字段映射与函数/CLI 清单，全文标注“以所在环境版本为准”。\n- 新增 `examples/openi/README.md`：全假数据样例——`hive.artifact/v1` 数据集指针与模型指针、`hive.artifact.handoff/v1` 交接 JSON、`openi_backend.py --dry-run` 计划片段（Authorization 显示 `Bearer ***`）、本地 fake 演练与推理环境下载命令；不含任何真实令牌/真实哈希。\n- `tests/test_T1639_openi_docs.py` 静态断言覆盖数据集+模型、上传+下载、MCP/API/SDK/CLI、环境变量、限制与重试、字段映射、安全提示、示例 JSON 可解析且 schema 正确、无密钥形态串。\n\n## 实测\n\n```\n> python -m pytest -q tests/test_T1639_openi_docs.py\n.....                                                                    [100%]\n5 passed in 0.95s\n```",
+  "error": "",
+  "declared_paths": [
+    "docs/OpenI-数据集模型接口.md",
+    "examples/openi/README.md",
+    "tests/test_T1639_openi_docs.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/OpenI-数据集模型接口.md",
+    "examples/openi/README.md",
+    "tests/test_T1639_openi_docs.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c1dfb4a409c74ca4a98797d83b83f951"
+}
