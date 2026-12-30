@@ -23,6 +23,18 @@
 
 remote_ref 形态：openi://<dataset|model>/<target>/<filename>
 
+下载缓存（T-1642）：
+    - 缓存目录由 HIVE_OPENI_CACHE 指定，缺省 ~/.hive/openi_cache（自动创建）；
+      HIVE_OPENI_CACHE=off/none/0/false 可禁用；pytest 下未显式指定时自动禁用
+      （避免测试共享 ~/.hive 缓存产生脏命中）；
+    - 键 = sha256(backend + remote_ref + sha256)[:32]，布局
+      <cache>/<key>.bin + <cache>/<key>.meta.json（schema hive.openi.cache/v1）；
+    - 命中且 .bin 的 sha256/size 与 meta 一致 → 直接流式复制落盘并返回
+      cache_hit=true（不请求远端）；缓存被篡改/坏 meta → 自动失效重下；
+      远端版本变（同 remote_ref 但 sha256 变）→ 新键未命中重下并让旧条目失效；
+    - `cache-gc [--max-age-days N] [--apply]` 清理超过 N 天（缺省 30）未使用
+      的缓存条目（默认 dry-run，--apply 才真删）。
+
 传输韧性（T-1635）：
     - 分片上传写断点文件 `<local_path>.part.json`（schema
       hive.openi.upload_checkpoint/v1，completed_chunks 记录已完成分片）；
@@ -74,6 +86,10 @@ DEFAULT_TIMEOUT = 60.0
 DEFAULT_BACKOFF = 0.5
 
 UPLOAD_CHECKPOINT_SCHEMA = "hive.openi.upload_checkpoint/v1"
+
+OPENI_CACHE_SCHEMA = "hive.openi.cache/v1"
+CACHE_GC_SCHEMA = "hive.openi.cache_gc/v1"
+DEFAULT_CACHE_MAX_AGE_DAYS = 30.0
 
 HASH_CHUNK = 1024 * 1024
 
@@ -202,6 +218,7 @@ class OpenIConfig:
         self.model_repo = _env_first(env, ("OPENI_MODEL_REPO", "OPENI_MODEL_ID"))
         self.model_name = _env_first(env, ("OPENI_MODEL_NAME",))
         self.transport = str(env.get("OPENI_TRANSPORT") or "").strip().lower()
+        self.cache_dir = default_cache_dir(env)
 
     @property
     def token_present(self) -> bool:
@@ -221,6 +238,7 @@ class OpenIConfig:
             "model_repo": self.model_repo,
             "model_name": self.model_name,
             "transport": self.transport or "auto",
+            "cache_dir": self.cache_dir,
         }
 
 
@@ -269,6 +287,214 @@ def _json_body(resp: HttpResponse, what: str):
     except (UnicodeDecodeError, ValueError) as exc:
         raise OpenIBackendError(
             f"{what} 响应不是合法 JSON：{exc}", code="bad_response") from exc
+
+
+# --------------------------------------------------------------------------- #
+# 下载缓存（T-1642，hive.openi.cache/v1）
+# --------------------------------------------------------------------------- #
+def default_cache_dir(env=None) -> str:
+    """缓存目录：HIVE_OPENI_CACHE，缺省 ~/.hive/openi_cache。
+
+    返回空串 = 禁用缓存：
+      - 显式 HIVE_OPENI_CACHE=off/none/0/false/disabled；
+      - 在 pytest 里且没有显式指定 HIVE_OPENI_CACHE（避免测试共享 ~/.hive
+        缓存产生脏命中/污染用户 home，生产环境不受影响）。
+    """
+    env = os.environ if env is None else env
+    raw = str(env.get("HIVE_OPENI_CACHE") or "").strip()
+    if raw.lower() in ("off", "none", "0", "false", "disabled"):
+        return ""
+    if raw:
+        return str(Path(raw).expanduser())
+    if str(env.get("PYTEST_CURRENT_TEST") or "").strip():
+        return ""
+    return str(Path.home() / ".hive" / "openi_cache")
+
+
+def _parse_ts(value):
+    s = str(value or "").strip()
+    if not s:
+        return None
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def cache_key(backend: str, remote_ref: str, sha256) -> str:
+    """缓存键 = sha256(backend + remote_ref + sha256)[:32]（稳定、文件名安全）。"""
+    material = f"{backend}\x00{remote_ref}\x00{str(sha256 or '').lower()}"
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()[:32]
+
+
+def cache_entry_paths(cache_dir, key: str):
+    d = Path(cache_dir)
+    return d / f"{key}.bin", d / f"{key}.meta.json"
+
+
+def _cache_read_meta(meta_path: Path):
+    try:
+        data = json.loads(Path(meta_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("schema") != OPENI_CACHE_SCHEMA:
+        return None
+    return data
+
+
+def cache_invalidate(cache_dir, key: str) -> None:
+    bin_p, meta_p = cache_entry_paths(cache_dir, key)
+    _unlink_quiet(bin_p)
+    _unlink_quiet(meta_p)
+
+
+def _iter_cache_entries(cache_dir):
+    """列出缓存目录里带合法 meta 的条目：[(key, bin路径, meta路径, meta)]。"""
+    d = Path(cache_dir)
+    if not d.is_dir():
+        return []
+    out = []
+    for meta_p in sorted(d.glob("*.meta.json")):
+        meta = _cache_read_meta(meta_p)
+        if meta is None:
+            continue
+        key = meta_p.name[:-len(".meta.json")]
+        out.append((key, d / f"{key}.bin", meta_p, meta))
+    return out
+
+
+def cache_lookup(cache_dir, backend: str, remote_ref: str, sha256=None):
+    """命中且 sha256/size 校验通过 → {key, bin, meta}；坏缓存自动失效删除返回 None。"""
+    d = Path(cache_dir)
+    candidates = []
+    if sha256:
+        key = cache_key(backend, remote_ref, sha256)
+        bin_p, meta_p = cache_entry_paths(d, key)
+        if meta_p.is_file():
+            candidates.append((key, bin_p, meta_p))
+    else:
+        for key, bin_p, meta_p, meta in _iter_cache_entries(d):
+            if meta.get("backend") == backend \
+                    and meta.get("remote_ref") == remote_ref:
+                candidates.append((key, bin_p, meta_p))
+    for key, bin_p, meta_p in candidates:
+        meta = _cache_read_meta(meta_p)
+        if meta is None:
+            cache_invalidate(d, key)
+            continue
+        if str(meta.get("backend") or "") != backend \
+                or str(meta.get("remote_ref") or "") != remote_ref:
+            cache_invalidate(d, key)
+            continue
+        want_sha = str(meta.get("sha256") or "")
+        if not want_sha or (sha256 and want_sha != str(sha256).lower()):
+            cache_invalidate(d, key)
+            continue
+        if not bin_p.is_file():
+            cache_invalidate(d, key)
+            continue
+        try:
+            actual = sha256_file(bin_p)
+            actual_size = bin_p.stat().st_size
+        except OSError:
+            cache_invalidate(d, key)
+            continue
+        if actual != want_sha or (
+                meta.get("size") is not None
+                and actual_size != int(meta.get("size"))):
+            cache_invalidate(d, key)  # 缓存被篡改/损坏 → 失效重下
+            continue
+        meta["last_used_at"] = _now_iso()
+        meta["last_verified_at"] = meta["last_used_at"]
+        try:
+            _atomic_write_text(meta_p, _dump_json(meta))
+        except OSError:
+            pass
+        return {"key": key, "bin": bin_p, "meta": meta}
+    return None
+
+
+def cache_store(cache_dir, backend: str, remote_ref: str, expected_sha256,
+                actual_sha256: str, size: int, src_path) -> dict:
+    """把已校验文件写入缓存；同 (backend, remote_ref) 的旧版本条目自动失效。"""
+    d = Path(cache_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    key = cache_key(backend, remote_ref, expected_sha256 or actual_sha256)
+    bin_p, meta_p = cache_entry_paths(d, key)
+    for old_key, _b, _m, old_meta in _iter_cache_entries(d):
+        if old_key == key:
+            continue
+        if old_meta.get("backend") == backend \
+                and old_meta.get("remote_ref") == remote_ref:
+            cache_invalidate(d, old_key)  # 远端版本变 → 旧缓存自动失效
+    tmp = d / f".{key}.bin.tmp.{os.getpid()}"
+    try:
+        with open(src_path, "rb") as fin, open(tmp, "wb") as fout:
+            while True:
+                block = fin.read(HASH_CHUNK)
+                if not block:
+                    break
+                fout.write(block)
+        os.replace(tmp, bin_p)
+    finally:
+        _unlink_quiet(tmp)
+    now = _now_iso()
+    prev = _cache_read_meta(meta_p) or {}
+    meta = {
+        "schema": OPENI_CACHE_SCHEMA, "key": key, "backend": backend,
+        "remote_ref": remote_ref, "sha256": actual_sha256, "size": int(size),
+        "expected_sha256": expected_sha256 or None,
+        "created_at": prev.get("created_at") or now,
+        "last_used_at": now, "last_verified_at": now,
+    }
+    _atomic_write_text(meta_p, _dump_json(meta))
+    return {"key": key, "bin": bin_p, "meta": meta}
+
+
+def cleanup_cache(cache_dir=None, max_age_days=DEFAULT_CACHE_MAX_AGE_DAYS,
+                  apply: bool = True, now=None) -> dict:
+    """清理超过 max_age_days 未使用的缓存条目（默认只报告，apply=True 才删）。"""
+    d = Path(cache_dir).expanduser() if cache_dir else default_cache_dir()
+    now_dt = now or datetime.now(timezone.utc)
+    if now_dt.tzinfo is None:
+        now_dt = now_dt.replace(tzinfo=timezone.utc)
+    candidates = []
+    kept = 0
+    freed = 0
+    for key, bin_p, meta_p, meta in _iter_cache_entries(d):
+        ts = _parse_ts(meta.get("last_used_at")) or _parse_ts(meta.get("created_at"))
+        age_days = None if ts is None else (now_dt - ts).total_seconds() / 86400.0
+        expired = age_days is None or age_days > float(max_age_days)
+        if not expired:
+            kept += 1
+            continue
+        size = bin_p.stat().st_size if bin_p.is_file() else 0
+        candidates.append({
+            "key": key, "remote_ref": meta.get("remote_ref"),
+            "sha256": meta.get("sha256"), "size": size,
+            "age_days": None if age_days is None else round(age_days, 2),
+        })
+        freed += size
+    removed = []
+    if apply:
+        for c in candidates:
+            cache_invalidate(d, c["key"])
+            removed.append(c)
+    return {
+        "schema": CACHE_GC_SCHEMA, "cache_dir": str(d),
+        "max_age_days": float(max_age_days),
+        "mode": "apply" if apply else "dry-run",
+        "candidates": candidates, "removed": removed,
+        "removed_count": len(removed) if apply else 0,
+        "kept": kept,
+        "freed_bytes": freed if apply else 0,
+        "would_free_bytes": freed,
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -698,6 +924,24 @@ class OpenIBackend:
                               out_path: Path, ref, expected_sha256,
                               expected_size) -> dict:
         self._require_token()
+        cache_dir = self.cfg.cache_dir
+        if cache_dir:
+            hit = cache_lookup(cache_dir, self.backend_name, ref,
+                               expected_sha256)
+            if hit is not None and (
+                    expected_size is None
+                    or int(hit["meta"].get("size", -1)) == int(expected_size)):
+                try:
+                    self._land_from_cache(hit, dest_dir, out_path, ref)
+                    return {
+                        "ok": True, "backend": self.backend_name,
+                        "remote_ref": ref, "path": str(out_path),
+                        "bytes": int(hit["meta"]["size"]),
+                        "sha256": str(hit["meta"]["sha256"]), "verified": True,
+                        "cache_hit": True,
+                    }
+                except OSError:
+                    cache_invalidate(cache_dir, hit["key"])
         exe = self._find_cli("openi")
         if not exe:
             raise OpenIBackendError("找不到 openi CLI（pip install openi-beta）",
@@ -720,12 +964,56 @@ class OpenIBackend:
                 self.cfg.redact(
                     f"openi CLI 下载失败（exit {rc}）：{out.strip()[:400]}"),
                 code="transport")
-        return self._finalize_download_file(out_path, ref, expected_sha256,
-                                            expected_size, cache_hit=False)
+        result = self._finalize_download_file(out_path, ref, expected_sha256,
+                                              expected_size, cache_hit=False)
+        if cache_dir:
+            try:
+                cache_store(cache_dir, self.backend_name, ref, expected_sha256,
+                            result["sha256"], result["bytes"], out_path)
+            except OSError:
+                pass
+        return result
+
+    def _land_from_cache(self, cached: dict, dest_dir: Path, out_path: Path,
+                         ref: str) -> dict:
+        """把缓存命中的 .bin 流式复制到目标（临时件 + 原子重命名）。"""
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        tmp = dest_dir / f".{_safe_filename(out_path.name)}.cache.{os.getpid()}.part"
+        try:
+            with open(cached["bin"], "rb") as fin, open(tmp, "wb") as fout:
+                while True:
+                    block = fin.read(HASH_CHUNK)
+                    if not block:
+                        break
+                    fout.write(block)
+            os.replace(tmp, out_path)
+        finally:
+            _unlink_quiet(tmp)
+        return cached["meta"]
 
     def _download_http(self, kind, target, filename, dest_dir: Path,
                        out_path: Path, ref, expected_sha256,
                        expected_size) -> dict:
+        cache_dir = self.cfg.cache_dir
+        if cache_dir:
+            hit = cache_lookup(cache_dir, self.backend_name, ref, expected_sha256)
+            if hit is not None:
+                meta = hit["meta"]
+                if expected_size is not None and \
+                        int(meta.get("size", -1)) != int(expected_size):
+                    cache_invalidate(cache_dir, hit["key"])
+                else:
+                    try:
+                        self._land_from_cache(hit, dest_dir, out_path, ref)
+                        return {
+                            "ok": True, "backend": self.backend_name,
+                            "remote_ref": ref, "path": str(out_path),
+                            "bytes": int(meta["size"]),
+                            "sha256": str(meta["sha256"]), "verified": True,
+                            "cache_hit": True,
+                        }
+                    except OSError:
+                        cache_invalidate(cache_dir, hit["key"])  # 坏缓存失效重下
         url = self._api_url(kind, target, "files", filename)
         dest_dir.mkdir(parents=True, exist_ok=True)
         tmp = dest_dir / f".{_safe_filename(filename)}.download.{os.getpid()}.part"
@@ -821,6 +1109,13 @@ class OpenIBackend:
                     code="transport", retryable=True)
             result = self._finalize_download_file(
                 tmp, ref, expected_sha256, expected_size, cache_hit=False)
+            if cache_dir:
+                try:
+                    cache_store(cache_dir, self.backend_name, ref,
+                                expected_sha256, result["sha256"],
+                                result["bytes"], tmp)
+                except OSError:
+                    pass  # 缓存写失败不影响本次下载成功
             result["path"] = str(out_path)
             os.replace(tmp, out_path)
             return result
@@ -1068,6 +1363,10 @@ def _add_common_args(p, suppress: bool = True) -> None:
     p.add_argument("--backoff", type=float,
                    default=(argparse.SUPPRESS if suppress else DEFAULT_BACKOFF),
                    help=f"指数退避基数秒（缺省 {DEFAULT_BACKOFF}）")
+    p.add_argument("--max-age-days", type=float,
+                   default=(argparse.SUPPRESS if suppress
+                            else DEFAULT_CACHE_MAX_AGE_DAYS),
+                   help=f"缓存清理阈值天数（缺省 {DEFAULT_CACHE_MAX_AGE_DAYS:g}）")
 
 
 def _normalize_common(args):
@@ -1083,6 +1382,10 @@ def _normalize_common(args):
         args.timeout = DEFAULT_TIMEOUT
     if not hasattr(args, "backoff"):
         args.backoff = DEFAULT_BACKOFF
+    if not hasattr(args, "max_age_days"):
+        args.max_age_days = DEFAULT_CACHE_MAX_AGE_DAYS
+    if not hasattr(args, "apply"):
+        args.apply = False
     return args
 
 
@@ -1113,7 +1416,29 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--sha256", default="", help="期望 sha256（可选）")
         p.add_argument("--size", type=int, default=None, help="期望字节数（可选）")
         p.set_defaults(op="download", kind=kind)
+
+    p_gc = sub.add_parser(
+        "cache-gc", help="清理超过 --max-age-days 未使用的下载缓存（缺省 dry-run）")
+    _add_common_args(p_gc)
+    p_gc.add_argument("--apply", action="store_true",
+                      help="真删除（默认只列候选不删）")
+    p_gc.set_defaults(op="cache-gc")
     return ap
+
+
+def cmd_cache_gc(args) -> int:
+    cache_dir = default_cache_dir(os.environ)
+    res = cleanup_cache(cache_dir, max_age_days=args.max_age_days,
+                        apply=bool(args.apply))
+    if args.json:
+        print(_dump_json(res).rstrip("\n"))
+    else:
+        verb = "已清理" if args.apply else "将清理（dry-run）"
+        print(f"{verb} OpenI 下载缓存：{res['cache_dir']}，候选 "
+              f"{len(res['candidates'])} 个，保留 {res['kept']} 个，"
+              f"可释放 {res['would_free_bytes']} 字节"
+              f"（阈值 {res['max_age_days']:g} 天）")
+    return EXIT_OK
 
 
 def _backend_from_args(args):
@@ -1151,6 +1476,8 @@ def main(argv=None) -> int:
     def _do() -> int:
         if args.cmd == "probe":
             return cmd_probe(args)
+        if args.cmd == "cache-gc":
+            return cmd_cache_gc(args)
         backend = _backend_from_args(args)
         if args.op == "upload":
             meta = {"note": args.note} if args.note else {}
