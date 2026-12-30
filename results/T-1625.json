@@ -1,0 +1,41 @@
+{
+  "task": "T-1625",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1625",
+  "base": "main",
+  "head": "7501a1b7fb1bbcdf1e11ae48640aceaf57c0123c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T20:06:52+08:00",
+  "finished_at": "2026-12-30T20:11:02+08:00",
+  "duration_s": 250.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1625_external_trial.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 18.32s"
+      ]
+    }
+  ],
+  "summary": "## T-1625 完成总结\n\n- 在 `scripts/external_relay.py` 新增 `trial_submission()`（输出 `external.trial/v1`）：校验导入提交完整性，解析 zip 内 git bundle 或 unified patch，拒绝路径穿越/符号链接/超大单文件（>20MB）及非 UTF-8/二进制补丁。\n- 在临时目录 clone 主仓并 checkout 到提交声明 base（base 不存在、与卡面 base 不匹配均拒绝）；bundle 需满足 base 为其祖先，patch 先 `git apply --check` 校验冲突，再校验实际改动全部落在卡面 `paths` 内。\n- 试跑复用 `hive.run_verify()` runner 执行卡面 verify，返回 `{ok,submission_id,card,base,changed_files,verify:[{cmd,code,tail}],worktree}`；verify 失败返回 ok=false/退出码 1，所有校验失败抛 `RelayError` 并以非零退出。临时目录无论成败清理，`--keep` 保留并返回 worktree 路径；全程不写主仓 main。\n- `hive.py external trial <submission_id> [--card T-xxxx] [--keep] [--repo] [--timeout] [--json]` 已接入，支持 `HIVE_REPO_<NAME>` 解析卡面 repo。\n- 新增 `tests/test_T1625_external_trial.py` 7 个用例覆盖：patch 成功/清理/--keep/主仓不变、bundle 成功、verify 失败、补丁冲突、越界路径、base 不存在与不匹配、缺失 bundle/patch、符号链接 zip、超 20MB 文件。\n- 验证命令：`/Users/skywalk/py312/bin/python -m pytest -q tests/test_T1625_external_trial.py` → `7 passed in 18.42s`；回归 `tests/test_T1624_external_relay_import.py` → `6 passed in 5.92s`。\n- 反证：成功用例后断言主仓 HEAD/status/allowed.txt 均未变；`--keep` 的临时 worktree 可读到 `FIXED` 改动；冲突/越界/verify 失败均未污染主仓且临时目录已清理。\n- 遗留：试跑 verify 默认超时 600s（可用 `--timeout` 覆盖）；bundle 若含多个 ref 目前只取 `bundle list-heads` 第一个 ref。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "scripts/external_relay.py",
+    "tests/test_T1625_external_trial.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "scripts/external_relay.py",
+    "tests/test_T1625_external_trial.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "33b824fe7bab4b02b31f27d6e5263e42"
+}
