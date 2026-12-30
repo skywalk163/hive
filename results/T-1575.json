@@ -1,0 +1,39 @@
+{
+  "task": "T-1575",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1575",
+  "base": "main",
+  "head": "23af91a5788d8916685924f925ea9373cf66d394",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:42:36+08:00",
+  "finished_at": "2026-12-30T14:43:45+08:00",
+  "duration_s": 69.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1575_fde_memory_bundle.py tests/test_T1515_fde_memory_sign_verify.py",
+      "code": 0,
+      "tail": [
+        "............                                                             [100%]",
+        "12 passed in 1.17s"
+      ]
+    }
+  ],
+  "summary": "# T-1575 记忆离线包：fde_memory bundle <file> --out zip + bundle verify\n\n## 做了什么\n- `scripts/fde_memory.py` 新增 `bundle <file> [--history-group G] [--rules FILE] [--out zip] [--history-dir DIR] [--json]`：打包 `snapshot.json`（若同目录有 `.sig.json` 一并带 `snapshot.json.sig.json`）+ 可选 `history/*.json` 与 `.sig.json` + 可选 `rules.json` + `manifest.json`（每文件 sha256/size），schema `fde.memory.bundle/v1`。\n- 新增 `bundle verify <zip> [--json]`：校验 manifest，缺文件 / 大小或 sha256 不符 / 多出未登记文件 → ok=false exit 1；坏 zip/坏规则库/坏快照 → `拒绝：…` exit 2；不写任何密钥。\n- 新增测试 `tests/test_T1575_fde_memory_bundle.py`（4 个用例）。\n\n## 验证\n- `/Users/skywalk/py312/bin/python3 -m pytest -q tests/test_T1575_fde_memory_bundle.py tests/test_T1515_fde_memory_sign_verify.py` → 12 passed\n\n## 没做 / 风险\n- 仅改卡面 paths 内两个文件；包内仅含快照/历史/签名/规则，不含密钥。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1575_fde_memory_bundle.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1575_fde_memory_bundle.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "281c425f64fb457fade6de492774b5fe"
+}
