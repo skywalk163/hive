@@ -1,0 +1,39 @@
+{
+  "task": "T-1632",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1632",
+  "base": "main",
+  "head": "8747efd70c70ce4a47302688a0fa84ff4c3ab04a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:49:37+08:00",
+  "finished_at": "2026-12-30T19:54:03+08:00",
+  "duration_s": 266.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1632_artifact_local_staging.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 9.90s"
+      ]
+    }
+  ],
+  "summary": "# T-1632 完成摘要：本地分片中转（stage / fetch --backend local）\n\n- 扩展 `scripts/artifact_relay.py`：新增 `stage <id|file> --dest DIR [--chunk-size N] [--resume] [--json]` 与 `fetch <id> --dest DIR --backend local [--json]`。\n- stage 流式分块写入 `DIR/.staging/<id>.part` + `<id>.meta.json`（schema `hive.artifact.staging/v1`，逐块落盘 bytes_written），完成后按分块重算 sha256/size 校验，通过才 `os.replace` 原子改名到 `DIR/<原文件名>` 并清理临时件。\n- 断点续传：`--resume` 校验 meta（id/sha/size/source 一致且 bytes_written ≤ part 实际大小）后从已写偏移继续（结果里 `resumed_from` 如实回报）；不带 `--resume` 从头重写。\n- 安全口径：校验失败清理毒临时件并 exit 1；目标已存在且内容相同幂等（`already=true`），内容不同拒绝覆盖并清理临时件；非法 staging id/路径穿越拒绝；`fetch` 仅支持 `--backend local`（openi 后端留给 T-1634 的 pull）。\n- 内存：`_stage_copy` 按 `--chunk-size` 分块读写且校验哈希也按块读取，1MB 文件 64KB 分块 tracemalloc 峰值 < 512KB。\n\n## 实测\n\n```\n> python -m pytest -q tests/test_T1632_artifact_local_staging.py tests/test_T1631_artifact_registry.py\n................                                                         [100%]\n16 passed in 18.96s\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/artifact_relay.py",
+    "tests/test_T1632_artifact_local_staging.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/artifact_relay.py",
+    "tests/test_T1632_artifact_local_staging.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6240d552730c4c6999052b42b2074709"
+}
