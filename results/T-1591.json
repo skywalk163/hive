@@ -1,0 +1,47 @@
+{
+  "task": "T-1591",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1591",
+  "base": "main",
+  "head": "b7fe51a9a1b2719235a5c18d64964903dd0f7c41",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T17:40:26+08:00",
+  "finished_at": "2026-12-30T17:43:24+08:00",
+  "duration_s": 178.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1580_demo_report_compare.py tests/test_T1581_demo_smoke_fail_fast_shard.py tests/test_T1582_demo_lint.py tests/test_T1583_demo_manifest_migrate.py tests/test_T1584_demo_index_md.py tests/test_T1585_demo_docs_v06.py tests/test_T1587_fde_demo_manifest_v2.py tests/test_T1520_demo_manifest_strict.py tests/test_T1521_demo_smoke_filter_retries_timeout.py tests/test_T1522_demo_report.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "",
+        "........................................................................ [ 94%]",
+        "....                                                                     [100%]",
+        "76 passed in 30.46s"
+      ]
+    },
+    {
+      "cmd": "python scripts/demo_manifest.py --strict --json examples/fde_demo/demo.json",
+      "code": 0,
+      "tail": [
+        "{\"ok\": true, \"schema_version\": 2, \"errors\": []}"
+      ]
+    }
+  ],
+  "summary": "# T-1591 lightharness Demo v0.6 收尾核验\n\n- 卡面 verify（10 个判据文件）初跑 74 passed / 2 failed：T-1587 将 fde_demo 升 v2 后，旧断言 `test_T1520::test_real_example_passes_strict_via_api`（断言 strict 失败）与 `test_T1583::test_migrate_real_example_copy_passes_strict`（断言 migrate 必变更）仍按 v1 预期；本卡（paths 留空）同步更新这两处断言为 v2 口径，并顺带更新同口径的 `test_T1440::test_real_example_manifest_passes`（schema_version 2），未改业务代码。重跑 11 个文件 → **110 passed in 32.43s**；`python scripts/demo_manifest.py --strict --json examples/fde_demo/demo.json` → `{\"ok\": true, \"schema_version\": 2, \"errors\": []}` exit 0。\n- 临时目录走查（/tmp/lh1591.fq1g）：`demo_report.py compare` → `demo.report.compare/v1`，`new_failures=['reg']`、`fixed=['fix']`、`has_regression=true`，坏 JSON 输入 exit 2；`demo_smoke.py --all --fail-fast` → exit 1、`stopped_early=true` 且只执行 a_ok/b_fail 即停；`--shard 1/2` + `2/2` 合并结果完整覆盖 [a_ok,b_fail,c_ok]、非法分片 `3/2` exit 2；`demo_lint.py --strict` 坏 demo 清单（缺 README 等）→ `demo.lint/v1 ok=false issues=[missing_readme...]` exit 1，真实 examples 目录 `--strict` → ok=true checked=1 issues=[] exit 0；`migrate-v1 --dry-run` 不改文件，首次迁移 migrated=true/written=true，二次运行 migrated=false/changed=false（幂等）；`demo_index.py --format md` 正确转义竖线 `a\\|b`，无 Markdown 链接/HTML 外链（描述原文中的 URL 仅为纯文本）。\n- 遗留：无（v0.5 遗留 fde_demo v1 升级后 strict 门禁转绿，T-1440/T-1520/T-1583 断言已对齐 v2）。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [
+    "tests/test_T1440_demo_manifest_v2.py",
+    "tests/test_T1520_demo_manifest_strict.py",
+    "tests/test_T1583_demo_manifest_migrate.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7b73f46dc828435797b29f5d22dd7751"
+}
