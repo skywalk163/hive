@@ -1,0 +1,43 @@
+{
+  "task": "T-1655",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1655",
+  "base": "main",
+  "head": "b7fe51a9a1b2719235a5c18d64964903dd0f7c41",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T22:03:01+08:00",
+  "finished_at": "2026-12-30T22:05:14+08:00",
+  "duration_s": 133.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1580_demo_report_compare.py tests/test_T1581_demo_smoke_fail_fast_shard.py tests/test_T1582_demo_lint.py tests/test_T1583_demo_manifest_migrate.py tests/test_T1584_demo_index_md.py tests/test_T1585_demo_docs_v06.py tests/test_T1587_fde_demo_manifest_v2.py tests/test_T1520_demo_manifest_strict.py tests/test_T1521_demo_smoke_filter_retries_timeout.py tests/test_T1522_demo_report.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "",
+        "........................................................................ [ 94%]",
+        "....                                                                     [100%]",
+        "76 passed in 26.42s"
+      ]
+    },
+    {
+      "cmd": "python scripts/demo_manifest.py --strict --json examples/fde_demo/demo.json",
+      "code": 0,
+      "tail": [
+        "{\"ok\": true, \"schema_version\": 2, \"errors\": []}"
+      ]
+    }
+  ],
+  "summary": "# T-1655 lightharness Demo 回归核验：v0.6 判据全量复跑 + demo v2 strict\n\n## 做了什么\n- paths 留空，未改业务代码/测试；在 T-1655 worktree 全量复跑卡面 10 个 v0.6 判据文件。\n- `python scripts/demo_manifest.py --strict --json examples/fde_demo/demo.json` → `{\"ok\": true, \"schema_version\": 2, \"errors\": []}` exit 0。\n- 临时目录抽查反证：\n  - fail-fast：3 个 demo（第 2 个失败）→ exit 1，stopped_early=true、total=2。\n  - shard：`--filter ok --shard 1/2` exit 0 仅跑 a_ok；`--shard 3/2` 拒绝 exit 2。\n  - lint：`--root examples --strict` exit 0 ok=true；migrate：v1 demo 迁移后 schema_version=2、expected_files=['expected.txt','run.py']，迁移后 strict exit 0。\n  - index：`--format md --out` exit 0 生成 md 表；`--format md --json` 冲突 exit 2。\n  - compare：before/after mock → schema demo.report.compare/v1，new_failures=['a']；坏输入 exit 2。\n\n## 验证\n- `python -m pytest -q` 卡面 10 文件 → `76 passed in 28.33s`\n- 未发现跨仓兼容问题；未改任何业务代码/测试。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cc9ce3df54aa4703908df58f74224826"
+}
