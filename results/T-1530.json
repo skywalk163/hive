@@ -1,0 +1,56 @@
+{
+  "task": "T-1530",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1530",
+  "base": "main",
+  "head": "e9356c02a6d03db251ae89ba2a0e65f104448e05",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T13:08:34+08:00",
+  "finished_at": "2026-12-30T13:14:12+08:00",
+  "duration_s": 338.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1376_fde_templates.py tests/test_T1385_fde_examples.py tests/test_T1395_template_v2.py",
+      "code": 0,
+      "tail": [
+        "......................                                                   [100%]",
+        "22 passed in 5.50s"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1530",
+        "卡片扫描 987 张（FDE 卡 138 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1530 总结（FDE v0.5 文档收口 + 验收记录）\n\n- 更新 `docs/FDE落地.md`（保持 150 行）：补 fde-v05 任务组、v0.5 验收记录、治理数据样例现状（fde-v04 已补合同/租户/HMAC 凭证，fde-v05 暂缺）与 §12 v0.5 交付前体检/离线交付命令清单（`fde_check --max-sign-age-days`、`discovery attest revoke`、`contract milestone`、`tenant audit`、`fde risk`、`fde checklist`、`fde export`、`fde bundle`/`bundle verify`、`fde_trend_report.py`、`doctor --fde`），保留全部既有断言关键词。\n- 更新 `docs/操作手册.md` 新增 §17.4 v0.5 命令速查（含 fde-v04/fde-v05 治理现状与 checklist 真实缺项说明）；`docs/使用指南.md` §11.5 补 v0.5 命令与四仓能力摘要；`docs/任务卡模板.md` 模板 F 补 v0.5 速查；`docs/FDE-v04落地验收.md` 末尾追加一行指向 v0.5 验收记录。\n- 新增 `docs/FDE-v05落地验收.md`：A–E 主线对照、四仓实测汇总、`### T-1491`~`### T-1530` 逐卡 40 节、实测输出摘录、未做项与下一步；如实记录 T-1527 唯一红灯（既有 T1383 旧断言与 T1508 `POST /api/business/health/record` 冲突，人工收口）、fde-v05 缺合同/租户/外部凭证（fde checklist 2 fail + 1 warn）与 lightharness 既有 demo.json v1 strict 遗留。\n- 本卡 verify：`python -m pytest -q tests/test_T1376_fde_templates.py tests/test_T1385_fde_examples.py tests/test_T1395_template_v2.py` → **22 passed**（复跑 111.20s）；`python scripts/fde_check.py --dir . --strict` 与 `--require-demo --strict` → 987 张卡 / FDE 138 张，全部通过（0 error，0 warn，strict）exit 0。\n- 仅改 paths 内 6 个 docs 文件，未改代码/测试/discovery/plans；未写入 token/密钥。",
+  "error": "",
+  "declared_paths": [
+    "docs/FDE落地.md",
+    "docs/操作手册.md",
+    "docs/使用指南.md",
+    "docs/任务卡模板.md",
+    "docs/FDE-v05落地验收.md",
+    "docs/FDE-v04落地验收.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/FDE-v04落地验收.md",
+    "docs/FDE落地.md",
+    "docs/任务卡模板.md",
+    "docs/使用指南.md",
+    "docs/操作手册.md",
+    "docs/FDE-v05落地验收.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5e2e34d920c44c01b02a24251a45aedf"
+}
