@@ -1,0 +1,52 @@
+{
+  "task": "T-1588",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1588",
+  "base": "main",
+  "head": "966f3dfc51b7235c7a286e211bf14aae11bc304b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T17:18:16+08:00",
+  "finished_at": "2026-12-30T17:30:28+08:00",
+  "duration_s": 732.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1547_renewal_due.py tests/test_T1548_attest_verify_all.py tests/test_T1549_fde_bundle_sign.py tests/test_T1550_fde_backup_restore.py tests/test_T1551_fde_events.py tests/test_T1552_fde_check_profile.py tests/test_T1553_fde_export_md.py tests/test_T1554_fde_weekly_v06.py tests/test_T1555_fde_release_notes.py tests/test_T1556_fde_portfolio.py tests/test_T1557_fde_migrate_check.py tests/test_T1586_pilot_governance_v05.py tests/test_T1491_fde_check_sign_age.py tests/test_T1492_discovery_attest_revoke.py tests/test_T1493_contract_milestone.py tests/test_T1494_tenant_audit.py tests/test_T1495_fde_risk.py tests/test_T1496_fde_checklist.py tests/test_T1497_fde_export.py tests/test_T1498_fde_bundle.py tests/test_T1499_fde_trend_report.py tests/test_T1500_doctor_fde.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 83%]",
+        "..............                                                           [100%]",
+        "86 passed in 292.44s (0:04:52)"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：/Users/skywalk/.hive/wt/doubao-mac/T-1588",
+        "卡片扫描 1037 张（FDE 卡 184 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --require-demo --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：/Users/skywalk/.hive/wt/doubao-mac/T-1588",
+        "卡片扫描 1037 张（FDE 卡 184 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1588 hive 侧 FDE v0.6 收尾核验\n\n- 卡面 verify 全绿：`python -m pytest -q <22 个判据文件>` → **86 passed in 292.41s**；`fde_check.py --dir . --strict` 与 `--require-demo --strict` 均 `卡片扫描 1037 张（FDE 卡 184 张）结果：全部通过（0 error，0 warn，strict）` exit 0。\n- 真实协调仓（/Users/skywalk/dswork/hive）走查：`fde checklist fde-v05` → 结论全部通过（8 项 PASS，exit 0）；`discovery renewal-due --days 30` 五组均 OK exit 0；`discovery attest verify --all --key-file proofs/pilot-demo.key --json` → ok:true checked=3 passed=3 exit 0；`fde bundle fde-v05`（8 文件）→ `bundle sign`（fde.bundle.sig/v1 HMAC-SHA256）→ `bundle verify` 交付包校验通过 + 签名校验通过 exit 0；`fde backup`（29 文件，跳过密钥类 1 个）→ `fde restore` dry-run exit 0；`fde events --group fde-v05 --json`、`fde export --all --format md --out`（10359 字节）、`fde release-notes fde-v05 --json`、`fde portfolio --json` 均 exit 0；`scripts/fde_migrate.py --check` → 结论通过 exit 0；`doctor --fde --json` 输出 fde.doctor/v1（exit 1：如实报 internal-light 历史 fail + warn、fde-v06 治理数据未补）。\n- 反证（临时目录 /tmp/fde1588.FWr3）：篡改交付包后 `bundle verify` → 交付包/签名校验均未通过（zip sha256 与签名不一致）exit 1；`restore --apply` 对已改内容不覆盖拒绝 exit 1；删除 `contracts/fde-v05.json` 后 `fde checklist fde-v05` → 结论未通过 exit 1；同目录 `fde_check.py --profile release` → 未通过（0 error，10 warn，strict）exit 1；损坏 `contracts/fde-v05.json` 后 `fde_migrate.py --check` → 结论未通过 exit 1；造旧签字（fde-v02 签字改 2025-01-01 并重算 chain hash）后 `renewal-due --days 30` → `[DUE] fde-v02 已 728.73 天` exit 1。\n- 遗留：`--profile release` 在真实协调仓会对 fde-v02/fde-v06 缺 cosigner/attest/contract 报 10 warn（v0.6 未为这两组补治理数据）；fde-v06 自身治理数据（合同/租户/attest）未纳入本系列范围。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "bbbebd44724a4b3685d9fc2e2c819451"
+}
