@@ -1,0 +1,28 @@
+{
+  "schema": "fde.sign/v1",
+  "series": "fde-v06",
+  "doc": "discovery/fde-v06.md",
+  "events": [
+    {
+      "seq": 1,
+      "action": "sign",
+      "signer": "skywalk",
+      "role": "项目负责人",
+      "at": "2026-12-30T13:45:38+08:00",
+      "note": "批准第八轮 FDE v0.6 开发计划",
+      "doc_sha256": "f806f285c044fa98bfba324c8f173bad3aeea3b362fe6ab4d892e38a49d7e906",
+      "prev_hash": "",
+      "field_digests": {
+        "客户原始诉求": "01474872acf61027da671db60aa6e41dcb184cee4269dac4afdde7858d2df266",
+        "真实问题假设": "21d8f4b42e1a7e9f7d9dbf0f25bf0c5e5acf8c383115a39e60edd1de42247036",
+        "伪需求 / 排除项": "89cbd900ddd55f6835dc354c57d4919ccb3de2b8e3fc4f778483d10307baa84e",
+        "最小验证实验": "f2c08b765a332bcd08742ce21e3a8a5188c7358d171bdb8f6673ab0ebe669251",
+        "成功标准": "06fcd3a0db6601eb67fe591700588ab1b147ef3e68b9c50e1ac7d11ea88b8231",
+        "业务负责人签字": "0f3174352e4186a81eb62a3985600a7538caa1aade8b29441d554456def0e6a8",
+        "当前状态": "31683cd8d1d4353e09b87b20646e414b9de91adfdec3508c2d9820ddc18899d7",
+        "关联任务组": "b40e3322e5df162c8c26b087e658259c15470bb4a4e5af9208b8337fc7c73e8c"
+      },
+      "hash": "b83179b99bc2947372c63c814dc8b9e11938c09df48f7a873352544727c4c812"
+    }
+  ]
+}
