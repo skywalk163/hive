@@ -1,0 +1,39 @@
+{
+  "task": "T-1516",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1516",
+  "base": "main",
+  "head": "8ea940a4ed0e664365b17fd0f2f480fa345061c3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:58:54+08:00",
+  "finished_at": "2026-12-30T08:02:13+08:00",
+  "duration_s": 199.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1516_fde_memory_rules_io.py tests/test_T1471_fde_memory_rules_lib.py tests/test_T1438_fde_memory_rules.py",
+      "code": 0,
+      "tail": [
+        "......................................                                   [100%]",
+        "38 passed in 3.74s"
+      ]
+    }
+  ],
+  "summary": "# T-1516 summary\n\n## 做了什么\n- `scripts/fde_memory.py` 新增 **规则库**（`schema: fde.redact.rules/v1`，`{\"schema\",\"rules\":[{\"name\",\"description\",\"regex\"}]}`）与三个子命令：\n  - `rules export --out FILE [--library FILE] [--json]`：导出内置 6 条 + 自定义规则库（缺省 `HIVE_FDE_REDACT_RULES` 或 `~/.hive/fde_redact_rules.json`，`--library` 可覆盖）为 `fde.redact.rules/v1`；内置在前，自定义同名去重；`--json` 报告 `{path,schema,count,names,sha256}`。\n  - `rules import FILE [--merge] [--rules-out FILE] [--json]`：校验每项 `name` 非空、`regex` 非空且可编译、`description` 为字符串、结构/`schema` 合法（否则 `拒绝：…` exit 2 且不写库）；同名去重（文件内重复 + 与已有规则重名都计入 `skipped`）；缺省只写导入规则（覆盖目标库），`--merge` = 内置规则 + 目标库既有规则 + 导入新规则；缺省写入 `~/.hive/fde_redact_rules.json`（`HIVE_FDE_REDACT_RULES` / `--rules-out` 可覆盖）；`--json` 报告 `{path,schema,merge,imported,skipped,total,names,sha256}`。\n  - `rules test --text \"…\" [--builtin phone_cn,email] [--rules FILE] [--json]`：返回每条规则命中数（`count`）与脱敏命中片段（`hits`，前 2 后 2，长度 <=4 全掩码，如 `13*******11` / `fa***************st` / `EM****34`），输出绝不回显原文敏感串；缺省测全部内置 6 条，`--builtin` 取子集，`--rules` 叠加自定义库（新 `fde.redact.rules/v1` 与旧 `fde.memory.redact-rules/v1` 均可读）；`--json` 输出 `{text_length,total_hits,rules:[{name,description,count,hits}]}`。\n- 新增核心函数：`default_rules_library_path()`、`_normalize_rule_items()`、`_read_rules_library()`、`load_rules_library()`、`_write_json_atomic()`、`rules_export()`、`rules_import()`、`mask_snippet()`、`rules_self_test()`；常量 `REDACT_RULES_SCHEMA`、`RULES_LIBRARY_ENV`。`rules list` 与既有 `redact --rules`/`--builtin` 行为不变。\n- 新增 `tests/test_T1516_fde_memory_rules_io.py`（19 个用例/参数化共 26 项：默认路径与 env、导出内置/带自定义/坏库、import 缺省只写导入、--rules-out、--merge 与内置+目标库合并、坏 regex/坏结构 exit 2 不写库、掩码规则、test 子集/缺省全内置/自定义新老格式/坏输入、export→import→test 全链路、rules list 不变）。\n\n## 改了哪些文件\n- `scripts/fde_memory.py`\n- `tests/test_T1516_fde_memory_rules_io.py`（新增）\n\n## 验证结果\n- 卡面 verify：`python -m pytest -q tests/test_T1516_fde_memory_rules_io.py tests/test_T1471_fde_memory_rules_lib.py tests/test_T1438_fde_memory_rules.py` → **38 passed**（rc=0）。\n- 回归：16 个 fde_memory 测试文件（含 T-1513~T-1515）→ **145 passed**。\n\n关键命令输出（演示，假数据）：\n\n```\n$ HIVE_FDE_REDACT_RULES=...\\lib\\fde_redact_rules.json python scripts/fde_memory.py rules export --out rules.export.json\n已导出规则库：...\\rules.export.json（6 条，schema=fde.redact.rules/v1，sha256=cf9ebb05...）\n  规则：phone_cn, email, id_card_cn, bank_card, private_ip, url_token\n\n$ python scripts/fde_memory.py rules import rules.export.json --merge --json\n{\"path\": \"...\\\\lib\\\\fde_redact_rules.json\", \"schema\": \"fde.redact.rules/v1\", \"merge\": true,\n \"imported\": 0, \"skipped\": 6, \"total\": 6, \"names\": [\"phone_cn\", ...]}\n\n$ python scripts/fde_memory.py rules test --text \"联系 13900001111 或 fan.li@example.test，员工号 EMP-1234\" --builtin phone_cn,email\n规则试跑：文本长度 49，共命中 2 处\n  phone_cn  count=1  命中片段：13*******11\n  email  count=1  命中片段：fa***************st\n\n$ python scripts/fde_memory.py rules import bad.json --merge   # regex 写成 \"[\"\n拒绝：rules[0].regex 无法编译（坏）：unterminated character set at position 0   (rc=2)\n```\n\n## 卡在哪 / 遗留风险\n无。未改其它任务卡与 agents 配置，未写入任何真实 token/密钥（测试与演示只用假号），离线可验证。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1516_fde_memory_rules_io.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1516_fde_memory_rules_io.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3cce0e4164db42399fd61c5db7e4522c"
+}
