@@ -1,0 +1,42 @@
+{
+  "task": "T-1583",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1583",
+  "base": "main",
+  "head": "5d625a3f2114f44e86c329a41a42eb8e137ab299",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:21:34+08:00",
+  "finished_at": "2026-12-30T14:23:09+08:00",
+  "duration_s": 95.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1583_demo_manifest_migrate.py tests/test_T1520_demo_manifest_strict.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".................                                                        [100%]",
+        "17 passed in 8.82s"
+      ]
+    }
+  ],
+  "summary": "# T-1583 清单迁移：demo_manifest.py --migrate-v1\n\n- 扩展 `scripts/demo_manifest.py` 新增 `--migrate-v1 <demo.json> [--out FILE] [--dry-run] [--json]`：v1 升 `schema_version: 2` 并据目录实际文件补 `expected_files`（递归排序，排除 demo.json/README/hidden，不伪造 `screenshot`）；已有 expected_files 合并去重。\n- v2 幂等（不改写、migrated=false）；`--dry-run` 不改原文件也不创建 `--out`；写前调用 `validate_manifest` 校验；输出 UTF-8 LF。\n- 坏输入（缺文件/坏 JSON/缺必填字段/参数冲突）exit 2 并 stderr 报错；写失败 exit 2；迁移结果不合法 exit 1 不落盘。\n- 新增 `tests/test_T1583_demo_manifest_migrate.py` 8 条用例（原地迁移、--out、dry-run、v2 幂等、合并去重、仅 manifest+README 不伪造、坏输入、真实 fde_demo 副本迁移后 strict 通过）。\n- 实测：`python -m pytest -q tests/test_T1583_demo_manifest_migrate.py tests/test_T1520_demo_manifest_strict.py` → `17 passed in 6.23s`。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_manifest.py",
+    "tests/test_T1583_demo_manifest_migrate.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/demo_manifest.py",
+    "tests/test_T1583_demo_manifest_migrate.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "08dff70bb298402f94dab2439745b601"
+}
