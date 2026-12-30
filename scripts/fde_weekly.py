@@ -81,13 +81,16 @@ def _run_json(script: Path, root: Path, extra: list) -> tuple:
     return p.returncode, data, p.stdout, p.stderr
 
 
-def run_check(root: Path, skip: bool = False) -> dict:
-    """跑 fde_check --strict --json；结果结构化，失败不抛异常。"""
+def run_check(root: Path, skip: bool = False, profile: str = "") -> dict:
+    """跑 fde_check（缺省 --strict --json；给了 --profile 则透传该档位）；失败不抛异常。"""
     if skip:
         return {"errors": 0, "warnings": 0, "ok": True, "issues": [],
                 "skipped": True, "error": ""}
+    prof = str(profile or "").strip()
+    extra = (["--profile", prof, "--json"] if prof
+             else ["--strict", "--json"])
     rc, data, _out, err = _run_json(
-        SCRIPTS / "fde_check.py", root, ["--strict", "--json"])
+        SCRIPTS / "fde_check.py", root, extra)
     if data is None:
         msg = (err or _out or "fde_check 未输出可解析 JSON").strip()
         return {"errors": 1, "warnings": 0, "ok": False, "issues": [],
@@ -128,9 +131,87 @@ def run_brief(root: Path) -> dict:
     return {"schema": BRIEF_ALL_SCHEMA, "groups": []}
 
 
+CHECKLIST_ALL_SCHEMA = "fde.checklist.all/v1"
+RISK_SCHEMA = "fde.risk/v1"
+TREND_SCHEMA = "fde.trend.report/v1"
+
+
+def run_checklist(root: Path, groups: list) -> dict:
+    """对各组跑交付前检查清单并汇总（fde.checklist.all/v1）；坏组如实标未通过。"""
+    out_groups = []
+    try:
+        import hive_fde_checklist
+    except Exception as exc:  # noqa: BLE001 - 清单失败不拖垮周报
+        return {"schema": CHECKLIST_ALL_SCHEMA, "ok": False, "groups": [],
+                "error": f"hive_fde_checklist 不可用：{exc}"}
+    for g in groups or []:
+        series = str(g or "")
+        try:
+            data = hive_fde_checklist.build_checklist(root, series)
+            items = [it for it in (data.get("items") or []) if isinstance(it, dict)]
+            levels = [str(it.get("level") or "") for it in items]
+            out_groups.append({
+                "series": series,
+                "ok": bool(data.get("ok")),
+                "pass": levels.count("pass"),
+                "warn": levels.count("warn"),
+                "fail": levels.count("fail"),
+                "items": items,
+            })
+        except Exception as exc:  # noqa: BLE001 - 坏组如实标未通过
+            out_groups.append({
+                "series": series, "ok": False, "pass": 0, "warn": 0,
+                "fail": 1, "items": [], "error": str(exc),
+            })
+    return {
+        "schema": CHECKLIST_ALL_SCHEMA,
+        "ok": all(bool(g.get("ok")) for g in out_groups),
+        "groups": out_groups,
+    }
+
+
+def run_risk(root: Path) -> dict:
+    """跑跨组风险清单（fde.risk/v1）；失败返回带 error 的空态。"""
+    try:
+        import hive_fde_risk
+        rep = hive_fde_risk.build_risk_report(root)
+        if isinstance(rep, dict) and isinstance(rep.get("groups"), list):
+            return rep
+    except Exception as exc:  # noqa: BLE001
+        return {"schema": RISK_SCHEMA, "groups": [], "error": str(exc)}
+    return {"schema": RISK_SCHEMA, "groups": [], "error": "fde_risk 输出不可用"}
+
+
+def run_trend() -> dict:
+    """跑趋势报告 fde_trend_report.py --json（读指标台账）；失败返回带 error 的空态。"""
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+    try:
+        p = subprocess.run(
+            [sys.executable, str(SCRIPTS / "fde_trend_report.py"), "--json"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            env=env, timeout=120)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"schema": TREND_SCHEMA, "group": None, "points": [],
+                "alerts": [], "error": str(exc)[:300]}
+    data = None
+    try:
+        parsed = json.loads(p.stdout)
+        if isinstance(parsed, dict):
+            data = parsed
+    except ValueError:
+        data = None
+    if p.returncode != 0 or data is None:
+        msg = (p.stderr or p.stdout or "fde_trend_report 未输出可解析 JSON").strip()
+        return {"schema": TREND_SCHEMA, "group": None, "points": [],
+                "alerts": [], "error": msg[:300]}
+    return data
+
+
 def render_report(week: str, generated_at: str, root: Path,
-                  check: dict, metrics: dict | None, brief: dict | None) -> str:
-    """渲染周报 Markdown（含生成时间 / 巡检结果 / 指标摘要 / 各组简报 / 问题列表）。"""
+                  check: dict, metrics: dict | None, brief: dict | None,
+                  checklist: dict | None = None, risk: dict | None = None,
+                  trend: dict | None = None, profile: str = "") -> str:
+    """渲染周报 Markdown（巡检 / 指标 / 各组简报 / 检查清单 / 风险 / 趋势摘要）。"""
     if check.get("skipped"):
         check_txt = "已跳过（--skip-check）"
     elif check.get("ok"):
@@ -143,6 +224,10 @@ def render_report(week: str, generated_at: str, root: Path,
         f"- 生成时间：{generated_at}",
         f"- 协调仓：{root}",
         f"- 周次：{week}",
+    ]
+    if str(profile or "").strip():
+        lines.append(f"- 体检档位：{profile}")
+    lines += [
         "",
         "## 巡检结果",
         "",
@@ -204,6 +289,75 @@ def render_report(week: str, generated_at: str, root: Path,
             "- 已可用：" + ("、".join(g.get("available_cards") or []) or "无"),
             "",
         ]
+
+    # ---- v0.6：检查清单摘要 / 风险摘要 / 趋势摘要 ----
+    lines += ["", "## 检查清单摘要", ""]
+    ck = checklist or {}
+    if ck.get("error"):
+        lines.append(f"- 检查清单生成失败：{ck.get('error')}")
+    ck_groups = ck.get("groups") or []
+    if not ck_groups:
+        lines.append("（暂无组）")
+    for g in ck_groups:
+        head = "通过" if g.get("ok") else "未通过"
+        lines.append(
+            f"- 组 {g.get('series')}：{head}（pass {g.get('pass', 0)} · "
+            f"warn {g.get('warn', 0)} · fail {g.get('fail', 0)}）")
+        if g.get("error"):
+            lines.append(f"  - 检查组失败：{g.get('error')}")
+        for it in g.get("items") or []:
+            lv = str(it.get("level") or "")
+            if lv == "pass":
+                continue
+            lines.append(
+                f"  - [{lv}] {it.get('key')} {it.get('label')}：{it.get('detail')}")
+
+    lines += ["", "## 风险摘要", ""]
+    rk = risk or {}
+    if rk.get("error"):
+        lines.append(f"- 风险清单生成失败：{rk.get('error')}")
+    rk_groups = rk.get("groups") or []
+    if not rk_groups:
+        lines.append("（无风险数据）")
+    else:
+        counts = {"high": 0, "warn": 0, "ok": 0}
+        for rg in rk_groups:
+            lv = str(rg.get("level") or "ok")
+            counts[lv] = counts.get(lv, 0) + 1
+        lines.append(
+            f"- 风险等级：high {counts.get('high', 0)} · "
+            f"warn {counts.get('warn', 0)} · ok {counts.get('ok', 0)}")
+        for rg in rk_groups:
+            items = rg.get("items") or []
+            if not items:
+                continue
+            lines.append(f"- [{rg.get('level')}] {rg.get('series')}")
+            for it in items:
+                lines.append(f"  - {it.get('code')}：{it.get('detail')}")
+
+    lines += ["", "## 趋势摘要", ""]
+    tr = trend or {}
+    if tr.get("error"):
+        lines.append(f"- 趋势生成失败：{tr.get('error')}")
+    points = tr.get("points") or []
+    alerts = tr.get("alerts") or []
+    if not points:
+        lines.append("（暂无指标记录，未生成趋势）")
+    else:
+        lines.append(f"- 期次：{len(points)} 条 · 告警：{len(alerts)} 条")
+        lines += [
+            "| 期次 | at | group | done | Δdone | demo_coverage | blocked |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for p in points:
+            cells = []
+            for key in ("period", "at", "group", "done", "done_delta",
+                        "demo_coverage", "blocked"):
+                v = p.get(key)
+                cells.append("—" if v is None else str(v))
+            lines.append("| " + " | ".join(cells) + " |")
+        for a in alerts:
+            lines.append(f"- ⚠ {a.get('message')}")
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
@@ -215,7 +369,10 @@ def main(argv=None) -> int:
     ap.add_argument("--out-dir", dest="out_dir", default="",
                     help="把周报写入 <DIR>/<week>.md（父目录不存在自动建）")
     ap.add_argument("--skip-check", dest="skip_check", action="store_true",
-                    help="跳过 fde_check --strict 巡检（仍产出报告，退出码 0）")
+                    help="跳过 fde_check 巡检（仍产出报告，退出码 0）")
+    ap.add_argument("--profile", default="", choices=["pilot", "release"],
+                    help="透传给 fde_check 的体检档位 pilot|release"
+                         "（缺省沿用 --strict；与 --skip-check 同给时跳过巡检）")
     ap.add_argument("--json", action="store_true",
                     help="stdout 输出结构化 JSON（fde.weekly/v1），不输出 Markdown")
     args = ap.parse_args(argv)
@@ -232,10 +389,18 @@ def main(argv=None) -> int:
         return 2
 
     generated_at = datetime.now().astimezone().isoformat(timespec="seconds")
-    check = run_check(root, skip=bool(args.skip_check))
+    profile = str(args.profile or "").strip()
+    check = run_check(root, skip=bool(args.skip_check), profile=profile)
     metrics = run_metrics(root)
     brief = run_brief(root)
-    report = render_report(week, generated_at, root, check, metrics, brief)
+    groups = [str(g.get("series")) for g in (brief.get("groups") or [])
+              if isinstance(g, dict) and g.get("series")]
+    checklist = run_checklist(root, groups)
+    risk = run_risk(root)
+    trend = run_trend()
+    report = render_report(week, generated_at, root, check, metrics, brief,
+                           checklist=checklist, risk=risk, trend=trend,
+                           profile=profile)
 
     out_str = None
     if str(args.out_dir or "").strip():
@@ -262,6 +427,10 @@ def main(argv=None) -> int:
         "metrics": metrics,
         "brief": brief,
         "out": out_str,
+        "profile": profile or None,
+        "checklist": checklist,
+        "risk": risk,
+        "trend": trend,
     }
     if args.json:
         sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
