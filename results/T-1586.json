@@ -1,0 +1,54 @@
+{
+  "task": "T-1586",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1586",
+  "base": "main",
+  "head": "ca0de14ff9a41707abaea7633b700b6413af4f43",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T17:13:15+08:00",
+  "finished_at": "2026-12-30T17:13:52+08:00",
+  "duration_s": 37.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1586_pilot_governance_v05.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 1.03s"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：/Users/skywalk/.hive/wt/doubao-mac/T-1586",
+        "卡片扫描 1037 张（FDE 卡 184 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1586 fde-v05 治理数据补齐\n\n- 用既有 CLI 补齐 fde-v05 治理数据（不改 discovery/fde-v05.md 与 sign.json）：\n  - `hive contract new fde-v05 ... --contract-no HIVE-FDE-V05-PILOT-2026 --status active` → `contracts/fde-v05.json`（fde.contract/v1）；\n  - `hive tenant assign default fde-v05` → `tenants/default.json` series 增 fde-v05（现为 fde-v02~v05）；\n  - `hive discovery attest sign fde-v05 --signer skywalk --role 项目负责人 --key-file proofs/pilot-demo.key` → `proofs/fde-v05.hmac.json`（fde.attest.hmac/v1）+ `discovery/fde-v05.attest.json`（seq=1，doc_sha256=6d18a641…）。\n- 新增 `tests/test_T1586_pilot_governance_v05.py`：合同/租户字段校验、attest 与 proof/签字链 doc_sha256 一致且 HMAC 重算一致、verify 带 key ok、清单全 pass、正文与签字链未动、key 非敏感不泄露。\n- 实测：\n  - `python3.12 -m pytest -q tests/test_T1586_pilot_governance_v05.py` → `6 passed in 0.96s`\n  - `python scripts/fde_check.py --dir . --strict` → `卡片扫描 1037 张（FDE 卡 184 张）结果：全部通过（0 error，0 warn，strict）`\n  - `python hive.py --dir . fde checklist fde-v05` → `结论：全部通过`（8 项 PASS，原 2 fail + 1 warn 清零）\n- 遗留：无。",
+  "error": "",
+  "declared_paths": [
+    "contracts/fde-v05.json",
+    "tenants/default.json",
+    "discovery/fde-v05.attest.json",
+    "proofs/fde-v05.hmac.json",
+    "tests/test_T1586_pilot_governance_v05.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "contracts/fde-v05.json",
+    "discovery/fde-v05.attest.json",
+    "proofs/fde-v05.hmac.json",
+    "tenants/default.json",
+    "tests/test_T1586_pilot_governance_v05.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "41654767196840dcb9b4f789a14187b2"
+}
