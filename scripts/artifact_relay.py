@@ -31,6 +31,16 @@
         从 OpenI 拉回：先下载到 DIR/.staging/.pull-* 临时目录，独立复核
         sha256/size 通过后原子改名到 DIR/<远端文件名>；目标已存在不同内容拒绝。
 
+本卡 T-1636 新增（清理与缓存 GC）：
+    prune [--expired] [--keep-days N] [--dry-run|--apply] [--json]
+        默认 dry-run 只列候选；--apply 把命中指针 state 标记为 expired
+        （写 expired_at/expire_reason），不删记录、不删远端/本地文件；
+    gc --dir DIR [--max-age-days N] [--dry-run|--apply] [--json]
+        仅清 DIR/.staging 下带本工具标记（hive.artifact.staging/v1）且超龄的
+        .part/.meta.json，以及缓存目录（hive.openi.cache/v1）中无指针引用
+        （sha256 不在 artifacts/*.json 里）的条目；拒绝清理仓库根目录，
+        非本工具标记文件一律不动（记 skipped_untracked）。
+
 全局参数：
     --root DIR   协调仓根（含 tasks/ 与 artifacts/），缺省取环境变量
                  HIVE_ARTIFACT_ROOT 或当前目录 `.`。
@@ -62,9 +72,13 @@ STAGE_SCHEMA = "hive.artifact.stage/v1"
 FETCH_SCHEMA = "hive.artifact.fetch/v1"
 PUSH_SCHEMA = "hive.artifact.push/v1"
 PULL_SCHEMA = "hive.artifact.pull/v1"
+PRUNE_SCHEMA = "hive.artifact.prune/v1"
+GC_SCHEMA = "hive.artifact.gc/v1"
+OPENI_CACHE_SCHEMA = "hive.openi.cache/v1"
 
 STAGING_DIRNAME = ".staging"
 DEFAULT_CHUNK_SIZE = 1024 * 1024  # 1 MiB
+DEFAULT_GC_MAX_AGE_DAYS = 7.0
 
 KINDS = ("dataset", "model", "bundle")
 BACKENDS = ("local", "openi")
@@ -1122,6 +1136,254 @@ def cmd_pull(args) -> int:
 
 
 # --------------------------------------------------------------------------- #
+# 清理与缓存 GC：prune / gc（T-1636）
+# --------------------------------------------------------------------------- #
+def _read_json_file(path: Path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _is_git_repo_root(path: Path) -> bool:
+    return (Path(path) / ".git").exists()
+
+
+def _looks_like_coord_repo(path: Path) -> bool:
+    p = Path(path)
+    return (p / "tasks").is_dir() and (p / "artifacts").is_dir()
+
+
+def cmd_prune(args) -> int:
+    """标记过期/超龄指针为 expired（默认 dry-run；不删记录、不删远端）。"""
+    root = args.root
+    apply = bool(args.apply)
+    if args.dry_run and apply:
+        raise RelayError("--dry-run 与 --apply 只能给一个", EXIT_USAGE)
+    expired_only = bool(args.expired)
+    keep_days = args.keep_days
+    if keep_days is not None and float(keep_days) <= 0:
+        raise RelayError(f"--keep-days 必须为正数：{keep_days}", EXIT_USAGE)
+    if not expired_only and keep_days is None:
+        expired_only = True  # 缺省按过期规则
+    now = datetime.now(timezone.utc)
+    candidates, skipped = [], []
+    checked = 0
+    for p in iter_pointer_files(root):
+        checked += 1
+        data, errs = load_pointer_file(p)
+        if errs or not isinstance(data, dict):
+            skipped.append({"id": p.stem, "reason": "invalid_pointer"})
+            continue
+        aid = str(data.get("id") or p.stem)
+        state = str(data.get("state") or "")
+        if state == "expired":
+            skipped.append({"id": aid, "reason": "already_expired"})
+            continue
+        reasons = []
+        ea = _parse_iso(data.get("expires_at"))
+        if expired_only and ea is not None and ea <= now:
+            reasons.append("expired")
+        ca = _parse_iso(data.get("created_at"))
+        if keep_days is not None and ca is not None \
+                and (now - ca).total_seconds() > float(keep_days) * 86400.0:
+            reasons.append("older_than_keep_days")
+        if not reasons:
+            continue
+        age_days = None if ca is None else round(
+            (now - ca).total_seconds() / 86400.0, 2)
+        candidates.append({
+            "id": aid, "task": data.get("task"), "kind": data.get("kind"),
+            "name": data.get("name"), "state": state,
+            "expires_at": data.get("expires_at"),
+            "created_at": data.get("created_at"), "age_days": age_days,
+            "reasons": reasons, "path": str(p),
+        })
+    marked = []
+    if apply:
+        now_s = _now_iso()
+        for c in candidates:
+            data, errs = load_pointer_file(Path(c["path"]))
+            if errs or not isinstance(data, dict):
+                skipped.append({"id": c["id"], "reason": "invalid_pointer"})
+                continue
+            data["state"] = "expired"
+            data["expired_at"] = now_s
+            data["expire_reason"] = ",".join(c["reasons"])
+            save_pointer(root, data)
+            marked.append(c["id"])
+    result = {
+        "schema": PRUNE_SCHEMA, "ok": True,
+        "mode": "apply" if apply else "dry-run",
+        "checked": checked, "candidates": candidates,
+        "marked": marked, "changed": len(marked), "skipped": skipped,
+        "expired": expired_only, "keep_days": keep_days,
+    }
+    if args.json:
+        print(_dump_json(result).rstrip("\n"))
+    else:
+        verb = "已标记" if apply else "将标记（dry-run）"
+        print(f"prune（{result['mode']}）：检查 {checked} 个指针，命中 "
+              f"{len(candidates)} 个，{verb} {len(marked)} 个")
+        for c in candidates:
+            tag = " -> expired" if c["id"] in marked else ""
+            print(f"  {c['id']}  state={c['state']}  reasons={','.join(c['reasons'])}"
+                  f"  age_days={c.get('age_days')}{tag}")
+    return EXIT_OK
+
+
+def _refs_from_pointers(root) -> set:
+    """协调仓里所有有效指针引用的 sha256 集合。"""
+    refs = set()
+    for p in iter_pointer_files(root):
+        data, errs = load_pointer_file(p)
+        if not errs and isinstance(data, dict) and isinstance(data.get("sha256"), str):
+            refs.add(data["sha256"])
+    return refs
+
+
+def _scan_staging_dir(staging: Path, max_age_days: float, now_ts: float):
+    """扫描 .staging：只认带 hive.artifact.staging/v1 标记的 .meta.json/.part。"""
+    candidates, kept, untracked = [], 0, []
+    if not staging.is_dir():
+        return candidates, kept, untracked
+    handled = set()
+    for meta_p in sorted(staging.glob("*.meta.json")):
+        meta = _read_json_file(meta_p)
+        if not isinstance(meta, dict) or meta.get("schema") != STAGING_SCHEMA:
+            untracked.append(meta_p.name)
+            continue
+        key = meta_p.name[:-len(".meta.json")]
+        part_p = staging / f"{key}.part"
+        files = [meta_p] + ([part_p] if part_p.is_file() else [])
+        for f in files:
+            handled.add(f.name)
+        mtime = max(f.stat().st_mtime for f in files)
+        age_days = (now_ts - mtime) / 86400.0
+        item = {
+            "kind": "staging", "key": key,
+            "paths": [f"{STAGING_DIRNAME}/{f.name}" for f in files],
+            "bytes": sum(f.stat().st_size for f in files),
+            "age_days": round(age_days, 2),
+            "_abs": [str(f) for f in files],
+        }
+        if age_days > float(max_age_days):
+            candidates.append(item)
+        else:
+            kept += 1
+    for e in sorted(staging.iterdir()):
+        if e.is_file() and e.name not in handled and e.name not in untracked:
+            untracked.append(e.name)
+    return candidates, kept, untracked
+
+
+def _scan_cache_dir(cache_dir: Path, refs: set, rel_prefix: str = ""):
+    """扫描 OpenI 下载缓存：只清无指针引用（sha256 不在 pointers）的条目。"""
+    candidates, kept, untracked = [], 0, []
+    if not cache_dir.is_dir():
+        return candidates, kept, untracked
+    handled = set()
+    for meta_p in sorted(cache_dir.glob("*.meta.json")):
+        meta = _read_json_file(meta_p)
+        if not isinstance(meta, dict) or meta.get("schema") != OPENI_CACHE_SCHEMA:
+            untracked.append(meta_p.name)
+            continue
+        key = meta_p.name[:-len(".meta.json")]
+        bin_p = cache_dir / f"{key}.bin"
+        files = [meta_p] + ([bin_p] if bin_p.is_file() else [])
+        for f in files:
+            handled.add(f.name)
+        sha = str(meta.get("sha256") or "")
+        item = {
+            "kind": "cache", "key": key,
+            "paths": [f"{rel_prefix}{f.name}" for f in files],
+            "bytes": sum(f.stat().st_size for f in files),
+            "sha256": sha, "remote_ref": meta.get("remote_ref"),
+            "_abs": [str(f) for f in files],
+        }
+        if not sha or sha not in refs:
+            item["reason"] = "unreferenced_by_pointers"
+            candidates.append(item)
+        else:
+            kept += 1
+    for e in sorted(cache_dir.iterdir()):
+        if e.is_file() and e.name not in handled and e.name not in untracked:
+            untracked.append(e.name)
+    return candidates, kept, untracked
+
+
+def cmd_gc(args) -> int:
+    apply = bool(args.apply)
+    if args.dry_run and apply:
+        raise RelayError("--dry-run 与 --apply 只能给一个", EXIT_USAGE)
+    raw_dir = str(args.dir or "").strip()
+    if not raw_dir:
+        raise RelayError("缺少 --dir DIR", EXIT_USAGE)
+    d = Path(raw_dir).expanduser().resolve()
+    if not d.is_dir():
+        raise RelayError(f"--dir 不是已存在目录：{raw_dir}", EXIT_USAGE)
+    if _is_git_repo_root(d):
+        raise RelayError(f"拒绝清理仓库根目录（含 .git）：{d}", EXIT_USAGE)
+    if _looks_like_coord_repo(d):
+        raise RelayError(
+            f"拒绝清理协调仓根目录（含 tasks/ 与 artifacts/）：{d}", EXIT_USAGE)
+    max_age = args.max_age_days
+    if float(max_age) < 0:
+        raise RelayError(f"--max-age-days 不能为负：{max_age}", EXIT_USAGE)
+    refs = _refs_from_pointers(args.root)
+    now_ts = datetime.now(timezone.utc).timestamp()
+
+    staging = d / STAGING_DIRNAME
+    candidates, kept, untracked = _scan_staging_dir(
+        staging, float(max_age), now_ts)
+    untracked = [f"{STAGING_DIRNAME}/{n}" for n in untracked]
+    # 缓存目录：DIR 本身是缓存（顶层有 *.meta.json）或 DIR/cache 子目录
+    cache_dirs = []
+    if any(f.is_file() for f in d.glob("*.meta.json")):
+        cache_dirs.append((d, ""))
+    elif (d / "cache").is_dir():
+        cache_dirs.append((d / "cache", "cache/"))
+    for cd, prefix in cache_dirs:
+        c2, k2, u2 = _scan_cache_dir(cd, refs, prefix)
+        candidates += c2
+        kept += k2
+        untracked += [f"{prefix}{n}" for n in u2]
+
+    removed, freed = [], 0
+    if apply:
+        for c in candidates:
+            for abs_path in c.get("_abs") or []:
+                _unlink_quiet(abs_path)
+            removed.append({"kind": c["kind"], "key": c["key"],
+                            "paths": c["paths"], "bytes": c["bytes"]})
+            freed += int(c["bytes"])
+    public = [{k: v for k, v in c.items() if not k.startswith("_")}
+              for c in candidates]
+    result = {
+        "schema": GC_SCHEMA, "ok": True,
+        "mode": "apply" if apply else "dry-run",
+        "dir": str(d), "max_age_days": float(max_age),
+        "referenced_pointers": len(refs),
+        "candidates": public, "removed": removed,
+        "removed_count": len(removed),
+        "freed_bytes": freed if apply else 0,
+        "would_free_bytes": sum(int(c["bytes"]) for c in public),
+        "kept": kept, "skipped_untracked": untracked,
+    }
+    if args.json:
+        print(_dump_json(result).rstrip("\n"))
+    else:
+        verb = "已清理" if apply else "将清理（dry-run）"
+        print(f"gc（{result['mode']}）：{d} 命中 {len(public)} 项，{verb} "
+              f"{len(removed)} 项，保留 {kept} 项，未标记文件 "
+              f"{len(untracked)} 个不动")
+        for c in public:
+            print(f"  [{c['kind']}] {c['key']}  {c.get('reason', 'stale')}"
+                  f"  bytes={c['bytes']}  {', '.join(c['paths'])}")
+    return EXIT_OK
+
+
+# --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
 def build_parser() -> argparse.ArgumentParser:
@@ -1209,6 +1471,29 @@ def build_parser() -> argparse.ArgumentParser:
     p_pull.add_argument("--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE)
     p_pull.add_argument("--json", action="store_true")
     p_pull.set_defaults(func=cmd_pull)
+
+    p_prune = sub.add_parser(
+        "prune", help="标记过期/超龄 artifact 指针为 expired（默认 dry-run）")
+    p_prune.add_argument("--expired", action="store_true",
+                         help="选择 expires_at 已到的指针（缺省规则）")
+    p_prune.add_argument("--keep-days", type=float, default=None,
+                         help="选择 created_at 早于 N 天前的指针")
+    p_prune.add_argument("--dry-run", action="store_true",
+                         help="只列候选不改指针（缺省）")
+    p_prune.add_argument("--apply", action="store_true",
+                         help="真把命中指针 state 标记为 expired")
+    p_prune.add_argument("--json", action="store_true")
+    p_prune.set_defaults(func=cmd_prune)
+
+    p_gc = sub.add_parser(
+        "gc", help="清理 DIR/.staging 超龄临时件与无指针引用的 OpenI 缓存")
+    p_gc.add_argument("--dir", required=True, help="中转目录或缓存目录")
+    p_gc.add_argument("--max-age-days", type=float,
+                      default=DEFAULT_GC_MAX_AGE_DAYS)
+    p_gc.add_argument("--dry-run", action="store_true")
+    p_gc.add_argument("--apply", action="store_true")
+    p_gc.add_argument("--json", action="store_true")
+    p_gc.set_defaults(func=cmd_gc)
 
     return ap
 
