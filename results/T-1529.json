@@ -1,0 +1,56 @@
+{
+  "task": "T-1529",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1529",
+  "base": "main",
+  "head": "e0c22c321d17f0deba0ce62b007ec7d3bc4d0777",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T11:34:25+08:00",
+  "finished_at": "2026-12-30T11:46:04+08:00",
+  "duration_s": 699.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1410_fde_demo_doc.py tests/test_T1411_demo_smoke.py tests/test_T1440_demo_manifest_v2.py tests/test_T1441_demo_index.py tests/test_T1442_demo_serve.py tests/test_T1443_demo_smoke_all.py tests/test_T1473_demo_hub.py tests/test_T1474_demo_serve_index.py tests/test_T1475_demo_smoke_jobs_junit.py tests/test_T1476_demo_docs_v04.py tests/test_T1519_demo_hub_enhance.py tests/test_T1520_demo_manifest_strict.py tests/test_T1521_demo_smoke_filter_retries_timeout.py tests/test_T1522_demo_report.py tests/test_T1523_demo_docs_v05.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "",
+        "........................................................................ [ 58%]",
+        "....................................................                     [100%]",
+        "124 passed in 46.65s"
+      ]
+    },
+    {
+      "cmd": "python scripts/demo_smoke.py examples/fde_demo --json",
+      "code": 0,
+      "tail": [
+        "{\"demo\": \"fde-business-view-demo\", \"command\": [\"python\", \"run_demo.py\", \"--smoke\"], \"ok\": true, \"exit_code\": 0, \"duration_ms\": 14092, \"reason\": \"ok\", \"stdout_tail\": \"模拟大模型：本机回环，离线确定性回复，不消耗真实 token\\nDEMO_OK fde_business_view_demo\\n\", \"stderr_tail\": \"\"}"
+      ]
+    }
+  ],
+  "summary": "# T-1529 summary\n\n## 做了什么\n- 在 lightharness 仓最新 main（`e0c22c3`，含 T-1519~T-1523）执行本卡 verify 的 15 个判据文件：**124 passed in 34.93s**。\n- `python scripts/demo_smoke.py examples/fde_demo --json` exit 0，`ok:true`，`DEMO_OK fde_business_view_demo`。\n- 临时目录端到端走查（`G:\\t\\lh_e2e_1529`）：\n  - `demo_hub.py --root examples --json --title \"Smoke Hub\"` exit 0（schema demo.hub/v1，count=1，stats ok=1/failed=0/unknown=0）；HTML 输出 3876 字节，无 `http(s)://` 外链。\n  - `demo_index.py --root examples --format csv` 表头为 `name,dir,manifest,description,ok`。\n  - `demo_manifest.py --strict`：现有 `examples/fde_demo/demo.json` 为 v1（无 expected_files/screenshot）按 strict 语义报错 exit 1；临时目录补 `schema_version:2` + `expected_files` 后 strict 通过 `ok:true, schema_version:2, errors:[]` exit 0。\n  - `demo_smoke.py --all --root examples --filter fde --retries 1 --json` exit 0（ok:true，total=1/passed=1/failed=0）。\n  - `demo_report.py --smoke ... --out report.html --json` exit 0，HTML 无外链；坏输入（不存在 smoke 文件）exit 2。\n  - `--jobs` / `--junit-xml` 兼容由 T-1521 判据用例覆盖并通过。\n\n## 改动文件\n- 无代码改动（paths 为空，仅写本摘要）。\n\n## 验证结论\n- 卡面 verify 全绿；走查与反证通过。\n\n## 遗留风险\n- `examples/fde_demo/demo.json` 仍为 v1，未满足 `--strict` 的 expected_files/screenshot 要求（既有样例，未在本卡改；strict 门禁逻辑本身正确，非阻塞）。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [
+    "docs/可演示Demo约定.md",
+    "examples/fde_demo/README.md",
+    "scripts/demo_hub.py",
+    "scripts/demo_index.py",
+    "scripts/demo_manifest.py",
+    "scripts/demo_report.py",
+    "scripts/demo_smoke.py",
+    "tests/test_T1519_demo_hub_enhance.py",
+    "tests/test_T1520_demo_manifest_strict.py",
+    "tests/test_T1521_demo_smoke_filter_retries_timeout.py",
+    "tests/test_T1522_demo_report.py",
+    "tests/test_T1523_demo_docs_v05.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c3201fe5c6f44173a317e2a7f7d1083c"
+}
