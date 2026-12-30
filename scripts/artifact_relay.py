@@ -41,6 +41,18 @@
         （sha256 不在 artifacts/*.json 里）的条目；拒绝清理仓库根目录，
         非本工具标记文件一律不动（记 skipped_untracked）。
 
+本卡 T-1637 新增（SCNet→OpenI 一键中转编排）：
+    relay <file> --task T-xxxx --kind dataset|model --name <名> --to openi
+          [--staging DIR] [--note 说明] [--expire-days N] [--chunk-size N]
+          [--dataset-name 名 | --model-name 名] [--resume] [--dry-run]
+          [--out FILE] [--json]
+        串联 add → stage(local) → push(openi) → verify；输出交接 JSON
+        （schema hive.artifact.handoff/v1：artifact_id,task,kind,name,sha256,
+        size,backend,remote_ref,download_cmd,openi_url_info,status）；
+        任一步失败即停：add 失败 exit 2/1，stage/verify 失败 exit 1，
+        push 传输失败 exit 3（配置/缺 token exit 2），并保留已 staging 断点；
+        --dry-run 零副作用（不写指针/不落盘/不上传），status=dry_run。
+
 全局参数：
     --root DIR   协调仓根（含 tasks/ 与 artifacts/），缺省取环境变量
                  HIVE_ARTIFACT_ROOT 或当前目录 `.`。
@@ -74,6 +86,7 @@ PUSH_SCHEMA = "hive.artifact.push/v1"
 PULL_SCHEMA = "hive.artifact.pull/v1"
 PRUNE_SCHEMA = "hive.artifact.prune/v1"
 GC_SCHEMA = "hive.artifact.gc/v1"
+HANDOFF_SCHEMA = "hive.artifact.handoff/v1"
 OPENI_CACHE_SCHEMA = "hive.openi.cache/v1"
 
 STAGING_DIRNAME = ".staging"
@@ -349,6 +362,11 @@ def _check_add_file(file_arg: str) -> Path:
 
 
 def cmd_add(args) -> int:
+    return _print_add(_do_add(args), args)
+
+
+def _do_add(args) -> dict:
+    """登记一个本地大文件为 artifact 指针（不打印，返回结果 dict）。"""
     root = args.root
     task = str(args.task or "").strip()
     if not _TASK_RE.match(task):
@@ -395,9 +413,8 @@ def cmd_add(args) -> int:
                 and old.get("size") == size and old.get("task") == task \
                 and old.get("kind") == kind and old.get("name") == name:
             # 幂等：同 id + 同内容重复 add 不重写 created_at
-            result = {"ok": True, "existed": True, "updated": False,
-                      "pointer": old, "pointer_path": str(target)}
-            return _print_add(result, args)
+            return {"ok": True, "existed": True, "updated": False,
+                    "pointer": old, "pointer_path": str(target)}
         if not args.force:
             old_sha = (old or {}).get("sha256") if isinstance(old, dict) else None
             raise RelayError(
@@ -436,9 +453,8 @@ def cmd_add(args) -> int:
     if errs:  # pragma: no cover - 防御：自身生成的指针必须合法
         raise RelayError(f"内部错误：生成的指针不合法：{'；'.join(errs)}", EXIT_CHECK)
     save_pointer(root, data)
-    result = {"ok": True, "existed": existed, "updated": updated,
-              "pointer": data, "pointer_path": str(target)}
-    return _print_add(result, args)
+    return {"ok": True, "existed": existed, "updated": updated,
+            "pointer": data, "pointer_path": str(target)}
 
 
 def _print_add(result: dict, args) -> int:
@@ -1384,6 +1400,242 @@ def cmd_gc(args) -> int:
 
 
 # --------------------------------------------------------------------------- #
+# SCNet→OpenI 一键中转：relay <file> --to openi（T-1637）
+# --------------------------------------------------------------------------- #
+def _handoff_doc(ptr, *, backend_name, remote_ref, remote_name, api_base,
+                 status, steps, staging_dir, dry_run, error=None,
+                 failed_step=None) -> dict:
+    aid = str(ptr.get("id") or "")
+    doc = {
+        "schema": HANDOFF_SCHEMA,
+        "artifact_id": aid,
+        "task": ptr.get("task"),
+        "kind": ptr.get("kind"),
+        "name": ptr.get("name"),
+        "sha256": ptr.get("sha256"),
+        "size": ptr.get("size"),
+        "backend": backend_name,
+        "remote_ref": remote_ref,
+        "remote_name": remote_name,
+        "download_cmd": (f"python scripts/artifact_relay.py pull {aid} "
+                         f"--dest <DIR> --backend openi"),
+        "openi_url_info": {
+            "api_base": api_base,
+            "kind": ptr.get("kind"),
+            "remote_name": remote_name,
+            "remote_ref": remote_ref,
+        },
+        "status": status,
+        "steps": steps,
+        "staging_dir": str(staging_dir),
+        "dry_run": bool(dry_run),
+    }
+    if error:
+        doc["error"] = str(error)
+        doc["failed_step"] = failed_step
+    return doc
+
+
+def _relay_out(doc: dict, args) -> None:
+    out_file = str(getattr(args, "out", "") or "").strip()
+    if out_file:
+        _atomic_write_text(Path(out_file).expanduser(), _dump_json(doc))
+    if args.json:
+        print(_dump_json(doc).rstrip("\n"))
+        return
+    print(f"relay [{doc['status']}] {doc['artifact_id']}：{doc['kind']}"
+          f"「{doc['name']}」 sha256={str(doc.get('sha256'))[:16]}… "
+          f"size={doc.get('size')}")
+    for st in doc.get("steps") or []:
+        print(f"  - {st.get('step')}: {'OK' if st.get('ok') else 'FAIL'} "
+              f"{st.get('detail', '')}")
+    if doc.get("remote_ref"):
+        print(f"remote_ref: {doc['remote_ref']}")
+        print(f"download_cmd: {doc['download_cmd']}")
+    if doc.get("error"):
+        print(f"错误：{doc['error']}", file=sys.stderr)
+
+
+def cmd_relay(args) -> int:
+    root = args.root
+    task = str(args.task or "").strip()
+    kind = str(args.kind or "").strip()
+    name = str(args.name or "").strip()
+    to_name = str(args.to or "").strip().lower()
+    steps = []
+    raw_staging = str(getattr(args, "staging", "") or "").strip()
+    staging_dir = (Path(raw_staging).expanduser().resolve() if raw_staging
+                   else Path(root).expanduser().resolve() / ".hive" / "staging")
+    chunk_size = _chunk_size_arg(args.chunk_size)
+
+    def _doc(ptr, **kw):
+        return _handoff_doc(ptr, steps=steps, staging_dir=staging_dir,
+                            dry_run=bool(args.dry_run), **kw)
+
+    def _finish(doc, code):
+        _relay_out(doc, args)
+        return int(code)
+
+    stub_id = make_artifact_id(task, kind, name) \
+        if (task and name and kind in KINDS) else ""
+
+    # ---- 0) 参数/输入校验（失败 exit 2）----
+    try:
+        if to_name != "openi":
+            raise RelayError(f"relay 仅支持 --to openi：{args.to!r}", EXIT_USAGE)
+        if kind not in ("dataset", "model"):
+            raise RelayError(
+                f"relay 的 --kind 仅支持 dataset|model：{kind!r}", EXIT_USAGE)
+        if args.dataset_name and args.model_name:
+            raise RelayError("--dataset-name 与 --model-name 只能给一个", EXIT_USAGE)
+        if kind == "model" and args.dataset_name:
+            raise RelayError("model 请用 --model-name（或省略用 --name）", EXIT_USAGE)
+        if kind == "dataset" and args.model_name:
+            raise RelayError("dataset 请用 --dataset-name（或省略用 --name）",
+                             EXIT_USAGE)
+        remote_name = str(
+            (args.model_name if kind == "model" else args.dataset_name) or name
+        ).strip()
+        if not remote_name:
+            raise RelayError("缺少 --name（或 --dataset-name/--model-name）",
+                             EXIT_USAGE)
+        src = _check_add_file(args.file)
+    except RelayError as exc:
+        steps.append({"step": "add", "ok": False, "detail": str(exc)})
+        stub = {"id": stub_id, "task": task, "kind": kind, "name": name,
+                "sha256": None, "size": None}
+        return _finish(_doc(stub, backend_name="openi", remote_ref=None,
+                            remote_name=None, api_base="", status="failed",
+                            error=str(exc), failed_step="add"), exc.code)
+
+    sha = sha256_file(src, chunk_size=min(HASH_CHUNK, chunk_size))
+    size = src.stat().st_size
+    aid = make_artifact_id(task, kind, name)
+
+    # ---- dry-run：零副作用，只输出计划（不写指针/不落盘/不上传）----
+    if args.dry_run:
+        steps.append({"step": "add", "ok": True,
+                      "detail": f"would register {aid}"})
+        steps.append({"step": "stage", "ok": True,
+                      "detail": f"would stage to {staging_dir} (chunk={chunk_size})"})
+        steps.append({"step": "push", "ok": True,
+                      "detail": f"would upload {kind} as {remote_name}"})
+        steps.append({"step": "verify", "ok": True,
+                      "detail": "would verify pointer + local file"})
+        api_base = ""
+        plan_ref = f"openi://{kind}/{remote_name}/{src.name}"
+        try:
+            backend = _load_openi_backend(dry_run=True, chunk_size=chunk_size)
+            if kind == "model":
+                plan_ref = backend.upload_model(str(src), remote_name, meta={})
+            else:
+                plan_ref = backend.upload_dataset(str(src), remote_name, meta={})
+            api_base = str(getattr(getattr(backend, "cfg", None),
+                                   "api_base", "") or "")
+        except Exception:  # noqa: BLE001 - 计划阶段拿不到后端也给出预览 ref
+            pass
+        stub = {"id": aid, "task": task, "kind": kind, "name": name,
+                "sha256": sha, "size": size}
+        doc = _doc(stub, backend_name="openi", remote_ref=str(plan_ref),
+                   remote_name=remote_name, api_base=api_base, status="dry_run")
+        doc["plan"] = {"local_path": str(src), "staging_dir": str(staging_dir),
+                       "chunk_size": chunk_size}
+        return _finish(doc, EXIT_OK)
+
+    # ---- 1) add：登记指针（同 id 同内容幂等）----
+    add_args = argparse.Namespace(
+        root=root, file=str(src), task=task, kind=kind, name=name,
+        backend="local", note=str(args.note or ""),
+        expire_days=args.expire_days, force=False)
+    try:
+        add_res = _do_add(add_args)
+    except RelayError as exc:
+        steps.append({"step": "add", "ok": False, "detail": str(exc)})
+        stub = {"id": aid, "task": task, "kind": kind, "name": name,
+                "sha256": sha, "size": size}
+        return _finish(_doc(stub, backend_name="openi", remote_ref=None,
+                            remote_name=None, api_base="", status="failed",
+                            error=str(exc), failed_step="add"), exc.code)
+    ptr = add_res["pointer"]
+    ptr_id = str(ptr["id"])
+    steps.append({"step": "add", "ok": True,
+                  "detail": add_res["pointer_path"]
+                  + ("（已存在幂等）" if add_res.get("existed") else "")})
+
+    # ---- 2) stage：本地分片中转到 staging dir ----
+    try:
+        st = _stage_copy(
+            key=ptr_id, source=src, dest_root=staging_dir,
+            expected_sha=str(ptr["sha256"]), expected_size=int(ptr["size"]),
+            chunk_size=chunk_size, resume=bool(args.resume),
+            orig_name=src.name, schema=STAGE_SCHEMA)
+        steps.append({"step": "stage", "ok": True,
+                      "detail": f"{st['dest']}（{st['chunks']} 块，"
+                                f"resumed_from={st['resumed_from']}）"})
+    except RelayError as exc:
+        steps.append({"step": "stage", "ok": False, "detail": str(exc)})
+        return _finish(_doc(ptr, backend_name="openi", remote_ref=None,
+                            remote_name=None, api_base="", status="failed",
+                            error=str(exc), failed_step="stage"), exc.code)
+
+    # ---- 3) push：上传 OpenI 并迁移指针 local→uploaded ----
+    meta = {"artifact_id": ptr_id, "task": task, "kind": kind,
+            "sha256": ptr["sha256"], "size": ptr["size"], "relay": True}
+    backend = None
+    try:
+        backend = _load_openi_backend(dry_run=False, chunk_size=chunk_size)
+        if kind == "model":
+            ref = backend.upload_model(str(src), remote_name, meta=meta)
+        else:
+            ref = backend.upload_dataset(str(src), remote_name, meta=meta)
+    except Exception as exc:  # noqa: BLE001 - 失败保留 local 状态与 staging 断点
+        code = _error_exit_code(exc)
+        msg = (f"OpenI 上传失败（指针保持 {ptr.get('state')}，staging 断点"
+               f"保留）：{exc}")
+        steps.append({"step": "push", "ok": False, "detail": msg})
+        api_base = str(getattr(getattr(backend, "cfg", None),
+                               "api_base", "") or "")
+        return _finish(_doc(ptr, backend_name="openi",
+                            remote_ref=ptr.get("remote_ref"),
+                            remote_name=remote_name, api_base=api_base,
+                            status="failed", error=msg, failed_step="push"),
+                       code)
+    api_base = str(getattr(getattr(backend, "cfg", None), "api_base", "") or "")
+    ptr["backend"] = "openi"
+    ptr["state"] = "uploaded"
+    ptr["remote_ref"] = str(ref)
+    ptr["remote_name"] = remote_name
+    ptr["uploaded_at"] = _now_iso()
+    save_pointer(root, ptr)
+    steps.append({"step": "push", "ok": True, "detail": str(ref)})
+
+    # ---- 4) verify：独立复核指针 schema + 本地文件 sha256/size ----
+    pfile = pointer_path(root, ptr_id)
+    vdata, verrs = load_pointer_file(pfile)
+    if verrs or not isinstance(vdata, dict):
+        item = {"id": ptr_id, "ok": False, "problems": verrs or ["指针不可读"]}
+    else:
+        item = verify_one(pfile, vdata)
+        if item["ok"] and (vdata.get("state") != "uploaded"
+                           or not vdata.get("remote_ref")):
+            item["ok"] = False
+            item["problems"].append("state 不是 uploaded 或缺少 remote_ref")
+    if not item["ok"]:
+        msg = "；".join(str(x) for x in (item.get("problems") or ["校验失败"]))
+        steps.append({"step": "verify", "ok": False, "detail": msg})
+        return _finish(_doc(ptr, backend_name="openi",
+                            remote_ref=ptr.get("remote_ref"),
+                            remote_name=remote_name, api_base=api_base,
+                            status="failed", error=msg, failed_step="verify"),
+                       EXIT_CHECK)
+    steps.append({"step": "verify", "ok": True,
+                  "detail": "schema + 本地文件 sha256/size 校验通过"})
+    doc = _doc(ptr, backend_name="openi", remote_ref=str(ref),
+               remote_name=remote_name, api_base=api_base, status="uploaded")
+    return _finish(doc, EXIT_OK)
+
+
+# --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
 def build_parser() -> argparse.ArgumentParser:
@@ -1494,6 +1746,29 @@ def build_parser() -> argparse.ArgumentParser:
     p_gc.add_argument("--apply", action="store_true")
     p_gc.add_argument("--json", action="store_true")
     p_gc.set_defaults(func=cmd_gc)
+
+    p_relay = sub.add_parser(
+        "relay", help="SCNet→OpenI 一键中转：add→stage→push→verify 输出交接 JSON")
+    p_relay.add_argument("file", help="待中转的大文件路径")
+    p_relay.add_argument("--task", required=True, help="任务号，如 T-1637")
+    p_relay.add_argument("--kind", required=True,
+                         help="dataset|model（bundle 不支持 relay，参数校验在 cmd_relay 内）")
+    p_relay.add_argument("--name", required=True, help="可读名称")
+    p_relay.add_argument("--to", required=True, help="目标后端（当前仅 openi）")
+    p_relay.add_argument("--staging", default="",
+                         help="本地中转目录（缺省 <root>/.hive/staging）")
+    p_relay.add_argument("--note", default="")
+    p_relay.add_argument("--expire-days", type=int, default=None)
+    p_relay.add_argument("--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE)
+    p_relay.add_argument("--dataset-name", default="")
+    p_relay.add_argument("--model-name", default="")
+    p_relay.add_argument("--resume", action="store_true",
+                         help="stage 阶段从已写偏移断点续传")
+    p_relay.add_argument("--dry-run", action="store_true",
+                         help="零副作用演练：不写指针/不落盘/不上传")
+    p_relay.add_argument("--out", default="", help="把交接 JSON 写入文件")
+    p_relay.add_argument("--json", action="store_true")
+    p_relay.set_defaults(func=cmd_relay)
 
     return ap
 
