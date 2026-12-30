@@ -343,6 +343,12 @@ try:
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_machine = None  # type: ignore[assignment]
 
+# 工作区身份与体检（T-1609）：.hive/workspace.json + 运行数据计数。可选依赖。
+try:
+    import hive_workspace
+except ImportError:  # pragma: no cover - 只在残缺部署上走到
+    hive_workspace = None  # type: ignore[assignment]
+
 # 系列任务聚合（T-0606）：只读逻辑组，不参与调度。可选依赖，残缺部署里
 # 没有这个文件时 `series` 字段仍能写盘/保留，只是 `hive series` 命令不可用。
 try:
@@ -7219,12 +7225,25 @@ class Hive:
         if errors:
             print(f"[FAIL] {len(errors)} 个错误，{len(warns)} 个警告")
             self._doctor_fde_summary(cards)
+            self._doctor_workspace_summary()
             return False
         print(f"[ OK ] {len(cards)} 张任务，{len(agents)} 个 agent，"
               f"{running_claims} 个进行中租约，{merge_ready} 个待合入结果"
               + (f"（另有 {len(stale_res)} 个残留 res 分支）" if stale_res else ""))
         self._doctor_fde_summary(cards)
+        self._doctor_workspace_summary()
         return True
+
+    def _doctor_workspace_summary(self) -> None:
+        """T-1609：doctor 末尾追加 [Workspace] 摘要，失败降级不影响原退出判定。"""
+        try:
+            if hive_workspace is None:
+                print("[Workspace] 跳过：hive_workspace.py 不可用")
+                return
+            st = hive_workspace.detect(self.dir)
+            print(hive_workspace.summary_line(st))
+        except Exception:
+            print("[Workspace] 跳过：工作区体检不可用")
 
     def _doctor_fde_summary(self, cards: dict) -> None:
         """T-1392：doctor 末尾追加只读 FDE 巡检摘要，任何失败都降级不影响原判定。"""
@@ -11699,7 +11718,9 @@ def cmd_init(args) -> None:
                  "hive_pr.py", "hive_compat.py", "conflict.py", "dispatch_prompt.py",
                  # T-0600：机器条件解析随仓库走，否则新协调仓的 task list /
                  # prompt 会静默看不到 machine_requirements（缺文件不报错，只是没段）
-                 "hive_machine.py"):
+                 "hive_machine.py",
+                 # T-1606/T-1609：干净初始化与工作区身份/体检随仓库走
+                 "hive_init.py", "hive_workspace.py"):
         src = here / name
         dst = d / name
         if src.exists() and not dst.exists():
@@ -14361,6 +14382,20 @@ def cmd_land(args) -> None:
         remote=getattr(args, "remote", None) or None)
 
 
+def cmd_workspace(args) -> None:
+    """T-1609：hive workspace status [--json]"""
+    if hive_workspace is None:
+        raise HiveError("找不到 hive_workspace.py（workspace 命令需要它和 hive.py 同目录）")
+    action = getattr(args, "action", None) or "status"
+    if action != "status":
+        raise HiveError(f"不支持的 workspace 子命令: {action}（可用：status）")
+    st = hive_workspace.detect(args.dir)
+    if getattr(args, "json", False):
+        print(json.dumps(st, ensure_ascii=False, indent=2))
+    else:
+        print(hive_workspace.report_text(st))
+
+
 def cmd_status(args) -> None:
     Hive(args.dir).cmd_status(
         args.json, args.board, summary=args.summary,
@@ -15637,6 +15672,13 @@ def build_parser() -> argparse.ArgumentParser:
                    help="sync 时只列队列，不写 store")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_store)
+
+    s = sub.add_parser("workspace", help="工作区身份与体检（seed / live / unknown）")
+    wsub = s.add_subparsers(dest="action")
+    ws = wsub.add_parser("status", help="输出 hive.workspace/v1 状态")
+    ws.add_argument("--json", action="store_true", help="输出 JSON")
+    ws.set_defaults(func=cmd_workspace)
+    s.set_defaults(func=cmd_workspace, json=False)
 
     s = sub.add_parser("doctor", help="检查协调仓库/任务/租约/结果")
     s.add_argument("--all-projects", action="store_true", default=argparse.SUPPRESS,
