@@ -1,8 +1,7 @@
 {
-  "version": "0.17.00",
-  "commit": "b740d4063b1da35dc0ae8820f3c81a6975b21358",
-  "published_at": "2026-12-21T23:50:04+08:00",
-  "published_by": "fb98",
-  "notes": "0.17.00：辩论卡型与轮次调度（T-0817）+ 技能命令/派单匹配（T-0821）+ 声誉影子只读日志（T-0890）+ 建卡/领取流程闸门（T-0797/0801/0802/0803）+ 500+ 卡规模性能收口（派生行缓存/ store 批量读/ 增量刷新/ 看板直读 store，T-1060~T-1068）+ prune --coord（T-0769）",
-  "debate_min_version": "0.16.11"
+  "version": "0.17.01",
+  "commit": "02723ef776fcd99045706693f8604e59f0cfa1e5",
+  "published_at": "2026-12-31T07:31:15+08:00",
+  "published_by": "controller",
+  "notes": ""
 }
