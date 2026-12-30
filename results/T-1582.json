@@ -1,0 +1,42 @@
+{
+  "task": "T-1582",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1582",
+  "base": "main",
+  "head": "f087a6377e7cb4a628a39c547dfb6eabaf6bc45c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:18:36+08:00",
+  "finished_at": "2026-12-30T14:20:12+08:00",
+  "duration_s": 96.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1582_demo_lint.py tests/test_T1520_demo_manifest_strict.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...................                                                      [100%]",
+        "19 passed in 6.83s"
+      ]
+    }
+  ],
+  "summary": "# T-1582 Demo 清单体检：scripts/demo_lint.py --root examples [--strict]\n\n- 新增 `scripts/demo_lint.py`：递归扫描 `--root` 下所有 `demo.json`，输出 `demo.lint/v1` `{schema,ok,checked,issues:[{demo,level,code,detail}]}`；`--strict` 有 warn 也 exit 1，坏 root exit 2。\n- 检查项：清单字段合法性 `manifest_invalid`（复用 demo_manifest.validate_manifest）、路径穿越 `path_traversal`（expected_files/fixtures/本地 screenshot 的绝对路径/盘符/`..`/逃出目录）、外链 `external_link`（warn）、缺 README `missing_readme`、expected_files 缺失 `expected_file_missing`（支持通配）。\n- 新增 `tests/test_T1582_demo_lint.py` 10 条用例（干净清单、坏字段/坏 JSON、4 类路径穿越、外链 warn+strict、缺 README、expected_files 缺失与补齐、坏 root exit 2、真实 examples 严格通过）。\n- 实测：`python -m pytest -q tests/test_T1582_demo_lint.py tests/test_T1520_demo_manifest_strict.py` → `19 passed in 7.37s`。\n- 反证：真实 `--root examples --strict --json` 返回 `ok=true checked=1 issues=[]`；外链用例非 strict exit 0、strict exit 1。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_lint.py",
+    "tests/test_T1582_demo_lint.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/demo_lint.py",
+    "tests/test_T1582_demo_lint.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "07bb74ab59d7475b96ae4ab491298232"
+}
