@@ -1,0 +1,39 @@
+{
+  "task": "T-1642",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1642",
+  "base": "main",
+  "head": "958d8090dfa7d3d4bd63212041f9d402ffa6e14d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T20:25:12+08:00",
+  "finished_at": "2026-12-30T20:31:16+08:00",
+  "duration_s": 364.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1642_openi_cache.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 2.30s"
+      ]
+    }
+  ],
+  "summary": "# T-1642 完成摘要：OpenI 下载缓存（命中复用 / 校验失效 / max-age 清理）\n\n- 扩展 `scripts/openi_backend.py`：缓存目录 `HIVE_OPENI_CACHE`（缺省 `~/.hive/openi_cache`，自动创建；`off/none/0/false/disabled` 或 pytest 下未显式指定时自动禁用，避免测试共享 home 缓存脏命中）。\n- 键=`sha256(backend+remote_ref+sha256)[:32]`，布局 `<cache>/<key>.bin` + `<key>.meta.json`（schema `hive.openi.cache/v1`，记 backend/remote_ref/sha256/size/created_at/last_used_at/last_verified_at）。\n- 命中：校验 `.bin` 的 sha256/size 与 meta 一致 → 流式复制临时件 + 原子改名，返回 `cache_hit=true` 且不发任何远端请求；`.bin` 被篡改 / meta 被改坏 / size 不符 → 自动失效删除并重新下载。\n- 远端版本变：同 remote_ref 但 sha256 变 → 新键未命中重下，落缓存时自动清除同 (backend, remote_ref) 的旧版本条目；HTTP 与 openi CLI 两条下载链路都接缓存。\n- 清理：`cleanup_cache(cache_dir, max_age_days, apply)` 与 CLI `cache-gc [--max-age-days N] [--apply] [--json]`（默认 dry-run 只列候选，`--apply` 才删，未过期保留）。\n\n## 实测\n\n```\n> python -m pytest -q tests/test_T1642_openi_cache.py tests/test_T1635_openi_resume_retry.py tests/test_T1633_openi_backend.py tests/test_T1634_artifact_openi_push_pull.py\n.................................                                        [100%]\n33 passed in 30.73s\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/openi_backend.py",
+    "tests/test_T1642_openi_cache.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/openi_backend.py",
+    "tests/test_T1642_openi_cache.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "9b4f0b3f9d97430cbf1306315f2b400b"
+}
