@@ -1,0 +1,39 @@
+{
+  "task": "T-1644",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1644",
+  "base": "main",
+  "head": "7730dc8775362ebfb10d0d990164f60114550afe",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T21:19:26+08:00",
+  "finished_at": "2026-12-30T21:22:00+08:00",
+  "duration_s": 154.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1644_secret_scan.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 2.53s"
+      ]
+    }
+  ],
+  "summary": "# T-1644 工作区密钥扫描 scripts/secret_scan.py\n\n## 做了什么\n- 新增 `scripts/secret_scan.py`：CLI `--path DIR|FILE` / `--json` / `--strict`，输出 schema `hive.secret.scan/v1`（ok/checked/errors/warnings/issues/skipped_demo_key）。\n- 识别 GitHub token/pat、OpenAI `sk-`、OpenI/SCNet token 赋值、PEM 私钥、AWS/Slack token（error）；明显密码/secret/api_key 赋值（warning，`--strict` 才失败）；密钥文件名 `.env`/`*.key`/`*.pem` 等也报 `secret_file`。\n- 所有命中输出脱敏：长度≥10 只显示前4后4，短值/私钥块用 `sha256:` 短哈希；不回显明文。\n- 跳过 `.git/.hive/__pycache__/node_modules` 等目录、二进制与 >1MB 大文件；明确排除 `proofs/pilot-demo.key` 等演示 key，仅记 `skipped_demo_key`。\n- 退出码：有 error→1，`--strict` 有 warning→1，路径不存在→2（JSON 也返回结构化 error）。\n- 新增 `tests/test_T1644_secret_scan.py` 6 项测试。\n\n## 验证\n- `python -m pytest -q tests/test_T1644_secret_scan.py` → `6 passed`\n\n## 没做 / 风险\n- 仅文本正则扫描，不做熵值/二进制深度分析；仓库历史 results 里旧测试 token 会如实命中（符合预期）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/secret_scan.py",
+    "tests/test_T1644_secret_scan.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/secret_scan.py",
+    "tests/test_T1644_secret_scan.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "23ee9a82649847aaaef92e6b77a6a409"
+}
