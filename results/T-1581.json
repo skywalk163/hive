@@ -1,0 +1,42 @@
+{
+  "task": "T-1581",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1581",
+  "base": "main",
+  "head": "23d386fae30343fbbf74f2ee0b8b6ff8f40bc26e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:15:11+08:00",
+  "finished_at": "2026-12-30T14:17:28+08:00",
+  "duration_s": 137.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1581_demo_smoke_fail_fast_shard.py tests/test_T1521_demo_smoke_filter_retries_timeout.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..................                                                       [100%]",
+        "18 passed in 9.94s"
+      ]
+    }
+  ],
+  "summary": "# T-1581 冒烟增强：demo_smoke.py --fail-fast / --shard i/n\n\n- `scripts/demo_smoke.py --all` 新增 `--fail-fast`：首个失败（含重试后仍失败）后停止剩余 demo，汇总 JSON 附 `stopped_early`（真提前停 true，全跑完 false）。\n- 新增 `--shard i/n`：1-based，按扫描稳定排序（相对路径）取 `idx % n == i-1`；非法/越界/非 --all 使用均 stderr `bad_args` exit 2；空分片 total=0、ok=true、exit 0。\n- 与 `--jobs`（按批并发，失败批后不再调度）、`--junit-xml`（只含已执行结果）、`--filter`（先过滤后分片）、`--retries`、`--timeout` 兼容；未带新选项时 v0.4 汇总结构不变。\n- 新增 `tests/test_T1581_demo_smoke_fail_fast_shard.py` 9 条用例（fail-fast 停止/全绿/jobs+junit/retries/filter、分片并集与稳定性、非法参数 exit 2、旧结构兼容）。\n- 实测：`python -m pytest -q tests/test_T1581_demo_smoke_fail_fast_shard.py tests/test_T1521_demo_smoke_filter_retries_timeout.py` → `18 passed in 11.30s`。\n- 反证：`--shard` 非法 8 种写法与单 demo 模式传 `--fail-fast`/`--shard` 均 exit 2 且有 stderr；T-1521 既有 9 条回归全绿。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_smoke.py",
+    "tests/test_T1581_demo_smoke_fail_fast_shard.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/demo_smoke.py",
+    "tests/test_T1581_demo_smoke_fail_fast_shard.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8d15566179f643f4a4f70e36075a7d6d"
+}
