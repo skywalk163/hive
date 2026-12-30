@@ -11762,6 +11762,132 @@ def cmd_init(args) -> None:
                 "不影响 init 结果")
 
 
+DEFAULT_CLONE_REMOTE = "https://github.com/skywalk163/hive.git"
+
+
+def _cleanup_clone_fresh_dest(dest: Path, existed_before: bool) -> None:
+    """clone-fresh 失败清理：只清理本次命令自己创建的目标内容。"""
+    try:
+        if not dest.exists():
+            return
+        if existed_before:
+            for child in list(dest.iterdir()):
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    try:
+                        child.unlink()
+                    except OSError:
+                        pass
+        else:
+            shutil.rmtree(dest, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def cmd_clone_fresh(args) -> int:
+    """T-1614：hive.py clone-fresh <dest> 克隆系统并自动 fresh 初始化。
+
+    不自动 push、不读 token；目标目录非空直接拒绝；失败清理本次克隆内容并给出恢复提示。
+    """
+    dest = Path(args.dest).expanduser().resolve()
+    remote = getattr(args, "remote", None) or DEFAULT_CLONE_REMOTE
+    branch = getattr(args, "branch", "main") or "main"
+    dry_run = bool(getattr(args, "dry_run", False))
+    as_json = bool(getattr(args, "json", False))
+    if dest.exists():
+        if not dest.is_dir():
+            raise HiveError(f"目标路径已存在且不是目录: {dest}")
+        if any(dest.iterdir()):
+            raise HiveError(f"目标目录非空，拒绝覆盖: {dest}（请换一个空目录）")
+    next_steps = [
+        f"cd {dest}",
+        "python3 hive.py --dir . workspace status",
+        "python3 hive.py --dir . doctor",
+        "python3 hive.py --dir . status --json",
+    ]
+    steps = [
+        f"git clone --branch {branch} {remote} {dest}",
+        f"hive.py --dir {dest} init --fresh --force",
+        f"写入 .hive/workspace.json (kind=seed)",
+    ]
+    if dry_run:
+        payload = {"ok": True, "dry_run": True, "dest": str(dest),
+                   "remote": remote, "branch": branch,
+                   "steps": steps, "next_steps": next_steps}
+        if as_json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"[clone-fresh][dry-run] 将执行：")
+            for st in steps:
+                print(f"  - {st}")
+            print("下一步命令：")
+            for st in next_steps:
+                print(f"  {st}")
+        return 0
+
+    existed_before = dest.exists()
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run(
+            ["git", "clone", "--branch", branch, remote, str(dest)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.returncode != 0:
+            tail = ((r.stderr or r.stdout or "").strip().splitlines() or [""])[-1]
+            _cleanup_clone_fresh_dest(dest, existed_before)
+            raise HiveError(
+                f"git clone 失败（远端不可达 / 分支不存在？）: {tail[:300]}；"
+                f"已清理目标目录，请检查 --remote/--branch 后重试")
+        hv = dest / "hive.py"
+        if not hv.is_file():
+            _cleanup_clone_fresh_dest(dest, existed_before)
+            raise HiveError(f"clone 结果缺少 hive.py: {hv}（分支不对？）；已清理目标目录")
+        ir = subprocess.run(
+            [sys.executable, str(hv), "--dir", str(dest), "init", "--fresh", "--force"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if ir.returncode != 0:
+            tail = ((ir.stderr or ir.stdout or "").strip().splitlines() or [""])[-1]
+            _cleanup_clone_fresh_dest(dest, existed_before)
+            raise HiveError(
+                f"clone 后 init --fresh 失败（rc={ir.returncode}）: {tail[:300]}；"
+                f"已清理目标目录，可手动重试: python3 hive.py --dir <dest> init --fresh --force")
+        marker = None
+        status = None
+        if hive_workspace is not None:
+            marker = hive_workspace.write_marker(dest, "seed", VERSION)
+            status = hive_workspace.detect(dest)
+        else:
+            mp = dest / ".hive" / "workspace.json"
+            if not mp.is_file():
+                mp.parent.mkdir(parents=True, exist_ok=True)
+                marker = {"schema": "hive.workspace/v1", "kind": "seed",
+                          "version": VERSION}
+                mp.write_text(json.dumps(marker, ensure_ascii=False, indent=2) + "\n",
+                              encoding="utf-8")
+            else:
+                try:
+                    marker = json.loads(mp.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    marker = {"schema": "hive.workspace/v1", "kind": "seed",
+                              "version": VERSION}
+        payload = {"ok": True, "dry_run": False, "dest": str(dest),
+                   "remote": remote, "branch": branch, "marker": marker,
+                   "status": status, "next_steps": next_steps}
+        if as_json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"已干净克隆并初始化: {dest} (branch={branch}, kind=seed)")
+            print("验证命令：")
+            for st in next_steps:
+                print(f"  {st}")
+        return 0
+    except HiveError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        _cleanup_clone_fresh_dest(dest, existed_before)
+        raise HiveError(f"clone-fresh 失败，已清理目标目录: {exc}") from exc
+
+
 def cmd_agent(args) -> None:
     if args.action in ("enroll", "revoke"):
         import mcp_auth
@@ -15342,6 +15468,17 @@ def build_parser() -> argparse.ArgumentParser:
                    help="fetch 一次全量 ref（等价 HIVE_FETCH_ALL=1，供总控/看板/doctor/archive）")
     p.add_argument("-V", "--version", action="version", version=VERSION)
     sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("clone-fresh", help="一条命令干净克隆：git clone + init --fresh")
+    s.add_argument("dest", help="目标目录（必须不存在或为空）")
+    s.add_argument("--remote", default=DEFAULT_CLONE_REMOTE,
+                   help=f"git 远端 URL（默认 {DEFAULT_CLONE_REMOTE}）")
+    s.add_argument("--branch", default="main",
+                   help="分支：seed（干净 seed 分支）或 main（默认；clone 后 fresh 清理）")
+    s.add_argument("--dry-run", dest="dry_run", action="store_true",
+                   help="只打印将执行的步骤，不写任何文件")
+    s.add_argument("--json", action="store_true", help="输出 JSON 摘要")
+    s.set_defaults(func=cmd_clone_fresh)
 
     s = sub.add_parser("init", help="初始化协调仓库")
     s.add_argument("--remote", help="git 远端 URL")
