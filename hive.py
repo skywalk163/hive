@@ -12696,6 +12696,19 @@ def cmd_discovery(args) -> None:
             return
         print(hive_discovery.format_list(rows))
         return
+    if action == "renewal-due":
+        try:
+            r = hive_discovery.renewal_due(
+                h.dir, days=getattr(args, "days", 30))
+        except hive_discovery.DiscoveryError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            print(json.dumps(r, ensure_ascii=False, indent=2))
+        else:
+            print(hive_discovery.format_renewal_due(r))
+        if any(g.get("due") for g in r.get("groups") or []):
+            raise SystemExit(1)
+        return
     if action == "show":
         try:
             detail = hive_discovery.show_doc(h.dir, getattr(args, "group", ""))
@@ -15332,13 +15345,14 @@ def build_parser() -> argparse.ArgumentParser:
                    help="append-change 用：只打印改后内容，不写盘")
     s.set_defaults(func=cmd_plan)
 
-    s = sub.add_parser("discovery", help="Discovery 文档生命周期：list / show / new / sign / expire / renew / diff / history / verify / attest（FDE v0.2/v0.4）")
-    s.add_argument("action", choices=["list", "show", "new", "sign", "expire", "renew", "diff", "history", "verify", "attest"], nargs="?", default="list",
+    s = sub.add_parser("discovery", help="Discovery 文档生命周期：list / show / new / sign / expire / renew / diff / history / verify / attest / renewal-due（FDE v0.2/v0.4/v0.6）")
+    s.add_argument("action", choices=["list", "show", "new", "sign", "expire", "renew", "diff", "history", "verify", "attest", "renewal-due"], nargs="?", default="list",
                    help="list 列表（缺省）/ show <组> 单组详情 / new <组> --scenario 建档 / "
                         "sign <组> --by --role 签字 / renew <组> --by --role 续签 / "
                         "diff <组> 字段级变更对比 / expire <组> --reason 过期 / "
                         "history <组> 签字事件史 / verify <组> 一键验链 / "
-                        "attest add|sign|verify|revoke|show <组> 外部签署凭证")
+                        "attest add|sign|verify|revoke|show <组> 外部签署凭证 / "
+                        "renewal-due --days N 续签提醒聚合")
     s.add_argument("group", nargs="?", help="show/new/sign/expire/renew/diff/history/verify/attest 用：Discovery 组名（同 series slug）")
     s.add_argument("target", nargs="?", help="attest add/sign/verify/show 用：attest 子动作后的 Discovery 组名")
     s.add_argument("--json", action="store_true", help="list/show/diff/attest verify 用：输出 JSON")
@@ -15356,6 +15370,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--at", help="attest add/sign 用：签署时间 ISO8601（缺省当前时间）")
     s.add_argument("--key-file", dest="key_file",
                    help="attest sign/verify 用：HMAC key 文件（协调仓内相对路径）")
+    s.add_argument("--days", type=int, default=30,
+                   help="renewal-due 用：签字龄期阈值天数（缺省 30，超过该天数记 due）")
     s.set_defaults(func=cmd_discovery)
 
     s = sub.add_parser("contract", help="签约台账（fde.contract/v1）：list / show / new / status / renew / end / expiring / milestone")

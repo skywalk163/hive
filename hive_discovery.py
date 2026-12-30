@@ -30,7 +30,7 @@ import hashlib
 import hmac
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import hive_fde
@@ -231,6 +231,116 @@ def read_sign_record(root, group: str) -> dict | None:
     if isinstance(data, dict) and data.get("schema"):
         out["schema"] = str(data.get("schema"))
     return out
+
+
+# --------------------------------------------------------------------------- #
+# 续签提醒聚合（T-1547，fde.renewal/v1，纯只读）
+# --------------------------------------------------------------------------- #
+RENEWAL_SCHEMA = "fde.renewal/v1"
+
+
+def _parse_iso_dt(value):
+    """ISO8601 字符串 → UTC aware datetime；空/非法返回 None。"""
+    s = str(value or "").strip()
+    if not s:
+        return None
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def renewal_due(root, days=30, now=None) -> dict:
+    """聚合已签字 Discovery 组的签字龄期，标出超龄/待续签组（T-1547）。
+
+    口径与 scripts/fde_check.py --max-sign-age-days（T-1491）一致：
+      - 只看 discovery/*.md（跳过 _ 开头模板）且文档机读行状态为 signed；
+      - 读 discovery/<组>.sign.json，签字哈希链校验须通过；
+      - 最新事件 action 为 sign/renew，at 可解析；
+      - age_days = (now - at) 的天数；age_days > days 记 due=True。
+    缺 sign.json / 链坏 / 最新事件非 sign|renew / 时间不可解析的组跳过
+    （这些由 fde_check 的缺签字记录 / 链校验规则负责报错）。
+    返回 fde.renewal/v1：{schema, days, groups:[{series, signer, signed_at,
+    age_days, due}]}，按超龄天数从大到小（同天按组名）排序。
+    """
+    try:
+        days_n = int(days)
+    except (TypeError, ValueError) as exc:
+        raise DiscoveryError(
+            f"非法 --days {days!r}：必须是整数天数") from exc
+    if days_n < 0:
+        raise DiscoveryError("--days 不能为负数")
+    root_p = _root(root)
+    now_dt = now if isinstance(now, datetime) else datetime.now(timezone.utc)
+    if now_dt.tzinfo is None:
+        now_dt = now_dt.replace(tzinfo=timezone.utc)
+    now_dt = now_dt.astimezone(timezone.utc)
+    groups_out = []
+    disc_dir = root_p / "discovery"
+    if disc_dir.is_dir():
+        for dp in sorted(disc_dir.glob("*.md")):
+            if not dp.is_file() or dp.name.startswith("_"):
+                continue
+            group = dp.stem
+            try:
+                dtext = dp.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            doc = hive_fde.parse_discovery_doc(dtext)
+            if str(doc.get("status") or "") != "signed":
+                continue
+            sign_path = disc_dir / f"{group}.sign.json"
+            if not sign_path.is_file():
+                continue
+            try:
+                rec = json.loads(sign_path.read_text(encoding="utf-8"))
+                vr = hive_fde.verify_sign_chain(rec)
+            except (OSError, ValueError):
+                continue
+            if not vr.get("ok"):
+                continue
+            latest = vr.get("latest") or {}
+            if str(latest.get("action") or "") not in ("sign", "renew"):
+                continue
+            sig_dt = _parse_iso_dt(latest.get("at"))
+            if sig_dt is None:
+                continue
+            age_days = (now_dt - sig_dt).total_seconds() / 86400.0
+            groups_out.append({
+                "series": group,
+                "signer": str(latest.get("signer") or ""),
+                "signed_at": str(latest.get("at") or ""),
+                "age_days": round(age_days, 2),
+                "due": bool(age_days > float(days_n)),
+            })
+    groups_out.sort(key=lambda g: (-float(g.get("age_days") or 0.0),
+                                   str(g.get("series") or "")))
+    return {"schema": RENEWAL_SCHEMA, "days": days_n, "groups": groups_out}
+
+
+def format_renewal_due(data: dict) -> str:
+    """renewal-due 的人类可读摘要（不打印任何 key 内容）。"""
+    days = data.get("days")
+    groups = data.get("groups") or []
+    due_n = sum(1 for g in groups if g.get("due"))
+    lines = [
+        f"FDE 续签提醒（{data.get('schema') or RENEWAL_SCHEMA}，阈值 {days} 天）："
+        f"已签字组 {len(groups)} 个，待续签 {due_n} 个",
+    ]
+    if not groups:
+        lines.append("（没有已签字的 Discovery 组）")
+        return "\n".join(lines)
+    for g in groups:
+        tag = "DUE" if g.get("due") else "OK "
+        lines.append(
+            f"[{tag}] {g.get('series')}：最新签字 {g.get('signer') or '—'} "
+            f"@{g.get('signed_at') or '—'}，已 {g.get('age_days')} 天")
+    return "\n".join(lines)
 
 
 # --------------------------------------------------------------------------- #
