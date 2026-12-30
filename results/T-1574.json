@@ -1,0 +1,39 @@
+{
+  "task": "T-1574",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1574",
+  "base": "main",
+  "head": "1356bc2cfdbc35e14988a2889a4ad9afb3fccd97",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:40:37+08:00",
+  "finished_at": "2026-12-30T14:41:38+08:00",
+  "duration_s": 61.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1574_fde_memory_history_verify.py tests/test_T1515_fde_memory_sign_verify.py tests/test_T1468_fde_memory_history.py",
+      "code": 0,
+      "tail": [
+        "......................                                                   [100%]",
+        "22 passed in 1.29s"
+      ]
+    }
+  ],
+  "summary": "# T-1574 历史验签：fde_memory history verify <组> [--key-file] [--json]\n\n## 做了什么\n- `scripts/fde_memory.py` 新增 `history verify <组> [--key-file KEY] [--history-dir DIR] [--json]`：遍历历史快照及 `<snap>.json.sig.json`，输出 `fde.memory.history.verify/v1` `{schema,series,ok,checked,items:[{ts,ok,sha_ok,mac_checked,mac_ok,reason}]}`。\n- 给 `--key-file` 时缺签名 / sha 不一致 / mac 不一致该项 ok=false 且 exit 1；不给 key 时只校验已有签名的 sha256，缺签名不强制失败；无历史组返回 `ok=true, checked=0, items=[]` exit 0。\n- 新增测试 `tests/test_T1574_fde_memory_history_verify.py`（4 个用例，覆盖篡改、错 key、缺签名、空态）。\n\n## 验证\n- `/Users/skywalk/py312/bin/python3 -m pytest -q tests/test_T1574_fde_memory_history_verify.py tests/test_T1515_fde_memory_sign_verify.py tests/test_T1468_fde_memory_history.py` → 22 passed\n\n## 没做 / 风险\n- 仅改卡面 paths 内两个文件；未改 sign/verify 既有行为。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1574_fde_memory_history_verify.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1574_fde_memory_history_verify.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7a349a530ca545aea4331e266706d283"
+}
