@@ -1,0 +1,41 @@
+{
+  "task": "T-1553",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1553",
+  "base": "main",
+  "head": "fbb9f367c5e50ca1b74253f2026d7bf2d3896868",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T15:47:14+08:00",
+  "finished_at": "2026-12-30T15:52:22+08:00",
+  "duration_s": 308.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1553_fde_export_md.py tests/test_T1497_fde_export.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 74.96s (0:01:14)"
+      ]
+    }
+  ],
+  "summary": "# T-1553 Markdown 离线门户（hive fde export --format md [--out FILE]）\n\n## 做了什么\n- `hive_fde.py`：新增 `render_export_md(data)` + `_md_cell`：直接复用 `hive_fde_export.build_export` 的 `fde.export/v1` 数据结构，按组输出「摘要 / 风险清单 / 交付前检查清单 / 演示入口」四张 Markdown 表格（状态、签字人、诉求、卡统计、计划变更数、合同/租户/凭证、risk、checklist、可用/待补 demo 卡）；单元格折叠换行并转义 `|`→`\\|`、`<`/`>`→HTML 实体；单文件无外链，无组时输出空态。\n- `hive.py`：`export` 分支 `--format` 允许 `md` 并调用 `hive_fde.render_export_md`；参数 choices 增 `md`；JSON `fde.export/v1` 与 HTML 既有分支未改。\n- 新增 `tests/test_T1553_fde_export_md.py`（4 个用例：单组四段标题与表格、注入 `<script>/<img>` 被转义且无 http(s) 外链；--all --out 落盘与 stdout 一致且按组序；合同字段含 `|` 与 `<b>` 时单元格正确转义不破表；空组空态 + JSON/HTML 行为不变、非法格式仍报错）。\n\n## 验证\n- `python -m pytest -q tests/test_T1553_fde_export_md.py tests/test_T1497_fde_export.py` → `7 passed in 74.19s`。\n- 真实协调仓试跑：`hive fde export fde-v06 --format md` exit 0，输出摘要/风险/检查清单/演示入口四表（含 pass/fail/warn 行与 20 张可用 demo 卡）。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_fde.py",
+    "tests/test_T1553_fde_export_md.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_fde.py",
+    "tests/test_T1553_fde_export_md.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "dfa245406c41439f8a61c5af38c179f1"
+}
