@@ -1,0 +1,43 @@
+{
+  "task": "T-1579",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1579",
+  "base": "main",
+  "head": "a856ddff8c33ec230ad5d41aa89ea8af1a52b94e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:51:18+08:00",
+  "finished_at": "2026-12-30T14:53:04+08:00",
+  "duration_s": 106.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1579_fde_memory_docs_v06.py tests/test_T1518_fde_memory_docs_v05.py",
+      "code": 0,
+      "tail": [
+        "............                                                             [100%]",
+        "12 passed in 0.33s"
+      ]
+    }
+  ],
+  "summary": "# T-1579 LightMem 业务记忆 v0.6 文档 + 样例 + 静态测试\n\n## 做了什么\n- `docs/fde-memory.md` 追加 §9 v0.6 新增能力（report/diff 报告/history verify/bundle/query 边界/rules lint/scan），写明各输出 schema、exit 0/1/2 与默认行为不变、离线不外发边界，保留全部 v0.5 内容。\n- `examples/fde-memory/README.md` 追加 v0.6 用法演示；新增样例 `internal-light.v06.memory.json`（合法 fde.memory/v1，五类内容相对 v05 均为新增差异，check --strict 无 error/warn，无内部信息/密钥样式）。\n- 新增静态测试 `tests/test_T1579_fde_memory_docs_v06.py`（6 个用例：文档关键词、README 命令、样例校验与 diff、新能力跑通、无泄漏、v0.5 关键词不破坏）。\n\n## 验证\n- `/Users/skywalk/py312/bin/python3 -m pytest -q tests/test_T1579_fde_memory_docs_v06.py tests/test_T1518_fde_memory_docs_v05.py` → 12 passed\n- 全量 fde_memory 相关回归 `tests/test_T15*.py tests/test_T14*_fde_memory*.py tests/test_fde_memory*.py` → 214 passed\n\n## 没做 / 风险\n- 仅改卡面 paths 内四个文件；未改脚本与其他文档。",
+  "error": "",
+  "declared_paths": [
+    "docs/fde-memory.md",
+    "examples/fde-memory/README.md",
+    "examples/fde-memory/internal-light.v06.memory.json",
+    "tests/test_T1579_fde_memory_docs_v06.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/fde-memory.md",
+    "examples/fde-memory/README.md",
+    "examples/fde-memory/internal-light.v06.memory.json",
+    "tests/test_T1579_fde_memory_docs_v06.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "36606dea0afc4cae8a377d8c3a75feef"
+}
