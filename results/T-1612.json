@@ -1,0 +1,39 @@
+{
+  "task": "T-1612",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1612",
+  "base": "main",
+  "head": "ec77686d2d77caecd5d6fd6b2d95932f2d06c16b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:06:21+08:00",
+  "finished_at": "2026-12-30T19:08:04+08:00",
+  "duration_s": 103.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1612_seed_audit.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 1.12s"
+      ]
+    }
+  ],
+  "summary": "# T-1612 Seed 泄漏审计：scripts/seed_audit.py\n\n- 新增 `scripts/seed_audit.py --dir <seed-dir> [--strict] [--json]`：输出 `hive.seed.audit/v1` `{schema, ok, strict, checked, errors, warnings, issues:[{path,code,detail,severity}]}`；error 即 exit 1，`--strict` 对 warning 也判失败。\n- 检查项：live 任务卡 `T-\\d{4,}.md`（examples/docs/tests 示例区豁免）；results/inbox/drafts 非空（`live_results`/`live_inbox`/`live_drafts`）；其他数据目录非模板残留 `live_data`（`proofs/pilot-demo.key` 明确非敏感豁免）；`.hive` 运行数据 `hive_runtime`；密钥文件名 `secret_file`（.env*/ *.key/*.pem/id_rsa* 等）；正文模式 `secret_content:*`（PRIVATE KEY/ghp_/sk-/AKIA/xox）；本机绝对路径泄漏 `abs_path`（warning，不回显具体路径）。\n- 明文保护：issue detail 只写「已隐藏命中值/已隐藏具体路径」，实测塞入假 `ghp_...` token 后 JSON 与 stdout/stderr 均不含原文。\n- 真 seed 实跑：对本仓 make_seed 产物 `seed_audit.py --dir /tmp/seed1612 --strict --json` → ok=true, checked=459, errors=0, warnings=0, rc=0。\n- 判据：`python -m pytest -q tests/test_T1612_seed_audit.py` → **6 passed in 1.24s**。",
+  "error": "",
+  "declared_paths": [
+    "scripts/seed_audit.py",
+    "tests/test_T1612_seed_audit.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/seed_audit.py",
+    "tests/test_T1612_seed_audit.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3db5b2b8aeaf4139828b54629e36917b"
+}
