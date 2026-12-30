@@ -328,6 +328,12 @@ try:
 except ImportError:  # pragma: no cover - 只在残缺部署上走到
     hive_repos = None  # type: ignore[assignment]
 
+# 多远端 main 对齐（T-1649）：remotes status/sync。
+try:
+    import hive_remotes
+except ImportError:  # pragma: no cover - 只在残缺部署上走到
+    hive_remotes = None  # type: ignore[assignment]
+
 # 自愈式自动更新（修陈旧锁 → 快进 → 需要时重启看板 → 装定时任务）。
 # 同样是可选依赖：只拷了 hive.py 的部署仍能跑其它命令。
 try:
@@ -15605,6 +15611,63 @@ def cmd_external(args) -> int:
         return 1
 
 
+def _resolve_remotes_repo(args):
+    """解析 remotes 目标仓：--dir 直指任意仓；--repo 按名称映射到本机路径。"""
+    repo_dir = str(getattr(args, "repo_dir", "") or "").strip()
+    if repo_dir:
+        path = Path(repo_dir).expanduser().resolve()
+        return path, path.name
+    name = str(getattr(args, "repo_name", "") or "").strip() or "hive"
+    candidates = []
+    if hive_repos is not None:
+        env_path = hive_repos.env_override(name)
+        if env_path:
+            candidates.append(Path(env_path).expanduser())
+        try:
+            entry = hive_repos.BindingStore(host=current_host()).get(name)
+            if entry and entry.get("path"):
+                candidates.append(Path(str(entry["path"])).expanduser())
+        except Exception:  # noqa: BLE001
+            pass
+    coord = Path(getattr(args, "dir", ".") or ".").expanduser().resolve()
+    if coord.name == name:
+        candidates.append(coord)
+    candidates.append(coord.parent / name)
+    for cand in candidates:
+        if (cand / ".git").exists():
+            return cand.resolve(), name
+    try:
+        h = Hive(coord)
+        return local_repo_path(h, name, None).expanduser().resolve(), name
+    except Exception as exc:  # noqa: BLE001
+        raise HiveError(
+            f"找不到代码仓 {name!r}（可用 --dir PATH 直接指定，"
+            f"或设置 HIVE_REPO_{re.sub(r'[^A-Za-z0-9]', '_', name).upper()}）：{exc}")
+
+
+def cmd_remotes(args) -> int:
+    """hive remotes status/sync：多远端 main 对齐（默认 dry-run）。"""
+    if hive_remotes is None:
+        raise HiveError("hive_remotes.py 不可用（部署缺少该模块）")
+    action = str(getattr(args, "remotes_action", "") or "status")
+    path, name = _resolve_remotes_repo(args)
+    if not (path / ".git").exists():
+        raise HiveError(f"不是 git 仓库：{path}")
+    try:
+        if action == "sync":
+            res = hive_remotes.sync(path, repo_name=name,
+                                    apply=bool(getattr(args, "apply", False)))
+        else:
+            res = hive_remotes.status(path, repo_name=name)
+    except hive_remotes.RemotesError as exc:
+        raise HiveError(str(exc))
+    if bool(getattr(args, "json", False)):
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        print(hive_remotes.summary_text(res))
+    return 0 if res.get("ok") else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="hive", description="多机 AI Agent 协同任务总线")
     p.add_argument("--dir", default=os.environ.get("HIVE_DIR", "."),
@@ -16495,6 +16558,22 @@ def build_parser() -> argparse.ArgumentParser:
     et.add_argument("--timeout", type=int, default=600, help="单条 verify 超时秒数（默认 600）")
     et.add_argument("--json", action="store_true")
     et.set_defaults(func=cmd_external)
+
+    rp = sub.add_parser(
+        "remotes", help="多远端 main 对齐：status/sync（默认 dry-run，仅快进）")
+    rsub = rp.add_subparsers(dest="remotes_action", required=True)
+    for act, hlp in (("status", "比较本地/各远端 main（只读）"),
+                     ("sync", "把本地 main 快进推送到落后的远端（默认 dry-run）")):
+        rr = rsub.add_parser(act, help=hlp)
+        rr.add_argument("--repo", dest="repo_name", default="",
+                        help="代码仓名（hive/hiveteam/lightmem/lightharness 等本机映射）")
+        rr.add_argument("--dir", dest="repo_dir", default="",
+                        help="任意 git 仓库路径（与 --repo 二选一）")
+        if act == "sync":
+            rr.add_argument("--apply", action="store_true",
+                            help="对落后且可快进的远端执行 git push（拒绝 force/分叉）")
+        rr.add_argument("--json", action="store_true")
+        rr.set_defaults(func=cmd_remotes)
     return p
 
 
