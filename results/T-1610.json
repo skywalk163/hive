@@ -1,0 +1,39 @@
+{
+  "task": "T-1610",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1610",
+  "base": "main",
+  "head": "d757baa3ce70578543178d35f120b44d81e78669",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T18:59:07+08:00",
+  "finished_at": "2026-12-30T19:00:50+08:00",
+  "duration_s": 103.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1610_upgrade_from_seed.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 1.57s"
+      ]
+    }
+  ],
+  "summary": "# T-1610 安全升级：scripts/upgrade_from_seed.py\n\n- 新增 `scripts/upgrade_from_seed.py <seed-dir|zip> --target <workspace> [--dry-run|--apply] [--force] [--json]`：默认 dry-run 列新增/更新清单不写盘；`--apply` 只写系统代码/docs/tests/scripts/模板/seed-manifest，永不改/删目标 live 数据（tasks/results/inbox/drafts/discovery/plans/contracts/tenants/proofs/agents 非模板文件），写 `.hive/upgrade.json`（schema=hive.upgrade/v1，记录 last/history/files hash 基线）。\n- 安全校验：加载 seed 时按 manifest 逐文件校验 sha256+size（损坏/二进制异常拒绝）、拒绝未登记夹带文件、拒绝 manifest/zip 路径穿越与 zip 符号链接（安全解压，不调用 extractall）。\n- 冲突控制：上次升级后被本地修改的系统文件默认报 `local_modified` 拒绝覆盖，显式 `--force` 才覆盖并记入 forced；目标路径为目录/符号链接直接拒绝。\n- 判据：`python -m pytest -q tests/test_T1610_upgrade_from_seed.py` → **8 passed in 2.30s**（含 dry-run 零写入、apply 后用户 9 个 live 文件逐字节不变、zip seed、hash 篡改拒绝、zip/`..` 穿越拒绝、--force 才覆盖本地修改）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/upgrade_from_seed.py",
+    "tests/test_T1610_upgrade_from_seed.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/upgrade_from_seed.py",
+    "tests/test_T1610_upgrade_from_seed.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "96e03e0f8f3446ac8c0f8494f2e478cd"
+}
