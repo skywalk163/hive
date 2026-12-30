@@ -1,0 +1,51 @@
+{
+  "task": "T-1715",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1715",
+  "base": "main",
+  "head": "a632cb88915f65b86aebb761d0a268f298e0c196",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T00:24:27+08:00",
+  "finished_at": "2026-12-31T00:49:09+08:00",
+  "duration_s": 1482.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1706_version_bump.py tests/test_T1710_pilot_governance_v07.py tests/test_T1711_pilot_governance_v08.py tests/test_T1712_release_notes.py tests/test_T1713_release_check.py tests/test_T1714_release_pack.py tests/test_version_consistency.py",
+      "code": 0,
+      "tail": [
+        "....................................                                     [100%]",
+        "36 passed in 23.72s"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1715",
+        "卡片扫描 1115 张（FDE 卡 250 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    },
+    {
+      "cmd": "python scripts/fde_check.py --dir . --require-demo --strict",
+      "code": 0,
+      "tail": [
+        "FDE 一致性巡检：G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1715",
+        "卡片扫描 1115 张（FDE 卡 250 张）",
+        "结果：全部通过（0 error，0 warn，strict）"
+      ]
+    }
+  ],
+  "summary": "# T-1715 hive 收官 verify：版本/发布/治理判据 + fde_check strict/require-demo + 反证\n\n- 卡面 verify 全绿（paths 留空，无代码改动）：7 个测试文件 `36 passed in 22.86s`（TMP/TEMP=G:\\t）；`fde_check --strict` 与 `--require-demo --strict` 均「卡片扫描 1115 张（FDE 卡 250 张）结果：全部通过（0 error，0 warn，strict）」。\n- 版本：`python hive.py --version` → `0.17.01`；VERSION / pyproject / CHANGELOG 三处一致（release_check 三项 PASS）。\n- 真实协调仓 checklist：fde-v02~fde-v07 均「全部通过」（8 项 PASS，exit 0）；fde-v02 历史 sign.json 无 cosigner，如实保留不虚构；fde-v08 为 7/8 PASS，仅 `verify_cards_done` 待 T-1715~T-1718 收口后转 PASS。\n- `scripts/release_check.py --dir . --version 0.17.01 --json`：版本 4 项 + fde_strict + seed_build/sha、seed_audit（checked=508 errors=0）+ remotes（origin aligned/gitcode ahead/github ahead）PASS；仅 fde_checklists 的 fde-v08 verify_cards_done 待收口。本次发现并新建/合入 T-1724 清理两处 Windows 绝对路径告警；另重开 T-1712 修复文档测试 CRLF 误报（现 36 passed）。\n- `scripts/release_pack.py --dir . --out <临时目录> --json` exit 0：`hive-seed-0.17.01.zip` sha256=`7213c143a16dbb15870386ad850f2a27fa819ae4fe7ec660275ffa11530b6a29` size=3524794 file_count=508，seed_audit ok=true checked=508（临时目录用后清理，未入 git）。\n- 反证（临时副本）：`--version 0.17.00` → exit 1（期望0.17.00/实际0.17.01）；临时改 pyproject=0.17.00 → exit 1（pyproject_version FAIL）；坏 seed（含 token）`seed_audit --strict` → exit 1 `secret_content:github_token` 且不回显明文；临时 worktree 改坏 fde-v07 签字 hash → `fde_check --strict` exit 1（2 error：sign_chain_broken / attest_doc_mismatch）。\n- 遗留：fde-v08 `verify_cards_done` 待 T-1716/T-1717/T-1718 完成后复验（届时释放 `release_check` 全绿）。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "87097dfa23844ca5b416333362379e24"
+}
