@@ -18,11 +18,16 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 TENANT_SCHEMA = "fde.tenant/v1"
 TENANT_STATUSES = ("active", "disabled")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+
+
+def _now_iso() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 class TenantError(ValueError):
@@ -262,6 +267,9 @@ def new_tenant(root, tenant, name, series, status="active") -> str:
         "name": str(name or "").strip(),
         "series": deduped,
         "status": str(status or "active").strip(),
+        "history": [
+            {"at": _now_iso(), "action": "create", "series": list(deduped)},
+        ],
     }
     errs = validate_tenant_data(data, tname)
     if errs:
@@ -350,6 +358,9 @@ def assign_series(root, tenant, series_list) -> dict:
     if added:
         updated = dict(data)
         updated["series"] = existing + added
+        hist = list(data.get("history")) if isinstance(data.get("history"), list) else []
+        hist.append({"at": _now_iso(), "action": "assign", "series": list(added)})
+        updated["history"] = hist
         errs = validate_tenant_data(updated, tname)
         if errs:
             raise TenantError("更新后租户档案字段非法：" + "；".join(errs))
@@ -383,6 +394,9 @@ def remove_series(root, tenant, series_list) -> dict:
     if removed:
         updated = dict(data)
         updated["series"] = remaining
+        hist = list(data.get("history")) if isinstance(data.get("history"), list) else []
+        hist.append({"at": _now_iso(), "action": "remove", "series": list(removed)})
+        updated["history"] = hist
         errs = validate_tenant_data(updated, tname)
         if errs:
             raise TenantError("更新后租户档案字段非法：" + "；".join(errs))

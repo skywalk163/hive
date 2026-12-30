@@ -200,6 +200,7 @@ def new_contract(root, group, customer, contract_no, scope, start, end,
         "end": str(end or "").strip(),
         "status": status_s,
         "deliverables": [str(x).strip() for x in (deliverables or []) if str(x).strip()],
+        "created_at": _now_iso(),
     }
     errs = validate_contract_data(data, name)
     if errs:
@@ -217,6 +218,7 @@ def set_contract_status(root, group, status) -> dict:
             f"非法合同状态 {status_s!r}：只能是 " + " / ".join(CONTRACT_STATUSES))
     data = load_contract(root, name)
     data["status"] = status_s
+    data["status_at"] = _now_iso()
     errs = validate_contract_data(data, name)
     if errs:
         raise ContractError("合同台账字段非法：" + "；".join(errs))
@@ -406,6 +408,10 @@ def milestone_add(root, group, name, due) -> dict:
     entry = {"name": mname, "due": due_s, "done": False}
     updated = dict(data)
     updated["milestones"] = list(milestones) + [entry]
+    evs = list(data.get("events")) if isinstance(data.get("events"), list) else []
+    evs.append({"at": _now_iso(), "action": "milestone_add",
+                "name": mname, "due": due_s})
+    updated["events"] = evs
     _save_milestones(root, gname, updated)
     return {"series": gname, "milestone": entry,
             "count": len(updated["milestones"])}
@@ -469,6 +475,11 @@ def milestone_done(root, group, name) -> dict:
         raise ContractError(f"里程碑不存在：{mname}")
     updated = dict(data)
     updated["milestones"] = new_list
+    if found is not None and not found.get("done"):
+        evs = list(data.get("events")) if isinstance(data.get("events"), list) else []
+        evs.append({"at": _now_iso(), "action": "milestone_done",
+                    "name": mname})
+        updated["events"] = evs
     _save_milestones(root, gname, updated)
     item = new_list[milestones.index(found)] if found in milestones else found
     return {"series": gname, "name": mname, "done": True,

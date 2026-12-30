@@ -25,7 +25,7 @@ import hmac
 import json
 import re
 import zipfile
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 # 卡面可选的 4 个 FDE 字段（字段名 / 枚举 / 文案是跨仓契约，不许改）。
@@ -742,6 +742,294 @@ def format_restore_result(result: dict) -> str:
         lines.append(f"已写入 {result.get('written', 0)} 个文件")
     for row in result.get("files") or []:
         lines.append(f"[{row.get('action')}] {row.get('path')}")
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- #
+# 治理事件流（T-1551，fde.events/v1，纯只读聚合）
+# --------------------------------------------------------------------------- #
+EVENTS_SCHEMA = "fde.events/v1"
+_EVENT_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+
+
+def _ev_parse_ts(value):
+    """ISO8601 → epoch 秒；空/非法返回 None。"""
+    s = str(value or "").strip()
+    if not s:
+        return None
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.timestamp()
+
+
+def _ev_file_mtime_iso(path: Path) -> str:
+    try:
+        return datetime.fromtimestamp(path.stat().st_mtime).astimezone().isoformat(
+            timespec="seconds")
+    except OSError:
+        return ""
+
+
+def _ev_discovery(root_p: Path, group: str) -> list:
+    """Discovery sign/renew/expire 事件 + attest 登记/吊销事件。"""
+    out = []
+    sp = root_p / "discovery" / f"{group}.sign.json"
+    if sp.is_file():
+        rec = None
+        try:
+            rec = json.loads(sp.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            rec = None
+        events = rec.get("events") if isinstance(rec, dict) else None
+        if isinstance(events, list):
+            for ev in events:
+                if not isinstance(ev, dict):
+                    continue
+                action = str(ev.get("action") or "")
+                if action not in ("sign", "renew", "expire"):
+                    continue
+                detail = (str(ev.get("note") or "").strip()
+                          or str(ev.get("role") or "").strip())
+                out.append({
+                    "at": str(ev.get("at") or ""),
+                    "group": group,
+                    "kind": "discovery",
+                    "action": action,
+                    "actor": str(ev.get("signer") or ""),
+                    "detail": detail,
+                })
+    ap = root_p / "discovery" / f"{group}.attest.json"
+    if ap.is_file():
+        rec = None
+        try:
+            rec = json.loads(ap.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            rec = None
+        attests = rec.get("attests") if isinstance(rec, dict) else None
+        if isinstance(attests, list):
+            for a in attests:
+                if not isinstance(a, dict):
+                    continue
+                provider = str(a.get("provider") or "")
+                detail = f"provider={provider}" if provider else ""
+                note = str(a.get("note") or "").strip()
+                if note:
+                    detail = (detail + "；" if detail else "") + note
+                out.append({
+                    "at": str(a.get("at") or ""),
+                    "group": group,
+                    "kind": "attest",
+                    "action": "add",
+                    "actor": str(a.get("signer") or ""),
+                    "detail": detail,
+                })
+                if a.get("revoked") is True:
+                    rdetail = (str(a.get("revoked_reason") or "").strip()
+                               or (f"provider={provider}" if provider else ""))
+                    out.append({
+                        "at": str(a.get("revoked_at") or ""),
+                        "group": group,
+                        "kind": "attest",
+                        "action": "revoke",
+                        "actor": str(a.get("revoked_by") or ""),
+                        "detail": rdetail,
+                    })
+    return out
+
+
+def _ev_contract(root_p: Path, group: str) -> list:
+    """合同状态 / 续签 history / 里程碑事件。"""
+    out = []
+    cp = root_p / "contracts" / f"{group}.json"
+    if not cp.is_file():
+        return out
+    try:
+        c = json.loads(cp.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return out
+    if not isinstance(c, dict):
+        return out
+    status = str(c.get("status") or "")
+    if status:
+        at = ""
+        if status == "ended" and str(c.get("ended_at") or "").strip():
+            at = str(c.get("ended_at"))
+        elif str(c.get("status_at") or "").strip():
+            at = str(c.get("status_at"))
+        elif str(c.get("created_at") or "").strip():
+            at = str(c.get("created_at"))
+        else:
+            at = _ev_file_mtime_iso(cp)
+        out.append({"at": at, "group": group, "kind": "contract",
+                    "action": "status", "actor": "",
+                    "detail": f"status={status}"})
+    history = c.get("history")
+    if isinstance(history, list):
+        for h in history:
+            if not isinstance(h, dict):
+                continue
+            act = str(h.get("action") or "renew")
+            detail = ""
+            if act == "renew":
+                detail = (f"end {h.get('old_end') or '—'} -> "
+                          f"{h.get('new_end') or '—'}")
+            out.append({"at": str(h.get("at") or ""), "group": group,
+                        "kind": "contract", "action": act, "actor": "",
+                        "detail": detail})
+    milestones = c.get("milestones")
+    if isinstance(milestones, list):
+        recorded_add_at = {}
+        recorded = c.get("events")
+        if isinstance(recorded, list):
+            for h in recorded:
+                if not isinstance(h, dict):
+                    continue
+                if (str(h.get("action") or "") == "milestone_add"
+                        and str(h.get("name") or "").strip()):
+                    recorded_add_at[str(h.get("name")).strip()] = str(h.get("at") or "")
+        for m in milestones:
+            if not isinstance(m, dict):
+                continue
+            mname = str(m.get("name") or "").strip()
+            if not mname:
+                continue
+            add_at = (recorded_add_at.get(mname)
+                      or str(m.get("created_at") or m.get("at") or "").strip()
+                      or _ev_file_mtime_iso(cp))
+            out.append({"at": add_at, "group": group, "kind": "contract",
+                        "action": "milestone_add", "actor": "",
+                        "detail": f"{mname} due={m.get('due') or '—'}"})
+            if m.get("done") is True:
+                out.append({"at": str(m.get("done_at") or ""), "group": group,
+                            "kind": "contract", "action": "milestone_done",
+                            "actor": "", "detail": mname})
+    return out
+
+
+def _ev_tenant(root_p: Path, group: str) -> list:
+    """租户变更事件（tenants/*.json 的 history；旧档案无 history 按 mtime 兜底）。"""
+    out = []
+    tdir = root_p / "tenants"
+    if not tdir.is_dir():
+        return out
+    for tp in sorted(tdir.glob("*.json")):
+        if not tp.is_file():
+            continue
+        try:
+            t = json.loads(tp.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(t, dict):
+            continue
+        series_raw = t.get("series") if isinstance(t.get("series"), list) else []
+        series_s = [str(x) for x in series_raw]
+        tname = str(t.get("tenant") or tp.stem)
+        hist_events = []
+        history = t.get("history")
+        if isinstance(history, list):
+            for h in history:
+                if not isinstance(h, dict):
+                    continue
+                action = str(h.get("action") or "update")
+                hs_raw = h.get("series")
+                hs = [str(x) for x in hs_raw] if isinstance(hs_raw, list) else []
+                if action in ("create", "assign", "remove") and hs and group not in hs:
+                    continue
+                detail = f"tenant={tname}"
+                if hs:
+                    detail += "；series=" + ",".join(hs)
+                hist_events.append({
+                    "at": str(h.get("at") or ""), "group": group,
+                    "kind": "tenant", "action": action,
+                    "actor": str(h.get("actor") or ""), "detail": detail,
+                })
+        if group in series_s and (not hist_events or not isinstance(history, list)):
+            # 旧租户档案（无 history）或缺该组事件：按档案当前状态兜底一条
+            hist_events.append({
+                "at": _ev_file_mtime_iso(tp), "group": group, "kind": "tenant",
+                "action": "assign", "actor": "",
+                "detail": f"tenant={tname}；series={','.join(series_s)}",
+            })
+        out.extend(hist_events)
+    return out
+
+
+def _event_groups(root_p: Path) -> list:
+    """所有治理数据里出现过的组（discovery 文档/签字/凭证 + contracts）。"""
+    groups = set()
+    ddir = root_p / "discovery"
+    if ddir.is_dir():
+        for p in ddir.glob("*.md"):
+            if p.is_file() and not p.name.startswith("_"):
+                groups.add(p.stem)
+        for p in ddir.glob("*.sign.json"):
+            if p.is_file():
+                groups.add(p.name[:-len(".sign.json")])
+        for p in ddir.glob("*.attest.json"):
+            if p.is_file():
+                groups.add(p.name[:-len(".attest.json")])
+    cdir = root_p / "contracts"
+    if cdir.is_dir():
+        for p in cdir.glob("*.json"):
+            if p.is_file():
+                groups.add(p.stem)
+    return sorted(groups)
+
+
+def build_events(root, group=None, all_groups=False) -> dict:
+    """聚合治理事件流（T-1551，纯只读）。
+
+    数据源：Discovery sign/renew/expire（sign.json）、attest 登记/吊销
+    （attest.json）、contract 状态/续签/里程碑（contracts/*.json）、
+    tenant 变更（tenants/*.json history，旧档案按 mtime 兜底）。
+    输出 fde.events/v1：{schema, group, events:[{at,group,kind,action,actor,
+    detail}]}，按 at 倒序；--all 时 group 为 null；无事件返回空列表不报错。
+    """
+    root_p = Path(root).expanduser().resolve()
+    g = str(group or "").strip()
+    if all_groups:
+        groups = _event_groups(root_p)
+        scope = None
+    elif g:
+        if not _EVENT_SLUG_RE.match(g):
+            raise FdeError(f"非法组名 {g!r}（须为 1~32 位小写字母/数字/连字符）")
+        groups = [g]
+        scope = g
+    else:
+        groups = _event_groups(root_p)
+        scope = None
+    events = []
+    for grp in groups:
+        events.extend(_ev_discovery(root_p, grp))
+        events.extend(_ev_contract(root_p, grp))
+        events.extend(_ev_tenant(root_p, grp))
+    events.sort(
+        key=lambda e: (_ev_parse_ts(e.get("at")) if _ev_parse_ts(e.get("at")) is not None else -1e18,
+                       str(e.get("group") or ""), str(e.get("kind") or "")),
+        reverse=True)
+    return {"schema": EVENTS_SCHEMA, "group": scope, "events": events}
+
+
+def format_events(data: dict) -> str:
+    scope = data.get("group")
+    lines = [
+        f"FDE 治理事件流（{data.get('schema') or EVENTS_SCHEMA}）："
+        + (f"组 {scope}" if scope else "全部组")
+    ]
+    events = data.get("events") or []
+    if not events:
+        lines.append("（无事件）")
+        return "\n".join(lines)
+    for e in events:
+        lines.append(
+            f"{e.get('at') or '—'} [{e.get('kind')}/{e.get('action')}] "
+            f"组={e.get('group')} actor={e.get('actor') or '—'}：{e.get('detail') or ''}")
     return "\n".join(lines)
 
 
