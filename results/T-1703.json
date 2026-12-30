@@ -1,0 +1,36 @@
+{
+  "task": "T-1703",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1703",
+  "base": "main",
+  "head": "de71fbc53d673e2749786133c9b2e62cdef23019",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T21:21:25+08:00",
+  "finished_at": "2026-12-30T21:22:53+08:00",
+  "duration_s": 88.1,
+  "verify": [
+    {
+      "cmd": "python -c \"import glob; p=glob.glob('reports/*C2DATA*.md'); assert p; s=open(p[0],encoding='utf-8').read(); assert 'a0162cb416fde85dc4322f2de4cad542ba48dd7034988ab0aabc2da885b1c0ab' in s and '306' in s and '--copy-loss-weight 1.0' in s; print('PREREG OK')\"",
+      "code": 0,
+      "tail": [
+        "PREREG OK"
+      ]
+    }
+  ],
+  "summary": "# T-1703 完成摘要\n\n- 完成 C2 数据训练单变量预注册报告 `reports/下一单变量训练预注册_C2DATA_2026-12.md`（零训练）。\n- 唯一变量：数据基座 C→C2（sha a0162cb4…，35,325 行；decisions 241 行 sha 不变）；其余固定：底座 model_fp16_nop.pt step=3663、306 步、seed 20261112、`--no-loss-mask`、`--literal-loss-weight 1.0`、`--copy-loss-weight 1.0`、相同评测/G2 阈值。\n- 主/辅判据与失败处置写死；红线：不改题面/expect/checker/守卫/G2 阈值、不注入 eval 题面、不解锁 T-0580、不写 token。\n- 验证：报告存在且含 C2 数据 sha、`306`、`--copy-loss-weight 1.0`。",
+  "error": "",
+  "declared_paths": [
+    "reports/下一单变量训练预注册_C2DATA_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/下一单变量训练预注册_C2DATA_2026-12.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "60890b6971e540a3a8e3392e03e4e203"
+}
