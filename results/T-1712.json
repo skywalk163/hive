@@ -1,0 +1,39 @@
+{
+  "task": "T-1712",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1712",
+  "base": "main",
+  "head": "a2ab73a43ed8a4f003ec78cf9b477a76eca46023",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T00:01:38+08:00",
+  "finished_at": "2026-12-31T00:04:23+08:00",
+  "duration_s": 165.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1712_release_notes.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]",
+        "4 passed in 0.84s"
+      ]
+    }
+  ],
+  "summary": "# T-1712 版本矩阵与发布说明：docs/版本矩阵与发布说明-v0.8.md\n\n- 新增 `docs/版本矩阵与发布说明-v0.8.md`：四仓版本矩阵（hive 0.17.01 / hiveteam 0.8.1 / lightmem 0.2.1 / lightharness 0.7.1rc1 展示 0.7.1-rc1）、FDE 九轮里程碑 v0.1~v0.8 概览、各仓主要能力索引（治理/业务视图/记忆/Demo/分发/外网 Agent/大文件中转）、版本递增规则、发布/验证/回滚命令、已知边界（真实 CA/OpenAI/ECS/计费/fde-v02 cosigner 历史缺口）与收官声明。\n- 新增 `tests/test_T1712_release_notes.py` 4 项静态检查：关键版本与矩阵对应、章节/里程碑/能力索引/边界/命令关键字、本地链接全部可解析、无密钥模式。\n- 未改其他文件；未写入任何真实 token 或密钥；文档 LF 行尾。\n\n## 验证\n- `python -m pytest -q tests/test_T1712_release_notes.py` → `4 passed in 1.18s`\n- 遗留：无。",
+  "error": "",
+  "declared_paths": [
+    "docs/版本矩阵与发布说明-v0.8.md",
+    "tests/test_T1712_release_notes.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/版本矩阵与发布说明-v0.8.md",
+    "tests/test_T1712_release_notes.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b491dbbc130a4e0caf09109a7de56b4d"
+}
