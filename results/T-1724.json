@@ -1,0 +1,41 @@
+{
+  "task": "T-1724",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1724",
+  "base": "main",
+  "head": "1e561c9ef3f2be372ef5bb8cf881c86df065bec3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T00:39:12+08:00",
+  "finished_at": "2026-12-31T00:41:39+08:00",
+  "duration_s": 147.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1724_seed_abs_path_fixtures.py",
+      "code": 0,
+      "tail": [
+        "..                                                                       [100%]",
+        "2 passed in 0.66s"
+      ]
+    }
+  ],
+  "summary": "# T-1724 清理 seed 审计 Windows 绝对路径告警\n\n- 修复 `test_output.txt`（pytest 旧输出含 `C:\\Users\\skywalk\\...`）与 `scripts/join-agent.ps1` 注释示例（含同一 home 路径）：分别替换为 `C:\\Users\\<user>` 与 `%USERPROFILE%`，保留原编码/BOM/行尾与示例语义。\n- 新增 `tests/test_T1724_seed_abs_path_fixtures.py` 2 项静态断言：两文件不再含本机 home / 历史维护者绝对路径，占位与用法示例保留。\n- 实测（T-1724 工作树）：`make_seed --verify` ok=true total_files=507；`seed_audit --strict` → `ok=true checked=508 errors=0 warnings=0`（原 2 条 abs_path warning 清零）。\n\n## 验证\n- `python -m pytest -q tests/test_T1724_seed_abs_path_fixtures.py` → `2 passed`\n- 遗留：无。",
+  "error": "",
+  "declared_paths": [
+    "test_output.txt",
+    "scripts/join-agent.ps1",
+    "tests/test_T1724_seed_abs_path_fixtures.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/join-agent.ps1",
+    "test_output.txt",
+    "tests/test_T1724_seed_abs_path_fixtures.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "dfbe8ef85a584630947d3e31f47e9448"
+}
