@@ -13266,8 +13266,37 @@ def cmd_fde(args) -> None:
         else:
             print(hive_fde_bundle.format_bundle_result(r))
         return
+    if action == "backup":
+        out_file = str(getattr(args, "out", "") or "").strip()
+        try:
+            r = hive_fde.backup_governance(h.dir, out_file)
+        except hive_fde.FdeError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            print(json.dumps(r, ensure_ascii=False, indent=2))
+        else:
+            print(hive_fde.format_backup_result(r))
+        return
+    if action == "restore":
+        zip_path = (str(getattr(args, "group", "") or "").strip()
+                    or str(getattr(args, "group_opt", "") or "").strip())
+        apply_flag = (bool(getattr(args, "apply", False))
+                      and not bool(getattr(args, "dry_run", False)))
+        try:
+            r = hive_fde.restore_governance(
+                h.dir, zip_path, apply=apply_flag,
+                force=bool(getattr(args, "force", False)))
+        except hive_fde.FdeError as e:
+            raise HiveError(str(e)) from e
+        if getattr(args, "json", False):
+            print(json.dumps(r, ensure_ascii=False, indent=2))
+        else:
+            print(hive_fde.format_restore_result(r))
+        if apply_flag and not r.get("ok"):
+            raise SystemExit(1)
+        return
     raise HiveError(
-        f"未知 fde 动作：{action}（支持 brief <组> / brief --all / risk / export / checklist <组> / bundle <组> --out <zip> / bundle sign <zip> --key-file <key> / bundle verify <zip> [--key-file <key>]）")
+        f"未知 fde 动作：{action}（支持 brief <组> / brief --all / risk / export / checklist <组> / bundle <组> --out <zip> / bundle sign <zip> --key-file <key> / bundle verify <zip> [--key-file <key>] / backup --out <zip> / restore <zip>）")
 DRAFT_TEMPLATE = """---
 id: {tid}
 title: （一句话说清要做什么）
@@ -15435,13 +15464,19 @@ def build_parser() -> argparse.ArgumentParser:
                    help="new/assign/remove 用：series 列表（空格分隔）")
     s.set_defaults(func=cmd_tenant)
 
-    s = sub.add_parser("fde", help="FDE 视图：brief 一页 FDE 简报 / risk 跨组风险清单 / checklist <组> 交付前清单 / export 离线门户导出 / bundle 离线交付包（只读）")
-    s.add_argument("action", choices=["brief", "risk", "checklist", "export", "bundle"], nargs="?", default="brief",
-                   help="brief <组> 一页 FDE 简报（缺省）/ risk 跨组风险清单 / checklist <组> 交付前检查清单 / export 离线门户导出 / bundle <组> --out <zip> / bundle verify <zip>")
-    s.add_argument("group", nargs="?", help="brief/risk/checklist/export/bundle 用：Discovery 组名（--all 时可省；bundle verify 时写 verify，bundle sign 时写 sign）")
+    s = sub.add_parser("fde", help="FDE 视图：brief 一页 FDE 简报 / risk 跨组风险清单 / checklist <组> 交付前清单 / export 离线门户导出 / bundle 离线交付包 / backup 治理备份 / restore 治理恢复")
+    s.add_argument("action", choices=["brief", "risk", "checklist", "export", "bundle", "backup", "restore"], nargs="?", default="brief",
+                   help="brief <组> 一页 FDE 简报（缺省）/ risk 跨组风险清单 / checklist <组> 交付前检查清单 / export 离线门户导出 / bundle <组> --out <zip> / bundle sign|verify <zip> / backup --out <zip> / restore <zip> [--dry-run|--apply] [--force]")
+    s.add_argument("group", nargs="?", help="brief/risk/checklist/export/bundle 用：Discovery 组名（--all 时可省；bundle verify 时写 verify，bundle sign 时写 sign；restore 时写备份 zip 路径）")
     s.add_argument("arg2", nargs="?", help="bundle verify/sign 用：压缩包路径")
     s.add_argument("--key-file", dest="key_file",
                    help="bundle sign/verify 用：HMAC key 文件（相对协调仓路径或绝对路径）")
+    s.add_argument("--dry-run", dest="dry_run", action="store_true",
+                   help="restore 用：只列将写文件（缺省行为，不写盘）")
+    s.add_argument("--apply", action="store_true",
+                   help="restore 用：真正写回（覆盖内容不同的既有文件需 --force）")
+    s.add_argument("--force", action="store_true",
+                   help="restore 用：与 --apply 配合，允许覆盖内容不同的既有文件")
     s.add_argument("--group", dest="group_opt", help="risk 只体检该 Discovery 组；checklist/export 组名（可选写法）")
     s.add_argument("--format", dest="fmt", choices=["html", "json"], default="json",
                    help="export 用：输出格式 html 或 json（缺省 json）")

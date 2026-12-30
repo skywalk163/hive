@@ -24,6 +24,7 @@ import hashlib
 import hmac
 import json
 import re
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -504,6 +505,243 @@ def format_bundle_verify(result: dict) -> str:
         lines.append("交付包签名：存在（未指定 --key-file，未校验）")
     else:
         lines.append("交付包签名：无（按既有 manifest 校验）")
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- #
+# 治理目录备份与恢复（T-1550，fde.backup/v1 / fde.restore/v1）
+# --------------------------------------------------------------------------- #
+BACKUP_SCHEMA = "fde.backup/v1"
+RESTORE_SCHEMA = "fde.restore/v1"
+BACKUP_MANIFEST_NAME = "manifest.json"
+BACKUP_DIRS = ("discovery", "plans", "contracts", "tenants", "proofs")
+_SECRET_SUFFIXES = (".key", ".pem", ".p12", ".pfx", ".secret")
+_SECRET_NAMES = ("id_rsa", "id_dsa", "id_ecdsa", "id_ed25519")
+
+
+def _is_secret_file(name: str) -> bool:
+    """密钥类文件：*.key/*.pem/*.p12/*.pfx/*.secret、.env*、id_rsa 等（不进备份）。"""
+    low = str(name or "").lower()
+    if low.endswith(_SECRET_SUFFIXES):
+        return True
+    if low == ".env" or low.startswith(".env."):
+        return True
+    return low in _SECRET_NAMES
+
+
+def _safe_backup_rel(value):
+    """校验备份条目相对路径：仅允许 BACKUP_DIRS 下的 posix 相对路径。
+
+    拒绝绝对路径/盘符/.. 越界/反斜杠规范化后不一致/密钥文件；非法返回 None。
+    """
+    raw = str(value or "")
+    norm = raw.replace("\\", "/")
+    if not norm.strip() or norm.startswith("/") or re.match(r"^[A-Za-z]:", norm):
+        return None
+    parts = [p for p in norm.split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        return None
+    if parts[0] not in BACKUP_DIRS:
+        return None
+    if _is_secret_file(parts[-1]):
+        return None
+    return "/".join(parts)
+
+
+def backup_governance(root, out_zip) -> dict:
+    """打包治理目录 discovery/plans/contracts/tenants/proofs（跳过 *.key 等密钥文件）。
+
+    写 manifest.json（schema=fde.backup/v1，逐文件 sha256/bytes）；只读协调仓。
+    """
+    root_p = Path(root).expanduser().resolve()
+    out_raw = str(out_zip or "").strip()
+    if not out_raw:
+        raise FdeError("缺少 --out <zip>")
+    out_path = Path(out_raw).expanduser()
+    files: dict = {}
+    excluded = 0
+    for dname in BACKUP_DIRS:
+        d = root_p / dname
+        if not d.is_dir():
+            continue
+        for p in sorted(d.rglob("*")):
+            if not p.is_file():
+                continue
+            rel = p.relative_to(root_p).as_posix()
+            if _is_secret_file(p.name):
+                excluded += 1
+                continue
+            safe = _safe_backup_rel(rel)
+            if not safe:
+                continue
+            try:
+                files[safe] = p.read_bytes()
+            except OSError as exc:
+                raise FdeError(f"读取 {rel} 失败：{exc}") from exc
+    generated_at = datetime.now().astimezone().isoformat(timespec="seconds")
+    entries = [
+        {"path": rel, "sha256": hashlib.sha256(data).hexdigest(),
+         "bytes": len(data)}
+        for rel, data in sorted(files.items())
+    ]
+    manifest = {
+        "schema": BACKUP_SCHEMA,
+        "generated_at": generated_at,
+        "dirs": list(BACKUP_DIRS),
+        "files": entries,
+    }
+    try:
+        if out_path.parent and not out_path.parent.exists():
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(out_path, "w",
+                             compression=zipfile.ZIP_DEFLATED) as zf:
+            for rel, data in sorted(files.items()):
+                zf.writestr(rel, data)
+            zf.writestr(BACKUP_MANIFEST_NAME,
+                        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+    except OSError as exc:
+        raise FdeError(f"写入备份失败：{exc}") from exc
+    return {
+        "schema": BACKUP_SCHEMA,
+        "ok": True,
+        "out": str(out_path),
+        "files": len(entries),
+        "excluded_secrets": excluded,
+        "generated_at": generated_at,
+    }
+
+
+def format_backup_result(result: dict) -> str:
+    return (f"已备份治理目录：{result.get('out')}（{result.get('files')} 个文件，"
+            f"跳过密钥类文件 {result.get('excluded_secrets', 0)} 个，"
+            f"生成于 {result.get('generated_at')}）")
+
+
+def restore_governance(root, zip_path, apply=False, force=False) -> dict:
+    """从治理备份 zip 恢复（默认 dry-run 只列将写文件；apply 覆盖不同内容需 force）。
+
+    - 拒绝缺 manifest / 坏 manifest / 路径穿越或越界 / 条目与清单哈希不符；
+    - 恢复按原始字节写回（不重写、不重新签字），discovery 签字链保持原 sha；
+    - apply 且存在内容不同的既有文件而未给 force：ok=False 且一个文件都不写。
+    """
+    root_p = Path(root).expanduser().resolve()
+    raw = str(zip_path or "").strip()
+    if not raw:
+        raise FdeError("缺少备份包路径 <zip>")
+    zp = Path(raw).expanduser()
+    if not zp.is_file():
+        raise FdeError(f"备份包不存在：{zp}")
+    try:
+        with zipfile.ZipFile(zp, "r") as zf:
+            names = zf.namelist()
+            if BACKUP_MANIFEST_NAME not in names:
+                raise FdeError(
+                    f"备份包缺 {BACKUP_MANIFEST_NAME}，不是合法治理备份")
+            for n in names:
+                if n == BACKUP_MANIFEST_NAME:
+                    continue
+                if _safe_backup_rel(n) is None:
+                    raise FdeError(
+                        f"备份包含非法路径条目（拒绝路径穿越/越界/密钥）：{n!r}")
+            try:
+                manifest = json.loads(
+                    zf.read(BACKUP_MANIFEST_NAME).decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                raise FdeError(f"{BACKUP_MANIFEST_NAME} 不是合法 JSON：{exc}") from exc
+            if not isinstance(manifest, dict) or str(
+                    manifest.get("schema") or "") != BACKUP_SCHEMA:
+                raise FdeError(f"{BACKUP_MANIFEST_NAME} schema 非 {BACKUP_SCHEMA}")
+            entries = manifest.get("files")
+            if not isinstance(entries, list):
+                raise FdeError(f"{BACKUP_MANIFEST_NAME} 缺 files 列表")
+            contents: dict = {}
+            for ent in entries:
+                if not isinstance(ent, dict):
+                    raise FdeError(f"{BACKUP_MANIFEST_NAME} 存在非法条目")
+                rel = str(ent.get("path") or "")
+                safe = _safe_backup_rel(rel)
+                if safe is None or safe != rel:
+                    raise FdeError(f"备份清单条目路径非法（拒绝路径穿越/越界）：{rel!r}")
+                if rel not in names:
+                    raise FdeError(f"备份清单条目缺失于压缩包：{rel}")
+                try:
+                    data = zf.read(rel)
+                except (zipfile.BadZipFile, OSError, RuntimeError) as exc:
+                    raise FdeError(f"读取备份条目失败：{exc}") from exc
+                want_sha = str(ent.get("sha256") or "")
+                want_bytes = ent.get("bytes")
+                if hashlib.sha256(data).hexdigest() != want_sha or (
+                        want_bytes is not None and len(data) != int(want_bytes)):
+                    raise FdeError(f"备份条目与清单哈希/大小不符：{rel}")
+                contents[rel] = data
+    except zipfile.BadZipFile as exc:
+        raise FdeError(f"备份包损坏：{exc}") from exc
+    except OSError as exc:
+        raise FdeError(f"读取备份包失败：{exc}") from exc
+
+    rows = []
+    conflicts = []
+    for rel in sorted(contents):
+        target = root_p / Path(*rel.split("/"))
+        data = contents[rel]
+        if not target.exists():
+            action = "create"
+        else:
+            try:
+                old = target.read_bytes()
+            except OSError:
+                old = None
+            if old == data:
+                action = "unchanged"
+            else:
+                action = "conflict"
+                conflicts.append(rel)
+        rows.append({"path": rel, "action": action, "bytes": len(data)})
+
+    mode = "apply" if apply else "dry-run"
+    blocked = bool(apply and conflicts and not force)
+    written = 0
+    if apply and not blocked:
+        for rel in sorted(contents):
+            target = root_p / Path(*rel.split("/"))
+            data = contents[rel]
+            if target.exists():
+                try:
+                    if target.read_bytes() == data:
+                        continue
+                except OSError:
+                    pass
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            except OSError as exc:
+                raise FdeError(f"写入 {rel} 失败：{exc}") from exc
+            written += 1
+    return {
+        "schema": RESTORE_SCHEMA,
+        "mode": mode,
+        "ok": not blocked,
+        "apply": bool(apply),
+        "force": bool(force),
+        "needs_force": bool(conflicts),
+        "conflicts": conflicts,
+        "files": rows,
+        "written": written,
+    }
+
+
+def format_restore_result(result: dict) -> str:
+    mode = result.get("mode")
+    if result.get("ok"):
+        head = f"治理恢复（{mode}）：可执行"
+    else:
+        head = (f"治理恢复（{mode}）：被拒绝（{len(result.get('conflicts') or [])} "
+                f"个既有文件内容不同，需 --force）")
+    lines = [head]
+    if result.get("apply"):
+        lines.append(f"已写入 {result.get('written', 0)} 个文件")
+    for row in result.get("files") or []:
+        lines.append(f"[{row.get('action')}] {row.get('path')}")
     return "\n".join(lines)
 
 
