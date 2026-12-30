@@ -1,0 +1,41 @@
+{
+  "task": "T-1619",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1619",
+  "base": "main",
+  "head": "ccacc2780bd9ee85fc82a158da3b174fd5aa8454",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:46:02+08:00",
+  "finished_at": "2026-12-30T19:48:50+08:00",
+  "duration_s": 168.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1619_agent_submissions.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 0.67s"
+      ]
+    }
+  ],
+  "summary": "# T-1619 完成摘要\n\n- `scripts/agent_gateway.py` 增加提交包校验与存储：`validate_sha256`、`validate_zip_bytes`、`check_submission_card`、`create_submission`；落 `runtime/external_inbox/<submission_id>.zip` + `<id>.json`（schema `hiveteam.agent.submission/v1`，`status=pending_review`）。\n- `scripts/dashboard_api.py` 注册 `POST /api/agent/submissions`：支持原始二进制 body 与 base64 JSON；必填头 `X-Hive-Card/X-Hive-Agent/X-Hive-Base/X-Hive-Sha256/X-Hive-Message`（缺头 400、身份不一致 403）；大小上限 `HIVE_AGENT_MAX_SUBMIT_BYTES`（默认 5MB，超限提前/流式 413）；校验 sha256、卡存在/ready/本 agent 预约（404/409）、zip 非空/防路径穿越/防符号链接/解压前条目数与总大小上限。\n- 重复幂等：同 agent+card+sha256+base 二次提交返回 200 + 原 submission_id（`replayed=true`，`Idempotent-Replayed: true`），不落重复文件。\n- 新增 `tests/test_T1619_agent_submissions.py`：覆盖正常 raw zip、base64 JSON、坏 sha/缺头/身份不符/无 token/错 scope、413 超大、未预约/他人预约/非 ready/不存在卡、重复幂等、坏 zip/空包/路径穿越。\n- 验收命令：`python -m pytest -q tests/test_T1619_agent_submissions.py`\n  - 输出：`7 passed in 0.80s`\n- 反证：审计 JSONL 不含明文 token；`agent.submission.create.denied` 有留痕。\n- 仅改卡面 paths 内文件；未写入真实 token/密钥。",
+  "error": "",
+  "declared_paths": [
+    "scripts/agent_gateway.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1619_agent_submissions.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/agent_gateway.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1619_agent_submissions.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ba3568105fb343beba14a19b1c4c5a34"
+}
