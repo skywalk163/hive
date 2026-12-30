@@ -1,0 +1,39 @@
+{
+  "task": "T-1630",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1630",
+  "base": "main",
+  "head": "5120703add437375a55e9e84eb8a23977e32c4bf",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T20:33:30+08:00",
+  "finished_at": "2026-12-30T20:37:28+08:00",
+  "duration_s": 238.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1630_agent_gateway_security.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 1.03s"
+      ]
+    }
+  ],
+  "summary": "# T-1630 外网网关安全加固与负例测试\n- 加固 `scripts/agent_gateway.py`：`redact_text` 新增 Unix/Windows/UNC/`file://` 绝对路径脱敏（保留 `/api/...` 路由）；扩展 `api_key`/`access_key`/`credential` 的键/值脱敏与制品文本敏感检查。\n- 复核既有安全基线有效：zip 路径穿越（`..`/绝对路径/盘符/UNC）/符号链接/加密 zip/解压前总大小与条目数限制、sha256 严格长度字符校验、提前 Content-Length 413 与 JSON base64 解码后 413、同 agent+card+sha+base 重放幂等、全量 `hmac.compare_digest` 恒时比对。\n- 新增 `tests/test_T1630_agent_gateway_security.py`：覆盖 401 缺/非法令牌、403 scope/越权 admin、429 限流、400 非法 sha/`sha_mismatch`/路径穿越/符号链接/zip bomb、413 提前 Content-Length 与 JSON 解码超限、重放 200 `replayed=true` 不新增记录、恒时比较不短路、审计与错误响应不含 token/绝对路径/敏感 key。\n- 验证命令：`PATH=/Users/skywalk/py312/bin:$PATH python -m pytest -q tests/test_T1630_agent_gateway_security.py`\n- 验证输出：`......... [100%] 9 passed in 0.97s`\n- 回归命令：`/Users/skywalk/py312/bin/python -m pytest -q tests/test_T1616_agent_gateway_auth.py tests/test_T1617_agent_tasks_api.py tests/test_T1618_agent_reservations.py tests/test_T1619_agent_submissions.py tests/test_T1620_agent_submissions_query.py tests/test_T1621_agent_artifacts_api.py tests/test_T1622_agent_admin_review.py tests/test_T1623_agent_gateway_cli.py`\n- 回归输出：`43 passed in 11.50s`\n- 反证：仅改卡面允许的两个文件；测试用令牌均为临时测试串、不写真实 token/密钥；错误响应与审计中无 `/Users`、`/private`、`/tmp` 路径，`/api/agent/tasks` 未被误脱敏。\n- 遗留风险：`dashboard_api.py` 的 body 读取与 413 流式截断为既有实现，卡面未允许改动该文件，本卡通过 HTTP 负例验证其行为。",
+  "error": "",
+  "declared_paths": [
+    "scripts/agent_gateway.py",
+    "tests/test_T1630_agent_gateway_security.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/agent_gateway.py",
+    "tests/test_T1630_agent_gateway_security.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8ae0808e16cf41be9b6260119ffe8200"
+}
