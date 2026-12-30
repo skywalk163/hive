@@ -1,0 +1,28 @@
+{
+  "schema": "fde.sign/v1",
+  "series": "fde-v08",
+  "doc": "discovery/fde-v08.md",
+  "events": [
+    {
+      "seq": 1,
+      "action": "sign",
+      "signer": "skywalk",
+      "role": "项目负责人",
+      "at": "2026-12-30T23:12:39+08:00",
+      "note": "批准第十轮收官发布计划（FDE v0.8）",
+      "doc_sha256": "b41cc5199dd7913b8075e9a1e484b7feeff97698fd238332b53cb4f4999db912",
+      "prev_hash": "",
+      "field_digests": {
+        "客户原始诉求": "4a4e89a86990ce4f5bb307810acfa1a1d95c810ebe919881742fcd9a4d83092e",
+        "真实问题假设": "0b2aadb77b8e945960adc1dc0932b473d382fc96683082f57573bcbbb04f3341",
+        "伪需求 / 排除项": "49de5fc070075dad96ea4125dc04b6373adce4208df0a639a469ac82c9c7eb18",
+        "最小验证实验": "d71bf9c095cebde22f3b2b1ff433a60fc7c6fd349fc58e75a582296131fc2a4d",
+        "成功标准": "4af3628b20071cb60c26e7a1e0ba0f3206599d68a10ef4596e182aa95195b11a",
+        "业务负责人签字": "0f3174352e4186a81eb62a3985600a7538caa1aade8b29441d554456def0e6a8",
+        "当前状态": "31683cd8d1d4353e09b87b20646e414b9de91adfdec3508c2d9820ddc18899d7",
+        "关联任务组": "4ecb991d48a188f9904d92624d45d8d05fad2c7615cdd686a77c7e8b977284c6"
+      },
+      "hash": "3e85529f948a83956b26e7e1e76a83efe91628c87846cdb2f83fcfd1c8e4cf1c"
+    }
+  ]
+}
