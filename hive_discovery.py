@@ -1330,6 +1330,85 @@ def format_attest_verify(result: dict) -> str:
 
 
 # --------------------------------------------------------------------------- #
+# 批量凭证验签（T-1548，fde.attest.verify.all/v1，纯只读）
+# --------------------------------------------------------------------------- #
+ATTEST_VERIFY_ALL_SCHEMA = "fde.attest.verify.all/v1"
+
+
+def _attest_fail_reason(r: dict) -> str:
+    """由单组 attest_verify 结果拼出人话失败原因。"""
+    reasons = []
+    if r.get("revoked"):
+        reasons.append("凭证已吊销")
+    if not int(r.get("attest_count") or 0):
+        reasons.append("attest 记录非法或无凭证条目")
+    else:
+        if not r.get("proof_ok"):
+            reasons.append("proof 缺失或哈希不符")
+        if not r.get("doc_sha_ok"):
+            reasons.append("doc_sha256 与最新有效签字不一致")
+    if r.get("mac_checked") and not r.get("mac_ok"):
+        reasons.append("MAC 校验未通过")
+    return "；".join(reasons) or "校验未通过"
+
+
+def attest_verify_all(root, key_file=None) -> dict:
+    """批量校验所有含 discovery/*.attest.json 的组（T-1548，纯只读）。
+
+    逐组复用 attest_verify；输出 fde.attest.verify.all/v1：
+    {schema, ok, checked, passed, failed:[{series,reason}], revoked:[series]}。
+    任一失败或已吊销 ok=False（由 CLI 转 exit 1）；没有任何 attest 记录时
+    checked=0/passed=0/ok=True。指定 --key-file 时先校验 key 文件合法。
+    """
+    root_p = _root(root)
+    if key_file is not None and str(key_file).strip():
+        _safe_key_file(root_p, key_file)
+    ddir = root_p / "discovery"
+    groups = []
+    if ddir.is_dir():
+        suffix = ".attest.json"
+        groups = sorted(
+            p.name[:-len(suffix)] for p in ddir.glob(f"*{suffix}") if p.is_file())
+    passed = 0
+    failed = []
+    revoked = []
+    for g in groups:
+        try:
+            r = attest_verify(root_p, g, key_file=key_file)
+        except DiscoveryError as exc:
+            failed.append({"series": g, "reason": str(exc)})
+            continue
+        if r.get("ok") and not r.get("revoked"):
+            passed += 1
+            continue
+        if r.get("revoked"):
+            revoked.append(g)
+        failed.append({"series": g, "reason": _attest_fail_reason(r)})
+    return {
+        "schema": ATTEST_VERIFY_ALL_SCHEMA,
+        "ok": not failed and not revoked,
+        "checked": len(groups),
+        "passed": passed,
+        "failed": failed,
+        "revoked": revoked,
+    }
+
+
+def format_attest_verify_all(result: dict) -> str:
+    """批量验签的文本摘要（不打印任何 key 内容）。"""
+    lines = [
+        f"外部签署凭证批量校验（{result.get('schema') or ATTEST_VERIFY_ALL_SCHEMA}）",
+        f"结论：{'通过' if result.get('ok') else '未通过'}",
+        f"已检查 {result.get('checked', 0)} 组，通过 {result.get('passed', 0)} 组",
+    ]
+    for item in result.get("failed") or []:
+        lines.append(f"  - 未通过 {item.get('series')}：{item.get('reason')}")
+    if result.get("revoked"):
+        lines.append("已吊销：" + "、".join(str(x) for x in result.get("revoked") or []))
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- #
 # 签字事件史与一键验链（T-1451，fde.verify/v1，纯只读）
 # --------------------------------------------------------------------------- #
 VERIFY_SCHEMA = "fde.verify/v1"
