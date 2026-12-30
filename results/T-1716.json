@@ -1,0 +1,46 @@
+{
+  "task": "T-1716",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1716",
+  "base": "main",
+  "head": "e8cffbc809a030c185b8d631731e5b91d067c6ba",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T01:07:26+08:00",
+  "finished_at": "2026-12-31T01:12:20+08:00",
+  "duration_s": 294.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1707_version_bump.py tests/test_T1616_agent_gateway_auth.py tests/test_T1617_agent_tasks_api.py tests/test_T1619_agent_submissions.py tests/test_T1622_agent_admin_review.py tests/test_T1630_agent_gateway_security.py tests/test_T1645_agent_status_api.py tests/test_T1648_security_docs.py",
+      "code": 0,
+      "tail": [
+        ".............................................                            [100%]",
+        "45 passed in 6.66s",
+        "----------------------------------------",
+        "Exception occurred during processing of request from ('127.0.0.1', 54601)"
+      ]
+    },
+    {
+      "cmd": "python scripts/post_release_verify.py --selftest",
+      "code": 0,
+      "tail": [
+        "  PASS  selftest 16/19：/api/business/share/tokens 缺失（rc=1）",
+        "  PASS  selftest 17/19：/api/business/audit/stats 缺失（rc=1）",
+        "  PASS  selftest 18/19：agent_gateway 无令牌竟放行 tasks（rc=1）",
+        "  PASS  selftest 19/19：agent_gateway admin 无令牌竟放行（rc=1）",
+        "[post_release_verify] selftest 全过：该绿的绿、该红的红（19 例）"
+      ]
+    }
+  ],
+  "summary": "# T-1716 hiveteam 收官 verify：版本 0.8.1 + 网关/安全关键回归\n\n- 卡面 verify 全绿（paths 留空，无业务代码改动）：8 个测试文件 `45 passed in 8.76s`（TMP/TEMP=G:\\t；输出中 1 条本地 HTTP 测试线程异常日志但用例均 PASS，exit 0）。\n- 版本证据：`python bridge/hive_buzz_bridge.py --version` → `0.8.1`（exit 0）。\n- `python scripts/post_release_verify.py --selftest` → 19/19 PASS「selftest 全过：该绿的绿、该红的红（19 例）」exit 0。\n- 覆盖 v0.7 网关/安全关键链路：令牌哈希鉴权、任务 feed API、提交包、admin 审核、网关安全、agent status、安全文档全部回归通过。\n\n## 验证\n- `python -m pytest -q <卡面 8 个文件>` → `45 passed in 8.76s`\n- `python bridge/hive_buzz_bridge.py --version` → `0.8.1`\n- `python scripts/post_release_verify.py --selftest` → `selftest 全过（19 例）`\n- 遗留：无。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "104835131ec9431bbfedf3f62c722bf8"
+}
