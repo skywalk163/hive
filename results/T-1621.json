@@ -1,0 +1,41 @@
+{
+  "task": "T-1621",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1621",
+  "base": "main",
+  "head": "fb0912d5bf201be8f38279ebe685e27630306e96",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:53:16+08:00",
+  "finished_at": "2026-12-30T19:55:10+08:00",
+  "duration_s": 114.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1621_agent_artifacts_api.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 0.45s"
+      ]
+    }
+  ],
+  "summary": "# T-1621 完成摘要\n\n- `scripts/agent_gateway.py` 增加制品元数据账本：`validate_artifact_payload` / `create_artifact` / `list_artifacts`，落 `runtime/external_agent/artifacts.json`，记录 schema `hiveteam.agent.artifact/v1`，含 artifact_id/card_id/agent_id/kind/backend/name/remote_ref/sha256/size/note/created_at。\n- 严格白名单校验：kind 仅 dataset/model、backend 仅 openi、sha256 64 位 hex、size 1..50GiB（负数/0/超大 400）、remote_ref 拒绝本地路径/`..`/file: 等本地敏感路径、拒绝 token/secret/authorization 字段与 `content_base64`/`data` 等二进制载荷、文本中含 token=/Bearer 拒绝。\n- `scripts/dashboard_api.py` 注册 `POST /api/agent/artifacts`（201）与 `GET /api/agent/artifacts?card=`（只列本 agent），需 Bearer + artifacts scope，成功/拒绝写脱敏审计。\n- 新增 `tests/test_T1621_agent_artifacts_api.py`：覆盖 dataset/model 登记与账本 schema、列表隔离与 card 过滤、15 类坏元数据反证、401/403、审计无明文 token。\n- 验收命令：`python -m pytest -q tests/test_T1621_agent_artifacts_api.py`\n  - 输出：`3 passed in 0.50s`\n- 反证：含 token 字段/二进制字段/本地路径/秘密样式文本均被 400 拒绝；跨 agent 列表为空。\n- 仅改卡面 paths 内文件；未写入真实 token/密钥。",
+  "error": "",
+  "declared_paths": [
+    "scripts/agent_gateway.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1621_agent_artifacts_api.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/agent_gateway.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1621_agent_artifacts_api.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "0c975650d9d64058ab264e82634f2c00"
+}
