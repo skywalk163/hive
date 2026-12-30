@@ -1,0 +1,49 @@
+{
+  "task": "T-1587",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1587",
+  "base": "main",
+  "head": "541c2c8decec9839c9eb65d965743342d56fa638",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T17:15:24+08:00",
+  "finished_at": "2026-12-30T17:16:58+08:00",
+  "duration_s": 94.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1587_fde_demo_manifest_v2.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "....                                                                     [100%]",
+        "4 passed in 2.49s"
+      ]
+    },
+    {
+      "cmd": "python scripts/demo_manifest.py --strict --json examples/fde_demo/demo.json",
+      "code": 0,
+      "tail": [
+        "{\"ok\": true, \"schema_version\": 2, \"errors\": []}"
+      ]
+    }
+  ],
+  "summary": "# T-1587 既有 Demo 清单升 v2\n\n- 用 T-1583 的 `scripts/demo_manifest.py --migrate-v1 examples/fde_demo/demo.json`（先 --dry-run 预演）将清单升级为 `schema_version: 2`，自动补实际 `expected_files: [business_view_demo.light, expected.txt, run_demo.py]`；不伪造 screenshot；保持原 name/description/cmd/smoke/timeout_s 不变。\n- 新增 `tests/test_T1587_fde_demo_manifest_v2.py` 4 条：v2 字段与 expected_files 实存校验、strict CLI（文件与目录）全绿、对已 v2 再 migrate 幂等不改写、非 strict CLI 仍兼容。\n- 实测：\n  - 迁移前 `--strict` → `{\"ok\": false, \"schema_version\": 1, \"errors\": [\"strict 模式要求 expected_files 或 screenshot 至少有一项…\"]}` exit 1\n  - 迁移后 `python scripts/demo_manifest.py --strict --json examples/fde_demo/demo.json` → `{\"ok\": true, \"schema_version\": 2, \"errors\": []}` exit 0\n  - `python -m pytest -q tests/test_T1587_fde_demo_manifest_v2.py` → `4 passed`\n- 关联回归发现：旧断言测试 `tests/test_T1520_demo_manifest_strict.py::test_real_example_passes_strict_via_api` 与 `tests/test_T1583_demo_manifest_migrate.py::test_migrate_real_example_copy_passes_strict` 仍假定 fde_demo 为 v1（strict 失败/migrate 必变更），升级 v2 后两者失败，属预期状态变更，受本卡 paths 限制未改，留待 verify 卡 T-1591 同步更新断言。",
+  "error": "",
+  "declared_paths": [
+    "examples/fde_demo/demo.json",
+    "tests/test_T1587_fde_demo_manifest_v2.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "examples/fde_demo/demo.json",
+    "tests/test_T1587_fde_demo_manifest_v2.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2b9fff3ac35e4299bbe5ec2a29b4fcaf"
+}
