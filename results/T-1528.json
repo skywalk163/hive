@@ -1,0 +1,35 @@
+{
+  "task": "T-1528",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1528",
+  "base": "main",
+  "head": "015e4c2789943834fb72d7b4d5afa6f9606838d3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T11:34:12+08:00",
+  "finished_at": "2026-12-30T11:43:10+08:00",
+  "duration_s": 538.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_fde_memory.py tests/test_fde_memory_from_discovery.py tests/test_fde_memory_privacy.py tests/test_T1435_fde_memory_diff.py tests/test_T1436_fde_memory_merge.py tests/test_T1437_fde_memory_query.py tests/test_T1438_fde_memory_rules.py tests/test_T1439_fde_memory_docs.py tests/test_T1468_fde_memory_history.py tests/test_T1469_fde_memory_publish.py tests/test_T1470_fde_memory_merge_strategy.py tests/test_T1471_fde_memory_rules_lib.py tests/test_T1472_fde_memory_docs_v04.py tests/test_T1513_fde_memory_history_prune_diff.py tests/test_T1514_fde_memory_merge_snapshots.py tests/test_T1515_fde_memory_sign_verify.py tests/test_T1516_fde_memory_rules_io.py tests/test_T1517_fde_memory_query_adv.py tests/test_T1518_fde_memory_docs_v05.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 40%]",
+        "........................................................................ [ 80%]",
+        "..................................                                       [100%]",
+        "178 passed in 24.94s"
+      ]
+    }
+  ],
+  "summary": "# T-1528 summary\n\n## 做了什么\n- 在 lightmem 仓（main `015e4c2`，含 T-1513~T-1518）执行本卡 verify 的 19 个判据文件：**178 passed in 13.99s**。\n- 临时目录端到端走查（`G:\\t\\lm_e2e_1528`）：\n  - `history save` 保存 3 版（`20261230T033901Z`、`033902Z`、`033902Z-1`）；`history prune g --keep 1` 默认 dry-run 文件数 3→3（仅报告 kept 1/deleted 2），`--apply` 后 3→1（deleted_count=2，freed_bytes=665），`history list` 只剩最新版 `20261230T033902Z-1`。\n  - `sign` 生成 `fde.memory.sig/v1`（HMAC-SHA256）→ `verify` ok:true/sha_ok:true/mac_checked:true/mac_ok:true exit 0；篡改快照后 `verify` exit 1，sha_ok:false/mac_ok:false（反证通过）。\n  - `query \"回款\" --file ... --json` exit 0，命中 1 条 glossary；`rules list --json` 正常列出内置规则（phone_cn/email 等）。\n  - merge（无冲突/冲突 --prefer/无 --force 拒绝）、history diff、rules export/import/test、query 多关键词 AND/--any/--field 由 T-1514/T-1516/T-1517 判据用例覆盖并通过。\n\n## 改动文件\n- 无代码改动（paths 为空，仅写本摘要）。\n\n## 验证结论\n- 卡面 verify 全绿；端到端走查与反证通过。\n\n## 遗留风险\n- 无阻塞项；未发现产品缺陷。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "34089dc2cf1341faab534296c1f8c6ef"
+}
