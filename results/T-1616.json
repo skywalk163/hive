@@ -1,0 +1,39 @@
+{
+  "task": "T-1616",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1616",
+  "base": "main",
+  "head": "4c7010d871927107eb5022824b43e056a5d2aef6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:33:55+08:00",
+  "finished_at": "2026-12-30T19:38:04+08:00",
+  "duration_s": 249.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1616_agent_gateway_auth.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 0.20s"
+      ]
+    }
+  ],
+  "summary": "# T-1616 完成摘要\n\n- 新增 `scripts/agent_gateway.py`：读取 `HIVE_AGENT_TOKENS_FILE`（`agent_id:sha256(token):scope:quota_per_min[:expires_at]`），缺省/缺失全部拒绝（fail-closed）。\n- 鉴权：`verify_token(header, scopes)` 支持 Bearer、`sha256:` 前缀、`agent`/`admin` 与逗号分隔 scope、可选过期时间；`hmac.compare_digest` 恒定时间比摘要；缺/坏/过期 401，scope 不足 403。\n- 限流：`rate_limit(agent_id, now)` 60 秒滑窗 + 每 agent 配额，超限返回 `allowed=false` 与 `retry_after`；quota=0 不限流；提供 `reset_rate_limits`。\n- 审计：`audit_event(...)` 写既有 business audit JSONL（`HIVE_BUSINESS_SHARE_AUDIT` / `~/.hive/business_share_audit.jsonl`），带 `prev_hash`/`entry_hash` 哈希链，递归脱敏 token/secret/authorization 与 Bearer 文本，不落明文。\n- 任务投影：`list_tasks(cards, state, series, limit, offset)` 只输出外部安全字段（id/title/series/business_outcome/paths/verify/needs/complexity/state_label/allowed_to_submit），不含 owner/agent/lease；`get_task` 默认只暴露 ready 卡。\n- 验收命令：`python -m pytest -q tests/test_T1616_agent_gateway_auth.py`\n  - 输出：`9 passed in 0.19s`\n- 已测反证：缺 token / 错 token / 过期 token 401；错 scope 403；限流第 3 次拒绝且 retry_after≥1；审计 JSONL 无明文 token 且经 `business_view.verify_audit_chain` 校验 `ok=True checked=2`。\n- 未改卡面 paths 之外文件；未写入任何真实 token/密钥。",
+  "error": "",
+  "declared_paths": [
+    "scripts/agent_gateway.py",
+    "tests/test_T1616_agent_gateway_auth.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/agent_gateway.py",
+    "tests/test_T1616_agent_gateway_auth.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e5a338c8b5684e16b41e4e4ef2285eee"
+}
