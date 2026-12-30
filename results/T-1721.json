@@ -1,0 +1,49 @@
+{
+  "task": "T-1721",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1721",
+  "base": "main",
+  "head": "eb6dca3349fe927e80dd85b73b8a12306314ebd0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T23:21:35+08:00",
+  "finished_at": "2026-12-30T23:22:58+08:00",
+  "duration_s": 83.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_build_c3_low_entropy.py",
+      "code": 0,
+      "tail": [
+        "..                                                                       [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/build_c3_low_entropy.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1721 C3DATA: rows=35325 sha256=eb4fcf4bc82d19d6c0ec3a774b70989cc4a79533ce99c22706b53fde68de94d4 changed=5887 unchanged=29438 verify=1320/1320"
+      ]
+    }
+  ],
+  "summary": "# T-1721 完成摘要\n- 在 C 数据上仅重造 L1-01/05/09/10 四族：每族固定 1 组函数/核心变量名（低命名熵），保留 4 套骨架（F11 8 套）与随机操作数严格对齐；C3 sha eb4fcf4bc82d19d6c0ec3a774b70989cc4a79533ce99c22706b53fde68de94d4，35,325 行，changed 5,887 / unchanged 29,438。\n- 审计 verdict=pass：1320/1320 checker、操作数对齐 1320/1320、指纹 0 命中、L1 题面 exact 0；C3 数据保留在 C500 /home/lightprism/c3data_work/data/c3data/。\n- 零训练；不改题面/expect/checker/守卫/G2 阈值；未写 token。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_c3_low_entropy.py",
+    "tests/test_build_c3_low_entropy.py",
+    "reports/c3_low_entropy_audit_2026-12.json",
+    "reports/C3数据卡_低命名熵多骨架审计_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/C3数据卡_低命名熵多骨架审计_2026-12.md",
+    "reports/c3_low_entropy_audit_2026-12.json",
+    "scripts/build_c3_low_entropy.py",
+    "tests/test_build_c3_low_entropy.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "55c8f61b578b4b7fad440d55750badaf"
+}
