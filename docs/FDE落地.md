@@ -121,7 +121,6 @@ python3 hive.py doctor
 - CI：`.github/workflows/fde-check.yml` 在 push/PR 上跑 `fde_check --dir . --strict` + FDE 测试清单（T-1394）。
 
 ## 10. 实现口径与数据流（T-1377～T-1483）
-
 - `hive task new` 写 4 字段；`take/claim/accept` 锁前拦截（不建 worktree、不写租约），`dispatch`/worker 跳过，原因固定 `等待 Discovery 签字`；
   `status --json` 附加 4 字段 + `discovery_ok`/`blocked_reason`（非 FDE 卡零新键）。
 - 数据流：协调仓 `discovery/*.md` + `*.sign.json` + `*.attest.json` + `plans/` + `contracts/` + `tenants/` + 卡面 FDE 字段 →
@@ -131,7 +130,6 @@ python3 hive.py doctor
 - 真实试点：`discovery/fde-v02.md`（29 张卡）+ `discovery/fde-v03.md`（35 张卡）+ `discovery/fde-v04.md`（34 张卡）+ `discovery/fde-v05.md`（40 张卡）；详细验收见 `docs/FDE-v02落地验收.md`、`docs/FDE-v03落地验收.md`、`docs/FDE-v04落地验收.md`、`docs/FDE-v05落地验收.md`。
 
 ## 11. V0.4 治理数据与四仓收口（T-1450～T-1483）
-
 - 新增命令：`discovery attest sign|verify --key-file`（local-hmac 演示凭证 `fde.attest.hmac/v1`）、`discovery history|verify`（事件史 + 一键验链）、
   `contract renew|end|expiring`、`tenant assign|remove` + `hive status --tenant <t>`、`fde brief --all [--out FILE]`、
   `fde_digest --record|--trend`、`scripts/fde_weekly.py`（巡检 + 指标 + 多组简报 → 周报）；完整速查见 `docs/操作手册.md` §17.3。
@@ -141,10 +139,12 @@ python3 hive.py doctor
 - 全仓口径：`fde_check --require-demo --strict` 要求全部 done FDE 卡（v0.2/v0.3/v0.4）`demo_ref` 非空；无 `missing_demo_ref`，详见 `docs/FDE-v04落地验收.md`。
 
 ## 12. V0.5 交付前体检与离线交付（T-1491～T-1530）
-
 - 新增命令：`fde_check --max-sign-age-days N`、`discovery attest revoke`、`contract milestone`、`tenant audit`、`fde risk`、`fde checklist`、`fde export`、`fde bundle`/`bundle verify`、`scripts/fde_trend_report.py`、`doctor --fde`；四仓 v0.5 补业务视图接口治理（OpenAPI/审计链/令牌/限流/通知签名/订阅/健康历史/搜索）、LightMem 快照清理/合并/签名验签/规则导入导出/检索、Demo 统计/严格清单/CSV/冒烟重试/报告；速查见 `docs/操作手册.md` §17.4。
 - 治理现状：fde-v03/fde-v04 已有合同、租户与 local-hmac 外部凭证样例；fde-v05 已于 v0.6（T-1586）补齐合同/租户/外部凭证，`fde checklist fde-v05` 全部通过；v0.5 验收与逐卡对照见 `docs/FDE-v05落地验收.md`，演示总览见 `docs/FDE演示总览.md`。
 
 ## 13. V0.6 运营保障与发布工程化（T-1547～T-1592）
-
 - 新增命令：`discovery renewal-due`、`discovery attest verify --all`、`fde bundle sign|verify`、`fde backup`/`restore [--force]`、`fde events`、`fde export --format md`、`fde release-notes`、`fde portfolio`、`scripts/fde_migrate.py --check`、`fde_check --profile pilot|release`、`fde_weekly`（checklist/risk/trend）、`fde_memory report/diff/history verify/bundle/query --min-score/--limit/rules lint/scan`、`demo_report compare`、`demo_smoke --fail-fast/--shard`、`demo_lint`、`demo_manifest --migrate-v1`、`demo_index --format md`；速查见 `docs/操作手册.md` §17.5，四仓验收见 `docs/FDE-v06落地验收.md`。
+
+## 14. V0.7 干净分发、外网 Agent 接入与大文件中转（T-1606～T-1656）
+- 新增命令：`hive init --fresh`、`scripts/make_seed.py`/`seed_audit.py`/`publish_seed_branch.py`/`upgrade_from_seed.py`/`install-hive.*`、`hive workspace status`、`hive clone-fresh`、`hiveteam scripts/agent_gateway.py`（`/api/agent/*` 网关）+ `agent_gateway_cli.py` + `agent_demo_client.py`、`hive external pull|import|trial`、`scripts/artifact_relay.py`（add/list/show/verify/stage/fetch/push/pull/prune/gc/relay/audit）+ `scripts/openi_backend.py`、`scripts/secret_scan.py`、`hive remotes status|sync`；速查见 `docs/操作手册.md` §18，验收见 `docs/FDE-v07落地验收.md`。
+- 治理现状：fde-v06 与 fde-v02 已于 v0.7（T-1650/T-1651）补齐合同/租户/local-hmac 外部凭证（fde-v02 诚实保留 cosigner 缺项），`hive fde checklist fde-v05|fde-v06` 均「全部通过」；四仓 verify 见 T-1652~T-1655；边界仍为外网 Agent 不直连 hive/gitea、大文件与真实密钥不进 git/seed。

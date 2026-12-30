@@ -316,3 +316,5 @@ python scripts/fde_check.py --dir . --require-demo --strict
 - **未覆盖治理缺口**：`fde_check --profile release` 在真实协调仓对 fde-v02/fde-v06 仍报缺 cosigner/attest/contract 共 10 条 warn（本系列只为 fde-v05 补齐治理数据，fde-v06 自身治理数据未纳入）；`doctor --fde` 对 internal-light 历史 fail 仍如实报出。
 - **已清零的 v0.5 遗留**：fde-v05 合同/租户/外部凭证（T-1586）与 `examples/fde_demo/demo.json` v1（T-1587）；hiveteam T-1383 旧只读断言冲突（T-1558）已收敛且 T-1589 回归确认。
 - **下一步**：按 `docs/操作手册.md` §17.5 与 `docs/使用指南.md` §11.5 执行 v0.6 运营保障/发布工程化命令；如需 `--profile release` 全绿，另开卡补齐 fde-v02/fde-v06 的 cosigner/attest/contract 与 fde-v06 治理数据。
+
+> 后续版本：v0.7（T-1606～T-1656）验收记录见 `docs/FDE-v07落地验收.md`（已补齐 fde-v06/fde-v02 治理数据）。
