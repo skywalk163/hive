@@ -1,0 +1,39 @@
+{
+  "task": "T-1626",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1626",
+  "base": "main",
+  "head": "e1470511ddcc381becacf8c49d2318b636e9719f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T20:12:37+08:00",
+  "finished_at": "2026-12-30T20:15:24+08:00",
+  "duration_s": 167.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1626_agent_demo_client.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "6 passed in 1.02s"
+      ]
+    }
+  ],
+  "summary": "## T-1626 完成总结\n\n- 新增 `scripts/agent_demo_client.py`（仅标准库，无 hive/gitea 依赖），支持 `tasks` / `reserve`（含 `--cancel`）/ `submit --card (--bundle|--patch) --message [--base]` / `status [submission_id]`，统一 `--json` 输出。\n- 配置仅读环境变量 `HIVE_AGENT_URL` / `HIVE_AGENT_TOKEN`（`HIVE_AGENT_ID` 可覆盖，均支持命令行 `--url/--agent`）；脚本不含任何硬编码密钥，打印与报错对 token、Bearer 头做脱敏。\n- `submit` 自动把 git bundle / unified patch 打成网关要求 zip（已是 zip 则透传），计算 sha256，并生成 `X-Hive-Card/X-Hive-Agent/X-Hive-Base/X-Hive-Sha256/X-Hive-Message` 头（中文 message 按 UTF-8 字节 latin-1 传输）。\n- 错误码清晰：HTTP 401/403/409/413/429/400 给出对应提示（token、scope/agent、限流、大小限制转 artifact 等）；断网/连接失败统一 `network_error` 并提示检查 `HIVE_AGENT_URL`，不泄漏 traceback。\n- 新增 `tests/test_T1626_agent_demo_client.py` 6 个用例：fake transport 完整流程、bundle/zip 打包、token 脱敏（API 错误/网络异常/--json）、配置与错误码、真实关闭端口断网提示、本地 ThreadingHTTPServer 真 HTTP 回环（含中文 message 与 sha 校验）。\n- 验证命令：`/Users/skywalk/py312/bin/python -m pytest -q tests/test_T1626_agent_demo_client.py` → `6 passed in 0.90s`。\n- 反证：断言 token 不出现在 stdout/stderr 与源码；fake 服务断言 sha256、zip 条目、请求方法/路径/请求头均正确；关闭端口真实请求返回 network_error 提示且无 Traceback。\n- 遗留：客户端不回传/打印全量响应中的内部字段（仅使用公共视图）；agent 身份默认 `external-agent`，实际使用需通过 `--agent` 或 `HIVE_AGENT_ID` 与令牌绑定身份一致。",
+  "error": "",
+  "declared_paths": [
+    "scripts/agent_demo_client.py",
+    "tests/test_T1626_agent_demo_client.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/agent_demo_client.py",
+    "tests/test_T1626_agent_demo_client.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8a6a77ce957e4d60ba29786a27ae1ccd"
+}
