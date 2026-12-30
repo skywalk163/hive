@@ -1,0 +1,41 @@
+{
+  "task": "T-1707",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1707",
+  "base": "main",
+  "head": "e8cffbc809a030c185b8d631731e5b91d067c6ba",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T23:34:19+08:00",
+  "finished_at": "2026-12-30T23:41:59+08:00",
+  "duration_s": 460.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1707_version_bump.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 0.38s"
+      ]
+    }
+  ],
+  "summary": "# T-1707 完成摘要\n\n- 目标：hiveteam 版本号 patch +0.0.1（0.8.0 → 0.8.1），桥接 `--version` 与 CHANGELOG 一致。\n- 改动（仅卡面 paths 内）：\n  - `bridge/hive_buzz_bridge.py`：`VERSION = \"0.8.0\"` → `\"0.8.1\"`（未改 client/comms 等其它 VERSION 常量）。\n  - `CHANGELOG.md`：顶部新增 `## 2026-12-30（0.8.1 收官发布）`，概述版本递增、FDE v0.7 外网 Agent 网关/安全文档/部署核验；历史条目未动。\n  - 新增 `tests/test_T1707_version_bump.py`：查 VERSION 常量、`bridge/hive_buzz_bridge.py --version` 输出含 0.8.1、CHANGELOG 顶部条目与历史 2026-12-16 条目保留。\n- 实测命令：`/Users/skywalk/py312/bin/python3 -m pytest -q tests/test_T1707_version_bump.py` → `3 passed in 0.38s`；`bridge/hive_buzz_bridge.py --version` 输出 `0.8.1`。\n- 反证/说明：未改其它 VERSION 常量与历史 docs 中 0.8.0 引用。",
+  "error": "",
+  "declared_paths": [
+    "bridge/hive_buzz_bridge.py",
+    "CHANGELOG.md",
+    "tests/test_T1707_version_bump.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "bridge/hive_buzz_bridge.py",
+    "tests/test_T1707_version_bump.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "67e303484de540c2a3e73fc3fa80e188"
+}
