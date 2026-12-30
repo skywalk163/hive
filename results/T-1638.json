@@ -1,0 +1,41 @@
+{
+  "task": "T-1638",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1638",
+  "base": "main",
+  "head": "30412a582d1d529b711026b34bbc318a45291340",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T21:11:05+08:00",
+  "finished_at": "2026-12-30T21:22:05+08:00",
+  "duration_s": 660.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1638_artifact_fde_integration.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 4.30s"
+      ]
+    }
+  ],
+  "summary": "# T-1638 完成摘要：FDE 集成（bundle/backup 含 artifact 指针 + fde_migrate --check 校验 pointer schema）\n\n- `hive_fde.py` 新增 artifact 指针集成：`artifact_pointer_errors()`（校验 `hive.artifact/v1` 关键字段与 sha256 形状）、`collect_artifact_pointers()`（只收 artifacts/*.json 合法指针，不读/不打包二进制与远端数据）、`augment_bundle_with_artifacts()`（给交付包补打指针并更新 manifest sha256/bytes + `artifact_pointers`）、`build_bundle_with_artifacts()`；并在导入期轻量包装 `hive_fde_bundle.build_bundle`（幂等、缺模块静默降级），使 `hive fde bundle` CLI 也自动带上指针且 `fde bundle verify`（verify_bundle_with_sig / verify_bundle）兼容；无 artifacts 目录时零改动（旧测试不变）。\n- `backup_governance` 打包治理目录时一并打包合法指针 JSON（manifest 记 `artifact_pointers`，结果带 `artifacts`/`excluded_pointers`），二进制/坏指针不入包；`_safe_backup_rel` 放行 `artifacts/` 顶层；`restore_governance` 可 dry-run/apply 原字节恢复指针，内容冲突仍需 `--force`。\n- `scripts/fde_migrate.py --check` 新增扫描 `artifacts/*.json`（kind=artifact → `hive.artifact/v1`）：关键字段/sha256 形状/id 与文件名一致校验；坏 pointer/坏 JSON exit 1；缺 artifacts 目录兼容 exit 0。\n- 路径边界：只改卡面 `paths` 三文件（hive_fde.py / scripts/fde_migrate.py / tests/test_T1638_artifact_fde_integration.py）。\n\n## 实测\n\n```\n> python -m pytest -q tests/test_T1638_artifact_fde_integration.py tests/test_T1498_fde_bundle.py tests/test_T1549_fde_bundle_sign.py tests/test_T1550_fde_backup_restore.py tests/test_T1557_fde_migrate_check.py\n.........................                                                [100%]\n25 passed in 167.39s (0:02:47)\n```",
+  "error": "",
+  "declared_paths": [
+    "hive_fde.py",
+    "scripts/fde_migrate.py",
+    "tests/test_T1638_artifact_fde_integration.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive_fde.py",
+    "scripts/fde_migrate.py",
+    "tests/test_T1638_artifact_fde_integration.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f5550bd31fb548d396fdf5ab51cfc29a"
+}
