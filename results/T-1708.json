@@ -1,0 +1,49 @@
+{
+  "task": "T-1708",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1708",
+  "base": "main",
+  "head": "770b79ea01ae0d7eaf2d00673ea5f5ff3c23693e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T23:34:30+08:00",
+  "finished_at": "2026-12-30T23:43:49+08:00",
+  "duration_s": 559.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1708_version_bump.py tests/test_lightmem_bluegreen_soak.py",
+      "code": 0,
+      "tail": [
+        "..............                                                           [100%]",
+        "14 passed in 72.75s (0:01:12)"
+      ]
+    }
+  ],
+  "summary": "# T-1708 完成摘要\n\n- 目标：lightmem 版本号 patch +0.0.1（0.2.0 → 0.2.1），MCP / SDK / OpenAPI / CHANGELOG 统一。\n- 改动（仅卡面 paths 内）：\n  - `kernel/mcp.go`：`MCPDefaultVersion = \"0.2.1\"`。\n  - `kernel/mcp_transport.go`：`/healthz` 的 `\"version\": \"0.2.1\"`。\n  - `kernel/cmd/lightmem-mcp/main.go`：`SetServerVersion(\"0.2.1\")` 与 stdio 日志 `lightmem-mcp v0.2.1`。\n  - `sdk/python/lightmem_sdk.py`：`__version__ = \"0.2.1\"`，模块文档版本历史补 `0.2.1` 行。\n  - `docs/api.openapi.yaml`：`info.version: 0.2.1`。\n  - 新增 `CHANGELOG.md`（原仓无此文件）：顶部 `## 0.2.1 — 2026-12-30（FDE v0.8 收官发布）`。\n  - 新增 `tests/test_T1708_version_bump.py`：断言上述真源均为 0.2.1 且 CHANGELOG 顶部条目一致。\n- 实测命令：`PATH=/Users/skywalk/sdk/go1.25/bin:$PATH /Users/skywalk/py312/bin/python3 -m pytest -q tests/test_T1708_version_bump.py tests/test_lightmem_bluegreen_soak.py`\n  输出：`14 passed in 89.84s (0:01:29)`（含 Go 真实二进制 soak，无跳过）。\n- 反证/说明：历史 docs/报告与 fixture 中的 0.2.0 未改；模块文档首行标题未改，版本只反映在 `__version__` 与版本历史。",
+  "error": "",
+  "declared_paths": [
+    "kernel/mcp.go",
+    "kernel/mcp_transport.go",
+    "kernel/cmd/lightmem-mcp/main.go",
+    "sdk/python/lightmem_sdk.py",
+    "docs/api.openapi.yaml",
+    "CHANGELOG.md",
+    "tests/test_T1708_version_bump.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/api.openapi.yaml",
+    "kernel/cmd/lightmem-mcp/main.go",
+    "kernel/mcp.go",
+    "kernel/mcp_transport.go",
+    "sdk/python/lightmem_sdk.py",
+    "CHANGELOG.md",
+    "tests/test_T1708_version_bump.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "46c84b6b2fd341fda3f0e520779f6335"
+}
