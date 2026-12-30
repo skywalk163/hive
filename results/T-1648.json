@@ -1,0 +1,41 @@
+{
+  "task": "T-1648",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1648",
+  "base": "main",
+  "head": "3229764b98b41ca76665b1e6d8b27cee66c03fac",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T21:35:17+08:00",
+  "finished_at": "2026-12-30T21:36:54+08:00",
+  "duration_s": 97.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1648_security_docs.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 0.13s"
+      ]
+    }
+  ],
+  "summary": "# T-1648 Hiveteam 安全文档：外网 Gateway 威胁模型与凭据/上传边界\n\n## 做了什么\n- `docs/安全模型.md` 新增 §9：9.1 信任边界（不直连 hive/gitea、无 main 写权限、pending_review、人工审核+hive external pull/trial 隔离试跑）、9.2 令牌与最小 scope（只存 sha256、恒定时间比对、scope 列表、60s 滑窗限流/429/Retry-After、status/admin status schema 不泄露哈希）、9.3 上传包边界（5MB/1000 项/50MB 与 env 变量、路径穿越/绝对路径/符号链接/重复路径/加密 zip 拒绝、sha 校验/幂等）、9.4 脱敏与密钥管理（审计脱敏、OpenI token 仅环境变量、secret_scan、演示 key 豁免）、9.5 滥用处置与审核流程。\n- `docs/安全说明.md` 新增 §8 对外红线（信任边界/权限限流上传限制/脱敏与密钥/滥用处置与审核）。\n- 两文档均链接 [`外网Agent接入-v0.1.md`](外网Agent接入-v0.1.md) 与互链，不含真实密钥形态。\n- 新增 `tests/test_T1648_security_docs.py` 3 项静态测试：关键章节/关键词/链接存在、无真实密钥。\n\n## 验证\n- `python -m pytest -q tests/test_T1648_security_docs.py` → `3 passed`\n- 回归：`tests/test_security_doc.py tests/test_g3_docs.py` → 合计 `13 passed`\n\n## 没做 / 风险\n- 仅文档与静态测试，未改网关代码；具体实现口径以 T-1616/T-1630/T-1645 已落地代码为准。",
+  "error": "",
+  "declared_paths": [
+    "docs/安全模型.md",
+    "docs/安全说明.md",
+    "tests/test_T1648_security_docs.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/安全模型.md",
+    "docs/安全说明.md",
+    "tests/test_T1648_security_docs.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "33990f717bfa44f58191d3f2a17ec28c"
+}
