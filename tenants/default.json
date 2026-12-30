@@ -4,7 +4,8 @@
   "name": "默认租户（Hive 内部试点）",
   "series": [
     "fde-v02",
-    "fde-v03"
+    "fde-v03",
+    "fde-v04"
   ],
   "status": "active"
 }
