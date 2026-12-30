@@ -1,0 +1,41 @@
+{
+  "task": "T-1606",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1606",
+  "base": "main",
+  "head": "77bc12fd020a5baf7e61d17a3f79b7cb6a8e05ec",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T18:46:03+08:00",
+  "finished_at": "2026-12-30T18:50:08+08:00",
+  "duration_s": 245.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1606_init_fresh.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 28.95s"
+      ]
+    }
+  ],
+  "summary": "# T-1606 干净初始化：hive init --fresh [--dry-run] [--force]\n\n- 新增 `hive_init.py`：扫描/清理运行数据目录（tasks/results/inbox/drafts/discovery/plans/contracts/tenants/proofs/agents 及 `.hive` 缓存），保留 `_template.md`/`.gitkeep` 与系统代码/docs/tests/scripts/examples/windows；重建空目录并写 `.hive/workspace.json`（schema=hive.workspace/v1, kind=seed, created_at, version）。\n- `hive.py init` 接入 `--fresh/--dry-run/--force`：非空工作区不带 `--force` 只打印用法并退出 1（不删任何东西）；`--dry-run` 列出将删除/保留清单（未写任何文件）；已干净工作区幂等（保留原 created_at）；清理后若有 git 仓自动提交 `hive: init --fresh`。\n- 路径安全：`_safe_target` 拒绝仓库外路径/根目录/.git；符号链接只删链接本身、不跟随目标（实测链接指向仓外文件，删后仓外文件仍在）。\n- 手工走查（/tmp/t1606demo）：`init --fresh --dry-run` 列 4 个待删 + 1 个保留模板；`init --fresh` rc=1 提示 --force 且 T-9999.md 仍在；`init --fresh --force` rc=0 清理 4 个文件、写 marker `{\"schema\":\"hive.workspace/v1\",\"kind\":\"seed\",...}`。\n- 判据：`python -m pytest -q tests/test_T1606_init_fresh.py` → **7 passed in 29.74s**（含真实仓临时副本：live T-xxxx 卡全消失、hive.py/模板/README 保留、fresh 后 `hive.py --dir <tmp> status --json` 输出 `[]` rc=0）。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_init.py",
+    "tests/test_T1606_init_fresh.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_init.py",
+    "tests/test_T1606_init_fresh.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "82837e58d47a4457b86e44ca0c36f7f4"
+}
