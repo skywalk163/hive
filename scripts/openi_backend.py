@@ -23,12 +23,24 @@
 
 remote_ref 形态：openi://<dataset|model>/<target>/<filename>
 
+传输韧性（T-1635）：
+    - 分片上传写断点文件 `<local_path>.part.json`（schema
+      hive.openi.upload_checkpoint/v1，completed_chunks 记录已完成分片）；
+      重试/重跑自动跳过已完成分片，成功后删除断点；非重试错误（4xx）会尽力
+      清理远端上传会话并删除断点，不留毒断点；
+    - 下载按 Range 分块续传（bytes=offset-end），单次调用内失败从已收字节
+      继续，重试耗尽/校验失败清理半截临时文件；
+    - 网络异常/HTTP 5xx/429 指数退避重试（base 0.5s × 2^n），--max-retries
+      控制重试次数、--timeout 控制单次请求超时（秒）、--chunk-size 控制分片；
+    - 所有错误文本统一经令牌脱敏（绝不出现 OPENI_TOKEN 原文）。
+
 CLI：
     python scripts/openi_backend.py probe [--json]
     python scripts/openi_backend.py upload-dataset <file> [--name 名] [--dry-run] [--json]
     python scripts/openi_backend.py download-dataset <remote_ref> --dest DIR [--dry-run] [--json]
     python scripts/openi_backend.py upload-model <file> [--name 名] [--dry-run] [--json]
     python scripts/openi_backend.py download-model <remote_ref> --dest DIR [--dry-run] [--json]
+    （通用选项：--chunk-size N / --max-retries N / --timeout 秒 / --backoff 秒）
 
 退出码：0 成功 / 1 校验失败 / 2 参数或配置错误（含缺 token）/ 3 传输失败。
 """
@@ -57,6 +69,11 @@ BACKEND_NAME = "openi"
 DEFAULT_API_BASE = "https://openi.pcl.ac.cn"
 DEFAULT_CLUSTER = "gpu"
 DEFAULT_CHUNK_SIZE = 4 * 1024 * 1024  # 4 MiB
+DEFAULT_MAX_RETRIES = 3
+DEFAULT_TIMEOUT = 60.0
+DEFAULT_BACKOFF = 0.5
+
+UPLOAD_CHECKPOINT_SCHEMA = "hive.openi.upload_checkpoint/v1"
 
 HASH_CHUNK = 1024 * 1024
 
@@ -264,7 +281,9 @@ class OpenIBackend:
 
     def __init__(self, config=None, env=None, http_client=None,
                  cli_runner=None, which=None, dry_run=False,
-                 chunk_size=DEFAULT_CHUNK_SIZE, sleep=None):
+                 chunk_size=DEFAULT_CHUNK_SIZE, sleep=None,
+                 max_retries=DEFAULT_MAX_RETRIES, timeout=DEFAULT_TIMEOUT,
+                 backoff=DEFAULT_BACKOFF):
         self.cfg = config if config is not None else OpenIConfig(env)
         self.http = http_client if http_client is not None else UrllibHttpClient()
         self._injected_http = http_client is not None
@@ -275,6 +294,18 @@ class OpenIBackend:
         if self.chunk_size <= 0:
             raise OpenIBackendError(
                 f"chunk_size 必须为正整数：{chunk_size}", code="bad_args")
+        self.max_retries = int(max_retries)
+        if self.max_retries < 0:
+            raise OpenIBackendError(
+                f"max_retries 不能为负：{max_retries}", code="bad_args")
+        self.timeout = float(timeout)
+        if self.timeout <= 0:
+            raise OpenIBackendError(
+                f"timeout 必须为正数：{timeout}", code="bad_args")
+        self.backoff = float(backoff)
+        if self.backoff < 0:
+            raise OpenIBackendError(
+                f"backoff 不能为负：{backoff}", code="bad_args")
         self._sleep = sleep or time.sleep
         self.last_plan = None
 
@@ -329,6 +360,77 @@ class OpenIBackend:
             else:
                 out[k] = v
         return out
+
+    # ---- 重试 / 断点辅助（T-1635） ----
+    def _backoff_delay(self, attempt: int) -> float:
+        """第 attempt 次失败后的指数退避秒数（base × 2^(attempt-1)）。"""
+        return float(self.backoff) * (2 ** max(0, int(attempt) - 1))
+
+    def _request_retry(self, method, url, what, headers=None, data=None,
+                       timeout=None, ok_statuses=None):
+        """带指数退避重试的请求：网络异常/HTTP 5xx/429 重试 max_retries 次。"""
+        attempts = 0
+        last_exc = None
+        while True:
+            attempts += 1
+            try:
+                resp = self._request(
+                    method, url, headers=headers, data=data,
+                    timeout=(self.timeout if timeout is None else timeout))
+                status = int(getattr(resp, "status", 0) or 0)
+                if ok_statuses is not None:
+                    if status in ok_statuses or (200 <= status < 300):
+                        return resp
+                elif 200 <= status < 300:
+                    return resp
+                self._raise_for_status(resp, what)  # 非 2xx：按 retryable 决定
+            except OpenIBackendError as exc:
+                last_exc = exc
+                if not exc.retryable or attempts > self.max_retries:
+                    break
+            if attempts <= self.max_retries:
+                delay = self._backoff_delay(attempts)
+                if delay > 0:
+                    self._sleep(delay)
+        raise OpenIBackendError(
+            self.cfg.redact(f"{what} 失败（已尝试 {attempts} 次）：{last_exc}"),
+            code=str(getattr(last_exc, "code", "transport")),
+            retryable=bool(getattr(last_exc, "retryable", False)))
+
+    @staticmethod
+    def _checkpoint_path(src: Path) -> Path:
+        return src.with_name(src.name + ".part.json")
+
+    @staticmethod
+    def _load_checkpoint(path: Path, expects: dict):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(data, dict) or \
+                data.get("schema") != UPLOAD_CHECKPOINT_SCHEMA:
+            return None
+        for key, value in expects.items():
+            if data.get(key) != value:
+                return None
+        return data
+
+    @staticmethod
+    def _save_checkpoint(path: Path, data: dict) -> None:
+        data["updated_at"] = _now_iso()
+        try:
+            _atomic_write_text(path, _dump_json(data))
+        except OSError:
+            pass
+
+    def _abort_remote_upload(self, kind: str, target: str, upload_id: str) -> None:
+        """尽力清理远端未完成的上传会话（DELETE），失败不影响主错误。"""
+        try:
+            url = self._api_url(kind, target, "upload", upload_id)
+            self._request("DELETE", url, headers=self._auth_headers(),
+                          timeout=min(self.timeout, 10.0))
+        except Exception:  # noqa: BLE001 - best-effort
+            pass
 
     # ---- probe ----
     def probe(self) -> dict:
@@ -473,44 +575,84 @@ class OpenIBackend:
     def _upload_http(self, kind: str, src: Path, target: str, remote_ref: str,
                      sha: str, size: int, meta) -> str:
         headers_json = {**self._auth_headers(), "Content-Type": "application/json"}
-        resp = self._request(
-            "POST", self._api_url(kind, target, "upload", "init"),
-            headers=headers_json,
-            data=json.dumps({
-                "filename": src.name, "size": size, "sha256": sha,
-                "chunk_size": self.chunk_size, "meta": dict(meta or {}),
-            }, ensure_ascii=False).encode("utf-8"),
-            timeout=None)
-        self._raise_for_status(resp, f"{kind} 上传初始化")
-        upload_id = str(_json_body(resp, "上传初始化").get("upload_id") or "")
-        if not upload_id:
-            raise OpenIBackendError("上传初始化响应缺 upload_id",
-                                    code="bad_response")
         chunk_bytes = self.chunk_size
         total_chunks = max(1, (size + chunk_bytes - 1) // chunk_bytes)
+        ck_path = self._checkpoint_path(src)
+        expects = {"kind": kind, "target": target, "filename": src.name,
+                   "size": size, "sha256": sha, "chunk_size": chunk_bytes}
+        ck = self._load_checkpoint(ck_path, expects)
+        upload_id = str(ck.get("upload_id") or "") if ck else ""
+        completed = set()
+        if ck and upload_id:
+            for i in ck.get("completed_chunks") or []:
+                if isinstance(i, int) and 0 <= i < total_chunks:
+                    completed.add(i)
+        if not upload_id:
+            resp = self._request_retry(
+                "POST", self._api_url(kind, target, "upload", "init"),
+                f"{kind} 上传初始化", headers=headers_json,
+                data=json.dumps({
+                    "filename": src.name, "size": size, "sha256": sha,
+                    "chunk_size": chunk_bytes, "meta": dict(meta or {}),
+                }, ensure_ascii=False).encode("utf-8"))
+            upload_id = str(_json_body(resp, "上传初始化").get("upload_id") or "")
+            if not upload_id:
+                raise OpenIBackendError("上传初始化响应缺 upload_id",
+                                        code="bad_response")
+            completed = set()
+            ck = {**expects, "schema": UPLOAD_CHECKPOINT_SCHEMA,
+                  "upload_id": upload_id, "completed_chunks": [],
+                  "created_at": _now_iso()}
+            self._save_checkpoint(ck_path, ck)
+
+        def _on_failure(exc: OpenIBackendError) -> None:
+            if exc.retryable:
+                # 标记断点：保留已完成分片与 last_error，重跑时跳过已完成块
+                ck["completed_chunks"] = sorted(completed)
+                ck["last_error"] = self.cfg.redact(str(exc))
+                ck["last_error_at"] = _now_iso()
+                self._save_checkpoint(ck_path, ck)
+            else:
+                # 非重试错误：清理远端临时会话与本地断点（不留毒断点）
+                self._abort_remote_upload(kind, target, upload_id)
+                _unlink_quiet(ck_path)
+
         with open(src, "rb") as fh:
             for idx in range(total_chunks):
                 block = fh.read(chunk_bytes)
+                if idx in completed:
+                    continue  # 断点续传：已完成分片直接跳过
                 if not block and size > 0:
                     raise OpenIBackendError(
                         f"读取分片 {idx} 时提前到达文件尾（{src}）", code="bad_args")
                 hdrs = {**self._auth_headers(),
                         "Content-Type": "application/octet-stream",
                         "X-Chunk-SHA256": hashlib.sha256(block).hexdigest()}
-                r = self._request(
-                    "PUT",
-                    self._api_url(kind, target, "upload", upload_id,
-                                  "chunk", str(idx)),
-                    headers=hdrs, data=block, timeout=None)
-                self._raise_for_status(r, f"{kind} 分片 {idx} 上传")
-        done = self._request(
-            "POST", self._api_url(kind, target, "upload", upload_id, "complete"),
-            headers=headers_json,
-            data=json.dumps({"sha256": sha, "size": size,
-                             "chunks": total_chunks}).encode("utf-8"),
-            timeout=None)
-        self._raise_for_status(done, f"{kind} 上传完成确认")
+                try:
+                    self._request_retry(
+                        "PUT",
+                        self._api_url(kind, target, "upload", upload_id,
+                                      "chunk", str(idx)),
+                        f"{kind} 分片 {idx} 上传", headers=hdrs, data=block)
+                except OpenIBackendError as exc:
+                    _on_failure(exc)
+                    raise
+                completed.add(idx)
+                ck["completed_chunks"] = sorted(completed)
+                self._save_checkpoint(ck_path, ck)
+        try:
+            done = self._request_retry(
+                "POST", self._api_url(kind, target, "upload", upload_id, "complete"),
+                f"{kind} 上传完成确认", headers=headers_json,
+                data=json.dumps({"sha256": sha, "size": size,
+                                 "chunks": total_chunks,
+                                 "completed_chunks": sorted(completed)}
+                                ).encode("utf-8"))
+        except OpenIBackendError as exc:
+            _on_failure(exc)
+            raise
         body = _json_body(done, "上传完成")
+        _unlink_quiet(ck_path)  # 上传成功：清理断点文件
         return str(body.get("remote_ref") or remote_ref)
 
     # ---- 内部：下载（HTTP / CLI） ----
@@ -584,23 +726,110 @@ class OpenIBackend:
     def _download_http(self, kind, target, filename, dest_dir: Path,
                        out_path: Path, ref, expected_sha256,
                        expected_size) -> dict:
-        headers = self._auth_headers()
         url = self._api_url(kind, target, "files", filename)
-        resp = self._request("GET", url, headers=headers, data=None,
-                                 timeout=None)
-        self._raise_for_status(resp, f"{kind} 下载 {filename}")
         dest_dir.mkdir(parents=True, exist_ok=True)
         tmp = dest_dir / f".{_safe_filename(filename)}.download.{os.getpid()}.part"
+        _unlink_quiet(tmp)
+        offset = 0
+        total = int(expected_size) if expected_size is not None else None
+        attempts = 0
+        max_attempts = self.max_retries + 1
         try:
-            with open(tmp, "wb") as fh:
-                fh.write(resp.body)
+            while True:
+                if total is not None and offset >= total:
+                    break
+                if total is not None:
+                    end = min(offset + self.chunk_size - 1, total - 1)
+                    range_hdr = f"bytes={offset}-{end}"
+                else:
+                    range_hdr = f"bytes={offset}-"
+                headers = {**self._auth_headers(), "Range": range_hdr}
+                try:
+                    resp = self._request("GET", url, headers=headers, data=None,
+                                         timeout=self.timeout)
+                except OpenIBackendError as exc:
+                    attempts += 1
+                    if exc.retryable and attempts < max_attempts:
+                        delay = self._backoff_delay(attempts)
+                        if delay > 0:
+                            self._sleep(delay)
+                        continue  # 从当前 offset 继续 Range 续传
+                    raise OpenIBackendError(
+                        self.cfg.redact(
+                            f"{kind} 下载 {filename} 失败（已收 {offset} 字节，"
+                            f"尝试 {attempts} 次）：{exc}"),
+                        code=exc.code, retryable=exc.retryable) from exc
+                status = int(getattr(resp, "status", 0) or 0)
+                if status == 416:
+                    break  # 已到文件尾
+                if 200 <= status < 300:
+                    body = bytes(getattr(resp, "body", b"") or b"")
+                    if status == 200 and offset > 0:
+                        # 服务端忽略 Range 返回整文件：从头重写
+                        with open(tmp, "wb") as fh:
+                            fh.write(body)
+                        offset = len(body)
+                        if total is not None and offset < total:
+                            raise OpenIBackendError(
+                                self.cfg.redact(
+                                    f"{kind} 下载 {filename} 服务端不支持 Range "
+                                    f"续传且内容不完整（{offset}/{total} 字节）"),
+                                code="transport")
+                        attempts = 0
+                        continue
+                    mode = "r+b" if tmp.exists() else "wb"
+                    with open(tmp, mode) as fh:
+                        fh.seek(offset)
+                        fh.truncate(offset)
+                        fh.write(body)
+                    offset += len(body)
+                    attempts = 0  # 有进展：重试计数清零
+                    if total is not None and offset > total:
+                        raise OpenIBackendError(
+                            self.cfg.redact(
+                                f"{kind} 下载 {filename} 收到超过预期大小的数据"
+                                f"（{offset} > {total}）"),
+                            code="checksum_mismatch")
+                    if body == b"":
+                        break
+                    if total is None and status == 200:
+                        break  # 无预期大小时 200 即整文件
+                    continue
+                snippet = ""
+                try:
+                    snippet = resp.body[:300].decode("utf-8", errors="replace")
+                except Exception:  # noqa: BLE001
+                    snippet = ""
+                err = OpenIBackendError(
+                    self.cfg.redact(
+                        f"{kind} 下载 {filename} 失败：HTTP {status} {snippet}".strip()),
+                    code="http_error",
+                    retryable=(status >= 500 or status == 429))
+                attempts += 1
+                if err.retryable and attempts < max_attempts:
+                    delay = self._backoff_delay(attempts)
+                    if delay > 0:
+                        self._sleep(delay)
+                    continue
+                raise err
+            actual_size = tmp.stat().st_size if tmp.exists() else 0
+            if total is not None and actual_size != total:
+                raise OpenIBackendError(
+                    self.cfg.redact(
+                        f"{kind} 下载 {filename} 不完整：已收 {actual_size}/"
+                        f"{total} 字节"),
+                    code="transport", retryable=True)
             result = self._finalize_download_file(
                 tmp, ref, expected_sha256, expected_size, cache_hit=False)
             result["path"] = str(out_path)
             os.replace(tmp, out_path)
-        finally:
+            return result
+        except OpenIBackendError:
+            _unlink_quiet(tmp)  # 失败清理半截文件，不留毒缓存
+            raise
+        except Exception:
             _unlink_quiet(tmp)
-        return result
+            raise
 
     def _finalize_download_file(self, path: Path, ref, expected_sha256,
                                 expected_size, cache_hit: bool = False) -> dict:
@@ -804,7 +1033,8 @@ class FakeOpenIBackend:
 # 工厂
 # --------------------------------------------------------------------------- #
 def create_backend(env=None, dry_run=False, chunk_size=DEFAULT_CHUNK_SIZE,
-                   **kwargs):
+                   max_retries=DEFAULT_MAX_RETRIES, timeout=DEFAULT_TIMEOUT,
+                   backoff=DEFAULT_BACKOFF, **kwargs):
     """按环境选择后端：HIVE_OPENI_BACKEND=fake → FakeOpenIBackend；否则 OpenIBackend。"""
     env = os.environ if env is None else env
     kind = str(env.get("HIVE_OPENI_BACKEND") or "").strip().lower()
@@ -812,14 +1042,16 @@ def create_backend(env=None, dry_run=False, chunk_size=DEFAULT_CHUNK_SIZE,
         return FakeOpenIBackend(env=env, dry_run=dry_run,
                                 chunk_size=chunk_size, **kwargs)
     return OpenIBackend(env=env, dry_run=dry_run, chunk_size=chunk_size,
-                        **kwargs)
+                        max_retries=max_retries, timeout=timeout,
+                        backoff=backoff, **kwargs)
 
 
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
 def _add_common_args(p, suppress: bool = True) -> None:
-    """--json/--dry-run/--chunk-size 既可放子命令前也可放子命令后。"""
+    """通用选项（--json/--dry-run/--chunk-size/--max-retries/--timeout/--backoff）
+    既可放子命令前也可放子命令后。"""
     default = argparse.SUPPRESS if suppress else None
     p.add_argument("--json", action="store_true", default=default,
                    help="输出 JSON")
@@ -827,6 +1059,15 @@ def _add_common_args(p, suppress: bool = True) -> None:
                    help="只打印传输计划，不传数据")
     p.add_argument("--chunk-size", type=int,
                    default=(argparse.SUPPRESS if suppress else DEFAULT_CHUNK_SIZE))
+    p.add_argument("--max-retries", type=int,
+                   default=(argparse.SUPPRESS if suppress else DEFAULT_MAX_RETRIES),
+                   help=f"可重试错误的最大重试次数（缺省 {DEFAULT_MAX_RETRIES}）")
+    p.add_argument("--timeout", type=float,
+                   default=(argparse.SUPPRESS if suppress else DEFAULT_TIMEOUT),
+                   help=f"单次请求超时秒数（缺省 {DEFAULT_TIMEOUT}）")
+    p.add_argument("--backoff", type=float,
+                   default=(argparse.SUPPRESS if suppress else DEFAULT_BACKOFF),
+                   help=f"指数退避基数秒（缺省 {DEFAULT_BACKOFF}）")
 
 
 def _normalize_common(args):
@@ -836,6 +1077,12 @@ def _normalize_common(args):
         args.dry_run = False
     if not hasattr(args, "chunk_size"):
         args.chunk_size = DEFAULT_CHUNK_SIZE
+    if not hasattr(args, "max_retries"):
+        args.max_retries = DEFAULT_MAX_RETRIES
+    if not hasattr(args, "timeout"):
+        args.timeout = DEFAULT_TIMEOUT
+    if not hasattr(args, "backoff"):
+        args.backoff = DEFAULT_BACKOFF
     return args
 
 
@@ -869,8 +1116,14 @@ def build_parser() -> argparse.ArgumentParser:
     return ap
 
 
+def _backend_from_args(args):
+    return create_backend(dry_run=args.dry_run, chunk_size=args.chunk_size,
+                          max_retries=args.max_retries, timeout=args.timeout,
+                          backoff=args.backoff)
+
+
 def cmd_probe(args) -> int:
-    backend = create_backend(dry_run=args.dry_run, chunk_size=args.chunk_size)
+    backend = _backend_from_args(args)
     info = backend.probe()
     if args.json:
         print(_dump_json(info).rstrip("\n"))
@@ -898,8 +1151,7 @@ def main(argv=None) -> int:
     def _do() -> int:
         if args.cmd == "probe":
             return cmd_probe(args)
-        backend = create_backend(dry_run=args.dry_run,
-                                 chunk_size=args.chunk_size)
+        backend = _backend_from_args(args)
         if args.op == "upload":
             meta = {"note": args.note} if args.note else {}
             if args.kind == "dataset":
