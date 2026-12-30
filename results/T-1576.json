@@ -1,0 +1,39 @@
+{
+  "task": "T-1576",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1576",
+  "base": "main",
+  "head": "7f85879465d6cc345742a62683220616e345ab97",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:45:00+08:00",
+  "finished_at": "2026-12-30T14:45:58+08:00",
+  "duration_s": 58.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1576_fde_memory_query_limit.py tests/test_T1517_fde_memory_query_adv.py",
+      "code": 0,
+      "tail": [
+        ".............                                                            [100%]",
+        "13 passed in 1.08s"
+      ]
+    }
+  ],
+  "summary": "# T-1576 检索阈值/条数：fde_memory query --min-score N --limit N\n\n## 做了什么\n- `scripts/fde_memory.py` 扩展 `query` 增加 `--min-score N`（缺省 1）与 `--limit N`（缺省不限）：结果按 score 降序后筛阈值再截断；负值/非整数 `拒绝：…` exit 2。\n- 显式给 `--min-score`/`--limit` 时 JSON 附带 `total`（筛阈值后截断前总数）与 `limit`（未给为 null）；默认调用保持既有 AND/--any/--field 与 JSON 形状完全兼容（T-1517 不断言）。\n- 单关键词旧路径同样支持边界参数；新增测试 `tests/test_T1576_fde_memory_query_limit.py`（4 个用例）。\n\n## 验证\n- `/Users/skywalk/py312/bin/python3 -m pytest -q tests/test_T1576_fde_memory_query_limit.py tests/test_T1517_fde_memory_query_adv.py` → 13 passed\n\n## 没做 / 风险\n- 仅改卡面 paths 内两个文件；默认无边界参数时输出不变。",
+  "error": "",
+  "declared_paths": [
+    "scripts/fde_memory.py",
+    "tests/test_T1576_fde_memory_query_limit.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/fde_memory.py",
+    "tests/test_T1576_fde_memory_query_limit.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6cf621add278492285ea15bbcec1ddaf"
+}
