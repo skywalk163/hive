@@ -13229,16 +13229,30 @@ def cmd_fde(args) -> None:
             raise HiveError("缺少 hive_fde_bundle.py：把它拷到 hive.py 同目录再试")
         first = str(getattr(args, "group", "") or "").strip()
         second = str(getattr(args, "arg2", "") or "").strip()
-        if first == "verify":
+        if first == "sign":
             zip_path = second or str(getattr(args, "group_opt", "") or "").strip()
             try:
-                r = hive_fde_bundle.verify_bundle(zip_path)
-            except hive_fde_bundle.BundleError as e:
+                r = hive_fde.sign_bundle(
+                    zip_path, getattr(args, "key_file", "") or "", root=h.dir)
+            except hive_fde.FdeError as e:
                 raise HiveError(str(e)) from e
             if getattr(args, "json", False):
                 print(json.dumps(r, ensure_ascii=False, indent=2))
             else:
-                print(hive_fde_bundle.format_verify_result(r))
+                print(hive_fde.format_bundle_sign(r))
+            return
+        if first == "verify":
+            zip_path = second or str(getattr(args, "group_opt", "") or "").strip()
+            try:
+                r = hive_fde.verify_bundle_with_sig(
+                    zip_path, key_file=getattr(args, "key_file", "") or None,
+                    root=h.dir)
+            except hive_fde.FdeError as e:
+                raise HiveError(str(e)) from e
+            if getattr(args, "json", False):
+                print(json.dumps(r, ensure_ascii=False, indent=2))
+            else:
+                print(hive_fde.format_bundle_verify(r))
             if not r.get("ok"):
                 raise SystemExit(1)
             return
@@ -13253,7 +13267,7 @@ def cmd_fde(args) -> None:
             print(hive_fde_bundle.format_bundle_result(r))
         return
     raise HiveError(
-        f"未知 fde 动作：{action}（支持 brief <组> / brief --all / risk / export / checklist <组> / bundle <组> --out <zip> / bundle verify <zip>）")
+        f"未知 fde 动作：{action}（支持 brief <组> / brief --all / risk / export / checklist <组> / bundle <组> --out <zip> / bundle sign <zip> --key-file <key> / bundle verify <zip> [--key-file <key>]）")
 DRAFT_TEMPLATE = """---
 id: {tid}
 title: （一句话说清要做什么）
@@ -15424,8 +15438,10 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("fde", help="FDE 视图：brief 一页 FDE 简报 / risk 跨组风险清单 / checklist <组> 交付前清单 / export 离线门户导出 / bundle 离线交付包（只读）")
     s.add_argument("action", choices=["brief", "risk", "checklist", "export", "bundle"], nargs="?", default="brief",
                    help="brief <组> 一页 FDE 简报（缺省）/ risk 跨组风险清单 / checklist <组> 交付前检查清单 / export 离线门户导出 / bundle <组> --out <zip> / bundle verify <zip>")
-    s.add_argument("group", nargs="?", help="brief/risk/checklist/export/bundle 用：Discovery 组名（--all 时可省；bundle verify 时写 verify）")
-    s.add_argument("arg2", nargs="?", help="bundle verify 用：压缩包路径")
+    s.add_argument("group", nargs="?", help="brief/risk/checklist/export/bundle 用：Discovery 组名（--all 时可省；bundle verify 时写 verify，bundle sign 时写 sign）")
+    s.add_argument("arg2", nargs="?", help="bundle verify/sign 用：压缩包路径")
+    s.add_argument("--key-file", dest="key_file",
+                   help="bundle sign/verify 用：HMAC key 文件（相对协调仓路径或绝对路径）")
     s.add_argument("--group", dest="group_opt", help="risk 只体检该 Discovery 组；checklist/export 组名（可选写法）")
     s.add_argument("--format", dest="fmt", choices=["html", "json"], default="json",
                    help="export 用：输出格式 html 或 json（缺省 json）")

@@ -21,8 +21,11 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import re
+from datetime import datetime
+from pathlib import Path
 
 # 卡面可选的 4 个 FDE 字段（字段名 / 枚举 / 文案是跨仓契约，不许改）。
 FDE_FIELDS = ("discovery_ref", "discovery_status", "business_outcome", "demo_ref")
@@ -301,6 +304,208 @@ def build_new_card_fde_fields(discovery_ref=None, discovery_status=None,
     if demo:
         out["demo_ref"] = validate_demo_ref(demo)
     return out
+
+
+# --------------------------------------------------------------------------- #
+# 交付包旁路签名（T-1549，fde.bundle.sig/v1，HMAC-SHA256）
+# --------------------------------------------------------------------------- #
+BUNDLE_SIG_SCHEMA = "fde.bundle.sig/v1"
+BUNDLE_SIG_ALGORITHM = "HMAC-SHA256"
+
+
+class BundleSigError(FdeError):
+    """交付包签名/验签输入不合法（压缩包 / 签名 / key 文件缺失或非法）。"""
+
+
+def bundle_sig_path(zip_path) -> Path:
+    """旁路签名文件路径：<zip>.sig.json（与 zip 同目录）。"""
+    zp = Path(str(zip_path))
+    return zp.with_name(zp.name + ".sig.json")
+
+
+def _bundle_read_key(key_file, root=None) -> bytes:
+    """读 HMAC key 字节（相对路径按 root 解析）；报错不回显任何 key 内容。"""
+    raw = str(key_file or "").strip()
+    if not raw:
+        raise BundleSigError("--key-file 不能为空：请给出 HMAC key 文件路径")
+    p = Path(raw).expanduser()
+    if not p.is_absolute():
+        base = Path(root).expanduser() if root else Path(".")
+        p = base / p
+    if not p.is_file():
+        raise BundleSigError(f"key 文件不存在：{raw}")
+    try:
+        data = p.read_bytes()
+    except OSError as exc:
+        raise BundleSigError(f"key 文件读不到：{raw}（{exc}）") from exc
+    if not data or not data.strip():
+        raise BundleSigError(f"key 文件为空：{raw}")
+    return data
+
+
+def bundle_sig_canonical(zip_sha256, at) -> bytes:
+    """fde.bundle.sig/v1 的规范化待签字节：schema + zip_sha256 + at。"""
+    payload = {
+        "schema": BUNDLE_SIG_SCHEMA,
+        "zip_sha256": str(zip_sha256 or ""),
+        "at": str(at or ""),
+    }
+    return json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                      separators=(",", ":")).encode("utf-8")
+
+
+def bundle_sig_mac(key_bytes, zip_sha256, at) -> str:
+    """HMAC-SHA256(key, canonical) 的小写 hex。"""
+    return hmac.new(bytes(key_bytes), bundle_sig_canonical(zip_sha256, at),
+                    hashlib.sha256).hexdigest()
+
+
+def sign_bundle(zip_path, key_file, root=None, at=None) -> dict:
+    """给交付包写旁路签名 <zip>.sig.json（T-1549）。
+
+    签名内容：fde.bundle.sig/v1 {zip, zip_sha256, algorithm, at, mac}；
+    mac = HMAC-SHA256(key, canonical(schema, zip_sha256, at))。
+    只写旁路签名文件；密钥内容不落盘、不回显。
+    """
+    raw = str(zip_path or "").strip()
+    if not raw:
+        raise BundleSigError("缺少交付包路径 <zip>")
+    zp = Path(raw).expanduser()
+    if not zp.is_file():
+        raise BundleSigError(f"压缩包不存在：{zp}")
+    key_bytes = _bundle_read_key(key_file, root=root)
+    try:
+        zip_sha = hashlib.sha256(zp.read_bytes()).hexdigest()
+    except OSError as exc:
+        raise BundleSigError(f"读取压缩包失败：{exc}") from exc
+    at_s = str(at or "").strip() or datetime.now().astimezone().isoformat(
+        timespec="seconds")
+    mac = bundle_sig_mac(key_bytes, zip_sha, at_s)
+    sig = {
+        "schema": BUNDLE_SIG_SCHEMA,
+        "zip": zp.name,
+        "zip_sha256": zip_sha,
+        "algorithm": BUNDLE_SIG_ALGORITHM,
+        "at": at_s,
+        "mac": mac,
+    }
+    sig_path = bundle_sig_path(zp)
+    try:
+        sig_path.write_bytes(
+            (json.dumps(sig, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    except OSError as exc:
+        raise BundleSigError(f"写入签名文件失败：{exc}") from exc
+    return {
+        "schema": BUNDLE_SIG_SCHEMA,
+        "ok": True,
+        "zip": str(zp),
+        "sig": str(sig_path),
+        "zip_sha256": zip_sha,
+        "algorithm": BUNDLE_SIG_ALGORITHM,
+        "at": at_s,
+        "mac": mac,
+    }
+
+
+def format_bundle_sign(result: dict) -> str:
+    return "\n".join([
+        f"已签名交付包：{result.get('zip')}（{result.get('schema')}，"
+        f"{result.get('algorithm')}）",
+        f"签名文件：{result.get('sig')}",
+        f"zip_sha256={result.get('zip_sha256')} at={result.get('at')} "
+        f"mac={result.get('mac')}",
+    ])
+
+
+def verify_bundle_with_sig(zip_path, key_file=None, root=None) -> dict:
+    """交付包校验（T-1549）：既有 manifest 校验 + 可选旁路签名校验。
+
+    - 始终复用 hive_fde_bundle.verify_bundle 做 manifest 完整性校验（旧包兼容）；
+    - 给了 --key-file 且存在 <zip>.sig.json 时校验签名（zip sha256 + HMAC mac），
+      压缩包被替换或签名/mac 被篡改 → ok=False；
+    - 无 --key-file 或缺 .sig.json（旧交付包）：只按 manifest 校验，不因签名失败。
+    """
+    import hive_fde_bundle
+    raw = str(zip_path or "").strip()
+    if not raw:
+        raise BundleSigError("缺少交付包路径 <zip>")
+    zp = Path(raw).expanduser()
+    try:
+        base = hive_fde_bundle.verify_bundle(zp)
+    except hive_fde_bundle.BundleError as exc:
+        raise BundleSigError(str(exc)) from exc
+    result = dict(base)
+    sig_path = bundle_sig_path(zp)
+    key_given = key_file is not None and str(key_file).strip() != ""
+    result["sig_present"] = sig_path.is_file()
+    result["sig_checked"] = False
+    result["sig_ok"] = None
+    result["sig_reason"] = ""
+    if key_given and sig_path.is_file():
+        result["sig_checked"] = True
+        key_bytes = _bundle_read_key(key_file, root=root)
+        sig = None
+        ok_sig = False
+        reason = ""
+        try:
+            sig = json.loads(sig_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            reason = f"签名文件不可读或不是合法 JSON：{exc}"
+        if reason:
+            pass
+        elif not isinstance(sig, dict):
+            reason = "签名文件不是 JSON 对象"
+        elif str(sig.get("schema") or "") != BUNDLE_SIG_SCHEMA:
+            reason = f"签名文件 schema={sig.get('schema')!r} 应为 {BUNDLE_SIG_SCHEMA}"
+        elif str(sig.get("algorithm") or BUNDLE_SIG_ALGORITHM) != BUNDLE_SIG_ALGORITHM:
+            reason = f"签名算法 {sig.get('algorithm')!r} 不受支持"
+        else:
+            try:
+                actual_sha = hashlib.sha256(zp.read_bytes()).hexdigest()
+            except OSError as exc:
+                actual_sha = ""
+                reason = f"读取压缩包失败：{exc}"
+            if not reason and str(sig.get("zip_sha256") or "") != actual_sha:
+                reason = "zip sha256 与签名不一致（压缩包被替换或篡改）"
+            elif not reason:
+                try:
+                    expected = bundle_sig_mac(key_bytes, actual_sha, sig.get("at"))
+                    if hmac.compare_digest(expected, str(sig.get("mac") or "")):
+                        ok_sig = True
+                    else:
+                        reason = "HMAC mac 校验未通过（签名被篡改或 key 不匹配）"
+                except (TypeError, ValueError):
+                    reason = "签名文件字段非法（at/mac 不可用）"
+        result["sig_ok"] = bool(ok_sig)
+        result["sig_reason"] = reason
+        if isinstance(sig, dict):
+            result["sig_at"] = str(sig.get("at") or "")
+            result["sig_zip_sha256"] = str(sig.get("zip_sha256") or "")
+        if not ok_sig:
+            result["ok"] = False
+    return result
+
+
+def format_bundle_verify(result: dict) -> str:
+    lines = [
+        f"交付包校验：{'通过' if result.get('ok') else '未通过'}"
+        f"（检查 {result.get('files', 0)} 个文件）",
+    ]
+    if result.get("missing"):
+        lines.append("缺失：" + "、".join(result["missing"]))
+    if result.get("mismatch"):
+        lines.append("哈希/字节不符：" + "、".join(result["mismatch"]))
+    if result.get("sig_checked"):
+        sig_txt = "通过" if result.get("sig_ok") else "未通过"
+        if not result.get("sig_ok") and result.get("sig_reason"):
+            sig_txt += f"（{result.get('sig_reason')}）"
+        lines.append(f"交付包签名校验：{sig_txt}")
+    elif result.get("sig_present"):
+        lines.append("交付包签名：存在（未指定 --key-file，未校验）")
+    else:
+        lines.append("交付包签名：无（按既有 manifest 校验）")
+    return "\n".join(lines)
+
 
 # --------------------------------------------------------------------------- #
 # 签字哈希链（T-1387，fde.sign/v1）
