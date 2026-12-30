@@ -1,0 +1,36 @@
+{
+  "task": "T-1700",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1700",
+  "base": "main",
+  "head": "dc0f65506cb79be17e355849deab6d32c6472400",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:07:10+08:00",
+  "finished_at": "2026-12-30T19:08:46+08:00",
+  "duration_s": 96.1,
+  "verify": [
+    {
+      "cmd": "python -c \"import glob; p=glob.glob('reports/*COPYLOSS*.md'); assert p; s=open(p[0],encoding='utf-8').read(); assert 'b33d779ec88fc7a3d83d50f292bb5d6d0ea2139ec1a6018b6f42bcf3cc45f9ef' in s and '--copy-loss-weight 5.0' in s and '306' in s; print('PREREG OK')\"",
+      "code": 0,
+      "tail": [
+        "PREREG OK"
+      ]
+    }
+  ],
+  "summary": "# T-1700 完成摘要\n\n- 完成 COPYLOSS 单变量预注册报告 `reports/下一单变量训练预注册_COPYLOSS_2026-12.md`（零训练、未改代码/数据/评测）。\n- 唯一变量：`--copy-loss-weight 5.0`（默认 1.0）——仅对 `<CODE>` 中完整字面量文本确实出现在 `<TASK>` 题面的数字/字符串 token 加权 5.0×；模板自身常量保持 1.0；控制 token 0.35。\n- 固定基线：C 数据 sha b33d779e…、底座 model_fp16_nop.pt step=3663 sha c5ec3971…、306 步、seed 20261112、`--no-loss-mask`、`--literal-loss-weight 1.0`、G2 阈值不变。\n- 主/辅判据与失败处置写死；红线：不改题面/expect/checker/守卫/G2 阈值、不注入 eval 题面、不解锁 T-0580、不写 token。\n- 验证：报告存在且含 C 数据 sha、`--copy-loss-weight 5.0`、`306`。",
+  "error": "",
+  "declared_paths": [
+    "reports/下一单变量训练预注册_COPYLOSS_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/下一单变量训练预注册_COPYLOSS_2026-12.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3d31d452a2b3484e8bd8f422eba7551b"
+}
