@@ -1,0 +1,39 @@
+{
+  "task": "T-1614",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1614",
+  "base": "main",
+  "head": "3856e415f9bf909fc5c6b21f97d8ffc77bff3f2f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:12:43+08:00",
+  "finished_at": "2026-12-30T19:14:24+08:00",
+  "duration_s": 101.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1614_clone_fresh.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 11.77s"
+      ]
+    }
+  ],
+  "summary": "# T-1614 一条命令干净克隆：hive.py clone-fresh <dest>\n\n- hive.py 新增 `clone-fresh <dest> [--remote URL] [--branch seed|main] [--dry-run] [--json]`（默认远端 https://github.com/skywalk163/hive.git、branch=main）：目标非空/非目录直接拒绝；`--dry-run` 只打印步骤不写盘；先 `git clone --branch <branch> <remote> <dest>`，再执行克隆内 `hive.py --dir <dest> init --fresh --force`，最后写/确保 `.hive/workspace.json` kind=seed 并输出下一步验证命令（workspace status / doctor / status --json）。\n- 失败处理：clone 失败、缺 hive.py 或 init --fresh 失败时清理本次创建的目标内容（原本为空目录的保持为空，原本不存在的删除）并给出恢复提示；不自动 push、不读 token。\n- 判据：`python -m pytest -q tests/test_T1614_clone_fresh.py` → **5 passed in 9.13s**（本地临时 bare repo：main/seed 两分支 clone-fresh 后 T-9999 消失、marker kind=seed、`hive --dir dest workspace status --json` kind=seed clean=true；非空目标拒绝且原文件保留；dry-run 零写入；失败清理；远端 refs 未变）。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "tests/test_T1614_clone_fresh.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "tests/test_T1614_clone_fresh.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2822a8c7af22455588b4078bf9da6ce6"
+}
