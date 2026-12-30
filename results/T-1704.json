@@ -1,0 +1,64 @@
+{
+  "task": "T-1704",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1704",
+  "base": "main",
+  "head": "c9fd451d0e030ea5f46e95b97de8e8957d1eb0fc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T21:26:58+08:00",
+  "finished_at": "2026-12-30T22:30:21+08:00",
+  "duration_s": 3803.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_c2data_artifacts.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/verify_c2data.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1704 C2DATA: L0 counts_toward=59/60 L1 semantic_ok=0/60 L1 check_pass=33/60 g2={'L0_min': 51, 'L1_min': 15, 'L0_pass': True, 'L1_pass': False, 'pass': False}"
+      ]
+    },
+    {
+      "cmd": "python scripts/attr_c2data.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1704 C2DATA attribution: total=60 semantic=0 check_pass=33 L0=59/60 L1_semantic=0/60 g2=False"
+      ]
+    }
+  ],
+  "summary": "# T-1704 完成摘要\n\n- 按 T-1703 预注册在 C500 跑 C2 数据 306 步真训（C2 sha a0162cb4…、底座 step=3663、seed 20261112、`--no-loss-mask`、literal/copy weight 1.0）：loss 3.35585→0.23692（均值 0.65406，末50 0.27729），trainer 2811.7s/驱动 2861.3s，20,054,016 token；model sha `5360f657e68eea5c89cd651d413dbd9f01bed88127187e455f828d64c4d6c73d`。\n- 全量 G2（337.1s）：L0 counts_toward **59/60**（trunc L0-08-05）；L1 semantic **0/60**，check_pass **33/60**，timeout 0，trunc 0；**G2 FAIL**。\n- 归因：check_pass_template_constant 33、NameError 27；C2 多骨架让模型开始生成不同骨架，但随机函数名导致跨骨架函数名混用（加总/合计算、定级/定档、算总和/求总和、核对函数/验证函数），NameError 由 CDATA 9 升到 27；L1-10 仍输出训练 N=23/40 常量，全部目标组 semantic 0。\n- 产物：`scripts/verify_c2data.py`、`scripts/attr_c2data.py`、`tests/test_c2data_artifacts.py`、eval JSON、训练日志包、归因 JSON/报告、训练报告；3 项验证全过。\n- 红线：不改题面/expect/checker/守卫/G2 阈值；未注入 eval 题面；未解锁 T-0580；未写 token。下一步建议 C3 低命名熵多骨架数据卡（同族固定函数名/核心变量名，保留 4 骨架与随机操作数）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/verify_c2data.py",
+    "scripts/attr_c2data.py",
+    "tests/test_c2data_artifacts.py",
+    "reports/t1358_c2data_g2_eval_2026-12.json",
+    "reports/t1358_c2data_train.log",
+    "reports/t1358_c2data_attribution_2026-12.json",
+    "reports/C2DATA短解真训_2026-12.md",
+    "reports/C2DATA失败归因_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/C2DATA失败归因_2026-12.md",
+    "reports/C2DATA短解真训_2026-12.md",
+    "reports/t1358_c2data_attribution_2026-12.json",
+    "reports/t1358_c2data_g2_eval_2026-12.json",
+    "reports/t1358_c2data_train.log",
+    "scripts/attr_c2data.py",
+    "scripts/verify_c2data.py",
+    "tests/test_c2data_artifacts.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "82476f9d25cf46cbbb392ebc6166ca8c"
+}
