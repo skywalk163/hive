@@ -1,0 +1,64 @@
+{
+  "task": "T-1605",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1605",
+  "base": "main",
+  "head": "4a7e9595343fd50a61f1a0566a68df4f14210e4a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T18:02:27+08:00",
+  "finished_at": "2026-12-30T19:01:05+08:00",
+  "duration_s": 3518.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_cdata_artifacts.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/verify_cdata.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1605 CDATA: L0 counts_toward=60/60 L1 semantic_ok=0/60 L1 check_pass=46/60 g2={'L0_min': 51, 'L1_min': 15, 'L0_pass': True, 'L1_pass': False, 'pass': False}"
+      ]
+    },
+    {
+      "cmd": "python scripts/attr_cdata.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1605 CDATA attribution: total=60 semantic=0 check_pass=46 L0=60/60 L1_semantic=0/60 g2=False"
+      ]
+    }
+  ],
+  "summary": "# T-1605 完成摘要\n\n- 按 T-1604 预注册在 C500 跑 C 数据 306 步真训：数据 C sha b33d779e…、底座 step=3663 sha c5ec3971…、seed 20261112、`--no-loss-mask`、`--literal-loss-weight 1.0`；train loss 3.37756→0.26169（均值 0.58468，末50 0.25305），trainer 2625.5s/驱动 2669.1s，20,054,016 token；model sha `f013699554b39305e49e0e889fc4673b10fc518d926f9b1956bf70410ee770f8`。\n- 全量 G2 评测（243.8s）：L0 counts_toward **60/60**（trunc 0）；L1 semantic **0/60**，check_pass **46/60**，timeout 0，trunc 0；**G2 FAIL**。\n- 归因：check_pass_template_constant 46、NameError 9、TypeError 5；C 数据修复的 L1-05 与 L1-09 check_pass 均 5/5，但输出仍是记忆模板常量（L1-05 固定 及格/及格/及格/3；L1-09 固定 `[64,4,40,44,40,60,68]` 等），未使用题面操作数；L1-01 0/5 NameError，L1-10 3/5，L1-11 3/5，semantic 全 0。\n- 产物：`scripts/verify_cdata.py`、`scripts/attr_cdata.py`、`tests/test_cdata_artifacts.py`、eval JSON、训练日志包、归因 JSON/报告、训练报告；3 项验证全过。\n- 红线：不改题面/expect/checker/守卫/G2 阈值；未注入 eval 题面；未解锁 T-0580；未写 token。下一步建议单变量 copy-aligned loss（仅题面内字面量加权）另行预注册。",
+  "error": "",
+  "declared_paths": [
+    "scripts/verify_cdata.py",
+    "scripts/attr_cdata.py",
+    "tests/test_cdata_artifacts.py",
+    "reports/t1358_cdata_g2_eval_2026-12.json",
+    "reports/t1358_cdata_train.log",
+    "reports/t1358_cdata_attribution_2026-12.json",
+    "reports/CDATA短解真训_2026-12.md",
+    "reports/CDATA失败归因_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/CDATA失败归因_2026-12.md",
+    "reports/CDATA短解真训_2026-12.md",
+    "reports/t1358_cdata_attribution_2026-12.json",
+    "reports/t1358_cdata_g2_eval_2026-12.json",
+    "reports/t1358_cdata_train.log",
+    "scripts/attr_cdata.py",
+    "scripts/verify_cdata.py",
+    "tests/test_cdata_artifacts.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b9b225066d7f4c09a5811699f70637b8"
+}
