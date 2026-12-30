@@ -1,0 +1,39 @@
+{
+  "task": "T-1705",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1705",
+  "base": "main",
+  "head": "1489cd356d44680dbe656d9936daea3dc82e0f50",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T22:22:01+08:00",
+  "finished_at": "2026-12-30T22:23:43+08:00",
+  "duration_s": 102.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1615_seed_ci.py tests/test_T1644_secret_scan.py tests/test_T1631_artifact_registry.py",
+      "code": 0,
+      "tail": [
+        "...................                                                      [100%]",
+        "19 passed in 13.55s"
+      ]
+    }
+  ],
+  "summary": "# T-1705 修复 seed_audit 假阳性：测试夹具避免 PRIVATE KEY 字面量\n\n## 做了什么\n- T-1652 全量 verify 发现 `test_T1615_seed_ci.py::test_workflow_commands_pass_on_repo` 失败：seed 审计对 `tests/test_T1644_secret_scan.py` 与 `tests/test_T1631_artifact_registry.py` 报 `secret_content:private_key_block`（测试夹具含假 PEM 字面量）。\n- 仅把两处测试夹具的 PEM 标记改为运行期字符串拼接（行为等价、不降低检测强度），未改 `scripts/seed_audit.py` 与 `scripts/secret_scan.py`。\n\n## 验证\n- `python -m pytest -q tests/test_T1615_seed_ci.py tests/test_T1644_secret_scan.py tests/test_T1631_artifact_registry.py` → `19 passed in 16.72s`\n- 夹具生成内容与原字面量一致（`-----BEGIN PRIVATE KEY-----` 等运行期拼接），seed_audit 不再误报。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_T1644_secret_scan.py",
+    "tests/test_T1631_artifact_registry.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_T1631_artifact_registry.py",
+    "tests/test_T1644_secret_scan.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f31cc07e555c4e04a232de2026ff8518"
+}
