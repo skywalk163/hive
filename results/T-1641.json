@@ -1,0 +1,39 @@
+{
+  "task": "T-1641",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1641",
+  "base": "main",
+  "head": "1797db24676ddd8c97d9788cffdf5455f5c7e0a9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T20:56:57+08:00",
+  "finished_at": "2026-12-30T21:00:05+08:00",
+  "duration_s": 188.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1641_artifact_relay_demo.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 15.62s"
+      ]
+    }
+  ],
+  "summary": "# T-1641 完成摘要：中转演练脚本 scripts/artifact_relay_demo.py\n\n- 新增 `scripts/artifact_relay_demo.py [--tmp DIR] [--size MB] [--chunk-size N] [--json]`：合成数据（缺省 1 MiB，randbytes 固定种子）+ 本地 fake OpenI 后端（`HIVE_OPENI_BACKEND=fake`），以真实 CLI 调用串起 add→stage→push→pull→verify，输出 `hive.artifact.demo/v1` 结果（steps、handoff `hive.artifact.handoff/v1`、pull、cleanup）。\n- 清理：先对 staging 跑 `gc --dir staging --max-age-days 0 --apply` 记录清理结果；未显式给 `--tmp` 时自动临时目录结束后整体删除（`temp_removed=true`），显式 `--tmp` 保留现场（输入/下载/指针/末次校验）。\n- 安全：子进程环境剥掉全部 `OPENI_*`/`HIVE_OPENI*`（测试注入假 `OPENI_TOKEN` + 不可达 `OPENI_API_BASE` 验证不被使用/不泄露）；输出与落盘文件均不含令牌。\n- 退出码：0 成功、1 链路步骤失败（ok=false + error）、2 参数错误（size 越界/--tmp 为文件）；跨平台路径分隔符（Windows/POSIX、含空格目录）可用。\n\n## 实测\n\n```\n> python -m pytest -q tests/test_T1641_artifact_relay_demo.py\n.....                                                                    [100%]\n5 passed in 18.06s\n\n> python scripts/artifact_relay_demo.py --size 1\n[hive.artifact.demo] ok=True 合成数据 1 MiB (1048576 字节) sha256=cdb80e59308d85e8…\n  [OK  ] add: {'artifact_id': 't-1641-dataset-synthetic-demo', ...}\n  [OK  ] stage: {'chunks': 4, 'chunk_size': 262144, 'resumed_from': 0, ...}\n  [OK  ] push: {'remote_ref': 'openi://dataset/demo/datasets/synthetic-demo.bin', ...}\n  [OK  ] pull: {'bytes': 1048576, 'verified': True, ...}\n  [OK  ] verify: {'checked': 1, 'failed': 0}\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/artifact_relay_demo.py",
+    "tests/test_T1641_artifact_relay_demo.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/artifact_relay_demo.py",
+    "tests/test_T1641_artifact_relay_demo.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "06c25ba5e49d48d087add16a215a8d4a"
+}
