@@ -1,0 +1,17 @@
+{
+  "schema": "fde.attest/v1",
+  "series": "fde-v08",
+  "doc": "discovery/fde-v08.md",
+  "attests": [
+    {
+      "seq": 1,
+      "provider": "local-hmac",
+      "signer": "skywalk",
+      "at": "2026-12-30T23:49:28+08:00",
+      "doc_sha256": "b41cc5199dd7913b8075e9a1e484b7feeff97698fd238332b53cb4f4999db912",
+      "proof": "proofs/fde-v08.hmac.json",
+      "proof_sha256": "7343d9f0a749fec4dc068b6c22364a4b8a83cc21f4439bfdef5c4139910a6cfa",
+      "note": ""
+    }
+  ]
+}
