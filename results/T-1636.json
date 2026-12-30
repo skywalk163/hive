@@ -1,0 +1,39 @@
+{
+  "task": "T-1636",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1636",
+  "base": "main",
+  "head": "4fd703084492ae3c7fabe940a807511ce65e1aa9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T20:35:06+08:00",
+  "finished_at": "2026-12-30T20:39:25+08:00",
+  "duration_s": 259.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1636_artifact_prune_gc.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "5 passed in 8.00s"
+      ]
+    }
+  ],
+  "summary": "# T-1636 完成摘要：Artifact 清理与缓存 GC（prune / gc）\n\n- 扩展 `scripts/artifact_relay.py`：新增 `prune [--expired] [--keep-days N] [--dry-run|--apply] [--json]` 与 `gc --dir DIR [--max-age-days N] [--dry-run|--apply] [--json]`。\n- prune：默认 dry-run 只列候选不改文件；`--apply` 把命中指针 `state` 置 `expired` 并写 `expired_at/expire_reason`，保留记录、不删远端引用与本地文件；缺省按 `expires_at` 过期规则，`--keep-days N` 选 `created_at` 早于 N 天前；已是 expired 的记 `already_expired` 跳过；结果 schema `hive.artifact.prune/v1`。\n- gc：只清 `DIR/.staging` 下带 `hive.artifact.staging/v1` 标记且超 `--max-age-days`（缺省 7 天）的 `.part/.meta.json`，新鲜条目保留；缓存目录（`hive.openi.cache/v1`）只清 `sha256` 不在任何 `artifacts/*.json` 指针里的条目（被引用的保留）；非本工具标记文件一律不动并记 `skipped_untracked`；结果 schema `hive.artifact.gc/v1`。\n- 防误删：`gc` 拒绝清理含 `.git` 的仓库根与含 `tasks/+artifacts/` 的协调仓根（exit 2），`--dir` 不存在或 `--dry-run/--apply` 同给均 exit 2。\n\n## 实测\n\n```\n> python -m pytest -q tests/test_T1636_artifact_prune_gc.py tests/test_T1634_artifact_openi_push_pull.py tests/test_T1632_artifact_local_staging.py\n......................                                                   [100%]\n22 passed in 33.01s\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/artifact_relay.py",
+    "tests/test_T1636_artifact_prune_gc.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/artifact_relay.py",
+    "tests/test_T1636_artifact_prune_gc.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d309388df10e42ac845729f2dc2a8535"
+}
