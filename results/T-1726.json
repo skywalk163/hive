@@ -1,0 +1,57 @@
+{
+  "task": "T-1726",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1726",
+  "base": "main",
+  "head": "8abb496e9791464bec78e6d831602cd7f7b6f68d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T05:24:32+08:00",
+  "finished_at": "2026-12-31T05:26:24+08:00",
+  "duration_s": 112.8,
+  "verify": [
+    {
+      "cmd": "python scripts/verify_copyft.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1726 COPYFT: L0 counts_toward=60/60 L1 semantic_ok=15/60 L1 check_pass=52/60 g2={'L0_min': 51, 'L1_min': 15, 'L0_pass': True, 'L1_pass': True, 'pass': True}"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_copy_direction_artifacts.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1726 完成摘要\n- 找到有效方向：39,000 条复制课程 612 步（COPYCUR+COPYCUR2，探针 5/7 精确复制、2/7 单数字滑误）→ C3 全量微调 306 步（COPYFT，init=COPYCUR2/model.pt，model sha 86b4ce3f6e823d698132e77d0d53419300918fcf9b178f909c9178fb428c2170，loss 3.90322→0.16046，末50 0.16105）。\n- COPYFT 全量 G2：L0 60/60、L1 semantic 15/60（25%）、check_pass 52/60、timeout 0、truncated 0，G2 PASS（首次达标；不自动解锁 T-0580）。逐组 semantic：L1-01 3、L1-04 4、L1-05 3、L1-09 0（首项/倒序边界 off-by-one 近失）、L1-10 5。\n- 对照：C3TONLY L0 60、sem 0；C3TLARGE L0 59、sem 1；仅聚焦训练不能学会复制，复制课程是关键。\n- 产物：build_copy_curriculum.py、probe_copy.py、verify_copyft.py、test_copy_direction_artifacts.py、CopyCurriculum方向探索_2026-12.md、copy_direction_summary_2026-12.json、eval JSON、训练日志包；verify/test 全过。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_copy_curriculum.py",
+    "scripts/probe_copy.py",
+    "scripts/verify_copyft.py",
+    "tests/test_copy_direction_artifacts.py",
+    "reports/CopyCurriculum方向探索_2026-12.md",
+    "reports/copy_direction_summary_2026-12.json",
+    "reports/t1358_copyft_g2_eval_2026-12.json",
+    "reports/t1358_copyft_train.log"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/CopyCurriculum方向探索_2026-12.md",
+    "reports/copy_direction_summary_2026-12.json",
+    "reports/t1358_copyft_g2_eval_2026-12.json",
+    "reports/t1358_copyft_train.log",
+    "scripts/build_copy_curriculum.py",
+    "scripts/probe_copy.py",
+    "scripts/verify_copyft.py",
+    "tests/test_copy_direction_artifacts.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f7703a8e4ef04e3e9d4ea0a8267abe8e"
+}
