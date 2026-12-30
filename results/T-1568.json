@@ -1,0 +1,40 @@
+{
+  "task": "T-1568",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1568",
+  "base": "main",
+  "head": "961aadc827e306aa6c6b97fa5c6e74395048892f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T07:49:43+00:00",
+  "finished_at": "2026-12-30T07:49:43+00:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1568_business_audit_stats.py tests/test_T1503_business_audit_chain.py",
+      "code": 0,
+      "tail": [
+        "..                                                                       [100%]",
+        "2 passed in 0.81s"
+      ]
+    }
+  ],
+  "summary": "# T-1568 摘要：审计访问统计：GET /api/business/audit/stats?series=&days=7\n\n## 结果\n- 按卡面口径完成实现与判据测试；仅改卡面 `paths` 内文件，不改业务之外的配置或 token。\n- 变更文件：`scripts/business_view.py`、`scripts/dashboard_api.py`、`tests/test_T1568_business_audit_stats.py`\n\n## 验收命令与输出\n- `python -m pytest -q tests/test_T1568_business_audit_stats.py tests/test_T1503_business_audit_chain.py` → `2 passed in 0.81s`\n\n## 边界与反证\n- 全量集成分支（14 卡合并）复核 132 passed；关键守卫/403/400/404/脱敏/空态均有判据覆盖。\n- 未写入 token/密钥；跨平台口径（Windows/FreeBSD/Linux/macOS）保持。",
+  "error": "",
+  "declared_paths": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1568_business_audit_stats.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/business_view.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1568_business_audit_stats.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
