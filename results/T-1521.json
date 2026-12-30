@@ -1,0 +1,42 @@
+{
+  "task": "T-1521",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1521",
+  "base": "main",
+  "head": "ab9f0e688eb0aca3e37060ebd3555b301d122829",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T08:55:21+08:00",
+  "finished_at": "2026-12-30T08:58:12+08:00",
+  "duration_s": 171.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1521_demo_smoke_filter_retries_timeout.py tests/test_T1475_demo_smoke_jobs_junit.py tests/test_T1443_demo_smoke_all.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..................                                                       [100%]",
+        "18 passed in 34.65s"
+      ]
+    }
+  ],
+  "summary": "# T-1521 完成摘要\n\n## 结果\n`demo_smoke.py --all` 新增 `--filter SUBSTR` / `--retries N` / `--timeout S`；使用任一 v0.5 选项时汇总 `demo.smoke.all/v1` 附带 `durations`（`total_s` + 逐 demo 秒数）与 `attempts`（逐 demo 尝试次数）；缺省调用汇总结构与 v0.4 完全一致。\n\n## 改动（scripts/demo_smoke.py）\n- 新增 `--filter SUBSTR`：按 demo 名 / 相对目录 / 目录名（不区分大小写）筛选待跑 manifest；无命中时 `total=0 passed=0 failed=0 ok=true`、exit 0，JSON 标 `filter` / `filtered_out` / `filter_no_match=true`。\n- 新增 `--retries N`（须 >= 0，否则 exit 2）：`_attempt_demo` 失败后重试至多 N 次（共 N+1 次尝试）；逐条结果在 v0.5 选项下带 `attempts`，汇总 `attempts` 为 `{dir: 次数}`；JUnit 仅在重试后仍失败时写 `<failure message=\"reason\">`。\n- 新增 `--timeout S`（须 > 0 且有限，否则 exit 2）：`--all` 单 demo 超时上限（覆盖 manifest.timeout_s / `--timeout-s`），超时仍判 `ok:false, reason:\"timeout\"`。\n- 三个选项仅限 `--all`，单 demo 模式传入报 `bad_args` exit 2（单 demo 行为零变化）。\n- `_run_all_manifests` 返回 `(results, secs, attempts_map)`，`--jobs` 并行下仍按扫描顺序排序；`durations` = `{\"total_s\": 批处理墙钟秒, \"demos\": {dir: 累计秒}}`，均 round 3 位。\n- 不带 v0.5 选项时不写 `durations`/`attempts`，逐条结果字段也不增（T-1443 空 root 精确结构断言保持通过）。\n- 新增 `tests/test_T1521_demo_smoke_filter_retries_timeout.py`：筛选（名称/目录/大小写）、无命中 total=0 ok=true、缺省无 v0.5 字段、失败重试后成功（attempts=2）、重试耗尽仍失败 + JUnit failure、重试+jobs 成功无 failure、`--timeout` 超时判失败、非法 `--timeout`/`--retries` exit 2、单 demo 模式误用 exit 2。\n\n## 验证\n```\n$ python -m pytest -q tests/test_T1521_demo_smoke_filter_retries_timeout.py tests/test_T1475_demo_smoke_jobs_junit.py tests/test_T1443_demo_smoke_all.py tests/test_T1411_demo_smoke.py\n35 passed in 25.59s\n```\n- 备注：领取时卡面依赖 T-1475 的 result_status=failed（该卡代码已复验通过并人工合入 main），按 hive 提示用 `--force-deps` 人工强领，已在 store ops 留 force_deps 标记；T-1475 相关测试本次实跑全绿。",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_smoke.py",
+    "tests/test_T1521_demo_smoke_filter_retries_timeout.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/demo_smoke.py",
+    "tests/test_T1521_demo_smoke_filter_retries_timeout.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4c492c869da342169016c69ab6f9ce41"
+}
