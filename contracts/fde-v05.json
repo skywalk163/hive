@@ -1,0 +1,15 @@
+{
+  "schema": "fde.contract/v1",
+  "series": "fde-v05",
+  "customer": "Hive 内部试点",
+  "contract_no": "HIVE-FDE-V05-PILOT-2026",
+  "scope": "FDE v0.5 试点范围：hive / hiveteam / lightmem / lightharness 四仓交付前体检、离线交付包、访问治理与演练自愈能力验收（R235 试点组 40 张卡，内部试点狗粮）",
+  "start": "2026-12-30",
+  "end": "2027-12-31",
+  "status": "active",
+  "deliverables": [
+    "FDE v0.5 试点工具链与治理数据",
+    "fde-v05 demo 索引与验收记录"
+  ],
+  "created_at": "2026-12-30T17:10:42+08:00"
+}
