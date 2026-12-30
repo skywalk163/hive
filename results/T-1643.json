@@ -1,0 +1,39 @@
+{
+  "task": "T-1643",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1643",
+  "base": "main",
+  "head": "fe194c960b3cb5d2ecc1f35541ee148508c0d9cb",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T21:18:02+08:00",
+  "finished_at": "2026-12-30T21:19:02+08:00",
+  "duration_s": 60.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1643_external_relay_security.py",
+      "code": 0,
+      "tail": [
+        ".................                                                        [100%]",
+        "17 passed in 19.50s"
+      ]
+    }
+  ],
+  "summary": "# T-1643 Hive external 提交安全加固\n\n## 做了什么\n- `scripts/external_relay.py`：zip 阈值改为环境变量可配（`HIVE_EXTERNAL_MAX_ENTRIES` 缺省 2000、`HIVE_EXTERNAL_MAX_UNCOMPRESSED` 缺省 20MB），条目数/单文件/总解压大小全检，且有界流式解压校验 CRC 防伪造头部 zip bomb。\n- zip 条目拒绝绝对路径/`..`/符号链接/设备与特殊文件/重复路径（含大小写不敏感重复），失败不落任何 inbox 文件。\n- patch/bundle 路径统一规范化校验：拒绝绝对路径、`..`、`.git`（任意层级、大小写）、ADS 冒号；临时 clone 中拒绝经符号链接父目录逃出工作树；bundle 改动先校验再 checkout，拒绝 120000 符号链接与 160000 子模块改动。\n- base 校验改为解析提交对象：必须存在且为卡面 base 分支（refs/heads 或 origin）祖先；不存在/分叉均拒绝且不改主仓。\n- `RelayError` 与 git/verify 错误统一脱敏：去除 bearer/ghp_/sk-/password 等凭据样式与绝对路径（替换为 `<path>`/`***`）。\n- 新增 `tests/test_T1643_external_relay_security.py` 17 项负例/正例测试。\n\n## 验证\n- `python -m pytest -q tests/test_T1643_external_relay_security.py` → `17 passed`\n- 回归：`tests/test_T1624_external_relay_import.py tests/test_T1625_external_trial.py` → `13 passed`（合计 30 passed）\n\n## 没做 / 风险\n- 未改 `hive.py`（不在 paths），CLI 外层个别提示路径仍由 hive.py 输出；relay 自身错误已全部脱敏。",
+  "error": "",
+  "declared_paths": [
+    "scripts/external_relay.py",
+    "tests/test_T1643_external_relay_security.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/external_relay.py",
+    "tests/test_T1643_external_relay_security.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e511ad6974694689a31b9b662b7c3279"
+}
