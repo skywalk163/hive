@@ -1,0 +1,36 @@
+{
+  "task": "T-1601",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1601",
+  "base": "main",
+  "head": "986f9d957eb22c2884b43d75ff2fb6368125f710",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:54:27+08:00",
+  "finished_at": "2026-12-30T14:56:16+08:00",
+  "duration_s": 109.1,
+  "verify": [
+    {
+      "cmd": "python -c \"import glob; p=glob.glob('reports/*LITERALWEIGHT*'); assert p; s=open(p[0],encoding='utf-8').read(); assert '5.0' in s and 'cbfb853acd9c44e36112c77f0ec8f043c4cd893fef0e921b461477daab3d1620' in s; print('PREREG OK')\"",
+      "code": 0,
+      "tail": [
+        "PREREG OK"
+      ]
+    }
+  ],
+  "summary": "# T-1601 完成摘要\n\n- 完成下一单变量训练预注册报告 `reports/下一单变量训练预注册_LITERALWEIGHT_2026-12.md`（零训练、未改代码/数据/评测）。\n- 唯一变量固定为 `--literal-loss-weight 5.0`：`<CODE>` 代码区内数字/引号字符串字面量 token loss 权重 5.0，控制 token 0.35、其余文本 1.0；基线 ALIGN100 sha cbfb853a… + 底座 model_fp16_nop.pt step=3663 sha c5ec3971… + 306 步 + `--no-loss-mask` + seed 20261112 全部固定。\n- 主判据仍为 G2：L0 counts_toward≥51/60 且 L1 semantic_ok≥15/60；重点目标组 L1-01/10/11（T-1600 训练族同构上限 15/60）；L1-05/09 留待 C 数据卡修标签/顺序。\n- 约束与红线写入报告：不改题面/expect/checker/守卫/G2 阈值、不注入 eval 题面、不解锁 T-0580、不写 token。\n- 验证：报告存在且包含 5.0 与 ALIGN100 sha（卡面 verify 通过）。",
+  "error": "",
+  "declared_paths": [
+    "reports/下一单变量训练预注册_LITERALWEIGHT_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/下一单变量训练预注册_LITERALWEIGHT_2026-12.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ee670259422b4fd8af8be5ba4cd1c915"
+}
