@@ -21,6 +21,16 @@
     fetch <id> --dest DIR --backend local [--chunk-size N] [--json]
         从登记 local_path 校验后分片复制到 DIR（等价 stage 的登记指针版）。
 
+本卡 T-1634 新增（OpenI push/pull 与状态迁移）：
+    push <id> --backend openi [--dataset-name 名 | --model-name 名]
+         [--dry-run] [--force] [--json]
+        调 openi_backend 上传本地文件；成功后指针 state local→uploaded 并写
+        remote_ref/remote_name/uploaded_at/backend=openi；已 uploaded 且
+        remote_ref 存在时幂等跳过（--force 重传）；失败保留 local 并输出原因；
+    pull <id> --dest DIR --backend openi [--json]
+        从 OpenI 拉回：先下载到 DIR/.staging/.pull-* 临时目录，独立复核
+        sha256/size 通过后原子改名到 DIR/<远端文件名>；目标已存在不同内容拒绝。
+
 全局参数：
     --root DIR   协调仓根（含 tasks/ 与 artifacts/），缺省取环境变量
                  HIVE_ARTIFACT_ROOT 或当前目录 `.`。
@@ -39,6 +49,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -49,6 +60,8 @@ VERIFY_SCHEMA = "hive.artifact.verify/v1"
 STAGING_SCHEMA = "hive.artifact.staging/v1"
 STAGE_SCHEMA = "hive.artifact.stage/v1"
 FETCH_SCHEMA = "hive.artifact.fetch/v1"
+PUSH_SCHEMA = "hive.artifact.push/v1"
+PULL_SCHEMA = "hive.artifact.pull/v1"
 
 STAGING_DIRNAME = ".staging"
 DEFAULT_CHUNK_SIZE = 1024 * 1024  # 1 MiB
@@ -866,6 +879,249 @@ def cmd_fetch(args) -> int:
 
 
 # --------------------------------------------------------------------------- #
+# OpenI push / pull 与状态迁移（T-1634）
+# --------------------------------------------------------------------------- #
+def _load_openi_backend(dry_run: bool = False,
+                        chunk_size: int = DEFAULT_CHUNK_SIZE):
+    """加载同目录 openi_backend.py 的 create_backend（测试可 monkeypatch）。"""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import openi_backend  # noqa: E402
+    return openi_backend.create_backend(
+        dry_run=bool(dry_run), chunk_size=int(chunk_size))
+
+
+def _error_exit_code(exc) -> int:
+    code = getattr(exc, "exit_code", EXIT_TRANSFER)
+    if isinstance(code, int) and code in (EXIT_CHECK, EXIT_USAGE, EXIT_TRANSFER):
+        return code
+    return EXIT_TRANSFER
+
+
+def _remote_filename(ref: str, fallback: str) -> str:
+    raw = str(ref or "").split("?", 1)[0].rstrip("/")
+    seg = raw.rsplit("/", 1)[-1] if "/" in raw else raw
+    return _safe_dest_name(seg, fallback)
+
+
+def _print_push(out: dict, args) -> None:
+    if args.json:
+        print(_dump_json(out).rstrip("\n"))
+        return
+    if out.get("skipped"):
+        print(f"已上传（幂等跳过）：{out['id']} → {out['remote_ref']}")
+    elif out.get("dry_run"):
+        print(f"push 计划（dry-run，不传数据）：{out['id']} → {out['remote_ref']}")
+    else:
+        print(f"已推送到 OpenI：{out['id']} → {out['remote_ref']}"
+              f"（state={out.get('state')}, remote_name={out.get('remote_name')}）")
+
+
+def _print_pull(out: dict, args) -> None:
+    if args.json:
+        print(_dump_json(out).rstrip("\n"))
+        return
+    verb = "已存在（幂等）" if out.get("already") else "已拉取并校验"
+    print(f"{verb} {out['id']} → {out.get('path')}"
+          f"（{out.get('bytes')} 字节，sha256 校验通过，remote_ref={out.get('remote_ref')}）")
+
+
+def cmd_push(args) -> int:
+    root = args.root
+    backend_name = str(args.backend or "openi").strip() or "openi"
+    if backend_name != "openi":
+        raise RelayError(
+            f"push 仅支持 --backend openi（本地中转请用 stage）：{backend_name}",
+            EXIT_USAGE)
+    if args.dataset_name and args.model_name:
+        raise RelayError("--dataset-name 与 --model-name 只能给一个", EXIT_USAGE)
+    ptr = load_pointer(root, args.id)
+    kind = str(ptr.get("kind"))
+    if kind == "model" and args.dataset_name:
+        raise RelayError("model 类型指针请用 --model-name（或省略用指针 name）",
+                         EXIT_USAGE)
+    if kind != "model" and args.model_name:
+        raise RelayError(f"{kind} 类型指针请用 --dataset-name（或省略用指针 name）",
+                         EXIT_USAGE)
+    remote_name = str(
+        args.model_name or args.dataset_name or ptr.get("name") or "").strip()
+    if not remote_name:
+        raise RelayError("缺少远端名称（--dataset-name/--model-name 或指针 name）",
+                         EXIT_USAGE)
+    old_state = str(ptr.get("state") or "local")
+
+    # 幂等：已 uploaded 且 remote_ref 存在 → 跳过（--force 重传）
+    if old_state == "uploaded" and ptr.get("remote_ref") and not args.force:
+        out = {"ok": True, "schema": PUSH_SCHEMA, "id": ptr["id"],
+               "skipped": True, "reason": "already_uploaded",
+               "state": "uploaded", "backend": "openi",
+               "remote_ref": ptr["remote_ref"],
+               "remote_name": ptr.get("remote_name"),
+               "uploaded_at": ptr.get("uploaded_at")}
+        _print_push(out, args)
+        return EXIT_OK
+
+    src = Path(str(ptr.get("local_path") or ""))
+    if not src.is_file():
+        msg = (f"本地文件不存在，无法 push（指针保持 {old_state}）：{src}")
+        if args.json:
+            print(_dump_json({"ok": False, "schema": PUSH_SCHEMA, "id": ptr["id"],
+                              "state": old_state, "error": msg,
+                              "error_code": "missing_local_file"}).rstrip("\n"))
+        raise RelayError(msg, EXIT_CHECK)
+    chunk_size = _chunk_size_arg(args.chunk_size)
+    actual_sha = sha256_file(src, chunk_size=min(HASH_CHUNK, chunk_size))
+    actual_size = src.stat().st_size
+    if actual_sha != ptr.get("sha256") or actual_size != ptr.get("size"):
+        msg = (f"校验失败：本地文件与指针不一致（指针保持 {old_state}）；"
+               f"期望 sha256={str(ptr.get('sha256'))[:16]}… size={ptr.get('size')}，"
+               f"实际 sha256={actual_sha[:16]}… size={actual_size}")
+        if args.json:
+            print(_dump_json({"ok": False, "schema": PUSH_SCHEMA, "id": ptr["id"],
+                              "state": old_state, "error": msg,
+                              "error_code": "checksum_mismatch"}).rstrip("\n"))
+        raise RelayError(msg, EXIT_CHECK)
+
+    meta = {"artifact_id": ptr["id"], "task": ptr.get("task"), "kind": kind,
+            "sha256": ptr["sha256"], "size": ptr["size"]}
+    try:
+        backend = _load_openi_backend(dry_run=bool(args.dry_run),
+                                      chunk_size=chunk_size)
+        if kind == "model":
+            ref = backend.upload_model(str(src), remote_name, meta=meta)
+        else:
+            ref = backend.upload_dataset(str(src), remote_name, meta=meta)
+    except Exception as exc:  # noqa: BLE001 - 失败保留原状态并给可诊断原因
+        code = _error_exit_code(exc)
+        msg = f"OpenI 上传失败（指针保持 {old_state}，可诊断后重试）：{exc}"
+        if args.json:
+            print(_dump_json({"ok": False, "schema": PUSH_SCHEMA, "id": ptr["id"],
+                              "state": old_state, "error": msg,
+                              "error_code": str(getattr(exc, "code", "error"))}
+                             ).rstrip("\n"))
+        print(f"错误：{msg}", file=sys.stderr)
+        return code
+
+    if args.dry_run:
+        out = {"ok": True, "schema": PUSH_SCHEMA, "id": ptr["id"],
+               "dry_run": True, "state": old_state, "backend": "openi",
+               "remote_ref": str(ref), "remote_name": remote_name,
+               "plan": getattr(backend, "last_plan", None)}
+        _print_push(out, args)
+        return EXIT_OK
+
+    now = _now_iso()
+    ptr["backend"] = "openi"
+    ptr["state"] = "uploaded"
+    ptr["remote_ref"] = str(ref)
+    ptr["remote_name"] = remote_name
+    ptr["uploaded_at"] = now
+    save_pointer(root, ptr)
+    out = {"ok": True, "schema": PUSH_SCHEMA, "id": ptr["id"],
+           "skipped": False, "state": "uploaded", "backend": "openi",
+           "remote_ref": str(ref), "remote_name": remote_name,
+           "uploaded_at": now, "bytes": ptr["size"], "sha256": ptr["sha256"]}
+    _print_push(out, args)
+    return EXIT_OK
+
+
+def cmd_pull(args) -> int:
+    root = args.root
+    backend_name = str(args.backend or "openi").strip() or "openi"
+    if backend_name != "openi":
+        raise RelayError(
+            f"pull 仅支持 --backend openi（本地复制请用 fetch）：{backend_name}",
+            EXIT_USAGE)
+    ptr = load_pointer(root, args.id)
+    ref = str(ptr.get("remote_ref") or "").strip()
+    if not ref:
+        raise RelayError(
+            f"artifact {args.id} 尚未 push 到 OpenI（缺 remote_ref）；请先 push",
+            EXIT_CHECK)
+    dest = _require_dest(args.dest)
+    chunk_size = _chunk_size_arg(args.chunk_size)
+    hash_block = min(HASH_CHUNK, chunk_size)
+    final_name = _remote_filename(ref, ptr["id"])
+    final = dest / final_name
+    if final.exists() and not final.is_file():
+        raise RelayError(f"目标已存在且不是普通文件：{final}", EXIT_CHECK)
+    if final.is_file():
+        if (final.stat().st_size == ptr.get("size")
+                and sha256_file(final, chunk_size=hash_block) == ptr.get("sha256")):
+            out = {"ok": True, "schema": PULL_SCHEMA, "id": ptr["id"],
+                   "already": True, "path": str(final), "bytes": ptr["size"],
+                   "sha256": ptr["sha256"], "verified": True,
+                   "remote_ref": ref, "backend": "openi",
+                   "state": ptr.get("state"), "cache_hit": False}
+            _print_pull(out, args)
+            return EXIT_OK
+        raise RelayError(f"目标已存在且内容不同，拒绝覆盖：{final}", EXIT_CHECK)
+
+    tmp_dir = dest / STAGING_DIRNAME / f".pull-{ptr['id']}-{os.getpid()}"
+    if tmp_dir.exists():
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        try:
+            backend = _load_openi_backend(dry_run=False, chunk_size=chunk_size)
+            if ptr.get("kind") == "model":
+                res = backend.download_model(
+                    ref, str(tmp_dir), expected_sha256=ptr["sha256"],
+                    expected_size=int(ptr["size"]))
+            else:
+                res = backend.download_dataset(
+                    ref, str(tmp_dir), expected_sha256=ptr["sha256"],
+                    expected_size=int(ptr["size"]))
+        except Exception as exc:  # noqa: BLE001 - 下载/校验失败统一可诊断
+            code = _error_exit_code(exc)
+            msg = f"OpenI 下载失败：{exc}"
+            if args.json:
+                print(_dump_json({"ok": False, "schema": PULL_SCHEMA,
+                                  "id": ptr["id"], "error": msg,
+                                  "error_code": str(getattr(exc, "code", "error"))}
+                                 ).rstrip("\n"))
+            print(f"错误：{msg}", file=sys.stderr)
+            return code
+        got = Path(str(res.get("path") or ""))
+        if not got.is_file():
+            raise RelayError("OpenI 后端未返回下载文件", EXIT_TRANSFER)
+        # 独立复核（不轻信后端）：sha256/size 必须与指针一致才落盘
+        actual_sha = sha256_file(got, chunk_size=hash_block)
+        actual_size = got.stat().st_size
+        if actual_sha != ptr.get("sha256") or actual_size != ptr.get("size"):
+            raise RelayError(
+                f"校验失败：下载文件与指针不一致（期望 sha256="
+                f"{str(ptr.get('sha256'))[:16]}… size={ptr.get('size')}，"
+                f"实际 sha256={actual_sha[:16]}… size={actual_size}）",
+                EXIT_CHECK)
+        if final.exists():
+            if (final.is_file() and final.stat().st_size == ptr.get("size")
+                    and sha256_file(final, chunk_size=hash_block) == ptr.get("sha256")):
+                out = {"ok": True, "schema": PULL_SCHEMA, "id": ptr["id"],
+                       "already": True, "path": str(final),
+                       "bytes": ptr["size"], "sha256": ptr["sha256"],
+                       "verified": True, "remote_ref": ref, "backend": "openi",
+                       "state": ptr.get("state"), "cache_hit": bool(
+                           res.get("cache_hit"))}
+            else:
+                raise RelayError(f"目标已存在且内容不同，拒绝覆盖：{final}",
+                                 EXIT_CHECK)
+        else:
+            os.replace(got, final)
+            out = {"ok": True, "schema": PULL_SCHEMA, "id": ptr["id"],
+                   "already": False, "path": str(final),
+                   "bytes": ptr["size"], "sha256": ptr["sha256"],
+                   "verified": True, "remote_ref": ref, "backend": "openi",
+                   "state": ptr.get("state"),
+                   "cache_hit": bool(res.get("cache_hit"))}
+        _print_pull(out, args)
+        return EXIT_OK
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+# --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
 def build_parser() -> argparse.ArgumentParser:
@@ -928,6 +1184,31 @@ def build_parser() -> argparse.ArgumentParser:
     p_fetch.add_argument("--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE)
     p_fetch.add_argument("--json", action="store_true")
     p_fetch.set_defaults(func=cmd_fetch)
+
+    p_push = sub.add_parser(
+        "push", help="推送已登记 artifact 到 OpenI（状态 local→uploaded）")
+    p_push.add_argument("id")
+    p_push.add_argument("--backend", default="openi", choices=list(BACKENDS))
+    p_push.add_argument("--dataset-name", default="",
+                        help="数据集目标名/项目（缺省用指针 name）")
+    p_push.add_argument("--model-name", default="",
+                        help="模型目标名（缺省用指针 name）")
+    p_push.add_argument("--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE)
+    p_push.add_argument("--dry-run", action="store_true",
+                        help="只打印传输计划，不上传、不改指针")
+    p_push.add_argument("--force", action="store_true",
+                        help="已 uploaded 也强制重传")
+    p_push.add_argument("--json", action="store_true")
+    p_push.set_defaults(func=cmd_push)
+
+    p_pull = sub.add_parser(
+        "pull", help="从 OpenI 拉回 artifact，校验 sha256/size 后原子落盘")
+    p_pull.add_argument("id")
+    p_pull.add_argument("--dest", required=True, help="落盘目录 DIR")
+    p_pull.add_argument("--backend", default="openi", choices=list(BACKENDS))
+    p_pull.add_argument("--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE)
+    p_pull.add_argument("--json", action="store_true")
+    p_pull.set_defaults(func=cmd_pull)
 
     return ap
 
