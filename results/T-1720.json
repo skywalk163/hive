@@ -1,0 +1,43 @@
+{
+  "task": "T-1720",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1720",
+  "base": "main",
+  "head": "742d1ee4172bb1bc1d64f4769d6bf3c4a8e372a6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T01:20:47+08:00",
+  "finished_at": "2026-12-31T01:23:20+08:00",
+  "duration_s": 153.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1720_closeout_checklist.py tests/test_T1647_docs_v07.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 1.49s"
+      ]
+    }
+  ],
+  "summary": "# T-1720 收官发布核对单 + 操作手册/使用指南收口\n\n- 新增 `docs/收官发布核对单.md`：8 节逐项 checkbox（版本递增四仓目标版本 / CHANGELOG / fde-v02~fde-v08 checklist 与 fde_check strict+require-demo / release_check+release_pack 与 RELEASE.json / 四仓 verify T-1715~T-1718 / 多远端对齐 / seed 分支与发布边界 / 收官签收），每节附可复现命令与边界（真实 CA/OpenAI/ECS/计费/fde-v02 cosigner 缺口）。\n- 更新 `docs/操作手册.md` 新增 §19「FDE v0.8 收官发布：版本递增与最终校验（T-1706～T-1720）」并指向核对单/版本矩阵/FDE落地；更新 `docs/使用指南.md` 新增 §14 同名速查并指向版本矩阵与核对单。\n- 新增 `tests/test_T1720_closeout_checklist.py` 4 项静态检查：核对单 checkbox/版本/命令/边界/链接，手册 §19 与指南 §14 关键词/版本/链接；并保持既有 T1647 文档测试通过。\n\n## 验证\n- `python -m pytest -q tests/test_T1720_closeout_checklist.py tests/test_T1647_docs_v07.py` → `7 passed in 1.86s`\n- 遗留：无。",
+  "error": "",
+  "declared_paths": [
+    "docs/收官发布核对单.md",
+    "docs/操作手册.md",
+    "docs/使用指南.md",
+    "tests/test_T1720_closeout_checklist.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/使用指南.md",
+    "docs/操作手册.md",
+    "docs/收官发布核对单.md",
+    "tests/test_T1720_closeout_checklist.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "20f0c368de1d4a4da12d0976d38db0fe"
+}
