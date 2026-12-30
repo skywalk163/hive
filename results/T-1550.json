@@ -1,0 +1,41 @@
+{
+  "task": "T-1550",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1550",
+  "base": "main",
+  "head": "e5c7bd520addea55cb5fcf50cd236e215d8e3cfd",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T15:02:50+08:00",
+  "finished_at": "2026-12-30T15:08:55+08:00",
+  "duration_s": 365.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1550_fde_backup_restore.py tests/test_T1498_fde_bundle.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 91.73s (0:01:31)"
+      ]
+    }
+  ],
+  "summary": "# T-1550 治理备份与恢复（hive fde backup --out <zip> + restore <zip> [--dry-run|--apply] [--force]）\n\n## 做了什么\n- `hive_fde.py`：新增 `fde.backup/v1` / `fde.restore/v1` 备份恢复族——`backup_governance` 递归打包 discovery/plans/contracts/tenants/proofs（跳过 `*.key/*.pem/*.p12/*.pfx/*.secret`、`.env*`、`id_rsa` 等密钥类文件并计 `excluded_secrets`），写 `manifest.json`（schema/generated_at/dirs/files[{path,sha256,bytes}]）；`restore_governance` 默认 dry-run 只列 `create/conflict/unchanged`，`--apply` 遇既有内容不同且无 `--force` → ok=False、一字节不写、exit 1；拒绝缺 manifest / 坏 manifest / schema 不符 / 路径穿越或越界（非五个治理目录、`..`、绝对路径、盘符）/ 条目与清单哈希不符；按备份原始字节写回不重签。\n- `hive.py`：`fde` 动作新增 `backup`、`restore`，解析器加 `--dry-run/--apply/--force`（`--dry-run` 与 `--apply` 同给时按 dry-run），输出 JSON 或文本摘要。\n- 新增 `tests/test_T1550_fde_backup_restore.py`（4 个用例：备份清单/哈希/跳过密钥与 key 内容不落包；dry-run 不写盘、apply 无 force 拒绝、apply --force 按原字节恢复且 discovery verify 仍通过、复跑全 unchanged；缺 manifest/清单穿越/越界条目/含密钥条目/哈希不符全部拒绝；缺 --out/缺 zip 报错）。\n\n## 验证\n- `python -m pytest -q tests/test_T1550_fde_backup_restore.py tests/test_T1498_fde_bundle.py` → `8 passed in 98.57s`。\n- 真实协调仓冒烟：`fde backup --out G:\\t\\T1550_smoke.zip --json` → `files=26, excluded_secrets=1`（pilot-demo.key 被跳过，zip 内无 .key 条目）；`fde restore G:\\t\\T1550_smoke.zip --json` → dry-run 26 条全 unchanged、exit 0。\n- 反证：删除计划文件/篡改 discovery 文档与 proof 后，dry-run 标 create/conflict 且不写；`--apply` 无 force exit 1 且残留未写；`--apply --force` 后文档与 sign.json 字节与备份一致、`hive discovery verify` 通过。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_fde.py",
+    "tests/test_T1550_fde_backup_restore.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_fde.py",
+    "tests/test_T1550_fde_backup_restore.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fb84d46cb734400781b65efdc84a0f4a"
+}
