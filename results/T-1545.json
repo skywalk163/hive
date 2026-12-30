@@ -1,0 +1,51 @@
+{
+  "task": "T-1545",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1545",
+  "base": "main",
+  "head": "ae7bb363822670e88814ad14908af0ec5fdb3c71",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T12:34:36+08:00",
+  "finished_at": "2026-12-30T12:37:42+08:00",
+  "duration_s": 186.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_attr_promptloss.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/attr_promptloss.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1545 PROMPTLOSS attribution: total=60 template_constant=45 NameError=9 TypeError=4 ParseError=1 timeout=1 other=0; L0=57/60 L1_semantic=0/60"
+      ]
+    }
+  ],
+  "summary": "# T-1545 Summary — PROMPTLOSS 失败归因与 STEPS612 预注册（零训练）\n\n- 基于 T-1544 eval JSON 固化 60/60 互斥归因：`check_pass_template_constant` 45（L1-01/02/03/04(4)/06/08/09/10/11(1)/12）、`name_error` 9（L1-05(4)/07(5)）、`type_error` 4（L1-11）、`parse_error` 1（L1-04）、`checker_timeout` 1（L1-05-01 `_Timeout` 留分母）、other 0；L0 `counts_toward=57/60`（truncated 3：L0-08-03/04/05，loop_ge100 0，empty 0）、L1 `semantic_ok=0/60`、`check_pass=45`、truncated 0、timeout 1；L0 输出 `段落` 5/`遍历` 0，L1 `段落` 13/`遍历` 18。\n- 关键诊断：L1-08（函数两参数相加再乘2）结构/算术已完全正确（输出 `92/92/0/后者大/184/368`，期望 `84/84/0/后大/168/336`，差操作数与比较词「后者大」vs「后大」）；其余组仍模板/常量；PROMPTLOSS loss 3.34971→0.21925（末50均值 0.25037，末步 code 0.19057），仍高于 ALIGN100 末50均值 0.15132，训练预算有未收敛余量。\n- 另记录：T-1488 训练族模板用词（前者大/后者大、还剩/完成）与 L1-03/08 期望固定词（剩余/结束、后大）存在措辞差异，不可改题面/评测（红线）。\n- 预注册下一单变量 **STEPS612**（`reports/下一单变量训练预注册_STEPS612_2026-12.md`）：唯一变量＝训练步数/预算 306→612（step 3663→4275，20,054,016→40,108,032 token）；数据沿用 ALIGN100 sha `cbfb853a…` 不重建；`--no-loss-mask`、base、lr、warmup、seed、配置、渲染、评测全部不变；主判据仍 L1 semantic≥15/60 且 L0 counts_toward≥51/60；仅一次训练。\n- 产物：`scripts/attr_promptloss.py`、`tests/test_attr_promptloss.py`、`reports/t1358_promptloss_attribution_2026-12.json`、`reports/PROMPTLOSS失败归因_2026-12.md`、`reports/下一单变量训练预注册_STEPS612_2026-12.md`。\n- 本地验收：pytest 7 passed；`python scripts/attr_promptloss.py --selftest` 通过（SELFTEST OK T-1545）。\n- 零训练、未改 T-1544/T-1541 等既有产物、未解锁 T-0580。",
+  "error": "",
+  "declared_paths": [
+    "scripts/attr_promptloss.py",
+    "tests/test_attr_promptloss.py",
+    "reports/t1358_promptloss_attribution_2026-12.json",
+    "reports/PROMPTLOSS失败归因_2026-12.md",
+    "reports/下一单变量训练预注册_STEPS612_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/PROMPTLOSS失败归因_2026-12.md",
+    "reports/t1358_promptloss_attribution_2026-12.json",
+    "reports/下一单变量训练预注册_STEPS612_2026-12.md",
+    "scripts/attr_promptloss.py",
+    "tests/test_attr_promptloss.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "659378a7564b4d42ba6110824cb95fa6"
+}
