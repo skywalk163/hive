@@ -1,0 +1,42 @@
+{
+  "task": "T-1522",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1522",
+  "base": "main",
+  "head": "495ba1abeabf641297b23d7ae9794bd5b434083c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T08:59:20+08:00",
+  "finished_at": "2026-12-30T09:01:28+08:00",
+  "duration_s": 128.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1522_demo_report.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 3.25s"
+      ]
+    }
+  ],
+  "summary": "# T-1522 完成摘要\n\n## 结果\n新增 `scripts/demo_report.py`：把 smoke 汇总 JSON（可选叠加 JUnit XML）渲染为单文件离线 HTML 报告（内联 CSS、无外链、无脚本、动态文本全转义），`--json` 输出 `demo.report/v1` 摘要；坏输入 / 缺文件 exit 2。\n\n## 改动\n- 新增 `scripts/demo_report.py`（纯标准库）：\n  - `load_smoke(path)`：smoke 文件缺失 / 不可读 / 坏 JSON / 顶层非对象 → `ValueError` → stderr 报错 exit 2；\n  - `parse_smoke(data)`：支持 `demo.smoke.all/v1`（`results` 列表）与单 demo 结果对象；形态不对 → exit 2；\n  - `load_junit(path)`：缺失 / 坏 XML / 根节点非 `testsuites|testsuite` → exit 2；解析出 suite 属性与逐 testcase（classname/name/time/failure message/text）；\n  - `summarize(results)`：total / passed / failed 由 results 计算，保证 HTML 与 `--json` 一致；\n  - `render_report(smoke, junit=None, smoke_name=\"\")`：`<title>Demo 冒烟报告</title>` + 内联 `<style>`；meta 行（schema / smoke 文件名 / filter / `durations.total_s`）；统计卡 `data-stat=\"total|passed|failed\"`；逐 demo 表格（# / demo / dir / 状态 ok|failed / 耗时（有 `durations.demos` 用秒数，否则 `duration_ms`）/ 退出码 / 原因 + 尝试次数 + JUnit failure message 与「失败输出」details，无 JUnit 时失败行附「尾部输出」details）；可选「JUnit 摘要」段；全部动态文本 `html.escape(quote=True)`；页面无 href/src 属性、无脚本、无 http(s) 链接；\n  - CLI：`--smoke JSON [--junit-xml FILE] --out FILE [--json]`；`--json` 时 stdout 单行 `{\"schema\":\"demo.report/v1\",\"out\":...,\"total\":...,\"passed\":...,\"failed\":...}`；非 json 打印一行摘要；`--out` 父目录自动创建。\n- 新增 `tests/test_T1522_demo_report.py`：正常渲染（统计数字、逐行、耗时、总耗时、退出码、原因、无外链/无脚本/无 http 断言）、注入转义（script/img/iframe/javascript: 仅作转义文本）、`--json` 输出与落盘、缺 smoke / 坏 JSON / 非对象 / 形态不对 exit 2、缺必填参数 exit 2、smoke→junit→report 真实串联（含坏/缺 JUnit exit 2）、空结果与单 demo 形态。\n\n## 验证\n```\n$ python -m pytest -q tests/test_T1522_demo_report.py\n7 passed in 3.78s\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_report.py",
+    "tests/test_T1522_demo_report.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/demo_report.py",
+    "tests/test_T1522_demo_report.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8390fd4838bd41139ed12b9338fe89d7"
+}
