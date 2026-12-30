@@ -1,0 +1,17 @@
+{
+  "schema": "fde.attest/v1",
+  "series": "fde-v06",
+  "doc": "discovery/fde-v06.md",
+  "attests": [
+    {
+      "seq": 1,
+      "provider": "local-hmac",
+      "signer": "skywalk",
+      "at": "2026-12-30T21:51:18+08:00",
+      "doc_sha256": "f806f285c044fa98bfba324c8f173bad3aeea3b362fe6ab4d892e38a49d7e906",
+      "proof": "proofs/fde-v06.hmac.json",
+      "proof_sha256": "aeb2408bf36218f4c014c26c3a05f50f63aab3dab71b7aaf83ee5cf8a7aaa8e3",
+      "note": "fde-v06 试点治理补齐（local-hmac 演示凭证）"
+    }
+  ]
+}

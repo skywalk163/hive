@@ -1,0 +1,10 @@
+{
+  "schema": "fde.attest.hmac/v1",
+  "series": "fde-v06",
+  "signer": "skywalk",
+  "role": "项目负责人",
+  "at": "2026-12-30T21:51:18+08:00",
+  "doc_sha256": "f806f285c044fa98bfba324c8f173bad3aeea3b362fe6ab4d892e38a49d7e906",
+  "algorithm": "HMAC-SHA256",
+  "mac": "70da1d592056b4c3f09caaafc410b4020c655a9f1f8fbfea9af612202f01a902"
+}
