@@ -3,7 +3,7 @@
 # 用法（在 hive 仓根、用当前登录用户执行，不需要管理员）：
 #   powershell -ExecutionPolicy Bypass -File scripts\join-agent.ps1 -Agent trae-win
 #   powershell -ExecutionPolicy Bypass -File scripts\join-agent.ps1 -Agent workbuddyai-win `
-#       -Launch "C:\Users\skywalk\AppData\Local\Programs\Trae\Trae.exe {worktree}"
+#       -Launch "%USERPROFILE%\AppData\Local\Programs\Trae\Trae.exe {worktree}"
 #   powershell -ExecutionPolicy Bypass -File scripts\join-agent.ps1 -Agent codearts-win11 `
 #       -Mode exec -Command "codebuddy -p --dangerously-skip-permissions -"
 #   powershell -ExecutionPolicy Bypass -File scripts\join-agent.ps1 -Agent trae-win -Status
