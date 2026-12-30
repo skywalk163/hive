@@ -88,6 +88,7 @@ PRUNE_SCHEMA = "hive.artifact.prune/v1"
 GC_SCHEMA = "hive.artifact.gc/v1"
 HANDOFF_SCHEMA = "hive.artifact.handoff/v1"
 OPENI_CACHE_SCHEMA = "hive.openi.cache/v1"
+AUDIT_SCHEMA = "hive.artifact.audit/v1"
 
 STAGING_DIRNAME = ".staging"
 DEFAULT_CHUNK_SIZE = 1024 * 1024  # 1 MiB
@@ -1638,6 +1639,129 @@ def cmd_relay(args) -> int:
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------- #
+# 子命令：audit —— 只读审计全部 artifact 指针（T-1646）
+# --------------------------------------------------------------------------- #
+def _audit_issue(issues: list, aid: str, code: str, detail: str,
+                 severity: str = "error") -> None:
+    issues.append({"artifact_id": aid, "code": code, "detail": detail,
+                   "severity": severity})
+
+
+def audit_artifacts(root) -> dict:
+    """只读扫描 artifacts/*.json，汇总完整性/过期/远端状态问题。"""
+    files = iter_pointer_files(root)
+    issues: list = []
+    by_state = {s: 0 for s in STATES}
+    total = 0
+    expired_ids = []
+    local_missing = 0
+    sha_mismatch = 0
+    missing_remote_ref = 0
+    invalid = 0
+    now = datetime.now(timezone.utc)
+    for p in files:
+        aid = p.stem
+        data, errs = load_pointer_file(p)
+        if data is None:
+            invalid += 1
+            _audit_issue(issues, aid, "bad_json",
+                         "；".join(errs) if errs else "指针文件无法解析", "error")
+            continue
+        if errs:
+            invalid += 1
+            _audit_issue(issues, aid, "invalid_pointer", "；".join(errs), "error")
+            continue
+        total += 1
+        state = str(data.get("state") or "")
+        if state in by_state:
+            by_state[state] += 1
+        else:
+            by_state[state] = by_state.get(state, 0) + 1
+        # 过期
+        ea = _parse_iso(data.get("expires_at"))
+        if ea is not None and ea <= now:
+            expired_ids.append(aid)
+            _audit_issue(issues, aid, "expired",
+                         f"已过期：expires_at={data.get('expires_at')}", "warn")
+        # 本地文件缺失 / sha / size 不匹配
+        lp = Path(str(data.get("local_path") or ""))
+        if not lp.is_file():
+            local_missing += 1
+            sev = "error" if state == "local" else "warn"
+            _audit_issue(issues, aid, "local_file_missing",
+                         f"本地文件不存在：{data.get('local_path')}（state={state}）",
+                         sev)
+        else:
+            try:
+                actual_size = lp.stat().st_size
+                actual_sha = sha256_file(lp)
+            except OSError as exc:
+                sha_mismatch += 1
+                _audit_issue(issues, aid, "local_file_unreadable",
+                             f"本地文件读取失败：{exc}", "error")
+            else:
+                if actual_size != data.get("size"):
+                    sha_mismatch += 1
+                    _audit_issue(issues, aid, "size_mismatch",
+                                 f"size 不一致：指针 {data.get('size')}，实际 {actual_size}",
+                                 "error")
+                if actual_sha != data.get("sha256"):
+                    sha_mismatch += 1
+                    _audit_issue(issues, aid, "sha_mismatch",
+                                 f"sha256 不一致：指针 {str(data.get('sha256'))[:16]}…，"
+                                 f"实际 {actual_sha[:16]}…", "error")
+        # uploaded 指针缺 remote_ref
+        rr = data.get("remote_ref")
+        if state == "uploaded" and not (isinstance(rr, str) and rr.strip()):
+            missing_remote_ref += 1
+            _audit_issue(issues, aid, "missing_remote_ref",
+                         "uploaded 指针缺少 remote_ref", "error")
+    errors = sum(1 for i in issues if i["severity"] == "error")
+    warnings = sum(1 for i in issues if i["severity"] == "warn")
+    summary = {
+        "total": total,
+        "by_state": by_state,
+        "expired": len(expired_ids),
+        "expired_ids": expired_ids,
+        "local_missing": local_missing,
+        "sha_mismatch": sha_mismatch,
+        "missing_remote_ref": missing_remote_ref,
+        "invalid": invalid,
+        "errors": errors,
+        "warnings": warnings,
+    }
+    return {
+        "schema": AUDIT_SCHEMA,
+        "ok": errors == 0,
+        "strict": False,
+        "summary": summary,
+        "issues": issues,
+    }
+
+
+def cmd_audit(args) -> int:
+    res = audit_artifacts(args.root)
+    strict = bool(getattr(args, "strict", False))
+    res["strict"] = strict
+    errors = res["summary"]["errors"]
+    warnings = res["summary"]["warnings"]
+    failed = errors > 0 or (strict and warnings > 0)
+    res["ok"] = not failed
+    if args.json:
+        print(_dump_json(res).rstrip("\n"))
+    else:
+        sm = res["summary"]
+        print(f"artifact 审计：共 {sm['total']} 个指针（按状态 {sm['by_state']}），"
+              f"过期 {sm['expired']}，本地缺失 {sm['local_missing']}，"
+              f"sha/size 不匹配 {sm['sha_mismatch']}，"
+              f"uploaded 缺 remote_ref {sm['missing_remote_ref']}，"
+              f"坏指针 {sm['invalid']}；error={sm['errors']} warn={sm['warnings']}")
+        for i in res["issues"]:
+            print(f"[{i['severity']}] {i['artifact_id']} {i['code']} {i['detail']}")
+    return EXIT_OK if res["ok"] else EXIT_CHECK
+
+
 def build_parser() -> argparse.ArgumentParser:
     default_root = os.environ.get("HIVE_ARTIFACT_ROOT") or "."
     ap = argparse.ArgumentParser(
@@ -1769,6 +1893,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_relay.add_argument("--out", default="", help="把交接 JSON 写入文件")
     p_relay.add_argument("--json", action="store_true")
     p_relay.set_defaults(func=cmd_relay)
+
+    p_audit = sub.add_parser(
+        "audit", help="只读审计全部 artifact 指针（sha/过期/缺失/远端状态）")
+    p_audit.add_argument("--strict", action="store_true",
+                         help="warn（如过期）也判失败")
+    p_audit.add_argument("--json", action="store_true")
+    p_audit.set_defaults(func=cmd_audit)
 
     return ap
 
