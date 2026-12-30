@@ -1,0 +1,36 @@
+{
+  "task": "T-1604",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1604",
+  "base": "main",
+  "head": "fdc4bb515fc567b6dbbda973cec69a2a82505466",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T17:58:00+08:00",
+  "finished_at": "2026-12-30T17:58:47+08:00",
+  "duration_s": 48.0,
+  "verify": [
+    {
+      "cmd": "python -c \"import glob; p=glob.glob('reports/*CDATA*.md'); assert p; s=open(p[0],encoding='utf-8').read(); assert 'b33d779ec88fc7a3d83d50f292bb5d6d0ea2139ec1a6018b6f42bcf3cc45f9ef' in s and '--literal-loss-weight 1.0' in s and '306' in s; print('PREREG OK')\"",
+      "code": 0,
+      "tail": [
+        "PREREG OK"
+      ]
+    }
+  ],
+  "summary": "（人工 submit，未写 summary）",
+  "error": "",
+  "declared_paths": [
+    "reports/下一单变量训练预注册_CDATA_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/下一单变量训练预注册_CDATA_2026-12.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "93e0c4d5c9944145aab263e13217e6dc"
+}
