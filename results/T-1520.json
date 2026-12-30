@@ -1,0 +1,44 @@
+{
+  "task": "T-1520",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1520",
+  "base": "main",
+  "head": "a7ecceb61f71a557aeebc8e7b84ff93417e54a9d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T08:52:38+08:00",
+  "finished_at": "2026-12-30T08:54:13+08:00",
+  "duration_s": 95.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1520_demo_manifest_strict.py tests/test_T1440_demo_manifest_v2.py tests/test_T1441_demo_index.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "................................................                         [100%]",
+        "48 passed in 5.04s"
+      ]
+    }
+  ],
+  "summary": "# T-1520 完成摘要\n\n## 结果\n`demo_manifest.py --strict` 在既有 v1 必填字段校验之上要求 `expected_files` 或 `screenshot` 至少一项（缺失 exit 1，不加 `--strict` 行为不变）；`demo_index.py --format csv` 输出 UTF-8 CSV（列 `name,dir,manifest,description,ok`，RFC 4180 转义）。\n\n## 改动\n- `scripts/demo_manifest.py`\n  - 新增 `has_trace_meta(data)`：非空 `expected_files` 列表（至少一个非空字符串项）或非空 `screenshot` 字符串才算有留痕元信息；\n  - `validate_manifest(data, strict=False)` 增严格模式：`strict=True` 且无留痕元信息时追加错误「strict 模式要求 expected_files 或 screenshot 至少有一项（验收留痕元信息）」；默认 `strict=False` 输出与 v0.4 完全一致（`{}` 的 5 条缺字段错误顺序不变）；\n  - `check_path(path, strict=False)` 透传；CLI 增 `--strict`，exit 1 口径不变。\n- `scripts/demo_index.py`\n  - 新增 `CSV_COLUMNS` / `render_csv(index)`（`csv.writer` + `lineterminator=\"\\n\"`，逗号/引号/换行正确转义，`ok` 写 `true`/`false`）；`_render_format` / `_emit(..., fmt)` 支持 `markdown|json|csv`；\n  - CLI 增 `--format {markdown,json,csv}`（缺省空＝原行为：`--json` 时 JSON，否则 Markdown）；`--json` 与非 json 的 `--format` 同用报错 exit 2；`--out` 与 stdout 同格式。\n- 新增 `tests/test_T1520_demo_manifest_strict.py`：strict 缺留痕字段红 / `expected_files` 或 `screenshot` 齐备绿、空列表与空白值不算数、strict 保留 v1 基础错误、非 strict 兼容；CSV 表头与字段、逗号/引号/换行转义、与 JSON 索引一致、`--out`、缺省格式不变、`--json` 冲突 exit 2。\n\n## 验证\n```\n$ python -m pytest -q tests/test_T1520_demo_manifest_strict.py tests/test_T1440_demo_manifest_v2.py tests/test_T1441_demo_index.py\n48 passed in 6.06s\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/demo_manifest.py",
+    "scripts/demo_index.py",
+    "tests/test_T1520_demo_manifest_strict.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/demo_index.py",
+    "scripts/demo_manifest.py",
+    "tests/test_T1520_demo_manifest_strict.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cc9d39a080494f2593801280ca2c6f73"
+}
