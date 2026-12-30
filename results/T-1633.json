@@ -1,0 +1,39 @@
+{
+  "task": "T-1633",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1633",
+  "base": "main",
+  "head": "caba768f1edad3d464d539280ff478e414c4aa62",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:59:37+08:00",
+  "finished_at": "2026-12-30T20:03:30+08:00",
+  "duration_s": 233.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1633_openi_backend.py",
+      "code": 0,
+      "tail": [
+        "..........                                                               [100%]",
+        "10 passed in 4.34s"
+      ]
+    }
+  ],
+  "summary": "# T-1633 完成摘要：OpenI 后端适配（scripts/openi_backend.py）\n\n- 新增 `scripts/openi_backend.py`：统一接口 `upload_dataset/download_dataset/upload_model/download_model/probe`，remote_ref 形态 `openi://<dataset|model>/<target>/<filename>`。\n- 凭据与配置全来自环境变量：`OPENI_TOKEN`（只在内存，绝不落盘/打印/进错误，错误统一 `redact_secret` 打码为 `***`）、`OPENI_API_BASE`、`OPENI_DATASET_REPO/CLUSTER/NAME`、`OPENI_MODEL_REPO/NAME`、`OPENI_TRANSPORT=auto|http|cli`、`HIVE_OPENI_BACKEND=fake`+`HIVE_OPENI_FAKE_STORE` 走本地假 OpenI。\n- 传输：HTTP（可注入 client，默认 urllib）init→分片 PUT（带 `X-Chunk-SHA256`）→complete；下载写临时件校验 sha256/size 后原子落盘；openi CLI（`openi dataset upload/download -f -r -c [-p]`，注入 cli_runner/which）可用于数据集。缺 `OPENI_TOKEN` 报 exit 2 并提示变量名，不发起请求。\n- `--dry-run` 只打印计划（Authorization 显示 `Bearer ***`）不传数据；`probe` 报告 transport/token_present/CLI 存在性，不回显令牌。\n- 本机实测 `python scripts/openi_backend.py probe`：`transport=cli ok=True token_present=False`（本机已装 openi CLI）。\n\n## 实测\n\n```\n> python -m pytest -q tests/test_T1633_openi_backend.py\n..........                                                               [100%]\n10 passed in 4.23s\n```",
+  "error": "",
+  "declared_paths": [
+    "scripts/openi_backend.py",
+    "tests/test_T1633_openi_backend.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/openi_backend.py",
+    "tests/test_T1633_openi_backend.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2c85344aa83148f4b7afaa74afd93f57"
+}
