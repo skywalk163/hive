@@ -1,0 +1,41 @@
+{
+  "task": "T-1549",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1549",
+  "base": "main",
+  "head": "262ca8bcbcc6863bff3e47172c06340e5b53986a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T14:48:49+08:00",
+  "finished_at": "2026-12-30T14:56:49+08:00",
+  "duration_s": 480.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1549_fde_bundle_sign.py tests/test_T1498_fde_bundle.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]",
+        "8 passed in 126.58s (0:02:06)"
+      ]
+    }
+  ],
+  "summary": "# T-1549 交付包签名（hive fde bundle sign <zip> --key-file + bundle verify --key-file）\n\n## 做了什么\n- `hive_fde.py`：新增 `fde.bundle.sig/v1` 旁路签名族——`sign_bundle`（写 `<zip>.sig.json`：zip 名/sha256/algorithm=HMAC-SHA256/at/mac；canonical=JSON{schema,zip_sha256,at} 紧凑排序）、`verify_bundle_with_sig`（先复用 `hive_fde_bundle.verify_bundle` 做 manifest 校验，再在「给了 key 且存在 .sig.json」时校验 zip sha256 + HMAC mac；无 key 或缺签名按旧包兼容只走 manifest）、`format_bundle_sign/format_bundle_verify`；key 只读不落盘不回显。\n- `hive.py`：`fde` 解析器加 `--key-file`；`cmd_fde` 的 `bundle` 分支支持 `bundle sign <zip> --key-file <key> [--json]` 与 `bundle verify <zip> [--key-file <key>] [--json]`（验签不过 exit 1），`bundle <组> --out <zip>` 既有行为不变。\n- 新增 `tests/test_T1549_fde_bundle_sign.py`（4 个用例：签名旁路文件字段与验签通过/无 key 兼容/文本输出；整包替换、篡改 mac、坏 JSON 签名、错 key 均 exit 1；旧无签名包带 key 兼容；缺 key/坏 key/缺 zip 报错且不写 .sig.json）。\n\n## 验证\n- `python -m pytest -q tests/test_T1549_fde_bundle_sign.py tests/test_T1498_fde_bundle.py` → `8 passed in 136.03s`。\n- 真实数据冒烟：`fde bundle fde-v06 --out G:\\t\\T1549_smoke\\fde-v06.zip` → `bundle sign ... --key-file proofs/pilot-demo.key` exit 0（schema fde.bundle.sig/v1）→ `bundle verify ... --key-file` exit 0「交付包校验：通过 / 交付包签名校验：通过」；不带 key exit 0「签名存在（未指定 --key-file，未校验）」。\n- 反证：覆盖为另一个合法 zip 后 `sig_reason=zip sha256 与签名不一致`；改 mac 一字符 → MAC 不过；错 key → MAC 不过，均 exit 1；签名文件不含 key 内容。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_fde.py",
+    "tests/test_T1549_fde_bundle_sign.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_fde.py",
+    "tests/test_T1549_fde_bundle_sign.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "08627c661d5546e19c3c12585b15d854"
+}
