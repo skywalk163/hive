@@ -1,0 +1,43 @@
+{
+  "task": "T-1518",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1518",
+  "base": "main",
+  "head": "015e4c2789943834fb72d7b4d5afa6f9606838d3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T08:11:27+08:00",
+  "finished_at": "2026-12-30T08:15:00+08:00",
+  "duration_s": 213.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1518_fde_memory_docs_v05.py tests/test_T1472_fde_memory_docs_v04.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]",
+        "11 passed in 0.81s"
+      ]
+    }
+  ],
+  "summary": "# T-1518 summary\n\n## 做了什么\n- `docs/fde-memory.md` 追加「## 8. v0.5 新增能力（T-1513 ~ T-1518）」共 7 小节（不改动 v0.1~v0.4 既有内容）：\n  - 8.1 `history prune`（默认 dry-run、`--keep N`、`--apply`、kept/deleted、N<=0 exit 2、坏历史目录报错）；\n  - 8.2 `history diff <ts1> <ts2>`（复用 diff 语义、latest/唯一片段、不存在报错非零）；\n  - 8.3 `merge <base> <theirs> --out FILE`（列表去重合并、标量冲突 `--prefer`、`--force`/unchanged/`--dry-run`、输出字段）；\n  - 8.4 `sign` / `verify`（`fde.memory.sig/v1`、HMAC-SHA256、mac 公式、verify 输出四字段与 exit 1、key 守卫、不改变 publish/check）；\n  - 8.5 `rules export/import/test`（`fde.redact.rules/v1`、`HIVE_FDE_REDACT_RULES`/`~/.hive/fde_redact_rules.json`/`--rules-out`、`--merge` 语义、命中片段前 2 后 2）；\n  - 8.6 `query --field/--any/--json`（AND/OR、字段别名、hits 的 field/key/text/score 与排序、单关键词兼容）；\n  - 8.7 v0.5 样例与边界（`internal-light.v05.memory.json`、默认行为不变、离线不外发、不写真实敏感数据）。\n- `examples/fde-memory/README.md`：文件表新增 `internal-light.v05.memory.json`；追加「v0.5 用法演示」覆盖 history prune/diff、merge、sign/verify、rules export/import/test、query 多关键词/--field/--any/--json、v04→v05 diff。\n- 新增 `examples/fde-memory/internal-light.v05.memory.json`：合法 `fde.memory/v1`（组 `internal-light`，五类列表分别 6/6/6/6/5 条），相对 v04 每类都有新增（快照签名/规则库术语、数据安全专员干系人、签名红线、检索与掩码 quirks、v0.5 阶段历史）；虚构数据、无泄漏、无内部字面。\n- 新增 `tests/test_T1518_fde_memory_docs_v05.py`（6 个用例：docs 关键词与错误码/边界、README 命令覆盖、v05 样例严格校验+与 v04 各类 diff、v05 新能力在样例上可跑通、样例无密钥/内部字面、v04 文档关键词未被破坏）。\n\n## 改了哪些文件（仅 paths 内 4 个）\n- `docs/fde-memory.md`\n- `examples/fde-memory/README.md`\n- `examples/fde-memory/internal-light.v05.memory.json`（新增）\n- `tests/test_T1518_fde_memory_docs_v05.py`（新增）\n\n## 验证结果\n- 卡面 verify：`python -m pytest -q tests/test_T1518_fde_memory_docs_v05.py tests/test_T1472_fde_memory_docs_v04.py` → **11 passed**（rc=0）。\n- 回归：18 个 fde_memory 测试文件（T-1407 起至 T-1517）→ **172 passed**。\n\n关键命令输出：\n\n```\n$ 复制 v05 样例为 internal-light.memory.json 后：\n$ python scripts/fde_memory.py check <copy> --strict --json\n{\"ok\": true, \"strict\": true, \"errors\": [], \"warnings\": [], \"path\": \"...\\\\internal-light.memory.json\"}\n\n$ python scripts/fde_memory.py diff examples/fde-memory/internal-light.v04.memory.json examples/fde-memory/internal-light.v05.memory.json\n# 业务记忆差异：...v04.memory.json → ...v05.memory.json\n## glossary（业务术语）\n### 新增\n- 快照签名：对快照内容做 HMAC-SHA256 签名，改动快照或更换密钥都能被验签发现\n- 规则库：脱敏规则的可导出、可导入清单，供团队统一复用\n## stakeholders（干系人）\n### 新增\n- 孙宁（数据安全专员）\n...（compliance_redlines / data_quirks / history 同样各有新增）\n```\n\n## 卡在哪 / 遗留风险\n无。只改 paths 内 4 个文件；未改其它任务卡与 agents 配置；未写入任何 token/密钥，离线可验证。",
+  "error": "",
+  "declared_paths": [
+    "docs/fde-memory.md",
+    "examples/fde-memory/README.md",
+    "examples/fde-memory/internal-light.v05.memory.json",
+    "tests/test_T1518_fde_memory_docs_v05.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/fde-memory.md",
+    "examples/fde-memory/README.md",
+    "examples/fde-memory/internal-light.v05.memory.json",
+    "tests/test_T1518_fde_memory_docs_v05.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e7c3052ab350413a82022100f8e92a16"
+}
