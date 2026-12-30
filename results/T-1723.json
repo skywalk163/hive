@@ -1,0 +1,64 @@
+{
+  "task": "T-1723",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1723",
+  "base": "main",
+  "head": "631d53eaf6c0754fc59b6585e16ce10ded9da158",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T00:24:10+08:00",
+  "finished_at": "2026-12-31T00:25:44+08:00",
+  "duration_s": 94.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_c3data_artifacts.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]"
+      ]
+    },
+    {
+      "cmd": "python scripts/verify_c3data.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1723 C3DATA: L0 counts_toward=60/60 L1 semantic_ok=0/60 L1 check_pass=50/60 g2={'L0_min': 51, 'L1_min': 15, 'L0_pass': True, 'L1_pass': False, 'pass': False}"
+      ]
+    },
+    {
+      "cmd": "python scripts/attr_c3data.py --selftest",
+      "code": 0,
+      "tail": [
+        "SELFTEST OK T-1723 C3DATA attribution: total=60 semantic=0 check_pass=50 L0=60/60 L1_semantic=0/60 g2=False"
+      ]
+    }
+  ],
+  "summary": "# T-1723 完成摘要\n- 按 T-1722 预注册在 C500 跑 C3 数据 306 步：loss 3.27493→0.28945（均值 0.588，末50 0.25196），driver 2723.6s，model sha 4c7b19d93e88d1a9c8cb0b1dca1dfea4e762123d8e33b24a0a7806a68f5d2931；G2 FAIL：L0 60/60、L1 semantic 0/60、check_pass 50/60。\n- 固定命名消除跨骨架函数名混用：目标四组 L1-01/05/09/10 check_pass 全 5/5；NameError 从 C2 的 27 降到 10（非目标 L1-04/07）。但操作数仍不复制题面，semantic 0/60。\n- 核心瓶颈定位：题面操作数→代码操作数的条件复制；全量 306 步中目标样本曝光仅约 1 次（目标行占 3.7%），下一步做目标族聚焦训练实验。\n- 产物：eval JSON、训练日志包、归因 JSON/MD、训练报告、verify/attr 脚本、测试；3 项验证全过。",
+  "error": "",
+  "declared_paths": [
+    "scripts/verify_c3data.py",
+    "scripts/attr_c3data.py",
+    "tests/test_c3data_artifacts.py",
+    "reports/t1358_c3data_g2_eval_2026-12.json",
+    "reports/t1358_c3data_train.log",
+    "reports/t1358_c3data_attribution_2026-12.json",
+    "reports/C3DATA短解真训_2026-12.md",
+    "reports/C3DATA失败归因_2026-12.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/C3DATA失败归因_2026-12.md",
+    "reports/C3DATA短解真训_2026-12.md",
+    "reports/t1358_c3data_attribution_2026-12.json",
+    "reports/t1358_c3data_g2_eval_2026-12.json",
+    "reports/t1358_c3data_train.log",
+    "scripts/attr_c3data.py",
+    "scripts/verify_c3data.py",
+    "tests/test_c3data_artifacts.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "52f2fc7f9a15436c89b70f3deeacaf98"
+}
