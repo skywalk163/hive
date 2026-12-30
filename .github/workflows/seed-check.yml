@@ -1,0 +1,40 @@
+name: seed-check
+
+# 目的：每次提交/PR 都验证 hive 仍能构建出干净 seed，且无 live 数据/密钥泄漏。
+# 不依赖任何真实凭据（不引用仓库密钥/凭据变量），在 ubuntu 与 windows 两个平台都跑。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  seed-check:
+    name: seed build + audit (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build clean seed
+        run: python scripts/make_seed.py --out "${{ runner.temp }}/seed" --format dir --verify
+      - name: Audit seed (strict)
+        run: python scripts/seed_audit.py --dir "${{ runner.temp }}/seed" --strict
+      - name: Seed workspace init (local bare origin for doctor)
+        run: |
+          python -c "import subprocess,sys,pathlib; t=pathlib.Path(r'${{ runner.temp }}'); seed=t/'seed'; bare=t/'seed-origin.git'; subprocess.run(['git','init','-q','--bare',str(bare)],check=True); subprocess.run([sys.executable,str(seed/'hive.py'),'--dir',str(seed),'init','--remote',str(bare)],check=True)"
+      - name: Seed workspace fresh marker
+        run: python "${{ runner.temp }}/seed/hive.py" --dir "${{ runner.temp }}/seed" init --fresh --force
+      - name: Seed workspace status smoke
+        run: python "${{ runner.temp }}/seed/hive.py" --dir "${{ runner.temp }}/seed" workspace status --json
+      - name: Seed doctor smoke
+        run: python "${{ runner.temp }}/seed/hive.py" --dir "${{ runner.temp }}/seed" doctor
