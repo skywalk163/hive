@@ -201,3 +201,5 @@ $ python3 hive.py discovery attest verify fde-v03 --key-file proofs/pilot-demo.k
 - **下一步**：真实项目按 `discovery/_template.md` 建组 → `discovery sign [--cosigner]` → `attest sign/verify` →
   `contract new` → `tenant new` → `task new --from-discovery` 建卡 → 日常 `fde_check --strict --require-demo`、
   `fde_digest --record/--trend`、`fde_weekly.py` 与 `fde-check.yml` 门禁。
+
+> 后续版本（2026-12-30，T-1530 收口）：FDE v0.5 已完成交付前体检与离线交付，四仓收尾 verify 与逐卡对照见 [FDE-v05落地验收](FDE-v05落地验收.md)。
