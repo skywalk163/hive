@@ -1,0 +1,41 @@
+{
+  "task": "T-1613",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1613",
+  "base": "main",
+  "head": "8264cfcd2c7a73589949b3ffb48a3142bf1ff624",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:09:23+08:00",
+  "finished_at": "2026-12-30T19:11:25+08:00",
+  "duration_s": 122.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1613_docs_fresh.py",
+      "code": 0,
+      "tail": [
+        "..                                                                       [100%]",
+        "2 passed in 0.44s"
+      ]
+    }
+  ],
+  "summary": "# T-1613 新用户安装文档：README 快速开始 + docs/新用户安装.md\n\n- README §1 改为「协调仓库」：开头点明维护者 main 带 live 数据直接 clone 不是干净系统；新增 §1.1 新用户干净安装三选一（A: `init --fresh --dry-run`→`--fresh --force`；B: `git clone -b seed` / `clone-fresh`；C: `install-hive.sh`/`install-hive.ps1`）+ 安装后 `workspace status`/`doctor` 验证 + `upgrade_from_seed.py` 升级 + 不写入任何 token/密钥；原 clone+`init` 内容保留为 §1.2「维护者 / 从空仓库开始」并注明旧 init 不会清理维护者数据；§12 文档索引加入新文档链接。\n- 新增 `docs/新用户安装.md`：前置依赖（Python≥3.9 标准库+git，无需 token）、三种干净安装方式、平台差异表、验证（workspace status kind=seed/doctor/status --json）、升级（upgrade_from_seed.py --apply，只更新系统文件）、FAQ（clone 后看到旧卡怎么办/--fresh 为何非零/数据保留/是否写 token/如何确认干净）。\n- 回归：`tests/test_T0608_docs.py` + `tests/test_T1385_fde_examples.py` 22 passed。\n- 判据：`python -m pytest -q tests/test_T1613_docs_fresh.py` → **2 passed in 0.20s**（静态断言 fresh/seed/clone-fresh/安装脚本/不写 token/FAQ 关键词；文档无密钥形态串）。",
+  "error": "",
+  "declared_paths": [
+    "README.md",
+    "docs/新用户安装.md",
+    "tests/test_T1613_docs_fresh.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "README.md",
+    "docs/新用户安装.md",
+    "tests/test_T1613_docs_fresh.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ba23f4eff2124727bfcad7ce63fd4b9d"
+}
