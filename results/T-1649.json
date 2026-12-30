@@ -1,0 +1,41 @@
+{
+  "task": "T-1649",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1649",
+  "base": "main",
+  "head": "5ce5e3b93f9d4383405c6e673378baa9e4f2349f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T21:28:00+08:00",
+  "finished_at": "2026-12-30T21:31:29+08:00",
+  "duration_s": 209.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1649_remote_sync.py",
+      "code": 0,
+      "tail": [
+        "...                                                                      [100%]",
+        "3 passed in 23.33s"
+      ]
+    }
+  ],
+  "summary": "# T-1649 多远端 main 对齐 hive remotes status/sync\n\n## 做了什么\n- 新增 `hive_remotes.py`：读取 git remote 列表，`ls-remote` 获取各远端 main，必要时 fetch 对象，用 `rev-list --left-right --count` + `merge-base --is-ancestor` 比较本地 main 与各远端，输出 schema `hive.remotes/v1`：`{ok,repo,repo_name,local:{branch,sha},remotes:[{name,ref,sha,behind,ahead,syncable,state,error}],hints,dry_run,applied}`。\n- `hive.py` 新增 `remotes status [--repo NAME|--dir PATH] [--json]` 与 `remotes sync [...][--apply][--json]`；`--repo` 支持 hive/hiveteam/lightmem/lightharness 本机映射（env HIVE_REPO_<NAME>、本机绑定、协调仓目录同级/自身、local_repo_path），`--dir` 支持任意仓库。\n- 默认 dry-run 只读不改远端；`sync --apply` 仅对「远端落后本地且本地可快进（远端 sha 为本地祖先）」的远端执行 `git push <remote> <local_sha>:refs/heads/main`，绝不 force；本地落后（behind）与分叉（diverged）一律跳过并给出 hints；时间/错误输出脱敏、GIT_TERMINAL_PROMPT=0、超时可配。\n- 新增 `tests/test_T1649_remote_sync.py` 3 项测试：对齐/落后/分叉混合场景 status+dry-run+apply 选择性快进+幂等、本地落后远端不推送、repo 名称映射与坏路径/无远端处理。\n\n## 验证\n- `python -m pytest -q tests/test_T1649_remote_sync.py` → `3 passed`\n\n## 没做 / 风险\n- 只处理 `main` 分支；远端无 main 时标记 missing 并跳过，不自动创建。",
+  "error": "",
+  "declared_paths": [
+    "hive.py",
+    "hive_remotes.py",
+    "tests/test_T1649_remote_sync.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "hive.py",
+    "hive_remotes.py",
+    "tests/test_T1649_remote_sync.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "31e0716dfe294bedbd47a79e8ecaf0bc"
+}
