@@ -1,0 +1,40 @@
+{
+  "task": "T-1617",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1617",
+  "base": "main",
+  "head": "5aeddf92c4d406f13eff65cc0132b81d3bb1147a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-30T19:39:38+08:00",
+  "finished_at": "2026-12-30T19:41:57+08:00",
+  "duration_s": 139.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1617_agent_tasks_api.py tests/test_dashboard_api.py",
+      "code": 0,
+      "tail": [
+        ".................................................................        [100%]",
+        "65 passed in 5.01s"
+      ]
+    }
+  ],
+  "summary": "# T-1617 完成摘要\n\n- 在 `scripts/dashboard_api.py` 增加外网网关公共鉴权：Bearer 校验（401）、scope 校验（403）、每 agent 限流（429 + Retry-After），拒绝与成功访问都写脱敏审计 JSONL。\n- 新增 `GET /api/agent/tasks?state=ready|all&series=&limit=&offset=`：只投影外部安全字段 `id/title/series/business_outcome/paths/verify/needs/complexity/state_label/allowed_to_submit`；不暴露 owner/agent/lease/internal_path；state 白名单外或分页非法返回 400。\n- 新增 `GET /api/agent/tasks/<id>`：仅暴露 ready 卡的安全投影，非 ready / 不存在 404。\n- 新增 `tests/test_T1617_agent_tasks_api.py`：覆盖缺 token/错 token/错 scope、安全字段与敏感键断言、过滤分页与坏参数、详情 404、限流 429+Retry-After、审计脱敏。\n- 验收命令：`python -m pytest -q tests/test_T1617_agent_tasks_api.py tests/test_dashboard_api.py`\n  - 输出：`65 passed in 4.90s`\n- 反证：响应原文中不出现 secret-owner / secret-agent / lease-secret / 本地绝对路径；审计文件不含明文 token。\n- 仅改卡面 paths 内文件；未改其他任务卡或 agents 配置。",
+  "error": "",
+  "declared_paths": [
+    "scripts/agent_gateway.py",
+    "scripts/dashboard_api.py",
+    "tests/test_T1617_agent_tasks_api.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/dashboard_api.py",
+    "tests/test_T1617_agent_tasks_api.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "fd7a821ea9d943f5998b44d1bfa32892"
+}
