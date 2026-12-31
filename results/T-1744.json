@@ -1,0 +1,48 @@
+{
+  "task": "T-1744",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1744",
+  "base": "main",
+  "head": "c476dee779cfc7087f93fcc4fe2526c13d4634f5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T10:09:35+08:00",
+  "finished_at": "2026-12-31T10:11:01+08:00",
+  "duration_s": 86.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_mix2_artifacts.py",
+      "code": 0,
+      "tail": [
+        "..                                                                       [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1744 完成摘要\n- MIX2：C3 训练行 35,291 + copy_curriculum 12,000 + repair_copy 19,988 + repair_copy2 11,988 + 尾部 holdout 验证 32（总 79,311 行，sha b73d6167…；train 79,279），从 MIX1 best.pt（step 4850）306 步微调，每 25 步验证 keep-best；val 最优 step 4900（val_loss 0.17617）。\n- MIX2 best.pt（model sha f0acb5202e20c84e989eda7813e1031a6695e32faf8cfe9002264d836d554fb7）全量 G2：L0 60/60、L1 semantic 22/60（36.7%）、check_pass 59/60、timeout 0、truncated 0，G2 PASS。\n- 目标组：L1-01 4/5（cp5）、L1-05 3/5（cp5）、L1-09 4/5（cp5，较 MIX1 1/5 明显提升）、L1-04 5/5、L1-10 5/5、L1-11 1/5（cp5）；总 cp 59/60。\n- 产物：build_mix2.py、build_repair_copy2.py、test_mix2_artifacts.py、MIX2报告、summary JSON、eval JSON、训练日志包；pytest 2 passed；未自动解锁 T-0580。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_mix2.py",
+    "scripts/build_repair_copy2.py",
+    "tests/test_mix2_artifacts.py",
+    "reports/MIX2混合配比_2026-12.md",
+    "reports/mix2_summary_2026-12.json",
+    "reports/t1358_mix2_g2_eval_2026-12.json",
+    "reports/t1358_mix2_train.log"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/MIX2混合配比_2026-12.md",
+    "reports/mix2_summary_2026-12.json",
+    "reports/t1358_mix2_g2_eval_2026-12.json",
+    "reports/t1358_mix2_train.log",
+    "scripts/build_mix2.py",
+    "scripts/build_repair_copy2.py",
+    "tests/test_mix2_artifacts.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "61d2f2758370435b824b14aa384aaffc"
+}
