@@ -1,0 +1,45 @@
+{
+  "task": "T-1749",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1749",
+  "base": "main",
+  "head": "fc0af219aa39ac9711944eea4c074f422e439537",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T15:47:37+08:00",
+  "finished_at": "2026-12-31T15:48:09+08:00",
+  "duration_s": 32.0,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 26 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1749/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"s=open(chr(0x51fa)+'/index.html',encoding='utf-8').read(); assert 'https://quye.com/#org' in s and 'https://sd.quye.com/' in s and 'shandong.html' in s and 'data.html' in s and 'application/ld+json' in s\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1749 小结：首页 index.html 决策者入口块 + Organization JSON-LD 升级\n\n- 仅改 `index.html`；未改 contact/template/其他页面。\n- 首屏 hero 在原有两只按钮下方新增决策者 / 合作方入口块：一行文案「面向山东本地企业 / 本地 AI 公司：先面对面诊断，30 天交付能验收的结果。」+ 两个按钮「山东交付 → /shandong.html」「数据边界 → /data.html」；原有「超级个体是怎么长的」「十分钟装一个」按钮与文案保留未动。\n- Organization JSON-LD：新增 `\"@id\": \"https://quye.com/#org\"`、`areaServed: [\"山东省\",\"济宁市\"]`、`contactPoint`（sales，email 走 `{{联系.邮箱}}` 占位）、`knowsAbout`（AI 落地交付 / Agent 验收 / 经营数据判断 / lightharness / hive / lightmem / beacon）、`sameAs` 保留 github 并追加 `https://sd.quye.com/`；构建后可被 json.loads 解析。\n- 验证：`python3 工具/构建.py` → 26 页 exit 0；卡面 verify 第 2 条断言（#org / sd.quye.com / shandong.html / data.html / ld+json）通过；首页首访 15.6KB(gzip) ≤20KB。\n- 边界：未改 `contact.html`（C5 卡）、未改模板（C6 卡）、未动其他叙事与边界段；未部署线上。",
+  "error": "",
+  "declared_paths": [
+    "index.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "index.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "05b99db0dfee43c1a214f21d8b15ee99"
+}
