@@ -1,0 +1,44 @@
+{
+  "task": "T-1789",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1789",
+  "base": "main",
+  "head": "542dcd45a82d49fc8608a3833d4ed9c13965d7ea",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T02:05:34+08:00",
+  "finished_at": "2027-01-01T02:37:33+08:00",
+  "duration_s": 1919.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_dual_backend.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..........                                                               [100%]",
+        "10 passed in 213.81s (0:03:33)"
+      ]
+    }
+  ],
+  "summary": "# T-1789 交付摘要\n\n- 新增 `scripts/native_dual_backend_check.py`：调用仓内 `tools/native_entry_compile_probe.py` 真编译 `src/总入口.light`（记录命令/退出码/耗时/产物），编译成功时用同一组 `HARNESS_CMD=help`、`HARNESS_CMD=version` 分别运行 src（`python 运行.py src/总入口.light`）与 native exe，对拍退出码与归一化 stdout；三态 consistent / mismatch / blocked；支持 `--json`/`--json-out`。\n- 新增 `tests/unit/test_native_dual_backend.py`：10 passed（纯函数单测：相同输出→consistent、不同输出/退出码/空输出→mismatch、编译失败→blocked、报告静态检查、缺入口 CLI→blocked exit 2；真实编译段带 `pytest.mark.timeout(900)`，有 clang 实跑，无 clang 或 `LIGHTHARNESS_PROBE_SKIP=1` 时 skip 并写明原因）。\n- 新增 `docs/native_dual_backend_report.md`：日期 2027-01-01、commit be6dfcab、环境、命令原文、对拍表、结论、诚实边界。\n- 实跑结果：原生编译**成功**（探针 exit 0，152.54s，产物 `总入口.exe` 27,826,688 字节）；src 后端 `help`/`version` 均 exit 1、stdout 空，stderr 报 `名称错误: name '级公开' is not defined`（`src/工具_bash.light:750`，模块「工具_bash」）并伴随 L-172 带形参入口告警；native 两输入 exit 0（help 打印用法表、version 打印 `0.1.5-lh`）。\n- 结论如实为 **`mismatch`**（不是 consistent/blocked）；差异为退出码 src=1 vs native=0 与 stdout 空 vs 非空两条，已逐条写入报告。\n- 验证：`python -m pytest -q tests/unit/test_native_dual_backend.py` → 10 passed（247.67s，含真实编译）。\n- 风险/边界：未改 src 业务代码/既有测试，src 侧 `级公开` 未定义为基线既有缺陷待后续卡处理；未测最小离线对话（需网关与密钥）、未测非 Windows 平台；未写 token/密钥。",
+  "error": "",
+  "declared_paths": [
+    "scripts/native_dual_backend_check.py",
+    "tests/unit/test_native_dual_backend.py",
+    "docs/native_dual_backend_report.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_dual_backend_report.md",
+    "scripts/native_dual_backend_check.py",
+    "tests/unit/test_native_dual_backend.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "221a41e6a8824322b80063669e8999b8"
+}
