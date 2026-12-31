@@ -802,3 +802,83 @@ def test_mcp_list_pending_unknown_agent(world, mcp):
     assert env["status"] == "error", env
     assert "ghost" in env["message"], env
     assert "Traceback" not in env["message"]
+
+
+# --------------------------------------------------------------------------- #
+# 启动握手懒同步（HIVE_MCP_LAZY_FETCH）：慢远端不得把 initialize 拖过 30s
+# --------------------------------------------------------------------------- #
+
+def test_mcp_main_lazy_init_skips_fetch(tmp_path, monkeypatch):
+    """本地已有 agent 时默认跳过启动 fetch；HIVE_MCP_LAZY_FETCH=0 恢复旧行为。"""
+    import mcp_server
+
+    calls = []
+
+    class FakeHive:
+        def __init__(self, d):
+            calls.append(("init",))
+
+        def fetch(self):
+            calls.append(("fetch",))
+
+        def agent(self, a):
+            calls.append(("agent", a))
+
+    monkeypatch.setattr(mcp_server, "Hive", FakeHive)
+    monkeypatch.setattr(mcp_server, "git",
+                        lambda *a, **k: calls.append(("git", a)))
+    monkeypatch.setattr(mcp_server, "HiveMcp", lambda *a, **k: object())
+    monkeypatch.setattr(mcp_server, "serve", lambda impl: 0)
+    repo = tmp_path / "clone"
+    (repo / ".git").mkdir(parents=True)
+
+    monkeypatch.delenv("HIVE_MCP_LAZY_FETCH", raising=False)
+    assert mcp_server.main(["--agent", "a1", "--dir", str(repo)]) == 0
+    assert ("fetch",) not in calls, calls
+    assert not any(c[0] == "git" for c in calls), calls
+    assert ("agent", "a1") in calls, calls
+
+    calls.clear()
+    monkeypatch.setenv("HIVE_MCP_LAZY_FETCH", "0")
+    assert mcp_server.main(["--agent", "a1", "--dir", str(repo)]) == 0
+    assert ("fetch",) in calls, calls
+    assert any(c[0] == "git" for c in calls), calls
+    assert ("agent", "a1") in calls, calls
+
+
+def test_mcp_main_lazy_init_falls_back_when_agent_missing(tmp_path, monkeypatch):
+    """本地 clone 旧到查不到 agent：懒同步要补一次 fetch/reset 再判，不误报未登记。"""
+    import mcp_server
+    from hive import HiveError
+
+    calls = []
+    synced = {"v": False}
+
+    class FakeHive:
+        def __init__(self, d):
+            pass
+
+        def fetch(self):
+            calls.append(("fetch",))
+
+        def agent(self, a):
+            calls.append(("agent", a))
+            if not synced["v"]:
+                raise HiveError(f"没有登记 agent {a}")
+
+    def fake_git(*a, **k):
+        calls.append(("git", a))
+        synced["v"] = True
+
+    monkeypatch.setattr(mcp_server, "Hive", FakeHive)
+    monkeypatch.setattr(mcp_server, "git", fake_git)
+    monkeypatch.setattr(mcp_server, "HiveMcp", lambda *a, **k: object())
+    monkeypatch.setattr(mcp_server, "serve", lambda impl: 0)
+    repo = tmp_path / "clone"
+    (repo / ".git").mkdir(parents=True)
+
+    monkeypatch.delenv("HIVE_MCP_LAZY_FETCH", raising=False)
+    assert mcp_server.main(["--agent", "a1", "--dir", str(repo)]) == 0
+    assert ("fetch",) in calls, calls
+    assert any(c[0] == "git" for c in calls), calls
+    assert calls.count(("agent", "a1")) == 2, calls

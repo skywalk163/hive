@@ -1463,9 +1463,25 @@ def main(argv=None) -> int:
         # 先 fetch + reset 再查：卡片/agent 都存在工作区文件里，光 fetch 不会更新它
         # （Worker.__init__ 每次也是这么干的，MCP 的每次工具调用同样如此）
         probe = Hive(dst)
-        probe.fetch()
-        git(["reset", "--hard", "-q", "origin/main"], dst)
-        probe.agent(args.agent)  # 早失败：agent 没登记就直接退出
+        # 启动握手阶段默认不做 fetch/reset：远端引用多时 git fetch 实测 40s+，
+        # reset --hard 在 ZFS/linuxulator 上也会耗 20s+，会把 MCP initialize
+        # 拖过客户端 30s 超时（2026-12-29 fb98 小浣熊会话创建失败）。
+        # 握手先用本地已有引用响应，首次工具调用时再按同步 TTL 增量同步。
+        # 本地 clone 里查不到 agent（例如刚登记、clone 还是旧的）时补一次
+        # fetch+reset 再判，避免懒同步把新 agent 误判成未登记。
+        # 设 HIVE_MCP_LAZY_FETCH=0 可恢复启动即 fetch/reset 的旧行为。
+        lazy = os.environ.get("HIVE_MCP_LAZY_FETCH", "1") != "0"
+        if lazy:
+            print("hive mcp: 启动阶段跳过 fetch/reset（HIVE_MCP_LAZY_FETCH=0 可恢复）",
+                  file=sys.stderr)
+            try:
+                probe.agent(args.agent)
+            except HiveError:
+                lazy = False
+        if not lazy:
+            probe.fetch()
+            git(["reset", "--hard", "-q", "origin/main"], dst)
+            probe.agent(args.agent)  # 早失败：agent 没登记就直接退出
         impl = HiveMcp(dst, args.agent, role=args.role)
     except HiveError as e:
         print(f"hive mcp: {e}", file=sys.stderr)
