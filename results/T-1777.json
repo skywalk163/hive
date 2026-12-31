@@ -1,0 +1,42 @@
+{
+  "task": "T-1777",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1777",
+  "base": "main",
+  "head": "9d9290ea9546697b26c2d01958a850217343f368",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T23:31:49+08:00",
+  "finished_at": "2026-12-31T23:35:02+08:00",
+  "duration_s": 193.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_hdqatt_artifact.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1777 完成摘要\n\n- 新建 `scripts/probe_hdqatt.py`（纯标准库控制 token/fake-quant/显存估算 + 可选 torch 探测路径）：控制 token 集合来自 TokenSpace（28 个=19 决策+9 验证）；高精度保留控制 token 行/RMSNorm，低精度扫描非控制 token 行与 block 线性权重 int8/4-bit fake-quant。\n- 新建 `reports/HDQAtt分层量化探测_2026-12.md` 与 `reports/hdqatt_probe_2026-12.json`：本机无 MIX2 best.pt（sha `f0acb520…`）与 GPU，如实记 `evaluation.status=not_run`、G2/决策 acc/ECE 全 null、`decision=no-go`，不编造 go。\n- 纯标准库自检通过：控制 token 28（19+9）、fake-quant 确定性 true、8-bit max_abs_err 0.00984、4-bit 0.17857、零矩阵无 NaN；300M 实算总参数 320,122,368（embed 67,108,864 + 非嵌入 253,013,504）。\n- 显存估算（权重口径）：仅 token 行 int8 降幅 10.48%（不足 20%）；token 行+block int8 降幅 49.99%；4-bit 降幅 74.98%。\n- 新建 `tests/test_hdqatt_artifact.py`（6 passed）：覆盖控制 token 封闭性、fake-quant 确定性/误差、显存估算与门槛、JSON schema/结论一致性、报告口径一致；不依赖 torch/GPU。\n- 验证：默认 python 与 `_venv_ciperf` python 下 `python -m pytest -q tests/test_hdqatt_artifact.py` 均 6 passed。\n- 边界：未训练、未做 QAT、未写回原 checkpoint、未改默认推理/eval/TokenSpace；质量门槛需在 C500 + MIX2 best 环境补测后再判。",
+  "error": "",
+  "declared_paths": [
+    "scripts/probe_hdqatt.py",
+    "tests/test_hdqatt_artifact.py",
+    "reports/HDQAtt分层量化探测_2026-12.md",
+    "reports/hdqatt_probe_2026-12.json"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/HDQAtt分层量化探测_2026-12.md",
+    "reports/hdqatt_probe_2026-12.json",
+    "scripts/probe_hdqatt.py",
+    "tests/test_hdqatt_artifact.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ccaf5a076c9641cfabae14d459ca996b"
+}
