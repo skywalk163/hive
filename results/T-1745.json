@@ -1,0 +1,52 @@
+{
+  "task": "T-1745",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1745",
+  "base": "main",
+  "head": "86bac1d510a12355dbee6dee6289c9e4bdd47352",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T12:45:36+08:00",
+  "finished_at": "2026-12-31T12:48:02+08:00",
+  "duration_s": 146.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_mix3_artifacts.py",
+      "code": 0,
+      "tail": [
+        ".                                                                        [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1745 完成摘要\n- MIX3 边界复制重配比（C3 35,291 + copy 12,000 + repair 19,988 + repair2 11,988 + repair3 19,988 + val 32 = 99,311 行，sha 848b6c0a…）从 MIX2 best 再训 306 步。\n- 首轮因继承 best_val=0.17617 未落 best.pt，last model.pt（sha 5561087e…）L0 60、L1 sem 14、cp46 FAIL；修复 mixed_train.py：init 清空 best_val/best_step 另存 init_reset.pt。\n- MIX3FIX best.pt（step 5025，val 0.17696，sha 19fb6a35…）：L0 60/60、L1 sem 15/60、cp56/60、G2 PASS，但未超过 MIX2（22/60、59/60、sha f0acb520…）；L1-05 4/5 但 L1-01 0/5、L1-04 3/5，边界复制 20k 稀释过重。\n- 当前最佳仍为 MIX2（T-1744）；产物报告/汇总/两 eval JSON/日志/脚本/测试均通过。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_repair_copy3.py",
+    "scripts/build_mix3.py",
+    "scripts/mixed_train.py",
+    "tests/test_mix3_artifacts.py",
+    "reports/MIX3边界复制实验_2026-12.md",
+    "reports/mix3_summary_2026-12.json",
+    "reports/t1358_mix3fix_g2_eval_2026-12.json",
+    "reports/t1358_mix3_g2_eval_2026-12.json",
+    "reports/t1358_mix3_train.log"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/MIX3边界复制实验_2026-12.md",
+    "reports/mix3_summary_2026-12.json",
+    "reports/t1358_mix3_g2_eval_2026-12.json",
+    "reports/t1358_mix3_train.log",
+    "reports/t1358_mix3fix_g2_eval_2026-12.json",
+    "scripts/build_mix3.py",
+    "scripts/build_repair_copy3.py",
+    "scripts/mixed_train.py",
+    "tests/test_mix3_artifacts.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4aa3747b2b5b48b9b0e239e4f27747a0"
+}
