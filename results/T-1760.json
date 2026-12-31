@@ -1,0 +1,47 @@
+{
+  "task": "T-1760",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1760",
+  "base": "main",
+  "head": "fcc5831ce1f2733f6d5b6d30d2a76929595c3b9e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T16:51:07+08:00",
+  "finished_at": "2026-12-31T16:53:16+08:00",
+  "duration_s": 129.0,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 30 页 → G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1760\\出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=d015bb20  site.js?v=58c27277"
+      ]
+    },
+    {
+      "cmd": "python -c \"from pathlib import Path; r=Path('README.md').read_text(encoding='utf-8'); g=Path('docs/quye-v05-upgrade.md'); assert g.exists(); t=g.read_text(encoding='utf-8'); assert '0.5.0' in r and 'shandong.html' in r and '0.5.0' in t and 'quye-2027' in r\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1760 完成摘要\n\n- 改 `README.md`：顶部加「2026-12-31 站点 0.5.0 升级」块（shandong.html、data.html、sd/ 最小站 3 页 + robots/sitemap/404、Organization @id/sameAs/parentOrganization 互指、规则 15 首屏锚点、docs/交付模板/ 9 文件、30 页）；目录结构表补 `sd/`（会发布）与 `docs/交付模板/`（不会发布）；「改内容时改哪里」补 sd 子域页与交付模板；引用 `docs/quye-2027-子域名与业务规划.md`（v0.6）为依据；写明部署由维护者按规划 §8 第 11–14 步执行、本系列不部署。\n- 新增 `docs/quye-v05-upgrade.md`（背景与依据、字号级/T-1746~T-1761 改动清单、0.5.0 版本口径、验收命令与预期输出、诚实边界、9 个交付模板清单与用法）。\n- 验证：`工具/构建.py` → 30 页；`工具/自检.py` → 自检通过；断言 '0.5.0'/'shandong.html'/'quye-2027'/'docs/quye-v05-upgrade.md' 均过；仅改 README.md 与新增 docs/quye-v05-upgrade.md，未部署。",
+  "error": "",
+  "declared_paths": [
+    "README.md",
+    "docs/quye-v05-upgrade.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "README.md",
+    "docs/quye-v05-upgrade.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "bfdac4b0813349848692df50a9959c65"
+}
