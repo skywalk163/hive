@@ -1,0 +1,97 @@
+{
+  "task": "T-1730",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1730",
+  "base": "main",
+  "head": "d47208af3809aaf8479996e35dde999269a43a5b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T08:18:51+08:00",
+  "finished_at": "2026-12-31T08:19:28+08:00",
+  "duration_s": 37.6,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 24 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1730/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"import sys,runpy; sys.argv=['x','--check']; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x540c)+chr(0x6b65)+chr(0x7247)+chr(0x6bb5)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "扫描 24 页，标记覆盖率 23/24",
+        "  无标记（跳过）：404.html",
+        "  全部与模板一致"
+      ]
+    },
+    {
+      "cmd": "python -c \"s=open(chr(0x51fa)+'/index.html',encoding='utf-8').read(); assert 'fde.html' in s\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1730 完成摘要：页脚模板升级并同步全站片段（加入 FDE 交付工程入口）\n\n- 模板：`模板/片段-头.html` 主导航「技术资产」后加 `<a href=\"/fde.html\"{{当前:fde}}>FDE 交付工程</a>`；`模板/片段-脚.html` 站点列表加 `<li><a href=\"/fde.html\">FDE 交付工程</a></li>`。\n- AI 侧：`模板/片段-头-ai.html` 导航与 `模板/片段-脚-ai.html` 平台列表各加 `https://quye.com/fde.html`（FDE 交付工程 ↗，与 ai 页既有跨站写法一致）。\n- `工具/同步片段.py` 仅更新注释里的「当前」取值清单（补 fde），逻辑未改；`fde.html` 标记为 `<!-- 片段:头 -->`/`<!-- 片段:脚 -->`（当前=-），正则可匹配。\n- 执行 `python3 工具/同步片段.py`：扫描 24 页、标记覆盖率 23/24（404 跳过），已更新 23 页（各页仅 +2 行：导航 1 + 页脚 1；ai/index.html 同）。\n- 验证：`构建.py` 24 页 · 占位全部替换（rc=0）；`同步片段.py --check` → 「全部与模板一致」rc=0；`出/index.html` 含 `fde.html`（rc=0）；首页首访 gzip 仍 14.4KB（≤20KB），未改 CSS/站点结构，未改 aria-current 逻辑与占位。\n- 边界：未改 sitemap/自检/页面正文；自检此刻仍因 sitemap 页数（待 T-1739）与 0.3.0 规则（待 T-1740）报阻断，属系列预期。",
+  "error": "",
+  "declared_paths": [
+    "模板",
+    "工具/同步片段.py",
+    "index.html",
+    "projects.html",
+    "super.html",
+    "start.html",
+    "updates.html",
+    "solutions.html",
+    "case.html",
+    "compare.html",
+    "about.html",
+    "contact.html",
+    "404.html",
+    "fde.html",
+    "projects",
+    "ai",
+    "solutions"
+  ],
+  "skills": [],
+  "changed_files": [
+    "about.html",
+    "ai/index.html",
+    "case.html",
+    "compare.html",
+    "contact.html",
+    "fde.html",
+    "index.html",
+    "projects.html",
+    "projects/beacon.html",
+    "projects/hive.html",
+    "projects/hiveteam.html",
+    "projects/liang.html",
+    "projects/light.html",
+    "projects/lightharness.html",
+    "projects/lightmem.html",
+    "solutions.html",
+    "solutions/dev.html",
+    "solutions/drama.html",
+    "solutions/live.html",
+    "solutions/video.html",
+    "start.html",
+    "super.html",
+    "updates.html",
+    "工具/同步片段.py",
+    "模板/片段-头-ai.html",
+    "模板/片段-头.html",
+    "模板/片段-脚-ai.html",
+    "模板/片段-脚.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2f19e8073cb64336a0fd0704e7b06806"
+}
