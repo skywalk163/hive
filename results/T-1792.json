@@ -1,0 +1,43 @@
+{
+  "task": "T-1792",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1792",
+  "base": "main",
+  "head": "206a551a82bdf3e07c7e3e8170c5c70a44ed9810",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T01:42:47+08:00",
+  "finished_at": "2027-01-01T01:48:23+08:00",
+  "duration_s": 336.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_release_train.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "7 passed in 3.94s"
+      ]
+    }
+  ],
+  "summary": "# T-1792 交付摘要：发布列车脚本 + 月度首发记录（2027-01-01）+ docs/发布列车.md\n\n## 交付文件（卡面 paths 内）\n- `scripts/release_train.py`：纯标准库跨平台；支持 `--dir/--date/--month/--repo/--out/--json/--check-json/--skip-seed/--skip-remotes/--skip-fde`；调用或读取 `hive.release.check/v1`，生成 `docs/releases/<date>.md`（标题、hive 版本、各仓版本表、逐项检查表含 skipped、总裁决 ok/不 ok、复现命令、跳过项说明）；exit 0/1/2；不做 git tag/push/改版本文件。\n- `docs/releases/2027-01-01.md`：由脚本真实生成。\n- `docs/发布列车.md`：每月 1 号流程、与 release_check/release_pack 分工、记录命名规范、回滚口径、首次记录链接。\n- `tests/test_release_train.py`：7 passed（ok=true exit0 记录含版本/检查表/总裁决 ok；ok=false exit1 标不 ok；skipped 如实标 skipped；date 文件名/--month 校验；坏 check-json exit2；--repo 透传版本表且不改版本文件；真实首记录存在性与一致性）。\n\n## 实跑命令与结果\n- 生成命令：`python scripts/release_train.py --dir . --date 2027-01-01 --skip-seed --skip-remotes --json` → exit **0**\n- hive 版本 `0.17.01`；检查 9 项：hive_version/pyproject_version/changelog_latest/expected_version/fde_strict/fde_checklists 通过；seed_build/seed_audit（--skip-seed）与 remotes（--skip-remotes）如实标 skipped；总裁决 ok。\n- 四仓版本表按 docs/版本矩阵与发布说明-v0.8.md 口径：hive 0.17.01 / hiveteam 0.8.1 / lightharness 0.7.1-rc1 / lightmem 工具 0.2.1 · 产品服务 v2.4.1；记录写明「其余三仓实仓版本与四仓远端对齐由维护者按本记录『复现命令』在 1-01 复跑核对」。\n\n## 验证\n- `python -m pytest -q tests/test_release_train.py` → 7 passed。\n\n## 诚实边界\n- seed/remotes 慢项被跳过并如实标 skipped，不冒充通过；未真打 tag、未 push、未改 VERSION/CHANGELOG/pyproject；其余三仓实仓版本与远端对齐待维护者复跑核对。",
+  "error": "",
+  "declared_paths": [
+    "scripts/release_train.py",
+    "tests/test_release_train.py",
+    "docs/发布列车.md",
+    "docs/releases/2027-01-01.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/releases/2027-01-01.md",
+    "docs/发布列车.md",
+    "scripts/release_train.py",
+    "tests/test_release_train.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d9885fe731fd4c169c5cc7e06544b649"
+}
