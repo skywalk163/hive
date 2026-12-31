@@ -1,0 +1,50 @@
+{
+  "task": "T-1743",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1743",
+  "base": "main",
+  "head": "6487f7271c9ced80f4629979d7408a494330d113",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T09:17:12+08:00",
+  "finished_at": "2026-12-31T09:19:12+08:00",
+  "duration_s": 120.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_mix1_artifacts.py",
+      "code": 0,
+      "tail": [
+        "..                                                                       [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1743 完成摘要\n- MIX1：复制课程 + C3 + repair 混合数据 67,311 行（train 67,279 / 尾部 holdout 验证 32；sha dfe91978…），从 COPYFT 306 步微调；每 25 步验证、keep-best 1；val 最优 step 4850（val_loss 0.17645）。\n- MIX1 best.pt（model sha 3c0c48bd697a569c98f9d34de3eda882cfc92a9aebead4e81d77e3ddbc0b8c70）全量 G2：L0 60/60、L1 semantic 19/60（31.7%）、check_pass 53/60、timeout 0、truncated 0，G2 PASS；比 COPYFT 15/60 提升 +4。\n- 早停有效：last model.pt（sha 30577075…）L1 semantic 18/60、check_pass 49/60、L0 60/60（G2 PASS）；best 优于 last。\n- 逐组 best：L1-01 4/4、L1-04 5/5、L1-05 3/5、L1-09 1/5、L1-10 5/5、L1-11 1/4（sem/cp）；L1-09/05 剩余为数字复制/边界近失。\n- 产物：build_mix1.py、mixed_train.py、test_mix1_artifacts.py、报告/汇总/两 eval JSON/训练日志包；pytest 2 passed；未自动解锁 T-0580。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_mix1.py",
+    "scripts/mixed_train.py",
+    "tests/test_mix1_artifacts.py",
+    "reports/MIX1混合配比早停_2026-12.md",
+    "reports/mix1_summary_2026-12.json",
+    "reports/t1358_mix1_g2_eval_2026-12.json",
+    "reports/t1358_mix1_last_g2_eval_2026-12.json",
+    "reports/t1358_mix1_train.log"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/MIX1混合配比早停_2026-12.md",
+    "reports/mix1_summary_2026-12.json",
+    "reports/t1358_mix1_g2_eval_2026-12.json",
+    "reports/t1358_mix1_last_g2_eval_2026-12.json",
+    "reports/t1358_mix1_train.log",
+    "scripts/build_mix1.py",
+    "scripts/mixed_train.py",
+    "tests/test_mix1_artifacts.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f074316d0697401795f33c7bd12af58e"
+}
