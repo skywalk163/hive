@@ -1,0 +1,85 @@
+# 光明四件套一键部署包（骨架）—— docker compose 定义
+# 用法：在 deploy/oneclick 下复制 .env.example 为 .env，填好四仓绝对路径与端口后执行 `sh install.sh`。
+# 说明：本文件是骨架，未经真机容器实测；四个服务的 Dockerfile 需由各仓按需提供/补齐。
+# 变量默认值使用相对 deploy/oneclick 的 ../../.. 占位，推荐在 .env 中填绝对路径。
+
+services:
+  light:
+    build:
+      context: ${LIGHT_DIR:-../../../light-merge}
+      dockerfile: ${LIGHT_DOCKERFILE:-Dockerfile}
+    command: ["python", "-m", "cli.light", "--version"]
+    ports:
+      - "${LIGHT_PORT:-18080}:8000"
+    volumes:
+      - ${DATA_ROOT:-./data}/light:/data
+    environment:
+      LIGHT_DATA_DIR: /data
+    healthcheck:
+      test: ["CMD-SHELL", "light --version >/dev/null 2>&1 || python -m cli.light --version >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  hive:
+    build:
+      context: ${HIVE_DIR:-../..}
+      dockerfile: ${HIVE_DOCKERFILE:-Dockerfile}
+    command: ["python", "hive.py", "--dir", "/app", "dash", "status"]
+    ports:
+      - "${HIVE_PORT:-18788}:8788"
+    volumes:
+      - ${DATA_ROOT:-./data}/hive:/data
+      - ${HIVE_DIR:-../..}:/app:ro
+    environment:
+      HIVE_DATA_DIR: /data
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请复制 .env.example 为 .env 并修改 ADMIN_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "python /app/hive.py --dir /app -V >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  beacon:
+    build:
+      context: ${BEACON_DIR:-../../../beacon}
+      dockerfile: ${BEACON_DOCKERFILE:-Dockerfile}
+    command: ["python", "-m", "beacon", "serve", "--host", "0.0.0.0", "--port", "8700"]
+    ports:
+      - "${BEACON_PORT:-18790}:8700"
+    volumes:
+      - ${DATA_ROOT:-./data}/beacon:/data
+    environment:
+      BEACON_DATA_DIR: /data
+    healthcheck:
+      # 占位：beacon 需提供 /health HTTP 端点（骨架未联调，真机实测时按实际入口调整）
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8700/health >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  lightmem:
+    build:
+      context: ${LIGHTMEM_DIR:-../../../lightmem}
+      dockerfile: ${LIGHTMEM_DOCKERFILE:-Dockerfile}
+    command: ["python", "-m", "lightmem", "serve", "--host", "0.0.0.0", "--port", "8792"]
+    ports:
+      - "${LIGHTMEM_PORT:-18792}:8792"
+    volumes:
+      - ${DATA_ROOT:-./data}/lightmem:/data
+    environment:
+      LIGHTMEM_DATA_DIR: /data
+    healthcheck:
+      # 占位：lightmem 需提供 /health HTTP 端点（骨架未联调，真机实测时按实际入口调整）
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8792/health >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
