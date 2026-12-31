@@ -1,0 +1,45 @@
+{
+  "task": "T-1748",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1748",
+  "base": "main",
+  "head": "e8b105b1c0a5bb718e540ddcfb0b1ffcf260b434",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T15:45:37+08:00",
+  "finished_at": "2026-12-31T15:46:25+08:00",
+  "duration_s": 48.1,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 26 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1748/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"from pathlib import Path; t=Path(chr(0x51fa)+'/data.html').read_text(encoding='utf-8'); s=Path('data.html').read_text(encoding='utf-8'); assert '\\u4e0d\\u51fa\\u57df' in t and '\\u5220\\u9664' in t and 'application/ld+json' in t and 'FAQPage' in t and t.count('<h1')==1; assert '\\u9c81ICP\\u5907' not in s and 'hello@' not in s and '\\u6781\\u5feb\\u8f6f\\u4ef6\\u79d1\\u6280' not in s\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1748 小结：主域新增 data.html 数据边界页\n\n- 仅新增 `data.html`（根路径），未改其它文件、未建 data 子域。\n- `<head>`：答案式 title、≥20 字 description、canonical `https://quye.com/data.html`；JSON-LD `@graph` 含 `WebPage` + `FAQPage`（6 问：数据归谁 / 会不会拿去训练 / 怎么验证不出域 / 终止后怎么删 / 会不会转卖 / 跨境与个人信息），可被 json.loads 解析。\n- 片段标记 `<!-- 片段:头 当前=data -->` 与 `<!-- 片段:脚 -->`，块内 header/footer 与 index.html 相同。\n- 正文：H1「你的数据不出你的公司，我们只把判断带走」+ lead（济宁 / 山东 / 交付 / 场景 / 30 天 / 验收 / 不出域）；五条承诺（数据是你的 / 不出域 / 不训练 / 不转卖 / 终止后 30 天内删除并出证明）；权属协议要点（非法律意见，模板由合作律所审阅，三条不可谈：不出域、不训练、可删除）；不出域怎么验证（现场抽查 / 第三方见证 / 只带出脱敏指标与规则文件）；合作入口 `mailto:{{联系.邮箱}}?subject=[data] 数据合作`；不做什么；链接 `/shandong.html` 与 `https://sd.quye.com/`。\n- 首屏自检：H1 起 800 字同时命中 山东|济宁、验收|结果|交付、场景|30天 三组词；源内无硬编码公司名 / 备案号 / 邮箱 / 精确串「山东 · 济宁」。\n- 构建：`python3 工具/构建.py` → 26 页 exit 0；`出/data.html` gzip 4.4KB（≤16KB）；卡面 verify 第 2 条断言通过。\n- 边界：未改 `工具/自检.py`、sitemap、模板（后续卡）；未部署线上。",
+  "error": "",
+  "declared_paths": [
+    "data.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "data.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7469bbefd907414b983e5bca1285bb0a"
+}
