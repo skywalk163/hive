@@ -1,0 +1,45 @@
+{
+  "task": "T-1733",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1733",
+  "base": "main",
+  "head": "0a71ba8c00405bd0120084aaa6984385354cc437",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T08:24:55+08:00",
+  "finished_at": "2026-12-31T08:25:29+08:00",
+  "duration_s": 34.7,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 24 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1733/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"s=open('projects.html',encoding='utf-8').read(); assert all(x in s for x in ['fde.html','0.17.01','0.8.1','0.7.1-rc1','v2.4.1','OpenI','0.4.0'])\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1733 完成摘要：projects.html 升级（项目卡片 0.4.0 口径 + 可验收交付流水线段）\n\n- 四张项目卡片同步 0.4.0 真实口径：lightharness 补 Demo 工具链 v0.6（manifest v2 / lint / smoke / retry / shard / fail-fast / report compare，保留 30/30、built、签名/公证/真实 LLM API 待办）；lightmem 补 FDE 记忆工具/SDK/OpenAPI 0.2.1 业务记忆闭环（保留 31658 请求/120-120 切换、生产未启用）；hive 改为 v0.17.01（干净分发 init --fresh/seed 审计/clone-fresh、external pull/import/trial、大文件/OpenI 中转、remotes status/sync、release_check/release_pack）；hiveteam 补 0.8.1 外网 Agent 网关 + Demo Agent + 真实外部 agent 联调/试用待执行。\n- light / beacon / liang / lighting 卡片保持既有数字与边界原样（v0.4.6、1255 passed、85.09h/336h、4/14 夜、真人外部试测待执行、仅虚拟资金模拟、不接真钱不荐股）。\n- 「组合方式」前新增「可验收的交付流水线」section：十轮闭环六段 + v0.2~v0.8 合计 250 张卡 + 站点 0.4.0、业务视图/审计证据、干净分发、外网 Agent 网关、OpenI 大文件中转，链接 `/fde.html`；spec 列四仓版本（0.17.01 / 0.8.1 / 0.7.1-rc1 / v2.4.1·工具 0.2.1）。「组合方式」段落改为 section-alt 以保持底色交替。\n- 验证：构建 24 页 rc=0；断言（fde.html/0.17.01/0.8.1/0.7.1-rc1/0.4.0）rc=0；projects.html gzip 8.71KB（≤16KB）；无死链。\n- 边界：只改 projects.html；自检余项同前（sitemap 待 T-1739、规则 14 待 T-1740）。",
+  "error": "",
+  "declared_paths": [
+    "projects.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "projects.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5b02dddde28d4f2b80bd4cf968fa7ee5"
+}
