@@ -1,0 +1,99 @@
+{
+  "task": "T-1751",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1751",
+  "base": "main",
+  "head": "f25b5634e07f99f797b98e2d019b5ff0ca10abae",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T15:51:04+08:00",
+  "finished_at": "2026-12-31T15:51:45+08:00",
+  "duration_s": 41.6,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 26 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1751/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"import runpy,sys; sys.argv=['x','--check']; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x540c)+chr(0x6b65)+chr(0x7247)+chr(0x6bb5)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "扫描 26 页，标记覆盖率 25/26",
+        "  无标记（跳过）：404.html",
+        "  全部与模板一致"
+      ]
+    },
+    {
+      "cmd": "python -c \"s=open(chr(0x51fa)+'/index.html',encoding='utf-8').read(); assert 'shandong.html' in s and 'data.html' in s\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1751 小结：导航/页脚模板加「山东交付」「数据边界」入口并同步全站片段\n\n- 模板：`模板/片段-头.html` 在「超级个体」后新增 `<a href=\"/shandong.html\"{{当前:shandong}}>山东交付</a>`；`模板/片段-脚.html` 站点列新增「山东交付」「数据边界」两条链接；`片段-头-ai.html` / `片段-脚-ai.html` 未动。\n- `工具/同步片段.py`：`当前映射` 新增 `\"/shandong.html\": \"shandong\"` 与 `\"/data.html\": \"data\"`；`shandong.html` 标记 `当前=shandong`（渲染后带 aria-current=\"page\"），`data.html` 标记 `当前=data`（模板无 data 占位，等同 -）。\n- 跑 `python3 工具/同步片段.py`：扫描 26 页（覆盖率 25/26，404.html 无标记跳过），已更新 24 页（全站含 projects/、solutions/）；再 `--check` →「全部与模板一致」exit 0。\n- 构建：`python3 工具/构建.py` → 26 页 exit 0；卡面 verify 第 3 条断言（出/index.html 含 shandong.html 与 data.html）通过。\n- 自检现状（预期）：仅剩 2 项阻断——sitemap 收录 22 条 vs 实际 24 页（C7 卡 T-1752 补两条）与 0.4.0 期望版本（C12 卡 T-1757 升门禁）；死链 / 体积 / JSON-LD 均无新增问题。\n- 边界：未改 `assets/`、未改 `工具/自检.py`；未部署线上。",
+  "error": "",
+  "declared_paths": [
+    "模板",
+    "工具/同步片段.py",
+    "index.html",
+    "projects.html",
+    "super.html",
+    "start.html",
+    "updates.html",
+    "solutions.html",
+    "case.html",
+    "compare.html",
+    "about.html",
+    "contact.html",
+    "404.html",
+    "fde.html",
+    "shandong.html",
+    "data.html",
+    "sd",
+    "projects",
+    "ai",
+    "solutions"
+  ],
+  "skills": [],
+  "changed_files": [
+    "about.html",
+    "case.html",
+    "compare.html",
+    "contact.html",
+    "data.html",
+    "fde.html",
+    "index.html",
+    "projects.html",
+    "projects/beacon.html",
+    "projects/hive.html",
+    "projects/hiveteam.html",
+    "projects/liang.html",
+    "projects/light.html",
+    "projects/lightharness.html",
+    "projects/lightmem.html",
+    "shandong.html",
+    "solutions.html",
+    "solutions/dev.html",
+    "solutions/drama.html",
+    "solutions/live.html",
+    "solutions/video.html",
+    "start.html",
+    "super.html",
+    "updates.html",
+    "工具/同步片段.py",
+    "模板/片段-头.html",
+    "模板/片段-脚.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c76efd36050e4976a6a0fb9e8e25b267"
+}
