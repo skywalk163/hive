@@ -1,0 +1,53 @@
+{
+  "task": "T-1759",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1759",
+  "base": "main",
+  "head": "fcd122d85af5d841a5d6c7d3ce96aabda5e83da0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T16:45:41+08:00",
+  "finished_at": "2026-12-31T16:47:43+08:00",
+  "duration_s": 122.9,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 30 页 → G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1759\\出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=d015bb20  site.js?v=58c27277"
+      ]
+    },
+    {
+      "cmd": "python -c \"from pathlib import Path; d=Path('docs/'+chr(0x4ea4)+chr(0x4ed8)+chr(0x6a21)+chr(0x677f)); names=['\\u8bca\\u65ad\\u62a5\\u544a\\u6a21\\u677f.md','\\u7b2c\\u4e00\\u6b21\\u89c1\\u9762SOP.md','\\u9009\\u5355checklist.md','\\u6e20\\u9053\\u540d\\u5355.md','opc\\u4ea4\\u4ed8\\u6a21\\u677f\\u5305/\\u653f\\u7b56\\u9002\\u914d\\u5224\\u65ad.md']; fs=[d/n for n in names]; assert all(f.exists() and f.stat().st_size>200 for f in fs); a=fs[0].read_text(encoding='utf-8'); b=fs[1].read_text(encoding='utf-8'); c=fs[3].read_text(encoding='utf-8'); e=fs[4].read_text(encoding='utf-8'); assert '2027-03-31' in a and '2027-03-31' in e and '\\u4e91\\u667a\\u6c47' in c and '120' in b and '\\u4e0d\\u627f\\u8bfa' in a\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1759 完成摘要\n\n- 新建 5 个内部模板文件：`docs/交付模板/诊断报告模板.md`（含「政策适配判断」三段：政策对照/条件自查表/补贴后成本估算，标注 不承诺获批·核实截止 2027-03-31）、`第一次见面SOP.md`（120 分钟时段表 0-20/20-40/40-80/80-100/100-120 + 第 1 页话术与尾款口径 + 红线）、`选单checklist.md`（小/干净/可公开引用 三条 + 签首单前三问 + 不选清单）、`渠道名单.md`（第一批只写已有事实：云智汇电子科技网络公司；其余留空位不编造联系人）、`opc交付模板包/政策适配判断.md`（同口径一页版）。\n- 验证：`工具/构建.py` OK；`工具/自检.py` 自检通过；5 文件存在且 >200 字节，'2027-03-31'/云智汇/120/不承诺 断言全过；只新增 docs/交付模板/ 下模板，未动其他文件、未部署。",
+  "error": "",
+  "declared_paths": [
+    "docs/交付模板/诊断报告模板.md",
+    "docs/交付模板/第一次见面SOP.md",
+    "docs/交付模板/选单checklist.md",
+    "docs/交付模板/渠道名单.md",
+    "docs/交付模板/opc交付模板包/政策适配判断.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/交付模板/opc交付模板包/政策适配判断.md",
+    "docs/交付模板/渠道名单.md",
+    "docs/交付模板/第一次见面SOP.md",
+    "docs/交付模板/诊断报告模板.md",
+    "docs/交付模板/选单checklist.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7113ef1556044c6aa4b7a5fc1616572f"
+}
