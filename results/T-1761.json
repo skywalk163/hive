@@ -1,0 +1,59 @@
+{
+  "task": "T-1761",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1761",
+  "base": "main",
+  "head": "fcc5831ce1f2733f6d5b6d30d2a76929595c3b9e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T16:56:41+08:00",
+  "finished_at": "2026-12-31T16:58:04+08:00",
+  "duration_s": 83.8,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 30 页 → G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1761\\出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=d015bb20  site.js?v=58c27277"
+      ]
+    },
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x81ea)+chr(0x68c0)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[quyecom 自检] 源 30 页 · 产物 30 页 · 首页首访 15.7KB(gzip)",
+        "  站点 去也 / quye.com · 备案号 鲁ICP备15006540号 · 快照 2026-12-31",
+        "自检通过"
+      ]
+    },
+    {
+      "cmd": "python -c \"import runpy,sys; sys.argv=['x','--check']; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x540c)+chr(0x6b65)+chr(0x7247)+chr(0x6bb5)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "扫描 30 页，标记覆盖率 28/30",
+        "  无标记（跳过）：404.html、sd/404.html",
+        "  全部与模板一致"
+      ]
+    },
+    {
+      "cmd": "python -c \"import re; from pathlib import Path; c=open('config.ini',encoding='utf-8').read(); u=open('updates.html',encoding='utf-8').read(); s=open('sitemap.xml',encoding='utf-8').read(); sd=open(chr(0x51fa)+'/sd/sitemap.xml',encoding='utf-8').read(); assert '0.5.0' in c and '0.5.0' in u; assert all(Path(chr(0x51fa)+'/'+p).exists() for p in ['shandong.html','data.html','sd/index.html','sd/partner.html','sd/contact.html','sd/robots.txt','sd/sitemap.xml','sd/404.html']); assert 'shandong.html' in s and 'data.html' in s and 'sd.quye.com' not in s; assert set(re.findall(r'<lastmod>([^<]+)</lastmod>', s))=={'2026-12-31'}; assert sd.count('<loc>')==3 and 'https://sd.quye.com/partner.html' in sd; assert all(Path(x).exists() for x in ['docs/'+chr(0x4ea4)+chr(0x4ed8)+chr(0x6a21)+chr(0x677f)+'/'+chr(0x9a8c)+chr(0x6536)+chr(0x6807)+chr(0x51c6)+chr(0x5355)+'.md','docs/'+chr(0x4ea4)+chr(0x4ed8)+chr(0x6a21)+chr(0x677f)+'/'+chr(0x53d8)+chr(0x66f4)+chr(0x5355)+'.md','docs/'+chr(0x4ea4)+chr(0x4ed8)+chr(0x6a21)+chr(0x677f)+'/'+chr(0x8fd4)+chr(0x5de5)+chr(0x5c01)+chr(0x9876)+chr(0x4e0e)+chr(0x9000)+chr(0x51fa)+chr(0x6761)+chr(0x6b3e)+'.md','docs/'+chr(0x4ea4)+chr(0x4ed8)+chr(0x6a21)+chr(0x677f)+'/'+chr(0x6570)+chr(0x636e)+chr(0x6388)+chr(0x6743)+chr(0x4e0e)+chr(0x6743)+chr(0x5c5e)+chr(0x534f)+chr(0x8bae)+'.md','docs/'+chr(0x4ea4)+chr(0x4ed8)+chr(0x6a21)+chr(0x677f)+'/'+chr(0x8bca)+chr(0x65ad)+chr(0x62a5)+chr(0x544a)+chr(0x6a21)+chr(0x677f)+'.md','docs/'+chr(0x4ea4)+chr(0x4ed8)+chr(0x6a21)+chr(0x677f)+'/'+chr(0x7b2c)+chr(0x4e00)+chr(0x6b21)+chr(0x89c1)+chr(0x9762)+'SOP.md','docs/'+chr(0x4ea4)+chr(0x4ed8)+chr(0x6a21)+chr(0x677f)+'/'+chr(0x9009)+chr(0x5355)+'checklist.md','docs/'+chr(0x4ea4)+chr(0x4ed8)+chr(0x6a21)+chr(0x677f)+'/'+chr(0x6e20)+chr(0x9053)+chr(0x540d)+chr(0x5355)+'.md','docs/'+chr(0x4ea4)+chr(0x4ed8)+chr(0x6a21)+chr(0x677f)+'/opc'+chr(0x4ea4)+chr(0x4ed8)+chr(0x6a21)+chr(0x677f)+chr(0x5305)+'/'+chr(0x653f)+chr(0x7b56)+chr(0x9002)+chr(0x914d)+chr(0x5224)+chr(0x65ad)+'.md'])\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1761 收官 verify 摘要（quye-v05 0.5.0）\n\n- 命令实测（本机 2026-12-31）：\n  - `工具/构建.py` → `[构建] 30 页 → 出`、`占位全部替换完成`、`site.css?v=d015bb20 site.js?v=58c27277`，exit 0。\n  - `工具/自检.py` → `[quyecom 自检] 源 30 页 · 产物 30 页 · 首页首访 15.7KB(gzip)` / `站点 去也 / quye.com · 备案号 鲁ICP备15006540号 · 快照 2026-12-31` / `自检通过`，exit 0（规则 14 为 0.5.0 守卫、规则 15 首屏锚点生效）。\n  - `工具/同步片段.py --check` → `扫描 30 页，标记覆盖率 28/30`、`无标记（跳过）：404.html、sd/404.html`、`全部与模板一致`，exit 0。\n- 产物/口径断言全过：`config.ini` 与 `updates.html` 含 0.5.0；`出/` 含 shandong.html、data.html、sd/index.html、sd/partner.html、sd/contact.html、sd/robots.txt、sd/sitemap.xml、sd/404.html；主域 sitemap 含 shandong.html/data.html、不含 sd.quye.com、lastmod 全 2026-12-31；`sd/sitemap.xml` `<loc>` 3 条含 partner.html；`docs/交付模板/` 9 个模板文件存在。\n- 反证（做完已还原）：① 把 `出/sd/index.html` 里「山东/济宁」临时改坏 → 自检阻断 `✗ 规则 15 首屏锚点：sd/index.html 缺 山东|济宁`（exit 1），重跑构建 + 自检 → `自检通过` exit 0；② 临时删 `出/sd/sitemap.xml` 1 条 `<url>` → 阻断 `✗ sd/sitemap.xml 未收录 sd.quye.com 首页` + `✗ sd/sitemap.xml <loc> 数应为 3，实际 2`（exit 1），重跑构建 + 自检 → exit 0。\n- 诚实边界：**未部署线上**（nginx sd 块、DNS 39.97.8.60、证书、`部署.py --jail` 由维护者按规划 §8 第 11–14 步执行；sd.quye.com 未上线前不对外宣称已上线）；`data.quye.com` / `opc.quye.com` / `xue.quye.com` 不在本系列（按触发条件另开）；`docs/交付模板/` 为内部工作模板、非法律意见、不发布；政策口径待核实（核实截止 2027-03-31）；不改业务代码（paths 为空，仅只读验收）。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e8e0f2cd915c4630bc8bae73a742fd33"
+}
