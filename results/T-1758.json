@@ -1,0 +1,51 @@
+{
+  "task": "T-1758",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1758",
+  "base": "main",
+  "head": "48103f8b417d501c2ec93efefe70b9c20ff8b8f9",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T16:41:03+08:00",
+  "finished_at": "2026-12-31T16:42:38+08:00",
+  "duration_s": 96.0,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 30 页 → G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1758\\出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=d015bb20  site.js?v=58c27277"
+      ]
+    },
+    {
+      "cmd": "python -c \"from pathlib import Path; d=Path('docs/'+chr(0x4ea4)+chr(0x4ed8)+chr(0x6a21)+chr(0x677f)); fs=[d/'\\u9a8c\\u6536\\u6807\\u51c6\\u5355.md', d/'\\u53d8\\u66f4\\u5355.md', d/'\\u8fd4\\u5de5\\u5c01\\u9876\\u4e0e\\u9000\\u51fa\\u6761\\u6b3e.md', d/'\\u6570\\u636e\\u6388\\u6743\\u4e0e\\u6743\\u5c5e\\u534f\\u8bae.md']; assert all(f.exists() and f.stat().st_size>200 for f in fs); a=fs[0].read_text(encoding='utf-8'); b=fs[2].read_text(encoding='utf-8'); c=fs[3].read_text(encoding='utf-8'); assert '50%' in a and '30' in a and '\\u8fd4\\u5de5\\u4e24\\u8f6e' in b and '30 \\u5929' in c and '\\u4e0d\\u51fa\\u57df' in c\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1758 完成摘要\n\n- 新建 `docs/交付模板/` 合同四件套模板（UTF-8 中文，均为内部模板，不进站点产物）：\n  `验收标准单.md`（抬头尾款口径 50%/预付不退、1 指标 1 口径含数据来源+公式、30 天窗口、验收人+复核人双签/邮件微信确认截图存档、签字才启动、单方改口径走变更单）、\n  `变更单.md`（口头变更不算数、延期不计入 30 天、成本客户承担或重新报价）、\n  `返工封顶与退出条款.md`（最多返工两轮、两轮不过按已完成里程碑对应验收价之和结算并终止、继续走新合同）、\n  `数据授权与权属协议.md`（五条：数据是你的/不出域/不训练/不转卖/终止后 30 天内删除并出证明；三条不可谈；不采个人信息不爬数）。\n- 四份均带版本 2026-12-31、适用主体 济宁市极快软件科技有限公司、「模板，不构成法律意见；签约前由合作律所审阅」。\n- 验证：`工具/构建.py` OK；`工具/自检.py` 自检通过；四件套断言（50%、30、返工两轮、30 天、不出域）全过；只新增 docs/交付模板/ 4 个文件，未动其他文件、未部署。",
+  "error": "",
+  "declared_paths": [
+    "docs/交付模板/验收标准单.md",
+    "docs/交付模板/变更单.md",
+    "docs/交付模板/返工封顶与退出条款.md",
+    "docs/交付模板/数据授权与权属协议.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/交付模板/变更单.md",
+    "docs/交付模板/数据授权与权属协议.md",
+    "docs/交付模板/返工封顶与退出条款.md",
+    "docs/交付模板/验收标准单.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a881c53a132641eda1dfc255de80bd32"
+}
