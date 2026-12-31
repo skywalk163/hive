@@ -1,0 +1,80 @@
+{
+  "task": "T-1783",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1783",
+  "base": "main",
+  "head": "2bf7a96264d4441e856a109ce6f3ab3cd4f7cb2b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T00:35:24+08:00",
+  "finished_at": "2027-01-01T00:53:55+08:00",
+  "duration_s": 1111.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_stdlib_shadow_batch1.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/unit/test_stdlib_shadow_batch1.py::test_csv_read_write_roundtrip",
+        "0.01s setup    tests/unit/test_stdlib_shadow_batch1.py::test_csv_read_write_roundtrip",
+        "",
+        "(3 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "16 passed in 13.46s"
+      ]
+    },
+    {
+      "cmd": "python tools/ci/bootstrap_rate.py",
+      "code": 0,
+      "tail": [
+        "[自举率门禁] 影子数下降 35 → 28（清掉影子后请用 --write-baseline 更新基线）。",
+        "[自举率门禁] stdlib/ 引 Python 逃逸 = 0，破零成果守住。",
+        "[自举率门禁] 自举率提升 75.61% → 80.95%（修好一批后请用 --write-baseline 更新基线）。",
+        "[自举率门禁] 关键路径自举率持平基线 100.00%。",
+        "[自举率门禁] 通过：破零守住、自举率未降、影子数未升、关键路径未降、无转手造假。"
+      ]
+    }
+  ],
+  "summary": "# T-1783 交付摘要：影子清零第 1 批（CSV / CSV读写器 / JSON / XML / 配置 / 装饰器 / 测试）\n\n## 归类与处置\n- 7 个模块全部清零，无结构性影子：\n  - (a) 仅导出声明 → 纯光明重写并加「纯光明实现」魔数、删除同名 .py：`CSV`、`CSV读写器`、`XML`、`配置`、`装饰器`、`测试`；\n  - (b) 已有纯光明实现带魔数 → 删除冗余同名 .py：`JSON`。\n- 新增/更新文件均在卡面 paths：`stdlib/{CSV,CSV读写器,XML,配置,装饰器,测试}.light`、删除对应 6 个 `.py`、删除 `stdlib/JSON.py`（`JSON.light` 原已存在）、`tests/unit/test_stdlib_shadow_batch1.py`、`docs/影子清零_第1批.md`。\n\n## 前后数字（tools/ci/bootstrap_rate.py 实跑）\n- 文件维度自举率：96/126 = 76.19% → **102/126 = 80.95%**\n- 影子数：35/126 → **28/126**（只降不升）\n- fake_hits/自导入命中：**0**；关键路径 24/24 保持；引 Python 逃逸 0 保持。\n\n## 验证\n- `python -m pytest -q tests/unit/test_stdlib_shadow_batch1.py` → **16 passed**\n- `python tools/ci/bootstrap_rate.py` → 通过（影子数 28 ≤ 基线 35，自举率 80.95% ≥ 基线）\n- 既有相关测试：`tests/test_stdlib_comprehensive.py tests/test_stdlib_phase7.py` → **68 passed**\n\n## 对拍与诚实边界\n- 行为对拍：CSV/CSV读写器/JSON/XML/配置/装饰器/测试 代表性导出迁移前期望值全部一致（XML/JSON 逐字符一致；UI 见测试断言）。\n- 边界：YAML 仅支持常用缩进映射/列表/标量子集；`装饰器.日志` 用 `印` 输出、`装饰器.同步` 单线程直通、缓存键改为字符串化参数；XML 为纯光明 `XML节点` 子集；CSV 流式读取基于已解析行迭代。未改 bootstrap_rate.py 与基线 JSON，未改本批外文件。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/CSV.light",
+    "stdlib/CSV.py",
+    "stdlib/CSV读写器.light",
+    "stdlib/CSV读写器.py",
+    "stdlib/JSON.light",
+    "stdlib/JSON.py",
+    "stdlib/XML.light",
+    "stdlib/XML.py",
+    "stdlib/配置.light",
+    "stdlib/配置.py",
+    "stdlib/装饰器.light",
+    "stdlib/装饰器.py",
+    "stdlib/测试.light",
+    "stdlib/测试.py",
+    "tests/unit/test_stdlib_shadow_batch1.py",
+    "docs/影子清零_第1批.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/CSV.light",
+    "stdlib/CSV.py",
+    "stdlib/CSV读写器.light",
+    "stdlib/CSV读写器.py",
+    "stdlib/JSON.py",
+    "stdlib/XML.light",
+    "stdlib/XML.py",
+    "stdlib/测试.light",
+    "stdlib/测试.py",
+    "stdlib/装饰器.light",
+    "stdlib/装饰器.py",
+    "stdlib/配置.light",
+    "stdlib/配置.py",
+    "docs/影子清零_第1批.md",
+    "tests/unit/test_stdlib_shadow_batch1.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "bc669bef773d4aa9b4adb39fc510b5a7"
+}
