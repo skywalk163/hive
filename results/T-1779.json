@@ -1,0 +1,39 @@
+{
+  "task": "T-1779",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1779",
+  "base": "main",
+  "head": "fdbfcd0a0a48c3f7d01e9d101556695bf703ec1e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T13:17:52+00:00",
+  "finished_at": "2026-12-31T13:17:52+00:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_950m_gate_prereg.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-1779 完成摘要：950M 升级门槛复核与预注册（零训练，不启动）\n\n- 新建 `reports/950M门槛复核_2026-12.md` 与 `tests/test_950m_gate_prereg.py`（4 passed）。\n- 逐条复核五项门禁：门禁 1 部分未过（T-1770 归因 `probe_power_insufficient` 已出，但归因后的单变量验证因 T-1774 blocked 未完成）；门禁 2 阻塞（T-1774 blocked 未出 pass/partial）；门禁 3 阻塞（T-1778 未交付，T-1775 PRISM 仅 not_ready，T-1776/T-1777 未交付）；门禁 4 条件通过（`configs/1b.json` 实算总参数 **950,111,232** / 非嵌入 **849,447,936**；由 300M 实测 8.63 s/step 按 3.357× 外推 950M ≈29.0 s/step、306 步 ≈2.46h、建议 ≥40GB 显存，误差 ±25%，无实测基准）；门禁 5 owner 签字留空未代签。\n- 结论：**未全部通过，不启动任何 950M 训练**；给出阻塞项、建议步数/token 预算/数据配方/评测协议/失败回滚 MIX2 的预注册。",
+  "error": "",
+  "declared_paths": [
+    "reports/950M门槛复核_2026-12.md",
+    "tests/test_950m_gate_prereg.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/950M门槛复核_2026-12.md",
+    "tests/test_950m_gate_prereg.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
