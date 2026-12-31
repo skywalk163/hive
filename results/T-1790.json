@@ -1,0 +1,44 @@
+{
+  "task": "T-1790",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1790",
+  "base": "main",
+  "head": "e171d1c0f21e10746d07963aea32c27c07a7ca9a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T01:19:39+08:00",
+  "finished_at": "2027-01-01T01:28:15+08:00",
+  "duration_s": 516.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_lsp_e2e_check.py",
+      "code": 0,
+      "tail": [
+        "============================ slowest 15 durations =============================",
+        "3.44s call     tests/unit/test_lsp_e2e_check.py::test_integration_three_cases",
+        "",
+        "(14 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "7 passed in 11.80s"
+      ]
+    }
+  ],
+  "summary": "# T-1790 交付摘要：LSP 补全/跳转 3 例协议级实测\n\n## 交付文件（卡面 paths 内）\n- `tools/lsp_e2e_check.py`：子进程起 `python lsp/light_lsp_main.py --stdio`，LSP Content-Length 分帧走 initialize→initialized→didOpen→completion→definition→shutdown→exit；3 个真实示例（L0_core / L1_baihua / real_project）；输出 JSON + 中文摘要；支持 `--json`/`--out`/`--root`。\n- `docs/LSP实测报告_2027Q1.md`：3 例结果表、请求/响应摘录、判定口径、实测实现边界、诚实边界。\n- `tests/unit/test_lsp_e2e_check.py`：7 passed（分帧/解包正反例、空补全→判红、definition 为空/越界/URI mismatch→判红、真跑 3 例集成、报告存在含 3 用例）。\n\n## 3 例实测结论（3/3 PASS，脚本 exit 0）\n- L0_core `examples/L0_core/02_设_变量.light`：completion@4:5 返回 389 条（含 label）；definition@9:3（名称）→ L4:2–L4:4 定义处。\n- L1_baihua `examples/L1_baihua/02_计算.light`：completion@0:8 返回 32 条（模板含 label）；definition@8:5（甲）→ L6:2–L6:3 定义处。\n- real_project `examples/real_project/主程序.light`：completion@0:53 返回 32 条；definition@25:9（学生）→ L21:4–L21:6 定义处。\n\n## 实测发现的 lsp/ 实现边界（只记录，未改实现）\n- `light_lsp.py::main` 把 Content-Length 按字节数读、按解码后字符切片 → 非 ASCII didOpen 会切进下帧报 Extra data；脚本用 ensure_ascii=True 传输规避。\n- handle_request 返回完整 JSON-RPC 响应，stdio 入口再包一层 result（双重包装需拆）。\n- Windows 文本模式 stdout 把 \\r\\n 双写为 \\r\\r\\n，分帧需归一行尾。\n- stdio read(4096) 阻塞，脚本采用一次性写入全部消息后关 stdin 的批模式驱动。\n\n## 诚实边界\n- 协议级 stdio 实测，不等于 VS Code GUI 人工验收；未改 lsp/ 实现、既有测试断言与 examples/。",
+  "error": "",
+  "declared_paths": [
+    "tools/lsp_e2e_check.py",
+    "tests/unit/test_lsp_e2e_check.py",
+    "docs/LSP实测报告_2027Q1.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/LSP实测报告_2027Q1.md",
+    "tests/unit/test_lsp_e2e_check.py",
+    "tools/lsp_e2e_check.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f35ff6b78c32406c8702ea53af300b36"
+}
