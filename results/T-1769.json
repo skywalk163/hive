@@ -1,0 +1,45 @@
+{
+  "task": "T-1769",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1769",
+  "base": "main",
+  "head": "2a68f62e49ca1632dfd43b1bc35a652191248918",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T13:15:29+00:00",
+  "finished_at": "2026-12-31T13:15:29+00:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_probe_power_audit.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-1769 完成摘要：探针判别力审计与均衡扩充（零训练）\n\n- 读取 `data/runtime/decisions.jsonl`（241 条 / 1,456 决策 token / 7 点 / 15 类 / 20 模板），按 `template_id` 做确定性 5 折 GroupKFold；跨折模板泄漏 0。\n- 逐点 support/多数类/Wilson 95%：FIX n=10 low_power；SAFE 100%、EDIT 95.9%、PLAN 92.5%、CTX 91.3%、RETRY 90.9% 多数类≥90%；FIX Wilson 宽 27.8pp。结论 **`probe_power_insufficient`**（与 T-1768 判定树优先级 1 规则一致）。\n- 新建 `scripts/audit_probe_power.py` 与 `tests/test_probe_power_audit.py`（7 passed）；生成 `reports/探针判别力审计_2026-12.md`、`reports/probe_power_audit_2026-12.json`。\n- 均衡扩充 `data/runtime/decisions_probe_balanced.jsonl`：402 行 / 609,653 字节（≤2MB、≤2000 行），sha256 `ba323359cab5f29e318d927b55b7e7b29c553347d00a3b74eb0202c3e9e9ea13`；全部来自真实运行时日志确定性重采样，保留 `probe_augmentation` 来源指针与 checker 证据字段；零支撑选项（SAFE L1/L2、FIX ADD_TYPE/RENAME）如实列于 `unfillable_zero_support`，未硬凑；eval 泄漏检查 220 项（L0-L3）命中 0。\n- 未训练、未改模型/评测题面/expect/checker/G2 阈值/TokenSpace，未修改原 decisions.jsonl。",
+  "error": "",
+  "declared_paths": [
+    "scripts/audit_probe_power.py",
+    "tests/test_probe_power_audit.py",
+    "reports/探针判别力审计_2026-12.md",
+    "reports/probe_power_audit_2026-12.json",
+    "data/runtime/decisions_probe_balanced.jsonl"
+  ],
+  "skills": [],
+  "changed_files": [
+    "data/runtime/decisions_probe_balanced.jsonl",
+    "reports/probe_power_audit_2026-12.json",
+    "reports/探针判别力审计_2026-12.md",
+    "scripts/audit_probe_power.py",
+    "tests/test_probe_power_audit.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
