@@ -1,0 +1,67 @@
+{
+  "task": "T-1787",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1787",
+  "base": "main",
+  "head": "2064edacd54d982912439d41b45b28bdf13e45ae",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T01:07:25+08:00",
+  "finished_at": "2027-01-01T01:13:12+08:00",
+  "duration_s": 347.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_stdlib_shadow_batch5.py",
+      "code": 0,
+      "tail": [
+        "0.16s call     tests/unit/test_stdlib_shadow_batch5.py::test_structural_shape_and_importable",
+        "0.02s setup    tests/unit/test_stdlib_shadow_batch5.py::test_math_pure_light_active_and_py_kept_for_oracle",
+        "",
+        "(12 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "5 passed in 13.52s"
+      ]
+    },
+    {
+      "cmd": "python tools/ci/bootstrap_rate.py",
+      "code": 0,
+      "tail": [
+        "[自举率门禁] 影子数持平基线 35。",
+        "[自举率门禁] stdlib/ 引 Python 逃逸 = 0，破零成果守住。",
+        "[自举率门禁] 自举率提升 75.61% → 76.19%（修好一批后请用 --write-baseline 更新基线）。",
+        "[自举率门禁] 关键路径自举率持平基线 100.00%。",
+        "[自举率门禁] 通过：破零守住、自举率未降、影子数未升、关键路径未降、无转手造假。"
+      ]
+    }
+  ],
+  "summary": "# T-1787 交付摘要：影子清零第 5 批（中文NLP/分词/字符串处理/数学/随机/FFI增强/日志系统增强）\n\n## 归类与处置\n- `数学`：`.light` 已有「纯光明实现」魔数且经钩子加载接管（绝对值/平方根/求和等对拍通过）；但既有测试 `tests/unit/test_R148_数学JSON_Tier2.py` 用 `_load_py(\"数学\")` 加载 `stdlib/数学.py` 作参考 oracle，删除 `.py` 实测 36 errors。按「不改既有测试断言 / 只改卡面 paths」保留 `数学.py`，登记为测试依赖边界（待后续测试改造卡移除 oracle 后再删）。\n- 6 个申报结构性影子（.py 权威真源 + Python 生态/三方包/C 扩展；.light 不带魔数）：\n  - 中文NLP（jieba/pypinyin/opencc + re/math，1437 行）、分词（jieba + re）、字符串处理（re/base64，565 行 90+ 导出）、随机（random/secrets；.light 为原生腿真身 MT19937 无魔数）、FFI增强（ctypes）、日志系统增强（logging/logging.handlers，834 行）。\n\n## 前后数字\n- 自举率 96/126 = 76.19% → 96/126 = 76.19%（不变）\n- 影子数 35/126 → 35/126（数学 .py 保留作 oracle，其余 6 个结构性影子保留）\n- fake_hits / 自导入 0；引 Python 逃逸 0\n\n## 交付文件（卡面 paths 内）\n- `tests/unit/test_stdlib_shadow_batch5.py`\n- `docs/影子清零_第5批.md`\n\n## 验证\n- `python -m pytest -q tests/unit/test_stdlib_shadow_batch5.py` → 5 passed\n- `python tools/ci/bootstrap_rate.py` → 通过（影子 35 ≤ 35）\n- 既有数学测试：test_R147 / test_T5a 通过；test_R148 依赖 `数学.py` oracle（保留原因）\n\n## 诚实边界\n- 未删数学 .py（既有测试硬依赖）；未硬凑 6 个结构性影子；未刷基线 JSON，待 main 收口。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/中文NLP.light",
+    "stdlib/中文NLP.py",
+    "stdlib/分词.light",
+    "stdlib/分词.py",
+    "stdlib/字符串处理.light",
+    "stdlib/字符串处理.py",
+    "stdlib/数学.light",
+    "stdlib/数学.py",
+    "stdlib/随机.light",
+    "stdlib/随机.py",
+    "stdlib/FFI增强.light",
+    "stdlib/FFI增强.py",
+    "stdlib/日志系统增强.light",
+    "stdlib/日志系统增强.py",
+    "tests/unit/test_stdlib_shadow_batch5.py",
+    "docs/影子清零_第5批.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/影子清零_第5批.md",
+    "tests/unit/test_stdlib_shadow_batch5.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "66bd43a2e6a6420ab2e01e403fc1ffee"
+}
