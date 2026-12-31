@@ -1,0 +1,45 @@
+{
+  "task": "T-1731",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1731",
+  "base": "main",
+  "head": "3bbe4be654914739a8afa4ee9a70da5f34a01927",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T08:20:53+08:00",
+  "finished_at": "2026-12-31T08:21:44+08:00",
+  "duration_s": 51.7,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 24 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1731/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"s=open('index.html',encoding='utf-8').read(); assert all(x in s for x in ['fde.html','0.17.01','0.8.1','0.7.1-rc1','v2.4.1','0.4.0'])\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1731 完成摘要：首页 index.html 升级（十轮之后我们理解的 AI + 0.4.0 口径）\n\n- meta description 与 hero lead 补 0.4.0 理解（AI 不是聊天框，是可执行、有记忆、能协作、可验收、可治理、可外接的工程团队），保留「一个人能交出去多少活、又能验收多少活」原句。\n- 新增「01.5 / 十轮之后，我们理解的 AI — 从六个工具，到一条可验收的交付流水线」板块：FDE 十轮闭环六段、v0.2~v0.8 合计 250 张卡（29/35/34/40/46/51/15）、业务视图/审计证据、干净分发 init --fresh + seed 审计、外网 Agent 网关、OpenI 大文件中转（大文件不进 git），链接 `/fde.html`。\n- 组件卡片与版本标签/表格更新：lightharness v0.7.1-rc1（补 Demo 工具链 v0.6：manifest v2/lint/smoke/retry/shard/fail-fast/report compare，保留 30/30、built、签名/公证/真实 LLM API 待办）；lightmem v2.4.1（补 FDE 工具/SDK/OpenAPI 0.2.1 业务记忆闭环，保留 31658 请求 / 120-120 切换、生产未启用）；hive v0.17.01（干净分发/外网接入/OpenI 中转/remotes/release_check）；hiveteam 0.8.1（外网 Agent 网关 + Demo Agent + 真实外部 agent 联调/试用待执行）；beacon/liang/light 数字与边界原样保留（1255 passed、85.09h/336h、4/14 夜、真人外部试测待执行、v0.4.6、PyPI 上传待办、仅虚拟资金模拟）。\n- 表格 caption 改为「ARCHIVE / 2026-12-31 快照 · 站点 0.4.0」。\n- 验证：构建 24 页 rc=0；卡面断言（fde.html/0.17.01/0.8.1/0.7.1-rc1/v2.4.1/0.4.0）rc=0；首页首访 15.4KB（≤20KB）、index 页 gzip 9.67KB（≤16KB）；站内链接无死链（自检 05/06 段无报错）。\n- 边界：只改 index.html；自检仍余 sitemap 页数（T-1739）与 0.3.0 规则（T-1740）两项预期阻断。",
+  "error": "",
+  "declared_paths": [
+    "index.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "index.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "de884df17df14738bd31bf8eba278eff"
+}
