@@ -1,0 +1,48 @@
+{
+  "task": "T-1782",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1782",
+  "base": "main",
+  "head": "a88f916e478b489071059356d066bfe5a088f431",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T00:28:19+08:00",
+  "finished_at": "2027-01-01T00:34:16+08:00",
+  "duration_s": 357.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_semantic_freeze_check.py",
+      "code": 0,
+      "tail": [
+        "0.01s setup    tests/unit/test_semantic_freeze_check.py::test_fixture_positive",
+        "0.01s setup    tests/unit/test_semantic_freeze_check.py::test_remove_l0_char_fails",
+        "",
+        "(6 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "8 passed in 11.90s"
+      ]
+    }
+  ],
+  "summary": "# T-1782 交付摘要：光明 1.0 语义冻结面清单 + 门禁脚本 + 冻结公告草案\n\n## 交付文件（均在卡面 paths 内）\n- `tools/ci/semantic_freeze_check.py`：只读抽取四类冻结面并与 baseline 比对；支持 `--json` / `--root` / `--baseline` / `--write-baseline PATH`；一致 exit 0、有差异 exit 1（逐项点名 + 改名候选）、读取错误 exit 2；只用标准库、不联网、不写 `src/`。\n- `tools/ci/semantic_freeze_baseline.json`：由脚本 `--write-baseline` 首次生成（非手写），`generated_from_commit=daf6d1a6c2288a132df8345d4efa17c9c9ea4375`。\n- `tests/unit/test_semantic_freeze_check.py`：8 项全绿。\n- `docs/光明1.0语义冻结清单.md`、`docs/光明1.0语义冻结公告.md`（公告明确标注**草案、未签发、当前不得宣称已冻结**）。\n\n## 实测冻结面计数与真源\n- L0 核心字 **44**（真源 `docs/language/l0-core.md` 表格行，行号已记录；`spec/light.spec.json` 声明 44/实际 44 一致）。任务卡预期「30 字」经核实是历史错抄数字（`src/keywords.py` 文件头 15–36 行明确说明旧 KEYWORDS_L0_CORE 已删），按「以真源为准」记 44。\n- 各层关键字 **18 层共 124 个成员**（`src/keywords.py` 顶层 `KEYWORDS_*` 集合字面量 AST 抽取，逐层附行号与 sha256）。\n- 内建名 **335**（静态抽取与运行期 `src/linter/builtins.py::get_builtin_names()` 逐元素相等：335=335，差集空）。\n- stdlib 模块名 **126**（递归 `stdlib/**/*.light`，含子目录，与 bootstrap_rate 分母一致）。\n\n## 验证与反证\n- `python -m pytest -q tests/unit/test_semantic_freeze_check.py` → 8 passed。\n- 反证夹具：删 L0 字 `段` → exit 1 点名；新增关键字 `假如` → exit 1 点名；stdlib `子/乙→子/丙` → exit 1 标改名候选；新增内建名 `新内置` → exit 1 点名；基线缺失 → exit 2。\n\n## 诚实边界\n- 未改 `src/`、未刷新既有 baseline 之外的内容；公告仅为 rc 草案，未获 owner 签发。\n- 本卡未执行任何基线刷新（除首次由脚本生成本 baseline 外）。",
+  "error": "",
+  "declared_paths": [
+    "tools/ci/semantic_freeze_check.py",
+    "tools/ci/semantic_freeze_baseline.json",
+    "tests/unit/test_semantic_freeze_check.py",
+    "docs/光明1.0语义冻结清单.md",
+    "docs/光明1.0语义冻结公告.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/光明1.0语义冻结公告.md",
+    "docs/光明1.0语义冻结清单.md",
+    "tests/unit/test_semantic_freeze_check.py",
+    "tools/ci/semantic_freeze_baseline.json",
+    "tools/ci/semantic_freeze_check.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7193a29ef4cc45ab8020e51cf768ad50"
+}
