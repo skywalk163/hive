@@ -1,0 +1,59 @@
+{
+  "task": "T-0580",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-0580",
+  "base": "main",
+  "head": "a84b75d50082e3cbfe35465ccb25ecdc81209a5b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T13:45:22+08:00",
+  "finished_at": "2026-12-31T14:53:39+08:00",
+  "duration_s": 4097.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_judge1_ab.py",
+      "code": 0,
+      "tail": [
+        ".......                                                                  [100%]"
+      ]
+    },
+    {
+      "cmd": "python reports/判定_判据一_真训后.py --u reports/eval_judge1_u.json --x reports/eval_judge1_x.json",
+      "code": 0,
+      "tail": [
+        "L1 语义差: 15/60 − 16/60 = -1.67%，95% [-17.07%, 13.84%]；决策密度差 +0.0000%，控制密度差 +0.0056%，空代码率差 +0.0000%",
+        "L3 语义差: 0/60 − 0/60 = 0.00%，95% [-6.02%, 6.02%]；决策密度差 +0.4604%，控制密度差 +0.0765%，空代码率差 +0.0000%",
+        "probe 准确率差: 1359/1456 − 1296/1456 = 4.33%，95% [2.27%, 6.40%]；宏平均差 +3.7344%",
+        "",
+        "总判定: fail — U 臂语义或探针低于多数类基线，判零信号（fail）；U−X 差值区间见 comparison，不拿旧 9/36 条跨口径硬减"
+      ]
+    }
+  ],
+  "summary": "# T-0580 完成摘要\n\n- 已完成判据①真训后 U/X 两臂：在 MIX2 best（step 4900）上用同一数据（MIX2 79,311 行 + decisions 241 行，decision_repeat=30）、同步数（各 153 步至 step 5053）、同 seed（20261112）续训；U 臂决策 token 进共享生成序列并计 loss，X 臂移入 `<TASK>` 前缀并 mask，输入 token 预算完全相同。\n- 评测：C500 上对两臂各评 L1 60 + L3 60（constrained、greedy、budget 480、InProcChecker + stdout 严格匹配）；另在 241 条决策日志/1,456 个决策 token 上用 `norm_f` pos-1 残差流训线性探针（15 类，15,375 参数，5 折按 template_id 分组，无模板泄漏）。\n- 关键结果：U L1 15/60、L3 0/60；X L1 16/60、L3 0/60；两臂 L1/L3 语义均 `fail_zero_signal`。探针 U 1359/1456=93.34%（Wilson [91.94,94.51]，决策点多数类基线 92.51%，判 unknown）；X 1296/1456=89.01%（[87.30,90.52]，fail_zero_signal）；U−X 探针差 +4.33pp（95% CI [+2.27,+6.40]），L1 语义差 −1.67pp（CI [−17.07,+13.84]），L3 差 0（CI [−6.02,+6.02]）。总判定 `fail`（零信号）。\n- 改动文件：`reports/判定_判据一_真训后.py`、`tests/test_judge1_ab.py`、`reports/判据一_真训后_2026-12.md`、`reports/eval_judge1_u.json`、`reports/eval_judge1_x.json`（两份 raw JSON 为卡面正文/验收命令要求的交付物，卡面 frontmatter paths 漏列，已如实补入）。\n- 验证：`python -m pytest -q tests/test_judge1_ab.py` 7 passed；`python reports/判定_判据一_真训后.py --u reports/eval_judge1_u.json --x reports/eval_judge1_x.json` rc=0 并输出完整三档判定。\n- 遗留风险：探针多数类基线极高（92.51%）导致 U 仅 unknown；L3 两臂语义 0/60（check_pass 46/40 但 stdout 不匹配）；单 seed/单 repeat，结论只覆盖本协议；未改 judge 门禁，未复用旧 9/36 数字。",
+  "error": "",
+  "declared_paths": [
+    "reports/判据一_真训后_2026-12.md",
+    "reports/判定_判据一_真训后.py",
+    "tests/test_judge1_ab.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/eval_judge1_u.json",
+    "reports/eval_judge1_x.json",
+    "reports/判定_判据一_真训后.py",
+    "reports/判据一_真训后_2026-12.md",
+    "tests/test_judge1_ab.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [
+    "reports/eval_judge1_u.json",
+    "reports/eval_judge1_x.json"
+  ],
+  "outside_allow_used": [
+    "reports/eval_judge1_u.json",
+    "reports/eval_judge1_x.json"
+  ],
+  "lease_id": "6d8f1834b89c4aefba44d43cceafcd3b"
+}
