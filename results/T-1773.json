@@ -1,0 +1,39 @@
+{
+  "task": "T-1773",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1773",
+  "base": "main",
+  "head": "573a026f7737eb35f5cb90112feecbaf05a21f13",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T13:16:39+00:00",
+  "finished_at": "2026-12-31T13:16:39+00:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_paircausal_prereg.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-1773 完成摘要：因果修复单变量训练预注册（零训练）\n\n- 新建 `reports/下一单变量训练预注册_PAIRCAUSAL_2026-12.md` 与 `tests/test_paircausal_prereg.py`（5 passed）。\n- 写死唯一变量：MIX2（79,311 行 sha `b73d6167…`）仅追加 T-1772 4,500 条配对训练（sha `ea8cef1a…`，token 占比 14.30%），其余不变；init `MIX2 best.pt` step 4900（sha `f0acb520…`）reset best_val/best_step；306 步与全部超参/seed 20261112。\n- 评测协议：全量 G2 L0 60+L1 60（贪心/max_new_tokens=480/constrain_structure=true/max_same_token_run=0）、三面板、留出 500 edit-F1、checker 复核、Wilson 95%。\n- 判定先定后跑：安全门 L0≥51/60 且 L1 sem≥15/60；pass 需 L1 sem≥25/60、check_pass≥52/60、edit-F1 +5pp、ECE 恶化≤0.02；partial L1 sem 20–24；fail G2 失守或 L1 sem<20；单 seed 先跑、不自动解锁 950M；未训练、未写结果。",
+  "error": "",
+  "declared_paths": [
+    "reports/下一单变量训练预注册_PAIRCAUSAL_2026-12.md",
+    "tests/test_paircausal_prereg.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/下一单变量训练预注册_PAIRCAUSAL_2026-12.md",
+    "tests/test_paircausal_prereg.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
