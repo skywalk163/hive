@@ -1,0 +1,48 @@
+{
+  "task": "T-1793",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1793",
+  "base": "main",
+  "head": "84bbd2589761697aa391fb1412db44baa209f21d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T01:49:29+08:00",
+  "finished_at": "2027-01-01T01:52:42+08:00",
+  "duration_s": 193.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_oneclick_package.py",
+      "code": 0,
+      "tail": [
+        ".........                                                                [100%]",
+        "9 passed in 1.71s"
+      ]
+    }
+  ],
+  "summary": "# T-1793 交付摘要：一键部署包骨架（deploy/oneclick + 静态测试 + 文档）\n\n## 交付文件（卡面 paths 内）\n- `deploy/oneclick/docker-compose.yml`：四服务 light / hive / beacon / lightmem，各含 build.context（${LIGHT_DIR}/${HIVE_DIR}/${BEACON_DIR}/${LIGHTMEM_DIR}，默认 ../../.. 口径占位）+ dockerfile、command、ports（高位默认 18080/18788/18790/18792，避开常用占用端口）、volumes（${DATA_ROOT}/<svc>）、healthcheck（light CLI、hive CLI、beacon/lightmem HTTP /health 占位）。\n- `deploy/oneclick/.env.example`：四仓目录变量、端口、DATA_ROOT、ADMIN_PASSWORD=请改我（无真实密钥）。\n- `deploy/oneclick/install.sh`：`set -e`、LF；检查 docker/compose v2/daemon，缺 .env 复制模板并提示修改，`docker compose up -d --build`，轮询 docker inspect healthcheck（默认 300s），失败非零退出。\n- `deploy/oneclick/smoke.sh`：`set -e`、LF；逐服务 docker compose exec 检查并打印 PASS/FAIL，有失败 exit 1。\n- `deploy/oneclick/README.md`：前置（Docker Engine 24+ / Compose v2、git、资源建议、端口、网络）、30 分钟流程、四服务表、卸载清理、诚实边界（骨架未经真机容器实测）。\n- `docs/一键部署包.md`：目标与判据、四服务架构/端口/数据流、与 light docs/一键安装包方案.md（Inno Setup 单机口径）分工、静态检查与反证、待办、诚实边界。\n- `tests/test_oneclick_package.py`：静态测试含反证夹具。\n\n## 验证\n- `python -m pytest -q tests/test_oneclick_package.py` → **9 passed**（7 文件存在非空；compose 四服务 + healthcheck；.env.example 变量与占位；两脚本 set -e/关键命令/LF 无 CR；缺服务/缺 healthcheck/含 \\r/缺 set -e 夹具判红；sh 语法检查可用时实跑通过；文档诚实边界）。\n- 已确认 install.sh/smoke.sh 为 LF 字节（无 \\r）。\n\n## 诚实边界\n- 骨架**未经真机容器实测**；Dockerfile、command 与 beacon/lightmem HTTP /health 为占位；空机器 30 分钟实测为待执行项。\n- 未真跑 docker、未联网、未写真实密钥；未改四仓源码与版本文件。",
+  "error": "",
+  "declared_paths": [
+    "deploy/oneclick/docker-compose.yml",
+    "deploy/oneclick/.env.example",
+    "deploy/oneclick/install.sh",
+    "deploy/oneclick/smoke.sh",
+    "deploy/oneclick/README.md",
+    "tests/test_oneclick_package.py",
+    "docs/一键部署包.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "deploy/oneclick/README.md",
+    "deploy/oneclick/docker-compose.yml",
+    "deploy/oneclick/install.sh",
+    "deploy/oneclick/smoke.sh",
+    "docs/一键部署包.md",
+    "tests/test_oneclick_package.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4f6ac29415d540f0b9026fa372966285"
+}
