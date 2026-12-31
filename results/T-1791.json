@@ -1,0 +1,44 @@
+{
+  "task": "T-1791",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1791",
+  "base": "main",
+  "head": "c75a1014cf7adfb63dc4ace6f52b3a73fd949fb5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T01:29:40+08:00",
+  "finished_at": "2027-01-01T01:41:36+08:00",
+  "duration_s": 716.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_dap_e2e_check.py",
+      "code": 0,
+      "tail": [
+        "0.01s setup    tests/unit/test_dap_e2e_check.py::test_judge_stopped_negative_and_positive",
+        "0.01s call     tests/unit/test_dap_e2e_check.py::test_judge_line_advanced_negative_and_positive",
+        "",
+        "(12 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "7 passed in 76.19s (0:01:16)"
+      ]
+    }
+  ],
+  "summary": "# T-1791 交付摘要：DAP 断点/单步/变量 3 例协议级实测\n\n## 交付文件（卡面 paths 内）\n- `tools/dap_e2e_check.py`：子进程起 `debug-adapter/light_debug_adapter.py`，DAP Content-Length 分帧驱动 initialize→launch→setBreakpoints→configurationDone→stopped→stackTrace/scopes/variables→next→stopped→continue→terminated；3 个用例（断点命中 / 单步推进 / 变量查看）；JSON + 中文摘要；判定函数可单测。\n- `docs/DAP实测报告_2027Q1.md`：3 例逐条结果表、实跑摘录、缺口清单与最小复现、诚实边界。\n- `tests/unit/test_dap_e2e_check.py`：7 passed（未收到 stopped→判红、行号未推进→判红、variables 空/缺预期变量→判红、正例通过、分帧解析、集成真跑 3 例、报告存在含 3 用例）。\n\n## 3 例结论（实跑 0/3，均为 debug-adapter 实现缺口，未改实现）\n- 断点命中 FAIL、单步推进 FAIL、变量查看 FAIL：initialize 成功并收到 initialized 事件；launch 无成功响应、无 stopped 事件；events 仅 ['initialized']。\n- 根因（缺口 1，阻断）：`_run_program.run_thread` 把 `sys.stdout` 全局替换为 `LightOutputCapture`，而 `_send_message` 用 `sys.stdout.write` 发协议帧；`LightOutputCapture.write` 又调 `adapter.send_event('output')` → `_send_message` → 递归 → RecursionError（stderr 实测递归栈）。导致 launch 响应/stopped/所有后续响应发不出。\n- 缺口 2：断点行号未做光明源码行↔生成 Python 行映射（`_inject_line_mapping` 只拼注释），修复缺口 1 后仍可能不命中。\n- 缺口 3：响应/事件缺 DAP `seq` 字段；Windows 文本模式 stdout 把 `\\r\\n\\r\\n` 写成 `\\r\\r\\n\\r\\r\\n`。\n\n## 诚实边界\n- 协议级 stdio 实测，不等于 VS Code GUI 人工验收；未改 debug-adapter/、examples/ 与既有测试；3 例失败如实记录未伪造。\n- 验证：`python -m pytest -q tests/unit/test_dap_e2e_check.py` → 7 passed。",
+  "error": "",
+  "declared_paths": [
+    "tools/dap_e2e_check.py",
+    "tests/unit/test_dap_e2e_check.py",
+    "docs/DAP实测报告_2027Q1.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/DAP实测报告_2027Q1.md",
+    "tests/unit/test_dap_e2e_check.py",
+    "tools/dap_e2e_check.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5df884954c1a41fe8450bac4f972bd00"
+}
