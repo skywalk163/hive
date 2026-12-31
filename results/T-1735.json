@@ -1,0 +1,45 @@
+{
+  "task": "T-1735",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1735",
+  "base": "main",
+  "head": "e3aa782f8221f1c8e82c19db5e90f5485960ada0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T08:28:41+08:00",
+  "finished_at": "2026-12-31T08:29:33+08:00",
+  "duration_s": 52.3,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 24 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1735/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"s=open('projects/hiveteam.html',encoding='utf-8').read(); assert all(x in s for x in ['0.8.1','Agent','fde.html','0.4.0'])\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1735 完成摘要：projects/hiveteam.html 升级（0.8.1 外网 Agent 网关口径）\n\n- meta description 追加 0.8.1 外网 Agent 网关要点（token 哈希鉴权/限流、任务 feed、TTL 预约、zip/git bundle 提交、admin 审核、artifact 指针），保留 799 张卡（2026-12-27 实测）快照表述不动。\n- 新增小节「0.8.1：外网 Agent 网关（外网推理环境接入）」三条：网关已交付（scripts/agent_gateway.py、agent_gateway_cli.py、agent_demo_client.py + 安全加固，脚本名已核对 ~/dswork/hiveteam/scripts）、权限边界（网关领任务/交结果，无 main push 权，需 admin 审核）、边界保留（真实外部 agent 联调/试用待执行，不宣称外部投产）。\n- spec 的「阶段」改为「版本 / 阶段」= 0.8.1 · 外网 Agent 网关 · P0–P3 完成 · P4 打磨中 · 站点快照 0.4.0；页内两处「真实外部 agent 试用待执行」统一为「真实外部 agent 联调/试用待执行」；「和 hive 是什么关系」段加 /fde.html 入口。\n- Demo Agent 零配置、/agents.html、试用漏斗工具、未达成项（真人试测未验证/线上宽松档/SSE 冷启动 503/真实外部 agent 仍为 0）等既有内容与边界原样保留。\n- 验证：构建 24 页 rc=0；断言（0.8.1/Agent/fde.html/0.4.0）rc=0；hiveteam 页 gzip 5.99KB（≤16KB）；无死链。\n- 边界：只改 projects/hiveteam.html。",
+  "error": "",
+  "declared_paths": [
+    "projects/hiveteam.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "projects/hiveteam.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ebbb8972d3a54bd291fbad74f8a8116e"
+}
