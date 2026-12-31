@@ -1,0 +1,51 @@
+{
+  "task": "T-1755",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1755",
+  "base": "main",
+  "head": "0adf40282543448ef5a4a65fa759172b58f05c3f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T16:01:17+08:00",
+  "finished_at": "2026-12-31T16:02:58+08:00",
+  "duration_s": 101.6,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 30 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1755/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"from pathlib import Path; o=Path(chr(0x51fa)+'/sd'); assert all((o/x).exists() for x in ['contact.html','robots.txt','sitemap.xml','404.html']); r=(o/'robots.txt').read_text(encoding='utf-8'); sm=(o/'sitemap.xml').read_text(encoding='utf-8'); c=(o/'contact.html').read_text(encoding='utf-8'); assert 'Sitemap: https://sd.quye.com/sitemap.xml' in r and sm.count('<loc>')==3 and 'https://sd.quye.com/partner.html' in sm; assert '[sd]' in c and 'https://quye.com/data.html' in c and 'FAQPage' in c and c.count('<h1')==1\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1755 小结：sd 子域预约页 + robots.txt + sitemap.xml + 404.html\n\n- 新增 `sd/contact.html`、`sd/robots.txt`、`sd/sitemap.xml`、`sd/404.html` 四个文件，未改其他文件。\n- `sd/contact.html`：H1「预约面对面：带一张表或一个群来，2 小时在济宁当场拆给你看」；canonical `https://sd.quye.com/contact.html`；三块独立 JSON-LD：`ContactPage` + `FAQPage`（带什么来 / 多久 / 数据安全吗 / 收费与验收不过怎么办）；`片段:头` / `片段:脚` 模板块；正文含带 3 样东西、2 小时怎么过、约见前 48 小时邮件提醒、固定尾句 + 尾款口径（50% 尾款、已付 50% 预付款不退）、保密承诺链接 `https://quye.com/data.html`、CTA `mailto:{{联系.邮箱}}?subject=[sd] 预约面对面`、链接 `index.html` 与 `partner.html`。首屏 800 字命中三组锚点词；gzip 3.9KB。\n- `sd/robots.txt`：`User-agent: *` / `Allow: /` / `Sitemap: https://sd.quye.com/sitemap.xml`；`sd/sitemap.xml`：3 条 `<loc>`（/ 1.0、partner 0.8、contact 0.8），lastmod 均 2026-12-31，minidom 可解析。\n- `sd/404.html`：复制根 404 内容，3 个根路径链接改写为绝对 URL（`https://sd.quye.com/`、`https://quye.com/projects.html`、`https://quye.com/ai/`），无死链。\n- 额外（协调仓，非 quyecom 变更）：T-1755 卡面 verify 命令 `Path + str` 与 `o/'/robots.txt'` 绝对路径拼接必报 TypeError / FileNotFoundError，已按 T-1753 fix 先例最小修正为 `(o/x)` 相对文件名并在 hive 仓提交 `bef17050`，断言原意未放宽。\n- 验证：`python3 工具/构建.py` → 30 页 exit 0；卡面两条 verify exit 0。自检现状（预期，由 T-1757 C12 卡解）：sd 子域 canonical 主机期望、sd/404 豁免、主域 sitemap 页数 24 vs 28（含 sd/）、0.4.0 期望版本，共 3 项阻断，其余通过。\n- 边界：未改 `assets/`、`工具/自检.py`、主域 sitemap；未部署线上。",
+  "error": "",
+  "declared_paths": [
+    "sd/contact.html",
+    "sd/robots.txt",
+    "sd/sitemap.xml",
+    "sd/404.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "sd/404.html",
+    "sd/contact.html",
+    "sd/robots.txt",
+    "sd/sitemap.xml"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "da947e54f72e474f94b28866b917b397"
+}
