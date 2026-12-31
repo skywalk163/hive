@@ -1,0 +1,45 @@
+{
+  "task": "T-1752",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1752",
+  "base": "main",
+  "head": "c517365d297bc40691f319ec6c427f8c3562e2a1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T15:52:59+08:00",
+  "finished_at": "2026-12-31T15:53:26+08:00",
+  "duration_s": 27.3,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 26 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1752/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"import re; s=open('sitemap.xml',encoding='utf-8').read(); assert 'https://quye.com/shandong.html' in s and 'https://quye.com/data.html' in s and 'sd.quye.com' not in s; assert set(re.findall(r'<lastmod>([^<]+)</lastmod>', s))=={'2026-12-31'}\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1752 小结：sitemap.xml 收录 shandong.html 与 data.html\n\n- 仅改 `sitemap.xml`：在 fde.html 条目后新增两条 `<url>`——`https://quye.com/shandong.html`（priority 0.9、changefreq monthly、lastmod 2026-12-31）与 `https://quye.com/data.html`（priority 0.8、changefreq monthly、lastmod 2026-12-31）；未加 sd 子域任何页面（不含 `sd.quye.com`），现有条目与 lastmod 未动。\n- 验证：XML 可被 minidom 解析；卡面 verify 第 2 条断言（两条 loc 存在、无 sd.quye.com、全部 lastmod == 2026-12-31）通过；`python3 工具/构建.py` → 26 页 exit 0。\n- 自检现状（预期）：sitemap 页数一致性已通过（24 条 = 24 页），仅剩「0.4.0 关键数字不一致」（config 版本 0.5.0，期望版本由 C12 卡 T-1757 升级门禁）1 项阻断。\n- 边界：未改其他文件；未部署线上。",
+  "error": "",
+  "declared_paths": [
+    "sitemap.xml"
+  ],
+  "skills": [],
+  "changed_files": [
+    "sitemap.xml"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8ff1a0b54cc0442ba303c2008a0088f0"
+}
