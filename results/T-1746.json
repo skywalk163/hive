@@ -1,0 +1,49 @@
+{
+  "task": "T-1746",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1746",
+  "base": "main",
+  "head": "04ce8c045758f3f342ef38a285b9ddf75ab4e3f6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T15:40:08+08:00",
+  "finished_at": "2026-12-31T15:41:07+08:00",
+  "duration_s": 59.1,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 24 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1746/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"import json; c=open('config.ini',encoding='utf-8').read(); d=json.loads(open(chr(0x6570)+chr(0x636e)+'/'+chr(0x7248)+chr(0x672c)+'.json',encoding='utf-8').read()); u=open('updates.html',encoding='utf-8').read(); assert '0.5.0' in c; assert d['\\u7ad9\\u70b9\\u7248\\u672c']=='0.5.0'; assert '\\u5f53\\u524d\\u7ad9\\u70b9\\u7248\\u672c 0.5.0' in u and '0.5.0' in u and '0.4.0' in u\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1746 小结：quyecom 站点 0.5.0 版本真源\n\n- 仅改 `config.ini` / `数据/版本.json` / `updates.html` 三个文件，未触碰其他页面、模板、工具与 `出/` 产物入库。\n- `config.ini`：`[站点] 版本` 0.4.0 → 0.5.0，`快照` 保持 2026-12-31，其他键未动。\n- `数据/版本.json`：`站点版本` → `0.5.0`；`站点` 字典新增 `\"sd.quye.com\": \"山东本地 AI 落地交付子域（30 天可验收）——SD 域最小站\"`；其他字段未动。\n- `updates.html`：顶部新增 0.5.0 条目（新增页面 / sd 子域 / 政策适配 / 结构化数据互指 / 规则 15 共 5 条要点），meta description 改为「当前站点版本 0.5.0」，0.4.0 及以下历史条目原样保留。\n- 构建验证：`python3 工具/构建.py` →「[构建] 24 页 → …/出」「占位全部替换完成」，exit 0。\n- 真源断言（卡面 verify 第 2 条）通过：config 含 0.5.0、`站点版本 == 0.5.0`、updates 含「当前站点版本 0.5.0」及 0.5.0 / 0.4.0。\n- 边界：未改 `工具/自检.py`（期望版本 0.4.0 由 C12 卡改，自检在本卡预期报红）；未改 `sitemap.xml` / 其他页面（分别由后续卡处理）；未部署线上。",
+  "error": "",
+  "declared_paths": [
+    "config.ini",
+    "数据/版本.json",
+    "updates.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "config.ini",
+    "updates.html",
+    "数据/版本.json"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b43619f1bd46478db54946892b23ed07"
+}
