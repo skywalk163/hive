@@ -1,0 +1,45 @@
+{
+  "task": "T-1750",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1750",
+  "base": "main",
+  "head": "601690143e57b49c394e6fa67250384ceaf3e8f3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T15:49:18+08:00",
+  "finished_at": "2026-12-31T15:49:50+08:00",
+  "duration_s": 32.9,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 26 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1750/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"s=open(chr(0x51fa)+'/contact.html',encoding='utf-8').read(); assert '[sd]' in s and 'shandong.html' in s and '\\u4e0d\\u662f\\u5de5\\u7a0b\\u5e08' in s and 'mailto:' in s\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1750 小结：contact.html 增加「如果你不是工程师」路径与 [sd] 主题 mailto 模板\n\n- 仅改 `contact.html` 一个文件；原有邮件 / GitHub issue 路径与全部旧文案保留未动；未加表单。\n- 新增一节「如果你不是工程师」（`section-alt`）：三个问题引导（最费人的重复活：谁在做 / 一周几次 / 一次多久；手上的表 / 群 / 邮箱，脱敏截图即可；希望 30 天后看到的结果）；带主题的 mailto 按钮 `mailto:{{联系.邮箱}}?subject=[sd] 预约面对面` 与提示「带一张表或一个群来，2 小时在济宁当场拆给你看」；预期管理「我们不卖一套什么都能干的系统，只接一个 30 天内能验收的具体问题；验收不过，尾款不收」并写清尾款口径（50% 尾款、已付 50% 预付款不退）。\n- 链接 `/shandong.html`、`https://sd.quye.com/` 与 `/data.html`。\n- 验证：`python3 工具/构建.py` → 26 页 exit 0；卡面 verify 第 2 条断言（[sd] / shandong.html / 不是工程师 / mailto:）通过；`出/contact.html` 唯一 H1、gzip 3.7KB；源内无硬编码公司名 / 备案号 / 邮箱 / 精确串「山东 · 济宁」。\n- 边界：未改模板（C6 卡）、未改其他页面；未部署线上。",
+  "error": "",
+  "declared_paths": [
+    "contact.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "contact.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "835fef52483044d681532345adbfab8d"
+}
