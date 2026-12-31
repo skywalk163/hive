@@ -1,0 +1,45 @@
+{
+  "task": "T-1754",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1754",
+  "base": "main",
+  "head": "2d6b94ace970c488b159c75f994ca8118dc62f5d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T15:59:03+08:00",
+  "finished_at": "2026-12-31T15:59:50+08:00",
+  "duration_s": 47.4,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 28 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1754/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"from pathlib import Path; t=Path(chr(0x51fa)+'/sd/partner.html').read_text(encoding='utf-8'); s=Path('sd/partner.html').read_text(encoding='utf-8'); assert '\\u91cc\\u7a0b\\u7891\\u9a8c\\u6536\\u4ef7' in t and '\\u4e91\\u667a\\u6c47' in t and 'https://quye.com/data.html' in t and 'FAQPage' in t and 'Service' in t and '\\u56ed\\u533a' in t and t.count('<h1')==1; assert '\\u9c81ICP\\u5907' not in s and 'hello@' not in s and '\\u6781\\u5feb\\u8f6f\\u4ef6\\u79d1\\u6280' not in s\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1754 小结：sd/partner.html 合作方页\n\n- 仅新增 `sd/partner.html`；未改其他文件。\n- `<head>`：答案式 title、≥20 字 description、canonical `https://sd.quye.com/partner.html`；三块独立 JSON-LD：`Organization`（`@id` `https://sd.quye.com/#org`、`parentOrganization` → `https://quye.com/#org`、`sameAs` 含 `https://quye.com/`）+ `Service` + `FAQPage`（4 问）。\n- `<!-- 片段:头 -->` / `<!-- 片段:脚 -->` 标记 + 模板一致的 header/footer 块。\n- 正文：H1「你接单，我交付：本地 AI 公司、园区与工信部门的交付伙伴」；「分包 ≠ 外包」边界（只报里程碑验收价、不报按人天 / 按卡、只接有书面验收标准的单、交付物是一个能跑起来的结果、不接先做做看、不接纯人力驻场）；三种合作模式各一条（分包 / 分销 10–15% 假设 / 引荐 10–15% 假设，均先签一页《合作模式确认单》）；分包范围与数据保密（链接 `https://quye.com/data.html`）；园区 / 县区工信部门 / 商协会 / 本地培训合作方渠道区块（入企诊断、转型培训、联合培训，提到云智汇电子科技网络公司，导流 contact.html，CTA `mailto:{{联系.邮箱}}?subject=[sd] 渠道合作`）。\n- 页内仅链 `index.html`、`contact.html` 与 `https://quye.com/data.html`；渲染后不含 delivery.html / scenes.html / who.html（导航中 /case.html 来自主域模板，属正常）。\n- 首屏自检：H1 起 800 字命中三组锚点词；源无硬编码公司名 / 备案号 / 邮箱 / 精确串「山东 · 济宁」。\n- 验证：`python3 工具/构建.py` → 28 页 exit 0；`出/sd/partner.html` gzip 4.8KB；卡面 verify 第 2 条断言通过。\n- 边界：未改主域模板 / 自检 / sitemap；未部署线上。",
+  "error": "",
+  "declared_paths": [
+    "sd/partner.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "sd/partner.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6de43da28c5244e5bcc15466e162c2a5"
+}
