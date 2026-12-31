@@ -1,0 +1,49 @@
+{
+  "task": "T-1728",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1728",
+  "base": "main",
+  "head": "2e4b0684dc7078f64ac98ccd66a8ffbf3900dd60",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T08:13:49+08:00",
+  "finished_at": "2026-12-31T08:13:59+08:00",
+  "duration_s": 10.4,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 23 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1728/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"c=open('config.ini',encoding='utf-8').read(); d=open(chr(0x6570)+chr(0x636e)+'/'+chr(0x7248)+chr(0x672c)+'.json',encoding='utf-8').read(); assert all(x in c for x in ['0.4.0','2026-12-31']) and all(x in d for x in ['0.4.0','2026-12-31','0.17.01','0.8.1','0.7.1-rc1','v2.4.1','0.2.1'])\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "（人工 submit，未写 summary）",
+  "error": "",
+  "declared_paths": [
+    "config.ini",
+    "数据/版本.json",
+    "README.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "README.md",
+    "config.ini",
+    "数据/版本.json"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ad8ff41beb43420b9a8ad41aa53e990f"
+}
