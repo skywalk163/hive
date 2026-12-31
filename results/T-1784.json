@@ -1,0 +1,67 @@
+{
+  "task": "T-1784",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1784",
+  "base": "main",
+  "head": "e9483583575f63d6fc563f2b20243f73f19a821d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T00:54:52+08:00",
+  "finished_at": "2027-01-01T00:57:35+08:00",
+  "duration_s": 163.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_stdlib_shadow_batch2.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/unit/test_stdlib_shadow_batch2.py::test_structural_shadow_shape",
+        "0.01s call     tests/unit/test_stdlib_shadow_batch2.py::test_evidence_in_py_sources",
+        "",
+        "(9 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "4 passed in 7.27s"
+      ]
+    },
+    {
+      "cmd": "python tools/ci/bootstrap_rate.py",
+      "code": 0,
+      "tail": [
+        "[自举率门禁] 影子数持平基线 35。",
+        "[自举率门禁] stdlib/ 引 Python 逃逸 = 0，破零成果守住。",
+        "[自举率门禁] 自举率提升 75.61% → 76.19%（修好一批后请用 --write-baseline 更新基线）。",
+        "[自举率门禁] 关键路径自举率持平基线 100.00%。",
+        "[自举率门禁] 通过：破零守住、自举率未降、影子数未升、关键路径未降、无转手造假。"
+      ]
+    }
+  ],
+  "summary": "# T-1784 交付摘要：影子清零第 2 批（环境/信号/线程/进程/外部命令/系统接口/性能）\n\n## 归类（逐条实测后全部申报结构性影子）\n- 7 个模块均依赖 Python 生态 / 宿主系统原语，原生运行时无法等价实现，按 bootstrap_rate.py「结构性影子」两条判定条件逐条申报：\n  - 环境：os.environ / os.cpu_count / platform.*（23 导出）\n  - 信号：signal.signal/alarm/kill/SIG*（9 导出）\n  - 线程：threading.Thread/Lock/RLock/Event/Semaphore/Queue（12 导出）\n  - 进程：subprocess.Popen/run/PIPE + os.getpid/kill + signal（12 导出）\n  - 外部命令：subprocess.run/Popen + 命令结果类（导出）\n  - 系统接口：os/sys/platform 聚合（63 defs）\n  - 性能：tracemalloc.start/get_traced_memory + functools.wraps + perf_counter\n- 两条判定条件证据：① `.py` 真身仍在且为权威契约真源、承载原生腿做不到的 Python 原语；② `.light` 首两行无「纯光明实现」魔数 → 转译腿不遮蔽 `.py`，行为不变，仅作原生腿导入目标。\n- 未写空壳/假实现、未转手调用、未改 bootstrap_rate.py 或基线 JSON。\n\n## 交付文件（卡面 paths 内）\n- `tests/unit/test_stdlib_shadow_batch2.py`（4 passed）\n- `docs/影子清零_第2批.md`（逐模块证据表 + 前后数字 + 诚实边界）\n\n## 前后数字\n- 自举率 96/126 = 76.19% → 96/126 = 76.19%（不变）\n- 影子数 35/126 → 35/126（不变，本批均为结构性影子）\n- fake_hits / 自导入 0；引 Python 逃逸 0\n\n## 验证\n- `python -m pytest -q tests/unit/test_stdlib_shadow_batch2.py` → 4 passed\n- `python tools/ci/bootstrap_rate.py` → 通过（影子数 35 ≤ 基线 35，自举率未降，fake_hits=0）\n\n## 诚实边界\n- 本批未做纯光明迁移（结构性影子按规程不硬凑）；基线刷新由 main 收口阶段处理。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/环境.light",
+    "stdlib/环境.py",
+    "stdlib/信号.light",
+    "stdlib/信号.py",
+    "stdlib/线程.light",
+    "stdlib/线程.py",
+    "stdlib/进程.light",
+    "stdlib/进程.py",
+    "stdlib/外部命令.light",
+    "stdlib/外部命令.py",
+    "stdlib/系统接口.light",
+    "stdlib/系统接口.py",
+    "stdlib/性能.light",
+    "stdlib/性能.py",
+    "tests/unit/test_stdlib_shadow_batch2.py",
+    "docs/影子清零_第2批.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/影子清零_第2批.md",
+    "tests/unit/test_stdlib_shadow_batch2.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "03bbbb3706844d81b3830a958f9ae671"
+}
