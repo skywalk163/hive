@@ -1,0 +1,45 @@
+{
+  "task": "T-1737",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1737",
+  "base": "main",
+  "head": "e8bb83219081d0f01831cd6bc5ebefbac47c91d2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T08:34:11+08:00",
+  "finished_at": "2026-12-31T08:34:37+08:00",
+  "duration_s": 26.7,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 24 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1737/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"s=open('projects/lightharness.html',encoding='utf-8').read(); assert all(x in s for x in ['0.7.1-rc1','manifest','fde.html','0.17.01','0.4.0'])\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1737 完成摘要（重试）：projects/lightharness.html 升级（v0.7.1-rc1 + Demo 工具链 v0.6）\n\n- 首轮 verify 失败原因：卡面断言还要求 `0.17.01`，页面只写了 0.7.1-rc1/0.4.0；本次在 FDE 段补上全局版本口径（hive 0.17.01 · hiveteam 0.8.1 · lightmem v2.4.1/工具 0.2.1），断言全绿。\n- 内容（基于上一提交 bd034ed）：meta description、正文「当前版本」与 spec 统一 v0.7.1-rc1（核对 ~/dswork/lightharness/CHANGELOG.md v0.7.1-rc1、pyproject 0.7.1rc1）；新增「Demo 工具链 v0.6 与 v0.7.1-rc1」段（scripts/demo_manifest.py 清单 v2 --strict/--migrate-v1、demo_lint.py、demo_smoke.py jobs/retry/shard/fail-fast、demo_report.py compare）；spec 增 Demo 工具链行；链接 /fde.html（站点快照 2026-12-31 · 0.4.0）。\n- 边界保留：批 A 30/30、四平台独立产物 built、签名/公证/真实 LLM API 验收待办、darwin-arm64 无实机验收、真实 LLM key pending。\n- 验证：构建 24 页 rc=0；卡面断言（0.7.1-rc1 / manifest / fde.html / 0.17.01 / 0.4.0）rc=0；gzip 7.98KB（≤16KB）。\n- 边界：只改 projects/lightharness.html。",
+  "error": "",
+  "declared_paths": [
+    "projects/lightharness.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "projects/lightharness.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3b574f104be74f5a996f6e9825054728"
+}
