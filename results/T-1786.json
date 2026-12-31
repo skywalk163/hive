@@ -1,0 +1,67 @@
+{
+  "task": "T-1786",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1786",
+  "base": "main",
+  "head": "3c029599f7c79f91ac523e3a542b24cc0e5ec635",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T01:03:29+08:00",
+  "finished_at": "2027-01-01T01:06:28+08:00",
+  "duration_s": 179.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_stdlib_shadow_batch4.py",
+      "code": 0,
+      "tail": [
+        "============================ slowest 15 durations =============================",
+        "0.27s call     tests/unit/test_stdlib_shadow_batch4.py::test_structural_shape_and_importable",
+        "",
+        "(14 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "5 passed in 7.95s"
+      ]
+    },
+    {
+      "cmd": "python tools/ci/bootstrap_rate.py",
+      "code": 0,
+      "tail": [
+        "[自举率门禁] 影子数持平基线 35。",
+        "[自举率门禁] stdlib/ 引 Python 逃逸 = 0，破零成果守住。",
+        "[自举率门禁] 自举率提升 75.61% → 76.19%（修好一批后请用 --write-baseline 更新基线）。",
+        "[自举率门禁] 关键路径自举率持平基线 100.00%。",
+        "[自举率门禁] 通过：破零守住、自举率未降、影子数未升、关键路径未降、无转手造假。"
+      ]
+    }
+  ],
+  "summary": "# T-1786 交付摘要：影子清零第 4 批（网络与底层）\n\n## 归类\n- 6 个申报结构性影子（.py 权威真源 + Python 生态/C 扩展原语；.light 不带魔数）：\n  - HTTP（urllib.request/parse/error）、网络（socket/urllib.parse/ipaddress）、网络请求（urllib/http.client，.light 首行注明 R59/L-176 不得加魔数）、分布式/节点网络（asyncio/hmac，bootstrap_rate docstring 首例 R118-B）、加密（hashlib/hmac/base64/secrets）、FFI（ctypes）。\n- socket：平台大小写路由 + 原生腿纯光明实现边界。`socket.py` 是 R155/L-215 顶层路由（re-export lightpub.Socket + 宿主 socket 常量），删除会让 Windows `导入 Socket` 回归，故保留；`socket.light` 是原生腿纯光明实现（带魔数，Python 腿受钩子标准库保护仍走 CPython socket）。\n\n## 前后数字\n- 自举率 96/126 = 76.19% → 96/126 = 76.19%（不变）\n- 影子数 35/126 → 35/126（不变）\n- fake_hits / 自导入 0；引 Python 逃逸 0\n\n## 交付文件（卡面 paths 内）\n- `tests/unit/test_stdlib_shadow_batch4.py`\n- `docs/影子清零_第4批.md`\n\n## 验证\n- `python -m pytest -q tests/unit/test_stdlib_shadow_batch4.py` → 5 passed\n- `python tools/ci/bootstrap_rate.py` → 通过（影子 35 ≤ 35）\n- 测试完全离线，不发起任何网络调用。\n\n## 诚实边界\n- 本批无模块清零（均结构性/边界保留），未硬凑；未刷基线 JSON，结构性影子收口由 main 处理。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/HTTP.light",
+    "stdlib/HTTP.py",
+    "stdlib/socket.light",
+    "stdlib/socket.py",
+    "stdlib/网络.light",
+    "stdlib/网络.py",
+    "stdlib/网络请求.light",
+    "stdlib/网络请求.py",
+    "stdlib/分布式/节点网络.light",
+    "stdlib/分布式/节点网络.py",
+    "stdlib/加密.light",
+    "stdlib/加密.py",
+    "stdlib/FFI.light",
+    "stdlib/FFI.py",
+    "tests/unit/test_stdlib_shadow_batch4.py",
+    "docs/影子清零_第4批.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/影子清零_第4批.md",
+    "tests/unit/test_stdlib_shadow_batch4.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "192a980d9b7e43a4b6aba83548e12f45"
+}
