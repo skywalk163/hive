@@ -1,0 +1,53 @@
+{
+  "task": "T-1739",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1739",
+  "base": "main",
+  "head": "904a90a6aa6382385be2fe216a92e120d90aa003",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T08:37:46+08:00",
+  "finished_at": "2026-12-31T08:38:48+08:00",
+  "duration_s": 62.6,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 24 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1739/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"import re; s=open('sitemap.xml',encoding='utf-8').read(); a=open('ai/sitemap.xml',encoding='utf-8').read(); assert 'fde.html' in s and set(re.findall(r'<lastmod>([^<]+)</lastmod>',s))=={'2026-12-31'} and set(re.findall(r'<lastmod>([^<]+)</lastmod>',a))=={'2026-12-31'}; assert all('fde.html' in open(p,encoding='utf-8').read() for p in ['start.html','super.html','compare.html'])\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1739 完成摘要：sitemap 与上手/超级个体/对比页同步\n\n- `sitemap.xml`：新增 `https://quye.com/fde.html` 条目（monthly / 0.9 / lastmod 2026-12-31，插在 projects.html 与 projects/lightmem.html 之间），全部 22 条 lastmod 由 2026-12-28 统一为 2026-12-31；`ai/sitemap.xml` lastmod 同步 2026-12-31，保留 ai.quye.com 首页条目。\n- `start.html`：hive 段「下一步」补干净 hive 提示（v0.17.01 的 init --fresh / clone-fresh + seed 审计，不带 live 任务卡与结果）与四仓版本口径（0.17.01 / 0.8.1 / 0.7.1-rc1 / v2.4.1）+ /fde.html 入口；示例输出「光明编译器 v0.4.2」更新为 v0.4.6。\n- `super.html`：「一句话版本」note 内补 FDE 十轮闭环（v0.2~v0.8、250 张任务卡）可验收说明 + /fde.html 入口。\n- `compare.html`：结尾说明前补「可验收交付流水线」一句 + /fde.html 入口；原有核心论证、边界与表格未删。\n- 验证：构建 24 页 rc=0；卡面断言（sitemap 含 fde.html、两 sitemap lastmod 集合=={2026-12-31}、三页含 fde.html）rc=0；自检 sitemap 页数阻断已消除（21→22），仅余 0.3.0 规则 14（待 T-1740）。\n- 边界：只改 paths 内 5 个文件；未改模板/其他页/数据文件。",
+  "error": "",
+  "declared_paths": [
+    "sitemap.xml",
+    "ai/sitemap.xml",
+    "start.html",
+    "super.html",
+    "compare.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "ai/sitemap.xml",
+    "compare.html",
+    "sitemap.xml",
+    "start.html",
+    "super.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d394adc5f6f4439aac04d94d9aacd2c1"
+}
