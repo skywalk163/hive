@@ -1,0 +1,46 @@
+{
+  "task": "T-1774",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1774",
+  "base": "main",
+  "head": "dc1f7d1f55eb67edc9f6994eb2b91782c0ee9754",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T13:17:02+00:00",
+  "finished_at": "2026-12-31T13:17:02+00:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_paircausal_artifacts.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-1774 完成摘要：PAIRCAUSAL 真训与全量评测（环境缺失，诚实 blocked）\n\n- 预检确认本运行环境无 C500 GPU、且 `/home/lightprism/exp_work/out/MIX2/best.pt` 不存在（sha `f0acb520…` 无法校验），**未启动训练**、未伪造 loss/checkpoint/G2 数字；status=blocked、training_executed=false、steps_completed=0、verdict=blocked（非 pass/partial/fail）。\n- 交付 `reports/PAIRCAUSAL真训_2026-12.md`、`reports/paircausal_summary_2026-12.json`、`reports/t1358_paircausal_g2_eval_2026-12.json`、`reports/t1358_paircausal_train.log`（记录 BLOCKED 预检与 sha 期望）及 `tests/test_paircausal_artifacts.py`（5 passed）。\n- 摘要校验 pre-registration 字段（MIX2 sha、配对 sha `ea8cef1a…`、init sha、306 步超参、门槛），G2 计数全 null、checkpoint 无、unlock_950m=false、rollback=keep_mix2_best；`scripts/mixed_train.py` 已核对含 reset best_val/best_step 逻辑（未改默认行为）。\n- 诚实边界：需在可访问 C500/checkpoint 环境重跑；未改 eval/checker/G2/TokenSpace。",
+  "error": "",
+  "declared_paths": [
+    "scripts/mixed_train.py",
+    "tests/test_paircausal_artifacts.py",
+    "reports/PAIRCAUSAL真训_2026-12.md",
+    "reports/paircausal_summary_2026-12.json",
+    "reports/t1358_paircausal_g2_eval_2026-12.json",
+    "reports/t1358_paircausal_train.log"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/PAIRCAUSAL真训_2026-12.md",
+    "reports/paircausal_summary_2026-12.json",
+    "reports/t1358_paircausal_g2_eval_2026-12.json",
+    "reports/t1358_paircausal_train.log",
+    "tests/test_paircausal_artifacts.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
