@@ -1,0 +1,45 @@
+{
+  "task": "T-1729",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1729",
+  "base": "main",
+  "head": "ba865adbac91d3aea80a47b412f18ac66ff45d78",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T08:15:41+08:00",
+  "finished_at": "2026-12-31T08:17:32+08:00",
+  "duration_s": 111.2,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 24 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1729/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"from pathlib import Path; s=Path('fde.html').read_text(encoding='utf-8'); assert all(x in s for x in ['FDE','fde.html','OpenI','0.17.01','0.8.1','0.7.1-rc1','v2.4.1','250','0.2.1'])\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1729 完成摘要：新增 FDE 交付工程页 fde.html\n\n- 新增 `fde.html`（唯一改动文件）：标题/描述/canonical `https://quye.com/fde.html`/TechArticle JSON-LD；H1『FDE 交付工程：把 AI 从「会聊天」推进到「可验收、可交付」』；一句话定义落在 lead。\n- 覆盖：十轮闭环六段（Discovery 签字哈希链 → 计划 → 任务卡/原子领取/worktree 隔离 → verify → 验收文档 → 发布体检 release_check/release_pack）；卡数节奏 v0.2~v0.8 `29/35/34/40/46/51/15` 合计 250（源自 hive docs/FDE落地.md 与 FDE-v08收官验收.md）。\n- 四层能力卡片：治理与业务视图（只读看板/OpenAPI/审计哈希链/分享令牌/健康趋势/订阅）、记忆（lightmem v2.4.1 + 工具 0.2.1）、Demo 工具链（lightharness 0.7.1-rc1 / v0.6 manifest v2 等）、干净分发与外网接入/OpenI 大文件中转（大文件不进 git）。\n- 版本矩阵表：hive 0.17.01 / hiveteam 0.8.1 / lightharness 0.7.1-rc1 / lightmem v2.4.1（工具 0.2.1）/ quye 站点 0.4.0；页内链接到 /projects/hive.html、/projects/hiveteam.html、/projects/lightmem.html、/projects/lightharness.html、/updates.html、/start.html 均可达；头脚用 `<!-- 片段:头 -->`/`<!-- 片段:脚 -->` 由模板渲染（同步片段 --check 一致）。\n- 诚实边界如实写：真实外部 agent 联调/试用待执行、lightmem 生产未启用、lightharness 签名/公证/真实 LLM API 待办、light v0.4.6 PyPI 待办、beacon 真人试测待执行、liang 仅虚拟模拟、不宣称真实 CA/商业计费/ECS。\n- 验证：`构建.py` 24 页、快照 2026-12-31、占位全部替换（rc=0）；卡面断言全串命中（rc=0）；fde.html gzip 5.52KB（≤16KB）；未外链/无位图/无硬编码公司信息。\n- 边界：未改模板/sitemap/自检；自检此刻仍报 sitemap 页数与 0.3.0 规则（分别待 T-1739/T-1740 处理），未硬凑。",
+  "error": "",
+  "declared_paths": [
+    "fde.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "fde.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b03baba824664eaba35c0c5a8cd0e472"
+}
