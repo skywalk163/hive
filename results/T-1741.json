@@ -1,0 +1,56 @@
+{
+  "task": "T-1741",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1741",
+  "base": "main",
+  "head": "cd79e41e8747d7fe8a95cc0170480f74709f00e2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T08:42:35+08:00",
+  "finished_at": "2026-12-31T08:43:12+08:00",
+  "duration_s": 37.7,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 24 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1741/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x81ea)+chr(0x68c0)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[quyecom 自检] 源 24 页 · 产物 24 页 · 首页首访 15.4KB(gzip)",
+        "  站点 去也 / quye.com · 备案号 鲁ICP备15006540号 · 快照 2026-12-31",
+        "自检通过"
+      ]
+    },
+    {
+      "cmd": "python -c \"import glob; r=open('README.md',encoding='utf-8').read(); assert all(x in r for x in ['0.4.0','fde.html']); fs=glob.glob('docs/*quye-v04*'); assert fs and all(x in open(fs[0],encoding='utf-8').read() for x in ['0.4.0','fde.html','0.17.01','0.8.1','0.7.1-rc1','v2.4.1','0.2.1'])\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1741 小结：README 与 docs/quye-v04-upgrade.md 收口\n\n- README 顶部 0.4.0 摘要补充本机自检实测输出，并链接升级说明文档；`docs/quye-v04-upgrade.md` 新增，记录升级背景、T-1728~T-1742 改动清单、四仓版本真源表（hive 0.17.01 / hiveteam 0.8.1 / lightharness 0.7.1-rc1 / lightmem v2.4.1 + FDE 0.2.1）、FDE 内容摘要、诚实边界、验证命令与预期输出、部署步骤（仅文档，不实际部署）。\n- 仅改 `README.md` 与新增 `docs/quye-v04-upgrade.md`；未改页面/模板/数据/工具，未改门禁阈值。\n- 验证：`构建.py` 通过；`自检.py` →「自检通过」exit 0；`同步片段.py --check` →「全部与模板一致」；卡面断言（README 含 0.4.0/fde.html，docs 含 0.4.0/fde.html/0.17.01/0.8.1/0.7.1-rc1/v2.4.1/0.2.1）exit 0。\n- 边界：docs/ 与 README 不入产物；未部署线上；所有待办按原样标注，不写成已交付。",
+  "error": "",
+  "declared_paths": [
+    "README.md",
+    "docs/quye-v04-upgrade.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "README.md",
+    "docs/quye-v04-upgrade.md"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "944636533a28429e909d22278839e898"
+}
