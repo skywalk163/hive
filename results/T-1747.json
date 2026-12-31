@@ -1,0 +1,45 @@
+{
+  "task": "T-1747",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1747",
+  "base": "main",
+  "head": "c1e40eb2e05db108e56176f0e878f07b99be325b",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T15:42:57+08:00",
+  "finished_at": "2026-12-31T15:44:16+08:00",
+  "duration_s": 79.9,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 25 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1747/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"from pathlib import Path; t=Path(chr(0x51fa)+'/shandong.html').read_text(encoding='utf-8'); s=Path('shandong.html').read_text(encoding='utf-8'); assert '\\u5c71\\u4e1c' in t and '\\u653f\\u7b56\\u9002\\u914d' in t and '2027-03-31' in t and '\\u5f85\\u4e0e\\u4e3b\\u7ba1\\u90e8\\u95e8\\u6838\\u5b9e' in t; assert 'application/ld+json' in t and 'FAQPage' in t and 'Service' in t and t.count('<h1')==1; assert '\\u9c81ICP\\u5907' not in s and 'hello@' not in s and '\\u6781\\u5feb\\u8f6f\\u4ef6\\u79d1\\u6280' not in s and '\\u5c71\\u4e1c \\u00b7 \\u6d4e\\u5b81' not in s\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1747 小结：主域新增 shandong.html 山东交付页\n\n- 仅新增 `shandong.html`（根路径），未改其它文件与 `assets/`。\n- `<head>`：title 含「山东」「验收」，description ≥20 字，canonical `https://quye.com/shandong.html`，OG 标签齐；JSON-LD 用 `@graph` 放 `Service`（provider `@id` `https://quye.com/#org`，areaServed 山东 / 济宁）+ `FAQPage`（怎么收费 / 多久能出结果 / 数据放哪 / 你们不做什么），可被 json.loads 解析。\n- 片段标记 `<!-- 片段:头 当前=shandong -->` 与 `<!-- 片段:脚 -->`，块内 header/footer 与 index.html 相同（后续 C6 卡统一同步）。\n- 正文：首屏 H1「在山东，我们只交付 30 天内能验收的结果」+ lead（山东 / 济宁 / 验收 / 交付 / 30 天 / 商贸·外贸·代运营·配套厂场景）+ 两个按钮（`mailto:{{联系.邮箱}}?subject=[sd] 预约面对面`、`https://sd.quye.com/`）；三种合作方式三张卡（分包：里程碑验收价面议；30 天小场景交付：尾款 = 合同金额 50%、验收不过不收这 50%、50% 预付不退；经营数据判断：每月 ≤3 条、下月复盘兑现率），每卡写清付费方 / 结果度量 / 计价原则；三步交付；政策适配判断（最高 60 万元 / 投资额 50%–80% 等，只判断不承诺，标注「政策口径待与主管部门核实 · 政策口径核实截止：2027-03-31」）；不做什么；数据边界段 + `https://quye.com/data.html`；预约带 3 样东西。\n- 站内链接仅 `/`（首页）、`/index.html`、`https://sd.quye.com/`，未链 delivery/scenes/who/case；源内无硬编码公司名 / 备案号 / 邮箱 / 精确串「山东 · 济宁」。\n- 首屏自检：H1 起 800 字同时命中 山东|济宁、验收|结果|交付、场景|30天 三组词。\n- 构建：`python3 工具/构建.py` → 25 页 exit 0；`出/shandong.html` gzip 5.9KB（≤16KB）；卡面 verify 第 2 条断言通过。\n- 边界：未改 `工具/自检.py`、sitemap、导航模板（后续卡）；未部署线上。",
+  "error": "",
+  "declared_paths": [
+    "shandong.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "shandong.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6a521ccd8ba7474685c6fa8bc6aba05f"
+}
