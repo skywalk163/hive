@@ -1,0 +1,40 @@
+{
+  "task": "T-1778",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1778",
+  "base": "main",
+  "head": "fe0592db0d5d237e5bb880165cd038fc6f2e7dec",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T23:38:12+08:00",
+  "finished_at": "2026-12-31T23:40:52+08:00",
+  "duration_s": 160.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_plugin_interface_docs.py",
+      "code": 0,
+      "tail": [
+        "....                                                                     [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1778 完成摘要\n\n- 新建 `docs/可插拔优化接口_2026-12.md`：明确 PRISM 块选择、ENLighten 低秩+稀疏、HDQAtt 分层精度三项的接口/配置默认关闭（`enabled=False` / `block_selection=None` 或仅离线脚本）、调用点、输入输出契约、回退/降级条件、测试清单、质量门槛与阶段二不接入边界；当前三项均未达门槛。\n- 新建 `reports/插件探测汇总_2026-12.md`：汇总 T-1775（readiness `not_ready`，CPU fallback，无 GPU 质量门槛实测）、T-1776（`decision=no-go`，`evaluation.status=not_run`，小张量自检通过 + 128×128 rank0.25 参数降幅 50%）、T-1777（控制 token 28=19+9，fake-quant 确定性，显存估算 token 行 int8 10.48% / 行+block int8 49.99% / 4-bit 74.98%，`no-go not_run`）；950M 前优化清单当前为空，逐项给出 C500 补测路径。\n- 新建 `tests/test_plugin_interface_docs.py`（4 passed）：静态校验两文档存在、三项能力/默认关闭/回退/门槛/阶段二边界齐全、拒绝 `default_on`/`enabled=true` 反例词、汇总结论与三份探测 JSON 一致（不把 not_ready/no-go/not_run 写成 pass/go）。\n- 验证：默认 python 与 `_venv_ciperf` python 下 `python -m pytest -q tests/test_plugin_interface_docs.py` 均 4 passed。\n- 边界：未训练、未改模型/脚本实现/eval/TokenSpace；只改本卡 paths 内文档与测试。",
+  "error": "",
+  "declared_paths": [
+    "docs/可插拔优化接口_2026-12.md",
+    "reports/插件探测汇总_2026-12.md",
+    "tests/test_plugin_interface_docs.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/可插拔优化接口_2026-12.md",
+    "reports/插件探测汇总_2026-12.md",
+    "tests/test_plugin_interface_docs.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "22fa762d66ed498fa2b14d51749eb5bd"
+}
