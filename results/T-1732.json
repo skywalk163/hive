@@ -1,0 +1,45 @@
+{
+  "task": "T-1732",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1732",
+  "base": "main",
+  "head": "de52f5311d7cc1a3a2e353d661715705b5a07da4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T08:22:57+08:00",
+  "finished_at": "2026-12-31T08:23:43+08:00",
+  "duration_s": 46.8,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 24 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1732/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"s=open('ai/index.html',encoding='utf-8').read(); assert all(x in s for x in ['OpenI','fde.html','0.17.01','0.8.1','0.7.1-rc1','v2.4.1','0.4.0'])\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1732 完成摘要：ai/index.html 升级（十轮交付流水线板块 + 0.4.0 口径）\n\n- meta description / hero lead / 能力段 sec-desc 改为「可执行、有记忆、能协作、可验收、可治理、可外接的交付流水线」表述。\n- 能力区六张卡片同步 0.4.0 真实口径：lightharness v0.7.1-rc1（补 Demo 工具链 v0.6 manifest v2/lint/smoke/retry/shard/fail-fast/report compare，保留 30/30、built、待办）；hive v0.17.01（干净分发 init --fresh/seed 审计、external pull/import/trial、大文件/OpenI 中转、remotes、release_check/release_pack）；hiveteam 0.8.1（外网 Agent 网关 + Demo Agent + 真实外部 agent 联调/试用待执行）；lightmem v2.4.1（补 FDE 工具/SDK/OpenAPI 0.2.1 业务记忆闭环，保留 31658 请求/120-120 切换、生产未启用）；beacon/light 数字与边界保持不动。\n- 新增 `<section id=\"delivery\">`「02.5 / 交付流水线 — 十轮交付闭环」：六段闭环、v0.2~v0.8 合计 250 张卡、业务视图/审计证据、干净分发、外网 Agent 网关、OpenI 大文件中转（大文件不进 git），链接 `https://quye.com/fde.html`，spec 列版本口径与「2026-12-31 · 站点 0.4.0」。\n- hero-note 自述体积改为「本页 ≈ 33 KB（gzip 后 ≈ 12 KB）」（实测 33469B / 11.54KB）。\n- 验证：构建 24 页 rc=0；断言（OpenI/fde.html/0.8.1/0.4.0/v2.4.1/0.17.01/0.7.1-rc1）rc=0；ai 页 gzip 11.54KB（≤16KB）；链接无死链。\n- 边界：只改 ai/index.html；自检仍余 sitemap 页数（T-1739）与 0.3.0 规则（T-1740，其中 index/ai 缺 v0.17.00 等旧口径属预期）。",
+  "error": "",
+  "declared_paths": [
+    "ai/index.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "ai/index.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "e06a75523f884e4b927ee89d073c55bb"
+}
