@@ -1,0 +1,43 @@
+{
+  "task": "T-1780",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1780",
+  "base": "main",
+  "head": "a0cc254daa7d66e908422b92a8ec7fa0db3fbdab",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T13:18:12+00:00",
+  "finished_at": "2026-12-31T13:18:12+00:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lightprism_next_docs.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-1780 完成摘要：lightprism-next 系列文档收口与口径对齐\n\n- 更新 `README.md`（新增 lightprism-next 系列章节：三面板诊断脚本用法、配对 pre/post 数据协议与 `--causal-build` 命令、插件默认关闭入口、950M 门禁未过不启动，并补文档索引）与 `docs/训练与推理.md`（新增第八节：诊断命令、数据协议/生成命令、PAIRCAUSAL 预注册、插件默认关闭、950M 门禁结论）。\n- 新建 `reports/lightprism-next小结_2026-12.md`：汇总 T-1768~T-1779 实际结果并逐项引用仓内报告/JSON；明确 T-1774 blocked、T-1776/77/78 未交付无 go/no-go、T-1775 not_ready、950M 五项门禁未过不启动；诚实边界（合成数据非真实 lightharness 编辑日志、未启动 950M、未接光学硬件、未实现 lightharness 编辑日志）。\n- 新建 `tests/test_lightprism_next_docs.py`（5 passed）：校验必需关键词/命令/引用路径、插件默认关闭、950M 未启动、不把 unknown/no-go/blocked 写成 pass/go。",
+  "error": "",
+  "declared_paths": [
+    "README.md",
+    "docs/训练与推理.md",
+    "reports/lightprism-next小结_2026-12.md",
+    "tests/test_lightprism_next_docs.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "README.md",
+    "docs/训练与推理.md",
+    "reports/lightprism-next小结_2026-12.md",
+    "tests/test_lightprism_next_docs.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
