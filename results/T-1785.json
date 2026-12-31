@@ -1,0 +1,68 @@
+{
+  "task": "T-1785",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1785",
+  "base": "main",
+  "head": "3002e7e16f99e1cd63292e69d1ebc1d4afe9a3cc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T00:58:34+08:00",
+  "finished_at": "2027-01-01T01:02:24+08:00",
+  "duration_s": 230.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_stdlib_shadow_batch3.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/unit/test_stdlib_shadow_batch3.py::test_filesystem_behavior",
+        "0.01s call     tests/unit/test_stdlib_shadow_batch3.py::test_structural_evidence_in_sources",
+        "",
+        "(10 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "5 passed in 12.82s"
+      ]
+    },
+    {
+      "cmd": "python tools/ci/bootstrap_rate.py",
+      "code": 0,
+      "tail": [
+        "[自举率门禁] 影子数下降 35 → 34（清掉影子后请用 --write-baseline 更新基线）。",
+        "[自举率门禁] stdlib/ 引 Python 逃逸 = 0，破零成果守住。",
+        "[自举率门禁] 自举率提升 75.61% → 76.19%（修好一批后请用 --write-baseline 更新基线）。",
+        "[自举率门禁] 关键路径自举率持平基线 100.00%。",
+        "[自举率门禁] 通过：破零守住、自举率未降、影子数未升、关键路径未降、无转手造假。"
+      ]
+    }
+  ],
+  "summary": "# T-1785 交付摘要：影子清零第 3 批（临时文件/文件匹配/文件系统/日期时间/时间管理/历法/日志）\n\n## 归类与处置\n- `文件系统`（b 类，已有纯光明魔数）→ 删除冗余 `stdlib/文件系统.py`，经钩子加载 `.light`；核心导出行为对拍通过。\n- 其余 6 个申报结构性影子（按 bootstrap_rate.py 两条判定条件逐条列证据，不写空壳/假实现）：\n  - 临时文件：tempfile.mkstemp/mkdtemp/NamedTemporaryFile + OS fd；\n  - 文件匹配：glob/fnmatch/os.chdir 路径模式遍历与翻译；\n  - 日期时间：time/datetime/calendar/re（1616 行）；\n  - 时间管理：time/threading/datetime；L-076 明确 .light 为原生腿安全子集（12/27+ 导出）不得加魔数；\n  - 历法：依赖三方包 lunardate（卡面点名）；\n  - 日志：经 日志系统增强.py 依赖 Python logging。\n\n## 前后数字\n- 自举率 96/126 = 76.19% → 96/126 = 76.19%（文件系统原已计入实现）\n- 影子数 35/126 → **34/126**（-1）\n- fake_hits / 自导入 0；引 Python 逃逸 0\n\n## 验证\n- `python -m pytest -q tests/unit/test_stdlib_shadow_batch3.py` → passed\n- `python -m pytest -q tests/test_filesystem.py tests/test_file_io.py` → 74 passed\n- `python tools/ci/bootstrap_rate.py` → 通过（影子 34 ≤ 35）\n\n## 交付文件（卡面 paths 内）\n- 删除 `stdlib/文件系统.py`\n- `tests/unit/test_stdlib_shadow_batch3.py`\n- `docs/影子清零_第3批.md`\n\n## 诚实边界\n- 6 个结构性影子未硬凑纯光明化；未刷基线 JSON；基线确认与结构性影子申报收口由 main 处理。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/临时文件.light",
+    "stdlib/临时文件.py",
+    "stdlib/文件匹配.light",
+    "stdlib/文件匹配.py",
+    "stdlib/文件系统.light",
+    "stdlib/文件系统.py",
+    "stdlib/日期时间.light",
+    "stdlib/日期时间.py",
+    "stdlib/时间管理.light",
+    "stdlib/时间管理.py",
+    "stdlib/历法.light",
+    "stdlib/历法.py",
+    "stdlib/日志.light",
+    "stdlib/日志.py",
+    "tests/unit/test_stdlib_shadow_batch3.py",
+    "docs/影子清零_第3批.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "stdlib/文件系统.py",
+    "docs/影子清零_第3批.md",
+    "tests/unit/test_stdlib_shadow_batch3.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "9f39f0ec5feb45eab775121e56ea6256"
+}
