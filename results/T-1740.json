@@ -1,0 +1,49 @@
+{
+  "task": "T-1740",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1740",
+  "base": "main",
+  "head": "8cbda3910f7c413be5e41ebde32fe8bd89ed2f85",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T08:40:02+08:00",
+  "finished_at": "2026-12-31T08:41:13+08:00",
+  "duration_s": 71.1,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 24 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1740/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x81ea)+chr(0x68c0)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[quyecom 自检] 源 24 页 · 产物 24 页 · 首页首访 15.4KB(gzip)",
+        "  站点 去也 / quye.com · 备案号 鲁ICP备15006540号 · 快照 2026-12-31",
+        "自检通过"
+      ]
+    }
+  ],
+  "summary": "# T-1740 小结：quyecom 自检门禁升级到 0.4.0\n\n- 仅改 `工具/自检.py`：docstring 检查项 14 改为 0.4.0；`产物必需` 增加 `fde.html`。\n- 规则 14 升级为 0.4.0 守卫：期望站点版本 `0.4.0`、快照 `2026-12-31`，校验 config/数据/updates 一致、updates 含 `当前站点版本 0.4.0` 与 `<span class=\"n\">0.4.0</span>` 及快照日期、两个 sitemap 所有 lastmod 等于快照。\n- 项目真源必需片段按 0.4.0 文案更新（light/lightharness/hive/hiveteam/lightmem/beacon/liang）；页面口径覆盖 index/projects/ai 与 7 个项目页并新增 `fde.html`（含 FDE、250、OpenI、0.17.01、0.8.1、0.7.1-rc1、v2.4.1）。\n- 未删弱任何既有检查（死链/体积/外链/位图/sitemap 页数/JSON-LD），未改门禁阈值与 `数据/版本.json`，未改其他页面。\n- 关键输出：`python3 工具/构建.py` 通过；`python3 工具/自检.py` →「[quyecom 自检] 源 24 页 · 产物 24 页 · 首页首访 15.4KB(gzip)」「自检通过」exit 0。\n- 负向验证：临时副本把 fde.html 的 `OpenI` 改坏后自检报「0.4.0 关键数字不一致：fde.html 缺关键口径「OpenI」」exit 1，规则生效。\n- 边界：未做线上部署；页面版本口径均来自仓库既有 0.4.0 文案，不新增指标。",
+  "error": "",
+  "declared_paths": [
+    "工具/自检.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "工具/自检.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2ff68091a9bc4ca8a5a74de90a016a55"
+}
