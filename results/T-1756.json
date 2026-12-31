@@ -1,0 +1,45 @@
+{
+  "task": "T-1756",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1756",
+  "base": "main",
+  "head": "c310bc4edb3bbeceb4491ab9ae8fbbbaa6cfe56a",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T16:04:24+08:00",
+  "finished_at": "2026-12-31T16:05:18+08:00",
+  "duration_s": 54.3,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 30 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1756/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"t=open('deploy/nginx-quye.conf',encoding='utf-8').read(); assert t.count('sd.quye.com')>=3 and 'root /srv/quyecom/sd' in t and ('about'+chr(124)+'contact'+chr(124)+'compare') not in t and ('about'+chr(124)+'compare') in t and 'location ^~ /assets/' in t\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1756 小结：deploy/nginx-quye.conf 增加 sd.quye.com server 块\n\n- 仅改 `deploy/nginx-quye.conf`（+61/-2 行）；未改 quye.com / ai.quye.com 两个 443 块的主体，未改 `quye-headers.conf`，未部署、未动线上。\n- 80 端口 server：`server_name quye.com www.quye.com ai.quye.com sd.quye.com;`（统一跳 HTTPS）；文件头注释与目录布局补 `/srv/quyecom/sd/`。\n- 新增「443：sd.quye.com 山东交付母港」server 块（照规划 §8 第 11 条）：`root /srv/quyecom/sd;`（注释写明阿里云生产口径 /srv/quyecom 与 FreeBSD jail 内 /usr/local/www/quyecom 两套 docroot，部署到 jail 时要改）；`location ^~ /assets/ { root /srv/quyecom; ... immutable }` 复用主域 CSS/JS/SVG（注释注明 jail 改 /usr/local/www/quyecom）；`location / { try_files $uri $uri.html $uri/ =404; }`、`.html` 5 分钟缓存、sitemap.xml/robots.txt no-cache、`error_page 404 /404.html`、`access_log sd.quye.access.log` / `error_log sd.quye.error.log`、`client_max_body_size 1m`、include `quye-headers.conf`、`.md/.py/.ini` 等 deny、`/.well-known/acme-challenge/` allow；`ssl_certificate /etc/nginx/ssl/quye.com.pem`（注释：有通配符直接用，没有则单签 sd.quye.com）。\n- 母港 301 正则 `^/(super|projects|fde|start|solutions|case|updates|about|compare|shandong|data)(\\.html)?$` → `https://quye.com$request_uri`，注释写明刻意不列 contact（sd 自己的 contact.html 在 sd/ 目录下，否则会被跳走）。\n- 验证：`python3 工具/构建.py` exit 0；卡面 verify 第 2 条断言（sd.quye.com 出现 7 次、root /srv/quyecom/sd、不含 about|contact|compare、含 about|compare、含 location ^~ /assets/）通过；未做 nginx 实机验证（卡面允许）。\n- 边界：DNS / 证书 / `nginx -t` / 部署验证由维护者按规划 §8 第 12–14 步执行，本卡不做。",
+  "error": "",
+  "declared_paths": [
+    "deploy/nginx-quye.conf"
+  ],
+  "skills": [],
+  "changed_files": [
+    "deploy/nginx-quye.conf"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d019038da5a342598d5cbc86dbe5855a"
+}
