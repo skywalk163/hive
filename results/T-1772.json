@@ -1,0 +1,43 @@
+{
+  "task": "T-1772",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1772",
+  "base": "main",
+  "head": "7c462a2aa3a901e3221583885dd7ee35db7b8363",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T13:16:17+00:00",
+  "finished_at": "2026-12-31T13:16:17+00:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_repair_pairs_dataset.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-1772 完成摘要：配对修复训练集 4,500 + 留出 500 构建与审计（零训练）\n\n- 扩展 `scripts/build_repair_pairs.py`（保持 T-1771 smoke 兼容，T-1771 测试仍 10 passed）：`--causal-build` 生成 5 族 ×1,000 = 5,000 条唯一配对（模板族 c0~c3 训练 4,500，c4 留出 500；与 smoke t0~t2 模板族及题面 0 重叠）；使用因果专用短题面与按模板族重命名单字标识符；全部经真实 `InProcChecker` 跑 pre/post 并逐条校验。\n- 数据文件（不入库）：`/home/workbuddy/dswork/repair_pairs_causal/translation_pairs_train.jsonl`（4,500 行，sha256 `ea8cef1ad1975a0c21bd5de38b04eaf6dfcc61e306da9cddc40c80eafb1497a2`）、`eval_pairs.jsonl`（500 行，sha256 `15f8f877c90d56ceef6ca05bd87c03173990655f684ff9f8f6bb20bb8649866b`）。\n- 审计硬门全部通过（0 error）：pre 真实失败且映射一致 5000/5000；post 真实 check_pass=true 且 stdout 归一==expect 5000/5000；证据齐全 5000/5000；L1 eval 泄漏（题面 exact / 代码骨架 / 5-gram 高相似）0；模板族交集 0、smoke 重叠 0、sample_id/三元组唯一；pre 验证码 ERR=CHECKER_FAIL 4000 / ERR=RUNTIME 1000；token 估算 1,731,972（占 MIX2+追加总 token 14.30%，≤15%）。\n- 新建 `tests/test_repair_pairs_dataset.py`（6 passed）与报告 `reports/配对修复数据_2026-12.md`、审计 `reports/repair_pairs_audit_2026-12.json`；未训练、未改 eval/checker/G2。",
+  "error": "",
+  "declared_paths": [
+    "scripts/build_repair_pairs.py",
+    "tests/test_repair_pairs_dataset.py",
+    "reports/配对修复数据_2026-12.md",
+    "reports/repair_pairs_audit_2026-12.json"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/repair_pairs_audit_2026-12.json",
+    "reports/配对修复数据_2026-12.md",
+    "scripts/build_repair_pairs.py",
+    "tests/test_repair_pairs_dataset.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
