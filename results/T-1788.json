@@ -1,0 +1,46 @@
+{
+  "task": "T-1788",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1788",
+  "base": "main",
+  "head": "2d5fc993aae50f0c4590e3e1f00a4b47c68f8b56",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T01:14:08+08:00",
+  "finished_at": "2027-01-01T01:18:33+08:00",
+  "duration_s": 265.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_dep_guard.py",
+      "code": 0,
+      "tail": [
+        "0.01s setup    tests/unit/test_native_dep_guard.py::test_json_schema_fields",
+        "0.01s setup    tests/unit/test_native_dep_guard.py::test_missing_entry_returns_2",
+        "",
+        "(5 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "5 passed in 10.76s"
+      ]
+    }
+  ],
+  "summary": "# T-1788 交付摘要：原生化依赖清零审计 + 原生依赖门禁\n\n## 交付文件（卡面 paths 内）\n- `tools/ci/native_dep_guard.py`：只读扫描 .light 入口依赖闭包，命中任一 Python 生态依赖即 exit 1 逐项列出；支持 `--entry`、`--root`、`--json`、`--allow PATH`（默认空）、`--extra-search`；纯标准库、不联网、不写文件；退出码 0/1/2；schema `light.native_dep_guard/v1`。\n- `tests/unit/test_native_dep_guard.py`：5 passed（夹具 A 命中 re exit 1 点名；夹具 B 纯光明闭包 exit 0；夹具 C --allow 命中 allowed=true exit 0；JSON schema 字段；缺失入口 exit 2）。\n- `docs/原生化依赖清零报告.md`：扫描日期 2027-01-01、入口路径与 commit（lightharness be6dfcab… / light daf6d1a6…）、闭包 131 个 .light 模块、依赖清单表、4 项历史依赖逐项实测结论、最小修复建议、诚实边界。\n- `docs/光明原生化路线图.md`：靠前加 2026-12-31 复核注记；§6 按实测更新（§0–§5 未动）。\n\n## 实测结论\n- 闭包 `.light` 模块数 **131**；未解析名字 0。\n- 仍存 Python 生态依赖 **6 模块 / 9 导入引用点**：`codecs`（stdlib/SSE.light:13、stdlib/进程树.light:9）、`ctypes`（进程树:10）、`locale`（进程树:8）、`shutil`（src/沙箱探测.light:28、src/沙箱_bwrap.light:18）、`signal`（进程树:5）、`tempfile`（进程树:7、沙箱_bwrap:19）。\n- 4 项历史依赖：① asyncio **已清**（客户端.light 仅剩删除注释）；② builtins.ord/hex **已清**（持久化.light:10,20,33 改用 码位/十六进制）；③ codecs **仍存**（2 个导入点，SSE/进程树）；④ re.search **已清**（工具.light:20,224 改用纯光明 stdlib/re.light 的 re_搜索）。\n\n## 门禁用法与反证\n- 用法：`python tools/ci/native_dep_guard.py --entry …/lightharness/src/总入口.light --root . [--json] [--allow FILE]`\n- 真实入口当前实跑 exit **1**（如实报告 6 项仍存，不伪造通过）；夹具测试 5 passed 验证正反例与白名单。\n- 验证：`python -m pytest -q tests/unit/test_native_dep_guard.py` → 5 passed。\n\n## 诚实边界\n- 未改 src/ 编译器/runtime 与 lightharness 仓文件；仍存缺口给出最小修复建议，交另开卡处理。",
+  "error": "",
+  "declared_paths": [
+    "tools/ci/native_dep_guard.py",
+    "tests/unit/test_native_dep_guard.py",
+    "docs/原生化依赖清零报告.md",
+    "docs/光明原生化路线图.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/光明原生化路线图.md",
+    "docs/原生化依赖清零报告.md",
+    "tests/unit/test_native_dep_guard.py",
+    "tools/ci/native_dep_guard.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3aed6ce5b7ce4e3690780f676378fc95"
+}
