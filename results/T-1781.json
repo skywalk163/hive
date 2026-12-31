@@ -1,0 +1,40 @@
+{
+  "task": "T-1781",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1781",
+  "base": "main",
+  "head": "fe0592db0d5d237e5bb880165cd038fc6f2e7dec",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T23:45:04+08:00",
+  "finished_at": "2026-12-31T23:51:02+08:00",
+  "duration_s": 358.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_diag_l1_breakdown.py tests/test_probe_power_audit.py tests/test_diag_run_artifacts.py tests/test_repair_pairs.py tests/test_repair_pairs_dataset.py tests/test_paircausal_prereg.py tests/test_paircausal_artifacts.py tests/test_block_selection.py tests/test_lowrank_sparse_artifact.py tests/test_hdqatt_artifact.py tests/test_plugin_interface_docs.py tests/test_950m_gate_prereg.py tests/test_lightprism_next_docs.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 79%]",
+        "...................                                                      [100%]"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_kv_cache.py tests/test_model.py",
+      "code": 0,
+      "tail": [
+        "................................                                         [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1781 收官 verify 摘要\n\n- 两条 verify 命令在 LF 洁净 worktree + 带 torch 的 `_venv_ciperf` python 下均 exit 0：第一条 91 passed（13 个测试文件：diag/probe_power/diag_run/repair_pairs/repair_pairs_dataset/paircausal_prereg/paircausal_artifacts/block_selection/lowrank_sparse/hdqatt/plugin_interface/950m_gate/lightprism_next_docs）；第二条 32 passed（test_kv_cache + test_model）。\n- 交付物逐项核对：19/19 存在且非空（诊断三面板与协议、探针审计、配对修复协议/数据/审计、PAIRCAUSAL 预注册/报告、PRISM 插件与报告、ENLighten/HDQAtt 报告、可插拔接口与汇总、950M 门槛报告、系列小结）。\n- 反证：取 `data/eval/repair_pairs_smoke.jsonl` 首条，把 `pre_validation` 伪造为 `PASS`；`validate_pair_record` 拒绝并返回 3 个问题（pre 不得 PASS / 与证据重算不一致 / sequence 验证 token 不符）；原始好记录 issues=0。\n- 红线核对：`data/eval/ladder/*`、`src/lightprism/tokens.py`、`src/lightprism/demo/eval_ladder.py` 相对 origin/main 无 diff；未改 G2 阈值/checker/TokenSpace；无 token/密钥/大文件入库。\n- 状态核对：T-1774 PAIRCAUSAL 为 blocked（未训练），T-1775 `not_ready`，T-1776/T-1777 `no-go`（not_run），950M 门禁未过且未启动训练。\n- 诚实边界：未启动 950M 训练、未接光学硬件、lightharness 编辑日志来源未实现、ENLighten/HDQAtt 与 PRISM 质量门槛均缺 MIX2 best+C500 实测；合成配对修复数据规模有限（5,000 对）。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8568cb2236b24040a296aa70281b82b0"
+}
