@@ -1,0 +1,50 @@
+{
+  "task": "T-1742",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1742",
+  "base": "main",
+  "head": "cd79e41e8747d7fe8a95cc0170480f74709f00e2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T08:44:29+08:00",
+  "finished_at": "2026-12-31T08:45:01+08:00",
+  "duration_s": 32.9,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 24 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1742/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x81ea)+chr(0x68c0)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[quyecom 自检] 源 24 页 · 产物 24 页 · 首页首访 15.4KB(gzip)",
+        "  站点 去也 / quye.com · 备案号 鲁ICP备15006540号 · 快照 2026-12-31",
+        "自检通过"
+      ]
+    },
+    {
+      "cmd": "python -c \"import re,json; from pathlib import Path; c=open('config.ini',encoding='utf-8').read(); d=json.load(open(chr(0x6570)+chr(0x636e)+'/'+chr(0x7248)+chr(0x672c)+'.json',encoding='utf-8')); assert '0.4.0' in c and '2026-12-31' in c and str(d.get(chr(0x7ad9)+chr(0x70b9)+chr(0x7248)+chr(0x672c)))=='0.4.0'; assert Path(chr(0x51fa)+'/fde.html').exists(); pages={'index.html':['fde.html','0.17.01','0.8.1','0.7.1-rc1','v2.4.1'],'ai/index.html':['OpenI','fde.html','0.8.1'],'projects.html':['fde.html','0.17.01','0.8.1','0.7.1-rc1'],'projects/hive.html':['0.17.01','init --fresh','seed','OpenI'],'projects/hiveteam.html':['0.8.1','Agent','fde.html'],'projects/lightmem.html':['v2.4.1','0.2.1','fde.html'],'projects/lightharness.html':['0.7.1-rc1','manifest','fde.html'],'updates.html':['0.4.0','2026-12-31','fde.html'],'fde.html':['FDE','250','OpenI','0.17.01','0.8.1','0.7.1-rc1','v2.4.1','0.2.1']}; [(_ for _ in ()).throw(AssertionError(f'{p} missing')) for p,ks in pages.items() if not all(k in open(p,encoding='utf-8').read() for k in ks)]; s=open('sitemap.xml',encoding='utf-8').read(); a=open('ai/sitemap.xml',encoding='utf-8').read(); assert 'fde.html' in s and set(re.findall(r'<lastmod>([^<]+)</lastmod>',s))=={'2026-12-31'} and set(re.findall(r'<lastmod>([^<]+)</lastmod>',a))=={'2026-12-31'}\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1742 小结：quyecom 0.4.0 收官验收（verify 卡）\n\n- 本卡 paths 为空，只读验收，未改任何业务代码；worktree 位于 main（T-1741 合入后）。\n- 构建：`python3 工具/构建.py` →「占位全部替换完成」「静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6」exit 0。\n- 自检：`python3 工具/自检.py` →「[quyecom 自检] 源 24 页 · 产物 24 页 · 首页首访 15.4KB(gzip)」「快照 2026-12-31」「自检通过」exit 0（规则 1~14 全绿，含 0.4.0 关键数字一致性、死链、体积、外链、位图、sitemap 页数、JSON-LD、源码禁令）。\n- 口径断言：config/数据/更新日志/sitemap 快照与版本 `0.4.0`+`2026-12-31` 一致；`出/fde.html` 存在；index/ai/projects/hive/hiveteam/lightmem/lightharness/updates/fde 关键片段齐备（含 fde.html 链接与四仓版本串）；两个 sitemap lastmod 全为 `2026-12-31` 且收录 fde.html；`同步片段.py --check` →「全部与模板一致」。\n- 反证（临时副本，不提交坏改动）：改 config 版本为 0.3.9 → 规则14阻断 exit 1；index 注坏链 `/no-such-page.html` → 站内死链阻断 exit 1；删 hive 页 `init --fresh` → 规则14阻断 exit 1，门禁有效。\n- 诚实边界：未部署线上服务器；hiveteam 真实外部 agent 联调/试用待执行、lightmem 生产未启用、lightharness 签名/公证/真实 LLM API 验收待办、light PyPI 上传待办、beacon 真人外部试测待执行。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6e6886ad78734e849daed9e98ca6c48c"
+}
