@@ -1,0 +1,45 @@
+{
+  "task": "T-1738",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1738",
+  "base": "main",
+  "head": "d6b8241c62b989fc61b1832ac2fa489217c1cc63",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T08:35:51+08:00",
+  "finished_at": "2026-12-31T08:36:28+08:00",
+  "duration_s": 37.4,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 24 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1738/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"s=open('updates.html',encoding='utf-8').read(); assert all(x in s for x in ['0.4.0','2026-12-31','fde.html','0.17.01','0.8.1','0.7.1-rc1'])\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1738 完成摘要：updates.html 更新日志补 0.4.0 条目\n\n- meta description：「当前站点版本 0.3.0」→「当前站点版本 0.4.0，内容快照 2026-12-31」。\n- 版本记录顶部（0.3.0 之前）新增 0.4.0 stack-item：「2026-12-31 · FDE 十轮收官：新增交付工程页 fde.html，四仓版本按 0.4.0 口径同步」：\n  - FDE 十轮闭环收官：v0.2~v0.8 合计 250 张任务卡（29/35/34/40/46/51/15）、六段闭环、链接 /fde.html；\n  - 四仓版本：hive 0.17.01（干净分发 init --fresh / seed 审计 / clone-fresh、external pull/import/trial、大文件/OpenI 中转 artifact_relay/openi_backend、remotes、release_check/release_pack）、hiveteam 0.8.1（外网 Agent 网关要点 + agent_gateway_cli/agent_demo_client）、lightharness 0.7.1-rc1（Demo 工具链 v0.6 manifest v2/lint/smoke/retry/shard/fail-fast/report compare）、lightmem v2.4.1 + FDE 工具/SDK/OpenAPI 0.2.1（业务记忆十轮闭环）；\n  - 站点同步：fde.html、首页/AI/技术资产/四个项目页、模板入口同步 23 页、sitemap 收录 fde.html lastmod 2026-12-31、自检规则 14 升级为 0.4.0 守卫；\n  - 边界：真实外部 agent 联调/试用待执行、lightmem 生产未启用、lightharness 签名/公证/真实 LLM API 待办、light v0.4.6 PyPI 待办、beacon 真人外部试测待执行、liang 仅虚拟资金模拟；\n  - 版本真源：config.ini 0.4.0 / 2026-12-31 与 数据/版本.json。\n- 验证：构建 24 页 rc=0；断言（0.4.0 / 2026-12-31 / fde.html）rc=0；自检中 updates.html 相关 4 条 0.3.0 报错已消失，仅余 sitemap（T-1739）与 0.3.0 规则本体（T-1740）；updates 页 gzip 9.91KB（≤16KB）。\n- 边界：只改 updates.html。",
+  "error": "",
+  "declared_paths": [
+    "updates.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "updates.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "dd9156774a54478ca2e5366335b8e11e"
+}
