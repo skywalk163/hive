@@ -1,0 +1,45 @@
+{
+  "task": "T-1753",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1753",
+  "base": "main",
+  "head": "eedb3fd5bab79679d039ae9ddcbc43520cadbb8f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T15:57:01+08:00",
+  "finished_at": "2026-12-31T15:57:50+08:00",
+  "duration_s": 49.5,
+  "verify": [
+    {
+      "cmd": "python -c \"import runpy; runpy.run_path(chr(0x5de5)+chr(0x5177)+'/'+chr(0x6784)+chr(0x5efa)+'.py', run_name='__main__')\"",
+      "code": 0,
+      "tail": [
+        "[构建] 27 页 → /Users/skywalk/.hive/wt/doubao-mac/T-1753/出",
+        "  站点：去也 / quye.com · 快照 2026-12-31",
+        "  备案号：鲁ICP备15006540号  邮箱：hello@quye.com",
+        "  占位全部替换完成",
+        "  静态资源版本：site.css?v=ac522201  site.js?v=ffa4f4a6"
+      ]
+    },
+    {
+      "cmd": "python -c \"from pathlib import Path; t=Path(chr(0x51fa)+'/sd/index.html').read_text(encoding='utf-8'); s=Path('sd/index.html').read_text(encoding='utf-8'); assert 'https://sd.quye.com/#org' in t and 'https://quye.com/#org' in t and 'parentOrganization' in t and 'FAQPage' in t and 'Service' in t; assert '\\u6211\\u4eec\\u4e0d\\u5356\\u4e00\\u5957\\u4ec0\\u4e48\\u90fd\\u80fd\\u5e72\\u7684\\u7cfb\\u7edf' in t and '50%' in t and t.count('<h1')==1; assert all(x not in t for x in ['delivery.html','scenes.html','who.html']); assert '\\u9c81ICP\\u5907' not in s and 'hello@' not in s and '\\u6781\\u5feb\\u8f6f\\u4ef6\\u79d1\\u6280' not in s and '\\u5c71\\u4e1c \\u00b7 \\u6d4e\\u5b81' not in s\"",
+      "code": 0,
+      "tail": []
+    }
+  ],
+  "summary": "# T-1753 小结：sd.quye.com 首页 sd/index.html（最小站首页）\n\n- 仅新增 `sd/index.html`；未改其他文件。\n- `<head>`：答案式 title、≥20 字 description、canonical `https://sd.quye.com/`、OG 标签；三块独立 JSON-LD：`Organization`（`@id` `https://sd.quye.com/#org`、`parentOrganization` → `https://quye.com/#org`、`sameAs` 含 `https://quye.com/`、name 走 `{{公司.全称}}`、address 济宁）+ `Service` + `FAQPage`（4 问），均可 json.loads 解析。\n- 片段：`<!-- 片段:头 -->` 与 `<!-- 片段:脚 -->` + 与主模板一致的 header/footer 块，`同步片段.py --check` → 全部与模板一致。\n- 正文：H1「在山东，面对面交付能验收的 AI 结果，验收不过不收尾款」；首屏固定尾句「我们不卖一套什么都能干的系统，只接一个 30 天内能验收的具体问题；验收不过，尾款不收。」+ 尾款口径（50% 尾款，已付 50% 预付款不退）；三张合作方式卡（分包 → partner.html；30 天小场景交付 → contact.html；经营数据判断 → contact.html）各写付费方 / 结果度量 / 计价原则；三步交付；不做什么；数据边界 + `https://quye.com/data.html`；CTA `mailto:{{联系.邮箱}}?subject=[sd] 预约面对面`。\n- 页内只链 `partner.html`、`contact.html` 与主域绝对 URL；渲染后不含 delivery.html / scenes.html / who.html。\n- 首屏自检：H1 起 800 字命中 山东|济宁、验收|结果|交付、场景|30天 三组词；源无硬编码公司名 / 备案号 / 邮箱 / 精确串「山东 · 济宁」。\n- 验证：`python3 工具/构建.py` → 27 页 exit 0；`出/sd/index.html` gzip 5.0KB；卡面 verify 第 2 条断言通过。\n- 边界：未改主域模板 / 自检 / sitemap；未部署线上。",
+  "error": "",
+  "declared_paths": [
+    "sd/index.html"
+  ],
+  "skills": [],
+  "changed_files": [
+    "sd/index.html"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "7fb65cd7eb1e45e985f5138f25ea4cbb"
+}
