@@ -1,0 +1,42 @@
+{
+  "task": "T-1776",
+  "agent": "teleagent-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1776",
+  "base": "main",
+  "head": "d2d7f647ad9718cf0912b4f15341edb2eabc3285",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2026-12-31T23:24:17+08:00",
+  "finished_at": "2026-12-31T23:28:19+08:00",
+  "duration_s": 242.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lowrank_sparse_artifact.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1776 完成摘要\n\n- 新建 `scripts/probe_lowrank_sparse.py`（纯标准库工具 + 可选 torch 探测路径）：实现确定性 SVD 截断低秩、幅度稀疏、压缩权重与参数/存储估算；按预注册 rank_ratio{0.75,0.5,0.25} × sparsity{0,0.3,0.5} 扫描，门槛 L0≥59/60、L1≥21/60、val_loss 增幅≤5%、参数/显存降幅≥30%。\n- 新建 `reports/ENLighten压缩探测_2026-12.md` 与 `reports/enlighten_lowrank_sparse_2026-12.json`：本机未找到 MIX2 best.pt（期望 sha `f0acb520…`）且无 torch/CUDA，如实记 `evaluation.status=not_run`、G2/val_loss 全 null、`decision=no-go`（未测，不编造 go）。\n- 纯标准库小张量自检通过：SVD rank=2 对角重建误差 0.0、结果确定性 true、稀疏 2/2 置零正确、128×128 rank 0.25 参数降幅 50%。\n- 新建 `tests/test_lowrank_sparse_artifact.py`（6 passed）：覆盖稀疏/低秩确定性、参数估算、门槛判 go/no-go、JSON schema 与结论一致性、报告口径一致；不依赖 torch/GPU。\n- 验证：默认 python 与 `_venv_ciperf` python 下 `python -m pytest -q tests/test_lowrank_sparse_artifact.py` 均 6 passed。\n- 边界：未训练、未写回/覆盖原 checkpoint、未改默认推理/CLI/eval/TokenSpace；完整压缩质量需在 C500 + MIX2 best 环境补测后另行判定。",
+  "error": "",
+  "declared_paths": [
+    "scripts/probe_lowrank_sparse.py",
+    "tests/test_lowrank_sparse_artifact.py",
+    "reports/ENLighten压缩探测_2026-12.md",
+    "reports/enlighten_lowrank_sparse_2026-12.json"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/ENLighten压缩探测_2026-12.md",
+    "reports/enlighten_lowrank_sparse_2026-12.json",
+    "scripts/probe_lowrank_sparse.py",
+    "tests/test_lowrank_sparse_artifact.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f39fab8b28ca49f99ad9dc1c5d4187db"
+}
