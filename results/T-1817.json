@@ -1,0 +1,44 @@
+{
+  "task": "T-1817",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1817",
+  "base": "main",
+  "head": "57c22a4e95b96b6c318742043c4cbea6c0f7f926",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T11:21:46+08:00",
+  "finished_at": "2027-01-01T11:35:26+08:00",
+  "duration_s": 820.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_dual_backend.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...........                                                              [100%]",
+        "11 passed in 40.18s"
+      ]
+    }
+  ],
+  "summary": "# T-1817 完成摘要：级公开修复后复跑双后端一致验收（结论 mismatch：T-1816 生效，但暴露第二根因 L-172）\n\n## 复跑结论\n- **三态结论：`mismatch`**（不是 consistent，也不是 blocked）。\n- **T-1816 修复已生效**：同一脚本/入口/两条输入下，src 后端 `HARNESS_CMD=help` 与 `version` 退出码由 T-1789 的 **1 → 0**，stderr 不再出现 `名称错误: name '级公开' is not defined`（只剩 `警告[L-172]`）。\n- **仍 mismatch 的第二个独立根因**：入口 `src/总入口.light:1554` 为 `段落 主(命令值=空):`（带 1 个形参）。src 后端按 L-172 约定不自动调用带形参入口（只告警、rc=0、stdout 空）；native 腿按 T9A 自动调用 `主` 并按 argc/argv 传参，正常打印用法表/版本号 → 两腿 **退出码一致（0/0）但 stdout 不一致**（`output_match=false`）→ `mismatch`。\n- **在途修复证据（未入仓、已还原）**：临时在 `src/总入口.light` 末尾追加显式调用 `主()` 后，src `HARNESS_CMD=help` stdout（25 行）与 native 归一化后逐字符相等、`HARNESS_CMD=version` stdout `0.1.5-lh` 与 native 相等；但 `src/总入口.light` 不在本卡 paths，未提交任何 src 改动，按 hive 规则交回另开卡。\n\n## 复跑环境与命令\n- 环境：macOS 12.7.6（Darwin x86_64），Python 3.14.7，`/usr/bin/clang` = Apple clang 14.0.0（clang-1400.0.29.202）。\n- lightharness commit：`d88dcaa22c5693d9000a04dd6ef8bbb0ae4ca147`（worktree T-1817，main 基线）。\n- light 编译器：`origin/task/T-1816` 检出 `31ef3b7b7e7763b1349274f2709bc3b3bf8b6571`（T-1816 verify exit 0 / done；复跑时 light `origin/main` 仍 `d66cb050`，未越权 land，`LIGHT_MERGE` 显式指向该分支临时 worktree `/tmp/light-t1816`）。\n- 命令原文：\n  `LIGHT_MERGE=/tmp/light-t1816 python scripts/native_dual_backend_check.py --out-dir /tmp/t1817_out1 --json-out /tmp/t1817_out1/result.json --json`\n- 原生编译：探针 exit 0，耗时 **206.43s**（探针内部 `seconds=205.4`），产物 `/tmp/t1817_out1/总入口` **27,093,192 字节**，`all_ok=true`。\n- 对拍表：\n  - `help`：src rc=0、stdout 空、stderr 仅 `警告[L-172]`；native rc=0、stdout 25 行用法表（`=== lightharness CLI 用法（版本 0.1.5-lh） ===`…）、stderr 空 → 不一致；\n  - `version`：src rc=0、stdout 空、stderr 同上；native rc=0、stdout `0.1.5-lh`、stderr 空 → 不一致。\n\n## 改动文件（仅本卡 paths 内）\n- `docs/native_dual_backend_report.md`：保留 T-1789 原 mismatch 记录/命令/数据不动；追加「## 7. 修复后复跑（T-1817 · 2027-01-01）」小节（7.1 结论 / 7.2 环境与 commit / 7.3 命令原文 / 7.4 对拍表 / 7.5 差异摘要 / 7.6 诚实边界）。\n- `tests/unit/test_native_dual_backend.py`：既有 10 项断言保持不弱化，新增 1 项静态断言 `test_report_doc_has_post_fix_rerun_section`（报告含修复后复跑小节、如实三态、写明级公开/L-172/诚实边界，mismatch 时不得宣称 consistent）。\n- 未改 `scripts/native_dual_backend_check.py`（判定口径零改动）；未改 `src/工具_bash.light` 或任何 `src/*.light`；未改 light 仓。\n\n## 是否改了 src/*.light\n- **未提交任何 src 改动**。仅做过一次性手动试验：在 `src/总入口.light` 末尾追加 `主()` 后 src 输出与 native 完全一致；试验后已 `cp` 还原（`git status` 仅报告与测试两文件改动）。\n\n## 验证\n- `python -m pytest -q tests/unit/test_native_dual_backend.py` → **11 passed**（exit 0）。\n- 纯函数/静态段 10 passed；真实编译段按既有约定在本机有 clang 时执行，通过。\n\n## 诚实边界 / 交回\n- 本报告是 macOS 本机复跑（非 T-1789 的 Windows 环境）；Windows / FreeBSD / 其它 clang 版本未复测。\n- 复跑时 light T-1816 尚未 land 到 light `origin/main`（仍 `d66cb050`），使用已验证的 `origin/task/T-1816` head `31ef3b7b` 作为编译器；合入 main 后内容预期等价，但未在合入后重跑。\n- 未测项：最小离线对话未测（需真实/模拟模型网关与密钥，只覆盖 help/version 无网烟测）；`examples/运行Web服务器.light` 不在范围。\n- 复跑结论是 `mismatch`，未伪造 `consistent`。\n- 交回另开卡建议：把 `src/总入口.light` 加入 paths，在入口末尾显式调用 `主()`（或把 `段落 主(命令值=空)` 改零参入口），使 src 后端 L-172 不再静默；需重编并双跑确认 native 侧 `_gen_typed_main` 检测顶层已调用 `主` 后不重复调用且两腿仍一致。\n- 未写任何 token/密钥；编译产物仅在临时目录 `/tmp/t1817_out1`，不入仓。",
+  "error": "",
+  "declared_paths": [
+    "docs/native_dual_backend_report.md",
+    "scripts/native_dual_backend_check.py",
+    "tests/unit/test_native_dual_backend.py",
+    "src/工具_bash.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_dual_backend_report.md",
+    "tests/unit/test_native_dual_backend.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4823c684d24849e59438d29e4abe8cf1"
+}
