@@ -1,0 +1,49 @@
+{
+  "task": "T-1804",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1804",
+  "base": "main",
+  "head": "f84f532e1f16804a3d3b754c481f557a7e61cde6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T09:36:27+08:00",
+  "finished_at": "2027-01-01T09:38:01+08:00",
+  "duration_s": 94.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_diag_l1_breakdown.py tests/test_diag_run_artifacts.py tests/test_diag_c500_artifacts.py",
+      "code": 0,
+      "tail": [
+        "..............................                                           [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1804 总结：MIX2 best(slim) 三面板真机诊断（C500）\n\n## 结论\n- 在 OpenI C500 task 986357 上真实加载 weights-only slim `MIX2_best.pt`（文件 sha `fcacc0cb…`，source_sha256 `f0acb520…`，step 4900，slim=True，provenance 校验通过）完成三面板真机推理（不训练，全流程约 256s）。\n- 面板 1a（teacher-forced 决策）：n=2492（decisions_probe_balanced 402 条），micro acc **0.8667736757624398**，多数类基线 macro 0.882018479…，verdict=**fail_zero_signal**。\n- 面板 1b（30 题贪心生成）：决策 token 0 / 总 token 4784，密度 0.0（会读不会吐）。\n- 面板 2（验证校准）：n_with_probs=30/30；ECE **0.6**、Brier(multi) **1.2**、Brier(PASS) 0.6；盲 PASS 18/18=1.0，失败召回 0.0；PASS precision 0.4 / recall 1.0。\n- 面板 3（smoke 60 条配对续写）：micro/macro edit-F1 **0.0**，normalized exact match 0.0（pred 354 ops / gold 68 ops / matched 0）。\n- 预注册归因（T-1768 §2）：触发 `[\"probe_power_insufficient\", \"validation_signal_problem\", \"missing_edit_supervision\"]`（MIX3FIX/COPYFT 未测，不编造对照数字）。\n- 所有面板 measured，unavailable_panels=[]；slim provenance 校验拒绝错误 source_sha/step/缺元数据（测试覆盖）。\n\n## 交付文件\n- `scripts/run_diag_c500.py`（新增：provenance 校验、teacher-forced 1a、smoke 3、30 题 1b/2 + `<V:…>` 概率、eval_g2 复用）\n- `scripts/run_diag_l1_breakdown.py`（扩展 slim provenance / 实跑标签，保持旧测试兼容）\n- `reports/diag_l1_breakdown_2027-01.md`\n- `reports/diag_l1_breakdown_2027-01.json`\n- `reports/mix2_decision_preds_2027-01.jsonl`（2492 行，936 KB）\n- `reports/mix2_repair_smoke_preds_2027-01.jsonl`（60 行，102 KB）\n- `tests/test_diag_c500_artifacts.py`\n\n## 验证\n`python -m pytest -q tests/test_diag_l1_breakdown.py tests/test_diag_run_artifacts.py tests/test_diag_c500_artifacts.py` → 30 passed。\n未训练；未改 data/eval/ladder/*、decisions*、G2 阈值/checker/TokenSpace；preds JSONL ≤ 2MB；无大文件入库。",
+  "error": "",
+  "declared_paths": [
+    "scripts/run_diag_c500.py",
+    "scripts/run_diag_l1_breakdown.py",
+    "scripts/diag_l1_breakdown.py",
+    "reports/diag_l1_breakdown_2027-01.md",
+    "reports/diag_l1_breakdown_2027-01.json",
+    "reports/mix2_decision_preds_2027-01.jsonl",
+    "reports/mix2_repair_smoke_preds_2027-01.jsonl",
+    "tests/test_diag_c500_artifacts.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/run_diag_l1_breakdown.py",
+    "reports/diag_l1_breakdown_2027-01.json",
+    "reports/diag_l1_breakdown_2027-01.md",
+    "reports/mix2_decision_preds_2027-01.jsonl",
+    "reports/mix2_repair_smoke_preds_2027-01.jsonl",
+    "scripts/run_diag_c500.py",
+    "tests/test_diag_c500_artifacts.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8fbe5921836746fcba2c5977f11a4dcb"
+}
