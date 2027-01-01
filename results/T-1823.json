@@ -1,0 +1,44 @@
+{
+  "task": "T-1823",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1823",
+  "base": "main",
+  "head": "64178f4f883c231068a32f08b29842be9fa791af",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T13:43:03+08:00",
+  "finished_at": "2027-01-01T13:44:32+08:00",
+  "duration_s": 89.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1823_async_contract_adr.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 1.90s"
+      ]
+    }
+  ],
+  "summary": "# T-1823 总结\n\n- 新建 `docs/功能对标/异步三契约-ADR.md`：三节齐全且无待定项。\n  - 任务模型统一：`job-<n>` 单一命名空间由作业管理器唯一发放，作业管理器为唯一簿记真源，`job_*` 只是兼容工具面。\n  - 事件模型：终态事件 schema + 幂等键（会话id+任务id+终态）去重 + 事件流版本号 + running 占位按 tool_call_id 原位更新；步内完成作为下一步新输入、允许步边界批处理、不单独触发额外模型请求。\n  - 停止状态机：`running → stopping → aborted | completed`，三入口共用 `src/中止.light` 中止令牌，迟到结果丢弃并记账，挂起请求停止须真正关闭连接/取消流。\n- 新建 `.agents/notes/implemented/architecture/0001-异步工具契约.md`：front matter 含 class/status/date/owner，正文以 `## Problem` 开头，无提案阶段标题。\n- 新建 `tests/test_T1823_async_contract_adr.py` 锁定 ADR 存在、三节非空、无「待定/TODO/TBD」、Note 元数据与 `## Problem` 开头。\n- 验证：`python -m pytest -q tests/test_T1823_async_contract_adr.py` → 5 passed。\n- 未改任何 `src/` 运行时文件；无遗留风险。",
+  "error": "",
+  "declared_paths": [
+    "docs/功能对标/异步三契约-ADR.md",
+    ".agents/notes/implemented/architecture/0001-异步工具契约.md",
+    "tests/test_T1823_async_contract_adr.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".agents/notes/implemented/architecture/0001-异步工具契约.md",
+    "docs/功能对标/异步三契约-ADR.md",
+    "tests/test_T1823_async_contract_adr.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c9c6d968b96341f49720c57c3954be93"
+}
