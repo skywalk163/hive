@@ -1,0 +1,46 @@
+{
+  "task": "T-1824",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1824",
+  "base": "main",
+  "head": "52086a03c86cd497a08ebf4f688190f2b5e6ef32",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T13:45:03+08:00",
+  "finished_at": "2027-01-01T13:46:21+08:00",
+  "duration_s": 79.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1824_notes_gate.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....................                                                    [100%]",
+        "21 passed in 3.33s"
+      ]
+    }
+  ],
+  "summary": "# T-1824 总结\n\n- 新建 `.agents/notes/README.md`：写清目录规则（`{proposed,implemented,archived}/{class}/<NNNN>-<slug>.md`）、class 示例、最小元数据、`## Problem` 开头、implemented 禁提案标题与模板。\n- 新建 `scripts/notes_check.py`（纯标准库）：扫描 notes 目录，校验目录结构、class 非空、元数据 class/status/date/owner、首个二级标题为 `## Problem`、implemented 禁 `## Proposal`/`## Plan`/`## Acceptance criteria`（大小写不敏感）、正文非空；违规打印 `file:reason` 并 exit 1，空目录/仅 README 通过。\n- 修改 `scripts/ci_test.py`：新增 `run_notes_check()` 并在 main 的 results 中接入，违规即失败，未加 `|| true`；未改动其他 CI 步骤。\n- 新建 `tests/test_T1824_notes_gate.py`：覆盖合法样本、缺/空元数据、首标题非 Problem、implemented 提案标题（含大小写）、proposed 允许提案标题、空正文、非法目录与散落 Note、空目录/仅 README、真实目录通过、CI 接线；反跑点已写入文件头注释。\n- 验证：`python -m pytest -q tests/test_T1824_notes_gate.py` → 21 passed；`python scripts/notes_check.py` → exit 0。\n- 无遗留风险。",
+  "error": "",
+  "declared_paths": [
+    ".agents/notes/README.md",
+    "scripts/notes_check.py",
+    "tests/test_T1824_notes_gate.py",
+    "scripts/ci_test.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/ci_test.py",
+    ".agents/notes/README.md",
+    "scripts/notes_check.py",
+    "tests/test_T1824_notes_gate.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "b3fc4940c331476ea12d22e6de0b24f2"
+}
