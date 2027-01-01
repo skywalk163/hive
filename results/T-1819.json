@@ -1,0 +1,48 @@
+{
+  "task": "T-1819",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1819",
+  "base": "main",
+  "head": "06e655fc5c7da9633a05008f69cb3bbd08800e70",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T12:38:24+08:00",
+  "finished_at": "2027-01-01T14:38:30+08:00",
+  "duration_s": 7206.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_paircausal_prereg.py tests/test_paircausal_c500_artifacts.py tests/test_paircausal_c500_2027_01b.py",
+      "code": 0,
+      "tail": [
+        "....................                                                     [100%]"
+      ]
+    }
+  ],
+  "summary": "PAIRCAUSAL C500 306 steps real run: G2 L0 60/60 L1 sem 17/60 check 53/60, verdict fail (L1<20), rollback MIX2; panels all measured; heldout500 F1 0.0276 vs MIX2 0.0018 (+2.58pp); task 986609 stopped/deleted, 3.80 points",
+  "error": "",
+  "declared_paths": [
+    "scripts/run_paircausal_c500.sh",
+    "scripts/mixed_train.py",
+    "reports/PAIRCAUSAL真训_2027-01b.md",
+    "reports/paircausal_summary_2027-01b.json",
+    "reports/t1358_paircausal_g2_eval_2027-01b.json",
+    "reports/t1358_paircausal_train_2027-01b.log",
+    "tests/test_paircausal_c500_2027_01b.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/PAIRCAUSAL真训_2027-01b.md",
+    "reports/paircausal_summary_2027-01b.json",
+    "reports/t1358_paircausal_g2_eval_2027-01b.json",
+    "reports/t1358_paircausal_train_2027-01b.log",
+    "scripts/mixed_train.py",
+    "scripts/run_paircausal_c500.sh",
+    "tests/test_paircausal_c500_2027_01b.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "1bde5b69078c4007aa54ba529d8fdb47"
+}
