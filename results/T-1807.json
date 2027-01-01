@@ -1,0 +1,42 @@
+{
+  "task": "T-1807",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1807",
+  "base": "main",
+  "head": "336914674df7fe3124b00cc66282aa2fa60fe947",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T10:29:29+08:00",
+  "finished_at": "2027-01-01T10:31:08+08:00",
+  "duration_s": 99.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_lowrank_sparse_artifact.py tests/test_lowrank_sparse_c500_2027.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1807 总结：ENLighten 低秩+稀疏 C500 真机压缩探测（no-go）\n\n## 结论\n- 在 C500（MetaX C500，torch 2.8.0+metax3.3.0.2）上真实加载 weights-only slim `MIX2_best.pt`（file sha `fcacc0cb…`，source_sha256 `f0acb520…`，step 4900，slim=True），在临时副本上对 attention/FFN 线性权重做低秩 SVD 截断 + 幅度稀疏，原 checkpoint 未被修改（checkpoint_unchanged=true）。**decision = no-go**（无配置满足全部预注册门槛）。\n- 固定验证文本基线（decisions.jsonl 前 16 条，1165 tokens）：val_loss 0.7042553。\n- 配置 1（rank 0.5, sparsity 0.3）：参数降幅 0.2927（<30% 不达标），val_loss 1.06207（相对 +50.8% >5%），G2 L0 60、L1 semantic 0/60、L1 check_pass 6 → no-go。\n- 配置 2（rank 0.25, sparsity 0.5）：参数降幅 0.6464，val_loss 2.45426（相对 +248.5% >5%），G2 L0 41、L1 semantic 0/60、L1 check_pass 1 → no-go。\n- 门槛未改：L0≥59/60、L1 semantic≥21/60、val_loss 增幅≤5%、参数/存储降幅≥30%；未测不写 go。\n\n## 交付文件\n- `scripts/probe_lowrank_sparse.py`（扩展 slim provenance/设备/输出等）\n- `reports/ENLighten压缩探测_2027-01.md`\n- `reports/enlighten_lowrank_sparse_2027-01.json`\n- `tests/test_lowrank_sparse_c500_2027.py`\n\n## 验证\n`python -m pytest -q tests/test_lowrank_sparse_artifact.py tests/test_lowrank_sparse_c500_2027.py` → 11 passed。未改默认路径/G2/题面/checker/TokenSpace；不覆盖原权重；无大文件入库。",
+  "error": "",
+  "declared_paths": [
+    "scripts/probe_lowrank_sparse.py",
+    "reports/ENLighten压缩探测_2027-01.md",
+    "reports/enlighten_lowrank_sparse_2027-01.json",
+    "tests/test_lowrank_sparse_c500_2027.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/probe_lowrank_sparse.py",
+    "reports/ENLighten压缩探测_2027-01.md",
+    "reports/enlighten_lowrank_sparse_2027-01.json",
+    "tests/test_lowrank_sparse_c500_2027.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d2b19d3a08cd4240b86df788a84b43b6"
+}
