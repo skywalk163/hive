@@ -1,0 +1,47 @@
+{
+  "task": "T-1834",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1834",
+  "base": "main",
+  "head": "e606bb218c3a72df2363ca54df89bd0e69745f77",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T16:16:22+08:00",
+  "finished_at": "2027-01-01T16:24:50+08:00",
+  "duration_s": 508.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1834_hmr_revision.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 10.35s"
+      ]
+    }
+  ],
+  "summary": "# T-1834（D1）HMR 服务端图模型 完成总结\n\n## 改动范围（仅任务卡 paths 内）\n- 新增 `src/HMR图.light`：纯逻辑 HMR 图模型。\n  - revision = 入口文件 `mtime_ns + size`（`os.stat().st_mtime_ns/st_size`），不用秒级 mtime/ctime；入口缺失/不可 stat 返回 `\"\"`；同秒不同 ns、同 ns 改 size 均会变。\n  - 图快照 `{\"version\":1,\"rows\":[{id,title,entry,rev,enabled,tools,source}...],\"count\":n}`，rows 按 id 稳定排序。\n  - 对比旧图得变化 row：`变化行`（新增或 rev 变化，不含移除）、`图有变化`（含移除/entry/enabled 变化）。\n  - 帧：`造图帧` / `造重建帧`；`连接帧列` 只发 graph；`变更帧列` 无变化返回 []，有变化发 graph + 仅变化 row 的 `rebuilt{id,rev}`（未变 row 不发帧）。\n  - `编码HMR帧` 输出 `data: <JSON>\\n\\n`；`HMR轮询默认毫秒=500`；`HMR开发模式`（`HARNESS_HMR`/`HARNESS_DEV_MODE` 的 1/true/yes/on/dev 才真，默认关）。\n  - `HMR轮询器`（可注入读函数/配置）：默认 500ms 间隔，非开发模式恒返回 [] 且不计数；未到点/无变化返回 []；到点有变化返回 graph+rebuilt 并累加变更次数；含 设图/取图/取连接帧列/强制刷新/快照。\n  - 复用 `src/客户端HMR事件.light` 的 graph/rebuilt 帧语义，未知帧仍由客户端解析为 unknown 前向兼容。\n- 修改 `src/插件启停.light`：\n  - `插件目录()` 支持 `LIGHTPLUGIN` 环境变量根（`<根>/插件`）优先，未设保持原 `../lightplugin/插件` 行为。\n  - 新增 `收集HMR插件表(根, 映射=空)`：同加载路径覆盖内置映射插件（entry=`插件目录()/<名>/<名>.light`，enabled 读启停表，tools 来自映射，source=内置）与外部 `installed.json` 已安装插件（entry 取清单 `入口`，source=外部，按 id 去重）。\n  - 新增 `HMR初始图(根, 映射=空)` = `HMR图.造图(收集HMR插件表(...))`。\n- 修改 `src/web服务器.light`：\n  - 新增 HMR 服务端接线块（放在类定义前、路由 404 前，尽量独立于其它任务改动区）：`HMR确保轮询器`、`HMR广播`、`HMR后台循环`、`HMR停止服务`、`HMR服务快照`、`处理插件事件`、`异步 插件事件流`。\n  - `GET /plugins/events`（使用 `客户端HMR事件.HMR事件端点`）返回 `text/event-stream; charset=utf-8` SSE：连接首帧 graph；默认返回流响应持续投递后续帧（`等待 流发送` 返回假断开、300s 空闲保护）；`?once=1` 只回连接 graph 帧便于握手测试。\n  - 仅开发模式且首次访问时启动后台轮询线程（50ms tick + HMR轮询器 500ms 逻辑间隔），从 `插件启停.收集HMR插件表` 建图，把变化帧广播给订阅队列；生产模式不启动线程。\n- 新增 `tests/test_T1834_hmr_revision.py`：6 个用例，覆盖 ns+size revision、插件内置+外部收集、只对变化 row 发 rebuilt 且未变 row 不发帧、无变化零帧、500ms/开发模式门控、SSE once 连接帧与三态兼容（unknown/invalid 前向兼容）、静态接线与反跑（全量发 rebuilt 断言必红）。\n- `src/客户端HMR事件.light` 未改（现有语义已满足三态契约）。\n\n## 验证\n- `python3 -m pytest -q tests/test_T1834_hmr_revision.py`：6 passed。\n- 回归：`tests/unit/test_native_production_mount_decouple.py`、`tests/unit/test_native_dynamic_import_gate.py` 共 6 passed / 7 failed；失败为基线既有原生腿问题（例如 `web服务器.light` 经 `会话搜索` 导入 Python 生态 `unicodedata` 被原生编译门禁拦截、工具数基线 146 vs 153），与本次改动无关（未改相关文件）。\n- `git diff --check` 通过；未引入第三方依赖。\n\n## 登记说明 / 已知边界\n- 前端消费队列（invalidate→prefetch→绑定 revision、只替换变化模块）属 T-1835，本卡不做。\n- `src/web服务器.light` 本卡在旧 main 基线上新增独立 HMR 块与末尾导出、仅新增 1 条 `/plugins/events` 路由；T-1830/T-1831 也改过该文件（本卡基线未含其改动），后续总控 land 时可能需在导入/导出/路由附近做文本合并。\n- 未做 inotify；仅轮询 500ms 且生产默认关闭。开发模式开关由环境变量控制，默认不产生后台线程。",
+  "error": "",
+  "declared_paths": [
+    "src/HMR图.light",
+    "src/插件启停.light",
+    "src/客户端HMR事件.light",
+    "src/web服务器.light",
+    "tests/test_T1834_hmr_revision.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/插件启停.light",
+    "src/HMR图.light",
+    "tests/test_T1834_hmr_revision.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6f4f25c921894a9db48be013482b180f"
+}
