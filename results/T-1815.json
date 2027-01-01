@@ -1,0 +1,41 @@
+{
+  "task": "T-1815",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1815",
+  "base": "main",
+  "head": "329efd0397f77245eaf45c163dd6dc88ce6b0b4d",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T02:23:46+00:00",
+  "finished_at": "2027-01-01T02:23:46+00:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_proc_tree_boundary.py tests/test_进程树_创建时间闸门.py tests/test_进程树_jobobject.py",
+      "code": 0,
+      "tail": [
+        "7 passed, 3 skipped in 27.56s"
+      ]
+    }
+  ],
+  "summary": "# T-1815 完成摘要：进程树平台依赖边界收敛与登记\n\n- 分支 `task/T-1815` 堆叠于 depends_on `task/T-1813`（net diff 相对 task/T-1813 仅本卡 4 个 paths 文件；合入需先 T-1813）。\n- 逐项处置（四件套写入 `docs/原生化依赖清零报告.md` 新增「T-1815 进程树边界复核（2027-01-01）」）：\n  1) `signal` 已替换：删除 `导入 signal`，POSIX 杀树 `os.killpg/os.kill` 改用标准常量数值 15(SIGTERM)/9(SIGKILL) 并注释；Windows 分支原不用。\n  2) `tempfile` 已替换：删除 `导入 tempfile`，新增 `进程树.取系统临时目录()`（TMPDIR→TEMP→TMP→平台回退 /tmp 或 \".\"），默认溢出目录改调它；显式「溢出目录」仍最高优先。\n  3) `locale` 已替换：删除 `导入 locale`，`平台编码` 的 win32 分支改调已保留边界 `ctypes.windll.kernel32.GetACP()`（65001→utf-8，否则 cp<ACP>，异常兜底 utf-8）；POSIX 仍直接 utf-8，显式「编码」优先不变。\n  4) `ctypes` 不可替代：保留为永久边界（Windows Job Object/NtResumeProcess/GetExitCodeProcess/GetProcessTimes/Toolhelp32 快照/GetACP，57 处），逐条登记到 `docs/原生腿能力边界.md` §29「原生化 Python 依赖边界（2027-01 复核）」（模块/行号/用途/为何不可替代/原生腿方案/登记状态）；`codecs`（仅非 UTF-8 分支，:6）同表登记。\n- 依赖清单：进程树从 5 项（signal/tempfile/locale/codecs/ctypes）降为 2 项（codecs:6、ctypes:7）；guard 实测 signal/tempfile/locale 消失，codecs/ctypes 各 1 点且与文档行号一致。\n- 新增 `tests/unit/test_proc_tree_boundary.py`：已替换依赖导入/旧调用清除断言、取临时目录（环境变量优先/回退非空存在/显式覆盖）、平台编码非空+覆盖、POSIX 杀树实测（exit -15，<10s）、保留项与边界文档逐条一致校验、反证夹具删去文档 ctypes/codecs 任一条须判红、guard 剩余清单与文档一致。verify 7 passed, 3 skipped（平台限定用例按约定 skip）。\n- 诚实边界：Windows 的 GetACP 分支未在真实 Windows 人工验证（按 GetACP/Python codec 命名口径实现并登记）；未新增原生能力；未改进程树公开导出/行为；仅本卡 paths 内文件。\n",
+  "error": "",
+  "declared_paths": [
+    "stdlib/进程树.light",
+    "tests/unit/test_proc_tree_boundary.py",
+    "docs/原生腿能力边界.md",
+    "docs/原生化依赖清零报告.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/原生化依赖清零报告.md",
+    "docs/原生腿能力边界.md",
+    "stdlib/进程树.light",
+    "tests/unit/test_proc_tree_boundary.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
