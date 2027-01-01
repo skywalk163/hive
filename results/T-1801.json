@@ -1,0 +1,63 @@
+{
+  "task": "T-1801",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1801",
+  "base": "main",
+  "head": "d88dcaa22c5693d9000a04dd6ef8bbb0ae4ca147",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T09:02:30+08:00",
+  "finished_at": "2027-01-01T09:08:38+08:00",
+  "duration_s": 368.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1796_transcript_view.py tests/test_T1797_performance_usage.py tests/test_T1798_041_delta_list.py tests/test_T1799_failure_copy.py tests/test_T1800_docs_sync.py tests/test_T0639_*.py tests/test_T0816_*.py tests/test_T0581_*.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..............................................................           [100%]",
+        "62 passed in 48.15s"
+      ]
+    },
+    {
+      "cmd": "node tests/statusbar_format_node_test.js",
+      "code": 0,
+      "tail": [
+        "statusbar-format: 36 passed, 0 failed"
+      ]
+    }
+  ],
+  "summary": "# T-1801 收官 verify：交互输出设置生效 + dsh 0.4.1 增量吸收回归\n\n## 集成说明（未写业务代码）\n- take T-1801 时 worktree 基线 main=542dcd4 尚无前序 5 张卡改动（T-1796~T-1800 均 submitted pending，未 land），无法直接跑卡面 verify。\n- 在 task/T-1801 上按序 merge 已提交的任务分支 T-1796、T-1797、T-1798、T-1799、T-1800；T-1797 合并冲突 5 个文件（src/web服务器.light、src/设置生效.light、tests/test_T0639_降级项口径.py、webui/settings.js、webui/style.css），按「取 T-1797 版本」解决（T-1797 分支自身已包含 T-1796 在其 paths 内的改动，为超集）；其余卡无冲突。未手工改动任何业务代码/文档断言（仅下述 T-1796 旧测试口径修正）。\n- 环境：本机 `python3` 跑真端点探针需显式带兄弟仓路径 `LIGHT_MERGE=/Users/skywalk/dswork/light-merge LIGHTPLUGIN=/Users/skywalk/dswork/lightplugin`（worktree 在 /Users/skywalk/.hive 下祖先探测不到 ../light-merge）；纯 pytest 单测不需要。\n\n## 集成期发现并修正的旧测试口径冲突（如实记录）\n- T-1796 分支的 `tests/test_T1796_transcript_view.py` 断言停留在中间态：`未落地能力 == [\"性能与用量\"]`、真端点默认 `降级项 == [\"性能与用量\"]`，与 T-1797 收口后的最终口径（`[]`）冲突，集成后 3 条失败（test_b / test_c / 反证_生效参数不输出工作步骤展示必判红）。\n- 处置：在 T-1796 自己的分支上追加收口修正提交 `7d5eb96`（仅改 T-1796 自有的 tests/test_T1796_transcript_view.py：docstring、_check_effective_module 期望 `[]`、test_b 提示、test_c 期望 `降级项 == []`），已推送 origin/task/T-1796；未改业务代码。T-1796 原结果记录 head 仍为 b7f48b1（分支 head 已前进到 7d5eb96），主控合入 T-1796 时请按分支最新 head 或知悉此修正。\n\n## 卡面 verify 命令实测（在 task/T-1801 集成树）\n1. `python3 -m pytest -q tests/test_T1796_transcript_view.py tests/test_T1797_performance_usage.py tests/test_T1798_041_delta_list.py tests/test_T1799_failure_copy.py tests/test_T1800_docs_sync.py tests/test_T0639_*.py tests/test_T0816_*.py tests/test_T0581_*.py`\n   → **62 passed in 53.05s**，exit 0（带 LIGHT_MERGE/LIGHTPLUGIN；含 gc 0、真端点探针、四模式 DOM、失败文案 DOM/变异反证、文档反证）。\n2. `node tests/statusbar_format_node_test.js` → `statusbar-format: 36 passed, 0 failed`，exit 0。\n\n## 验收补充命令实测\n- `python3 -m pytest -q tests/test_T0639_降级项口径.py tests/test_T0816_tool_group.py tests/test_T0581_状态栏行为.py tests/test_T0744_历史回放性能.py` → **17 passed in 10.33s**，exit 0。\n- `node tests/statusbar_format_node_test.js` → 36 passed, 0 failed，exit 0。\n\n## 关键行为核对（以测试/探针输出为准）\n- GET /api/settings/effective 返回 `工作步骤展示=standard`、`性能与用量=detailed`、默认 `降级项=[]`：T1796 test_c 真端点、T1797 test_c 真端点、T0639 test_e 真端点均通过。\n- transcriptView 四模式实时/回放生效：T1796 11 个 DOM 场景 + 静态锚点全过；performanceUsage compact/detailed 分层：T1797 全过；T0639 变异反跑保留。\n- 失败轮敏感错误不泄露 provider diagnostic：T1799 node 敏感码全清单（AUTH/AUTH_ERROR/ACCOUNT_TOKEN_INVALID/INVALID_CREDENTIAL/MISSING_CREDENTIAL/ACCOUNT_SIGN_IN_REQUIRED/QUOTA/ACCOUNT_QUOTA/HTTP_401/HTTP_403）JSON 无泄露；DOM 敏感码无「详情」按钮无敏感串；实时与历史回放一致；变异关闭敏感判定/详情默认展开均判红。\n- 新测试与 T-0639 / T-0816 / T-0581 / T-0744 全绿。\n\n## 遗留/阻塞\n- 无验收阻塞（以上三条命令全 exit 0）。\n- 遗留提示：旧测试 `tests/test_T0454_前端可观测.py` 仍断言错误行 textContent 直接含原始 boom 与 app.js 含「驱动失败：」，与 T-1799 新口径（原始诊断只进折叠详情）存在已知冲突；不在本卡 verify/验收补充列表，本轮未改（详见 T-1799 summary）。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/webui-对标dsh.md",
+    "docs/功能对标/0.4.1-alpha.1增量清单.md",
+    "docs/配置参考.md",
+    "src/web服务器.light",
+    "src/设置生效.light",
+    "src/设置页.light",
+    "tests/test_T0639_降级项口径.py",
+    "tests/test_T1796_transcript_view.py",
+    "tests/test_T1797_performance_usage.py",
+    "tests/test_T1798_041_delta_list.py",
+    "tests/test_T1799_failure_copy.py",
+    "tests/test_T1800_docs_sync.py",
+    "webui/app.js",
+    "webui/failure-copy.js",
+    "webui/messages.js",
+    "webui/settings.js",
+    "webui/style.css",
+    "webui/tool-card.js"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "cd5bce924c3a4d0da4290a6d2e5c2f5d"
+}
