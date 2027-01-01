@@ -1,0 +1,50 @@
+{
+  "task": "T-1828",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1828",
+  "base": "main",
+  "head": "bc83e8092a188ccedd3c47d6286e2f49c2fa5aa5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T15:12:49+08:00",
+  "finished_at": "2027-01-01T15:24:17+08:00",
+  "duration_s": 688.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1828_async_tool_contract.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........                                                                [100%]",
+        "9 passed in 3.91s"
+      ]
+    }
+  ],
+  "summary": "# T-1828 A1 工具契约：同步/异步二分 + start/stop（单 id 命名空间、一套簿记）\n\n## 做了什么\n- 工具定义增「执行形态」字段（sync 缺省 / async）：`造工具定义` 第 8 参 + 返回 `\"执行形态\"`；新增 `取执行形态`（缺省/非法回落 sync）；`校验工具定义形状` 拦截非法形态，既有 200+ 工具行为不变。\n- `工具注册表` 支持注入共享 `作业管理器`（`设置作业簿` / `停止任务`）；异步工具经 准备→校验→启动 立即返回「已启动 任务 job-<n>」+ 任务id，不阻塞同轮下一步。\n- `作业管理器`（唯一簿记，job-* 单命名空间）新增 `启动工具任务` / `工具工人` / `停止`（幂等：终态或停止中返回假不抛）/ `任务状态` / `丢弃统计` / `取完成事件`；任务记录增状态机字段（running/stopping/aborted/completed/failed）、中止令牌、结果摘要、丢弃计数/末次丢弃时刻；完成后产出 task.completed / task.failed / task.cancelled 事件（带时区 ISO 8601 时间、载荷含退出码/结果摘要/丢弃结果数）；终态后迟到结果丢弃并记账，不改写终态。\n- `工具执行.light`：`具注册工具` 增第 8 参 执行形态，`执行工具`/`具并发执行体` 接入 async 分支返回任务id；新增 `具设执行形态` / `取作业簿` / `启动工具任务` / `停止异步任务`。\n- `工具面装配.light`：叶子映射表补齐 job_start/job_output/job_kill → tool-jobs（与级别/白名单/别名保留名单口径对齐）。\n- 新增 `tests/test_T1828_async_tool_contract.py`（9 用例，含同步反跑点）与 `examples/test_异步工具契约.light`。\n\n## 改了哪些文件\n- src/工具.light、src/工具_作业.light、src/工具执行.light、src/工具面装配.light\n- tests/test_T1828_async_tool_contract.py、examples/test_异步工具契约.light\n\n## 验证\n- `python -m pytest -q tests/test_T1828_async_tool_contract.py` → 9 passed\n- `python 运行.py examples/test_异步工具契约.light` → PASS 异步工具契约示例\n- 回归：tests/test_T0450_作业工具.py 4 passed；tests/test_T0456_收口接线.py 7 passed；tests/test_T0448_工具面装配.py + tests/test_T0477_工具面白名单.py + tests/unit/test_工具执行.py + tests/unit/test_工具_schema自检.py + T-0450 共 54 passed；tests/test_T0419_工具叶子拆分.py 3 passed\n\n## 没做 / 风险\n- 未新增具体内置异步工具，生产入口装配留待后续任务；异步工具通过 `工具注册表(作业簿)` 或 `工具执行.具注册工具(..., \"async\")` 使用；`作业管理器.终止` 命令类语义保持不变。\n- libuv/子进程级真正取消不在本卡范围（协作式中止令牌已记入记录）。",
+  "error": "",
+  "declared_paths": [
+    "src/工具.light",
+    "src/工具执行.light",
+    "src/工具_作业.light",
+    "src/工具面装配.light",
+    "tests/test_T1828_async_tool_contract.py",
+    "examples/test_异步工具契约.light"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/工具.light",
+    "src/工具_作业.light",
+    "src/工具执行.light",
+    "src/工具面装配.light",
+    "examples/test_异步工具契约.light",
+    "tests/test_T1828_async_tool_contract.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ea3bfbe4923f4b948a346251a906da5a"
+}
