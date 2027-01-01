@@ -1,0 +1,46 @@
+{
+  "task": "T-1848",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1848",
+  "base": "main",
+  "head": "ae169694080f2850dd04ef008587828301921003",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T23:26:33+08:00",
+  "finished_at": "2027-01-01T23:26:33+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_light_indep_0f.py",
+      "code": 0,
+      "tail": [
+        "0.43s call     tests/test_light_indep_0f.py::test_probe_detect_only_rerunnable",
+        "0.02s call     tests/test_light_indep_0f.py::test_probe_decision_rule_pure_function",
+        "",
+        "(13 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "8 passed in 4.15s"
+      ]
+    }
+  ],
+  "summary": "# T-1848 完成总结：ADR-0F 工具链策略与 D9（客户机无 Python 无 clang）\n\n## ADR 编号与决策\n\n- ADR：ADR-0F（系列 `light-indep`），决策：**D9**\n- 结论：`decision=B`，`selected_scheme=B`（随包附带私有 clang/lld 工具链，绝对路径调用，不依赖客户机 PATH 上的 clang/Python）\n- 方案 A（进程内 libLLVM/lld）不选：本机 `C:\\Program Files\\LLVM\\lib` 无可链接 `libLLVM` 与 lld 开发库（只有 `LLVM-C.lib`/`LLVM-C.dll`/`LTO.lib` 等），硬前提不满足\n- 方案 C（重估 M1）：未触发，已在 ADR 写入若 A/B 均不可行时的 M1 重估建议（不得静默要求客户装 clang）\n\n## 改动文件（仅本卡 paths）\n\n- `docs/独立化/ADR-0F-工具链策略D9.md`（新建）\n- `tools/ci/indep_toolchain_probe.py`（新建，可复跑探测）\n- `reports/light_indep/0f_toolchain_probe.json`（新建，实测落盘；被 `.gitignore` 的 `*.json` 忽略，提交时需 `git add -f`）\n- `tests/test_light_indep_0f.py`（新建，8 个用例）\n\n未改产品实现（`compiler.py`/`runtime_typed.c`/`cli/light.py` 等均未动）；补丁建议已写入 ADR §8 与下文。\n\n## 实测数据（本机 Win10 x64，2027-01-01）\n\n- clang：`C:\\Program Files\\LLVM\\bin\\clang.EXE`，`clang version 22.1.8`，104,745,472 B（99.89 MiB）\n- lld-link：`LLD 22.1.8`，71,456,768 B（68.15 MiB）\n- 方案 B 随包工具链实测合计：**176,202,240 B（168.04 MiB，未压缩）**（仅 clang.exe + lld-link.exe）\n- 方案 B 核心探测（清洗 PATH 只含临时 shim 目录，`clang_on_path=[]`，`python_shim_hits=0`）：\n  - `minimal_ir_to_exe.ok=true`：私有 clang 编译最小 `.ll` → 私有 lld-link 链接 → 运行退出码 **42**\n  - `native_leg_no_clang.ok=false`：现有 native 腿在无 clang（`LIGHT_CLANG` 指向不存在路径）下失败，报“LIGHT_CLANG 指向的路径不存在”，证明当前 `compiler.py` 仍依赖系统 clang，需 1A 接线\n  - `native_leg_bundled_toolchain.ok=true`：同一 native 腿在清洗 PATH + 临时随包 clang 下编译 `hello.light` 成功并输出 `hello-0f`\n- mbedTLS：msys64 常见路径无 `mbedtls/ssl.h`、无 `libmbedtls*`，仓库内无 vendored 源/静态库 → 标 **“需安装开发包，未验证”**\n- 许可证落盘：LLVM/clang/lld = Apache-2.0 WITH LLVM-exception；mbedTLS = Apache-2.0（3.x 双许可选 Apache-2.0）；Schannel/系统库不随包再分发；光明标准库 MIT\n- 预算落盘（初版，与 0E 联动，只收紧不放宽）：包未压缩 ≤ 260 MiB、压缩 ≤ 110 MiB、mbedTLS 静态库预留 8 MiB、编译 hello 峰值 RSS ≤ 512 MiB、客户程序运行 RSS ≤ 128 MiB\n- ABI：manifest 字段（package_version/target_triple/runtime_abi_tag/llvm_version/runtime_typed_sha256/toolchain_sha256/stdlib_snapshot_sha256）与 `dv_tls_backend()` 冒烟口径已落盘\n\n## 验证命令与输出\n\n```powershell\ncd G:\\dswork\\duan-light-merge\\.worktrees\\scnet-win\\T-1848\n$env:TMP='G:\\t'; $env:TEMP='G:\\t'\npython -m pytest -q tests\\test_light_indep_0f.py\n# ........  [100%]\n# 8 passed in 4.38s\n# rc=0\n```\n\n探测复跑命令（已实跑，生成报告）：\n\n```powershell\npython tools\\ci\\indep_toolchain_probe.py --root .\n# 报告已写入: reports/light_indep/0f_toolchain_probe.json\n# ADR-0F/D9 结论: decision=B selected=B\n#   clang: C:\\Program Files\\LLVM\\bin\\clang.EXE (clang version 22.1.8)\n#   minimal_ir_to_exe.ok = True\n#   native_leg_no_clang.ok = False\n#   native_leg_bundled_toolchain.ok = True\n# rc=0\n```\n\n## 未验证 / 降级项（未实测一律写“未验证”，未写通过）\n\n- POSIX（Linux/FreeBSD/macOS）随包 clang/ld.lld 包体与无 clang 环境行为：**未验证**（仅 Win-x64 实测）\n- mbedTLS 头/静态库编译、链接、TLS 握手：**未验证**（本机缺库，标“需安装开发包”；3C2/1B 需安装 libmbedtls-dev 后验证）\n- 客户机同时无 Windows SDK/MSVC 的干净场景：**未验证**（本机有 SDK/MSVC；本机 native 腿随包编译成功依赖它们；1B 预编译 runtime 后需 1D 在无 SDK 客户镜像复验）\n- 编译 hello 峰值内存：**未实测**（D9-5 为初版上限，待 0E/1D 计量）\n- macOS codesign/架构、Linux glibc 版本基线：**未验证**\n- 当前 `compiler.py` 尚未接入随包工具链（本卡范围外，1A 负责）\n\n## 剩余风险 / 补丁建议（交集成负责人）\n\n- `src/llvm/compiler.py`（1A）：`find_clang()` 应优先解析 `$LIGHT_HOME/toolchain/<target>/bin/clang(.exe)`，链接显式使用随包 `lld-link`/`ld.lld`（不依赖 PATH），并校验 manifest ABI/SHA256；客户包优先使用 1B 预编译 `runtime_typed` 目标文件而非在客户机编译 `runtime_typed.c`。\n- `src/llvm/compiler.py` / `runtime_typed.c`（1B/3C2）：POSIX 编译 `runtime_typed.c` 传 `-DLIGHT_TLS_MBEDTLS`，链接追加静态库优先的 `-lmbedtls -lmbedx509 -lmbedcrypto`（现有 `get_link_libs()` 非 Windows 只有 `-lm -pthread`）；Windows 保持 Schannel 系统库 `-lws2_32 -lsecur32 -lcrypt32 -lshell32`。\n- 随包工具链 168.04 MiB（Win-x64）占包体较大，0E 产出后按预算复核，只收紧不放宽；POSIX 三平台需构建机补测包体与链接行为。\n- `.gitignore` 的 `*.json` 会忽略报告文件，本卡提交用 `git add -f reports/light_indep/0f_toolchain_probe.json`；后续同系列 JSON 报告同样需强加或由 0A/收口卡统一加白名单。\n\n## 边界确认\n\n- 只改本卡 `paths` 列出的 4 个文件；`.hive/summary.md` 按卡面纪律生成（不纳入业务提交）。\n- `.light` / `.py` / `.md` / `.json` 均为 LF 行尾（测试 `test_lf_line_endings` 守卫）。\n- 未伪造 mbedTLS/clang 的已测结论；未采购/引入未授权组件。",
+  "error": "",
+  "declared_paths": [
+    "docs/独立化/ADR-0F-工具链策略D9.md",
+    "tools/ci/indep_toolchain_probe.py",
+    "reports/light_indep/0f_toolchain_probe.json",
+    "tests/test_light_indep_0f.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/独立化/ADR-0F-工具链策略D9.md",
+    "reports/light_indep/0f_toolchain_probe.json",
+    "tests/test_light_indep_0f.py",
+    "tools/ci/indep_toolchain_probe.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing"
+}
