@@ -1,0 +1,39 @@
+{
+  "task": "T-1827",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1827",
+  "base": "main",
+  "head": "9c7bab5921eb041b52bedd38edacd4d84644b3aa",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T13:54:38+08:00",
+  "finished_at": "2027-01-01T13:57:02+08:00",
+  "duration_s": 144.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1827_long_term_direction.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 8.62s"
+      ]
+    }
+  ],
+  "summary": "# T-1827 长期方向记录：投机执行与多信道交互（只记录不排期）\n\n- 新增 `docs/功能对标/长期方向.md`，两节：**投机执行**（借鉴 CPU speculative execution：后台先尝试，有价值就交付、没有就静默丢弃；`speculate_start` / `speculate_check` 参数形状 hypothesis / deliveryCriterion / signal；独立执行上下文与结果判定管线；前置条件与不排期）与**多信道交互**（按信道带宽调整输出形态：IM 低打扰短回复 vs 结构化高密度信道；信道抽象层与输出适配器；前置条件与不排期）。\n- 写清前置条件：异步全双工 + Watchdog + HMR 落地，且出现多任务并行 / 无人值守 / 跨系统协作场景后再评估；全文明确「不排期、不写代码」，不带实现承诺。\n- 新增 `tests/test_T1827_long_term_direction.py`：纯函数 check_longterm + 6 条用例（正向合规 + 删节标题/删工具名/删参数名/删前置条件与不排期/删机制关键词逐条反证判红）。\n- 验证：`python -m pytest -q tests/test_T1827_long_term_direction.py` → 6 passed。\n- 只新增本卡 paths 内 2 个文件；未写实现代码、未排期、未改任何 `src/` 或既有文档。",
+  "error": "",
+  "declared_paths": [
+    "docs/功能对标/长期方向.md",
+    "tests/test_T1827_long_term_direction.py"
+  ],
+  "changed_files": [
+    "docs/功能对标/长期方向.md",
+    "tests/test_T1827_long_term_direction.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "41b9c34e05394e629143c9e4f6b6d38b"
+}
