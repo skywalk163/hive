@@ -1,0 +1,40 @@
+{
+  "task": "T-1821",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1821",
+  "base": "main",
+  "head": "ffd3ad532d7ebcb16c5545ef18bf97f508ab8e89",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T14:48:36+08:00",
+  "finished_at": "2027-01-01T14:52:12+08:00",
+  "duration_s": 216.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_mix2_replay_audit.py tests/test_paircausal_c500_2027_01b.py tests/test_950m_gate_2027_01b.py tests/test_c500_bootstrap_artifact.py tests/test_diag_c500_artifacts.py tests/test_paircausal_prereg.py tests/test_paircausal_artifacts.py tests/test_paircausal_c500_artifacts.py tests/test_block_selection.py tests/test_lowrank_sparse_artifact.py tests/test_hdqatt_artifact.py tests/test_950m_gate_prereg.py tests/test_lightprism_next_docs.py",
+      "code": 0,
+      "tail": [
+        "........................................................................ [ 82%]",
+        "...............                                                          [100%]"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_kv_cache.py tests/test_model.py",
+      "code": 0,
+      "tail": [
+        "................................                                         [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1821 lightprism-unblock 收官 verify\n\n- verify 命令 1（13 个测试文件）：pytest exit 0，87 passed（含 test_mix2_replay_audit / test_paircausal_c500_2027_01b / test_950m_gate_2027_01b / c500 新旧关键测试）。\n- verify 命令 2（test_kv_cache.py + test_model.py）：pytest exit 0，32 passed。\n- 交付物核对：8 个文件全部存在且非空——MIX2数据重放_2027-01.md(5101B)/mix2_replay_audit_2027-01.json(6416B)、PAIRCAUSAL真训_2027-01b.md(7819B)/paircausal_summary_2027-01b.json(10936B)/t1358_paircausal_g2_eval_2027-01b.json(137310B)/t1358_paircausal_train_2027-01b.log(8287B)、950M门槛复核_2027-01b.md(4655B)、lightprism-unblock小结_2027-01b.md(3415B)。\n- 反证（做完还原）：把 paircausal_summary_2027-01b.json 的 `verdict` 从 fail 改为 pass，运行 test_paircausal_c500_2027_01b.py 得到 exit 1（`assert 'pass' == 'fail'`，test_heldout_500_and_pre_registered_verdict_fail FAILED）；恢复文件后 git diff 为 0 行，全套 verify 恢复通过。\n- 红线核对：data/eval/ladder L0=60/L1=60 未改；configs/1b.json、TokenSpace、G2 阈值/checker 未改（diff 空）；950M 未启动；C500 task 986609 已 STOPPED（USER）并 DELETED，消耗 3.80 积分；无大权重/大日志/密钥入库。\n- 真实结论：T-1819 verdict=fail（G2 L0 60/60、L1 sem 17/60 <20、check 53/60；ECE 0.6→0.7328；1a 0.8668→0.7195；留出 500 micro F1 0.0276 vs MIX2 0.0018，+2.58pp），已按预注册回滚 MIX2，不自动解锁 950M。\n- 未测边界：950M 未实测（门禁 4 仅外推 ±20%）、单 seed、插件均默认关闭（PRISM/ENLighten no-go，HDQAtt int8 仅 probe-only go）。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6012d5b2b3974db28f10df3234440f85"
+}
