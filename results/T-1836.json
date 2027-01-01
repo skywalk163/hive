@@ -1,0 +1,51 @@
+{
+  "task": "T-1836",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1836",
+  "base": "main",
+  "head": "3f0d491baa72b5c92a77de8ea24b690e704c4233",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T15:35:16+08:00",
+  "finished_at": "2027-01-01T15:36:50+08:00",
+  "duration_s": 94.5,
+  "verify": [
+    {
+      "cmd": "python scripts/notes_check.py",
+      "code": 0,
+      "tail": [
+        "notes_check OK: /Users/skywalk/.hive/wt/doubao-mac/T-1836/.agents/notes"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_T1836_notes_batch.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....                                                                    [100%]",
+        "5 passed in 1.77s"
+      ]
+    }
+  ],
+  "summary": "# T-1836 C3 首批 Note 收口\n\n## 做了什么\n- 新增 `.agents/notes/proposed/architecture/0003-hmr用轮询不用inotify.md`（status: proposed）：说明为何 HMR 用 500ms 轮询而非 inotify（网络挂载 NFS/SMB/CIFS、容器 bind/overlay 等 inotify 不可靠、事件延迟/丢失/rename 失效、跨平台适配成本），给出轮询仅开发模式启用、row revision 由入口文件 mtime_ns+size（或内容哈希）派生、只对变化 row 发 rebuilt 帧、帧语义对齐 客户端HMR事件；明确前置条件 D1 落地并验证后转 implemented。\n- 新增 `.agents/notes/implemented/architecture/0005-压缩线不先修剪工具结果.md`（status: implemented，首标题 ## Problem，无提案标题）：补记 T-1366 既有决策——到达压缩线不先修剪工具结果、溢出入口无条件触发、保留比例 0.20。\n- 核对 0001/0002/0004 均存在且格式过门禁，未做任何修改。\n- 新增 `tests/test_T1836_notes_batch.py`（5 用例）：5 份 Note 存在且编号各一份、元数据齐全、lifecycle/内容要点（0003 proposed / 0005 implemented+关键口径）、直接调用 notes_check.check_notes_dir 无违规、子进程跑 `scripts/notes_check.py` exit 0 并输出 notes_check OK、反跑点（副本删 0003 的 owner 后门禁 exit 非 0）。\n\n## 改了哪些文件\n- 新增 `.agents/notes/proposed/architecture/0003-hmr用轮询不用inotify.md`\n- 新增 `.agents/notes/implemented/architecture/0005-压缩线不先修剪工具结果.md`\n- 新增 `tests/test_T1836_notes_batch.py`\n\n## 验证\n- `python scripts/notes_check.py` → notes_check OK，exit 0。\n- `python -m pytest -q tests/test_T1836_notes_batch.py -p no:cacheprovider` → 5 passed。\n- `python -m pytest -q tests/test_T1824_notes_gate.py -p no:cacheprovider` → 全过（门禁回归）。\n- 未写运行时代码；未改 A0/B1/E1 决策内容；0001/0002/0004 无需格式修补。\n\n## 没做 - 风险\n- 0003 仍为 proposed，需 D1（T-1834 HMR 服务端图模型）真实落地并验证后再移入 implemented/architecture（届时改文件名路径需对应卡 paths 允许）。",
+  "error": "",
+  "declared_paths": [
+    ".agents/notes/proposed/architecture/0003-hmr用轮询不用inotify.md",
+    ".agents/notes/implemented/architecture/0005-压缩线不先修剪工具结果.md",
+    "tests/test_T1836_notes_batch.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".agents/notes/implemented/architecture/0005-压缩线不先修剪工具结果.md",
+    ".agents/notes/proposed/architecture/0003-hmr用轮询不用inotify.md",
+    "tests/test_T1836_notes_batch.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "c476df95ab15430da642be9d4c1c3e69"
+}
