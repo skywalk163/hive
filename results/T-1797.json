@@ -1,0 +1,61 @@
+{
+  "task": "T-1797",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1797",
+  "base": "main",
+  "head": "d9c18b0f42661cb8361ed64869695cf41e9d662e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T08:40:39+08:00",
+  "finished_at": "2027-01-01T08:49:16+08:00",
+  "duration_s": 517.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1797_performance_usage.py tests/test_T0639_*.py tests/test_T0581_*.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......................                                                   [100%]",
+        "22 passed in 8.29s"
+      ]
+    },
+    {
+      "cmd": "node tests/statusbar_format_node_test.js",
+      "code": 0,
+      "tail": [
+        "statusbar-format: 36 passed, 0 failed"
+      ]
+    }
+  ],
+  "summary": "# T-1797 交付说明：性能与用量（performanceUsage）设置生效 + compact/detailed 展示分层\n\n## 改了什么\n\n1. **`src/设置生效.light`**\n   - `未落地能力` 由 `[\"性能与用量\"]` 清空为 `[]`；注释写明 T-1797 起三项能力均已真生效，降级项默认为空数组（允许为空，不再用占位项充数）。\n   - 新增 `解析性能与用量(值)` 白名单归一化（compact/detailed 原样，缺省/非法回落 detailed）并导出。\n   - `生效参数` 输出九键（保留既有八键原名原语义），新增 `\"性能与用量\"`（缺省取已存 performanceUsage，否则 detailed）。\n2. **`src/web服务器.light`**：仅同步 `处理获取生效设置` 注释（八键→九键，含性能与用量；路由形状与既有键不变）。\n3. **`webui/settings.js`**\n   - 新增 `归一化性能与用量` / `性能与用量属性` / `当前性能与用量`；`applyEffective` 将 `eff[\"性能与用量\"]` 写到 `<html data-performance-usage>`，并调用 `window.LHPerformanceUsage.apply(mode)` 即时重渲染（保存后既有 `refreshEffective` 链路触发，免刷新）。\n   - `降级提示` 的界面影响表清空（两项均已生效），保留未知项兜底与语言/权限特例；空降级项返回 \"\"。\n   - `SettingsApply` 导出归一化/属性/查询函数。\n4. **`webui/app.js`**\n   - 新增 `normalizePerformanceUsage` / `currentPerformanceUsage` / `isCompactPerformanceUsage` / `applyPerformanceUsage`，暴露 `window.LHPerformanceUsage = {apply, current}`，`__lhTest` 导出 `applyPerformanceUsage` / `currentPerformanceUsage`。\n   - **detailed（默认）**：保持三段统计交互卡片/弹层（会话统计、Token 用量、上下文）；Token 用量弹层新增「本轮输入/本轮输出」两行（统计帧本轮字段，缺键不造行、不编 0）作为每轮 token 用量展示；「本轮耗时」等对账明细保留。\n   - **compact**：仅保留输出速度（`#turn-tps`）与缓存命中率（`#sb-cache`）；三段统计弹层入口禁用（`aria-disabled=true`、`openStatDialog` 直接 return 点不开）、会话累计 token / 轮次 / 步数 / 上下文段隐藏；每轮用量在弹层内 → 入口禁用即不展示；缺数据仍显既有占位 `—`（速率 0 视为测不到，缓存命中 0 仍显示 0%）。\n   - 模式切换：`applyPerformanceUsage` 落根属性 + 同步显隐 + 立即用 `lastStats` 重渲染（免刷新；切 compact 时自动关闭已开弹层）；`renderStatusbar` 每帧兜底同步根属性变化（实时 `renderStats` 与回放 `renderStatusbar(data[\"统计\"])` 同入口同口径）。\n   - 两种模式「已完成轮次」不再回显耗时：去掉 `renderStatusbar` 中 `!streaming` 时把服务端 `耗时秒` 回填 `#turn-elapsed` 的逻辑（运行中 200ms `updateTurnTimer` 保留；本轮耗时仍在会话统计弹层明细）。\n   - 不改 token 记账、消耗计算、会话事件或 API 载荷；统计帧对象只读不改写。\n5. **`webui/style.css`**：追加 `html[data-performance-usage=\"compact\"]` 配套样式（隐藏累计 token/tok 单位/轮步读数/上下文段，禁用入口 cursor）。\n6. **`tests/test_T1797_performance_usage.py`（新）**：静态（默认 detailed、两选项、未落地能力 []）+ light 真端点/生效参数探针 + settings.js node 实跑 + app.js 行为 harness（48 断言：detailed/compact/切换/缺数据/耗时/统计帧不变）+ 3 组反证，共 9 条 pytest。\n7. **`tests/test_T0639_降级项口径.py`**：更新至最终口径（未落地能力 == []；降级提示空输入返回 \"\"、未知项兜底、语言/权限特例保留、两项旧「暂无效果」文案不再命中；反跑加回代码工作工具/性能与用量均判红；真端点降级项 == []）。\n\n## 验证（实跑输出）\n\n- 卡面 verify：`python -m pytest -q tests/test_T1797_performance_usage.py tests/test_T0639_*.py tests/test_T0581_*.py` → **22 passed in 8.00s**；`node tests/statusbar_format_node_test.js` → `statusbar-format: 36 passed, 0 failed`\n- 关联静态：`tests/test_T0571_状态栏.py tests/test_T0610_底栏定宽.py tests/test_T0816_tool_group.py` 亦全绿（与 T-0581 同批验证）\n\n### 真端点 / 生效参数探针（light 实跑）\n```\nEFF_STATUS=200\nEFF_BODY={\"主题\": \"light\", \"字号\": 14, \"语言\": \"zh\", \"链接目标\": \"_self\", \"权限档位\": \"workspaceWrite\", \"权限预设\": \"按类别\", \"工作步骤展示\": \"standard\", \"性能与用量\": \"detailed\", \"降级项\": []}\nPU_COMPACT=compact\nPU_BOGUS=detailed\nPU_MISSING=detailed\nDEG_DEFAULT=[]\nDEG_EN=['语言']\nDEG_CUSTOM=['权限']\nPARSE_COMPACT=compact\nPARSE_DETAILED=detailed\nPARSE_BOGUS=detailed\nPARSE_NONE=detailed\n```\n\n### settings.js node 实跑\n```\nP1=compact Q1=compact P2=detailed P3=detailed P4=detailed CALLS=compact,detailed,detailed,detailed\nTIP_EMPTY=\nTIP_DEGRADE=\n```\n\n### app.js 行为 harness 实跑\n`performance-usage-behavior: 48 passed, 0 failed`\n（detailed 完整展示 + 本轮输入/输出行 + 本轮耗时明细；compact 保留速度/缓存命中、三段入口点不开、隐藏累计 token/轮步/上下文/每轮用量、缺数据显示 —；切换即时重渲染并自动关弹层；非法模式回落 detailed；已完成耗时不再回填；统计帧 JSON 快照前后一致。）\n\n### 反证（变异副本，不提交坏改动）\n- 未落地能力 改回 `[\"性能与用量\"]` → `_check_unlanded_empty` 返回 False（判红）。\n- settings.js 归一化恒返 `\"detailed\"` 的变异副本实跑输出 `P1=detailed` → 生产断言 `P1=compact` 判红。\n- app.js 归一化恒返 `\"detailed\"` 的临时副本跑同一 harness → 触发 `FAIL`（判红）。\n\n## 边界与遗留\n\n- 为让 T-1797 在依赖卡 T-1796 未 land 的 main 上可验证，本分支携带 T-1796 在**本卡 paths 内**文件的改动（`src/设置生效.light`、`src/web服务器.light` 注释、`webui/settings.js`、`webui/messages.js`、`webui/style.css`、`tests/test_T0639_降级项口径.py`），供 T-1796 的 transcriptView 新键/端点字段在本卡 verify 中可用；T-1796 独占文件（`src/设置页.light`、`webui/tool-card.js`、`tests/test_T1796_transcript_view.py`）已还原/移出，未越界。\n- 提交边界：`git diff --stat origin/main` 仅落在本卡 paths 内（提交时越界检查通过）。\n- 未改 `webui/index.html`（不在 paths）、未改配置参考/webui 对标文档/CHANGELOG（T-1800）、未实现 failure-copy（T-1799）；`docs/历史存档/R40探针/_antirun_webhookgh.py` 未触碰。\n- 未改 `/api/settings` 保存格式、token 记账/消耗计算、会话事件结构、编译器；未引入 npm 依赖或密钥。\n- 本机验证环境为沙箱 Python 3.14，需现装 pytest / pytest-xdist / pytest-timeout 才能执行 `python -m pytest`（环境依赖，非仓内改动）。",
+  "error": "",
+  "declared_paths": [
+    "src/设置生效.light",
+    "src/web服务器.light",
+    "webui/settings.js",
+    "webui/app.js",
+    "webui/messages.js",
+    "webui/style.css",
+    "tests/test_T0639_降级项口径.py",
+    "tests/test_T1797_performance_usage.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/设置生效.light",
+    "tests/test_T0639_降级项口径.py",
+    "webui/app.js",
+    "webui/messages.js",
+    "webui/settings.js",
+    "webui/style.css",
+    "tests/test_T1797_performance_usage.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d40c61a30d7f46ec884e9e88e31d796a"
+}
