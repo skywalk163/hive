@@ -1,0 +1,42 @@
+{
+  "task": "T-1798",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1798",
+  "base": "main",
+  "head": "fe30490e548e316f3d596a41e2c1cadff43c61f5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T08:49:48+08:00",
+  "finished_at": "2027-01-01T08:51:44+08:00",
+  "duration_s": 116.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1798_041_delta_list.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........                                                                [100%]",
+        "9 passed in 1.87s"
+      ]
+    }
+  ],
+  "summary": "# T-1798 dsh-v0.4.1-alpha.1 增量甄别清单 + 静态测试\n\n## 交付\n- `docs/功能对标/0.4.1-alpha.1增量清单.md`（约 22KB，§0 基线与筛选口径 / §1 17 篇 upgrade-guide 逐篇登记 / §2 增量分类总表 11 行 / §3 深读与落点（T-1796/T-1797/T-1799 + 登记暂缓触发条件）/ §4 风险与验收口径 / §5 本轮落地映射）\n- `tests/test_T1798_041_delta_list.py`（9 条：存在与长度、纯校验函数 check_doc、17 篇指南逐篇及适用性、关键条目与处置、真实文件路径、4 条反证：删指南名 / 删关键条目 / 去基线 tag / 删章节 判红）\n\n## 复核命令与结果\n- `python3 -m pytest -q tests/test_T1798_041_delta_list.py` → 9 passed。\n- 文档中 lightharness 现状锚点均在 main（be6dfca）工作树用 grep -n / sed -n 实测核对（设置页.light:335-336、设置生效.light:30/121、webui/settings.js:2556/2576、webui/messages.js:684/853/936/979/993、webui/app.js:611/910/525/528/986/3867、webui/index.html:152/161、webui/sidebar.js:56/106、src/web服务器.light:118/293/499/536/935/1875、src/模型目录.light:1/511-512、src/客户端.light:17/34/320、src/工具面装配.light:148/161/334/381、src/会话队列.light:852、src/代理.light:123-130、src/字符串替换编辑器.light:205、src/mock大模型服务器.light:48-49）。\n\n## 未核实项（如实标注，未编造）\n- 本机无 deepseek-harness 仓库副本且不联网访问 GitHub，无法复核上游单个 commit diff、包内默认值与本机无法检查的目录内容；全部标「未核实（本机无 dsh 仓）」，上游提交号 / 356 commits / 4081 files / +67,125 / −27,675 / 17 篇指南名 / 43d08a3062、f7301f5c6c、107e46acc1、6e0918fa19、3bf1c0fb0b、a90ba79236 等沿用任务卡既有实测锚点，未在本机复核。\n\n## 边界\n- 只新建文档与静态测试两个文件，未改任何 src/webui 代码；列表内全部路径均在卡面 paths 内。",
+  "error": "",
+  "declared_paths": [
+    "docs/功能对标/0.4.1-alpha.1增量清单.md",
+    "tests/test_T1798_041_delta_list.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/功能对标/0.4.1-alpha.1增量清单.md",
+    "tests/test_T1798_041_delta_list.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "baccf1ac0e9a437a8cc945a2f3fb5a3f"
+}
