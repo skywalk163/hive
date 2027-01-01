@@ -1,0 +1,45 @@
+{
+  "task": "T-1838",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1838",
+  "base": "main",
+  "head": "568ee911c327132c85db52b0f13f50e977d30fd7",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T08:08:03+00:00",
+  "finished_at": "2027-01-01T08:08:03+00:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_pairfix_maskdec.py tests/test_paircausal_prereg.py tests/test_paircausal_c500_artifacts.py tests/test_paircausal_c500_2027_01b.py",
+      "code": 0,
+      "tail": [
+        "...............................                                          [100%]",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-1838 完成摘要：PAIRCAUSAL_MASKDEC 运行期 loss mask + 审计与单测（零训练）\n\n- 新增 `scripts/pairfix_mask.py`：`is_pair_repair_sequence`（`text.count('</CODE>') >= 2 and '<D:' in text`）、`apply_maskdec_weights`（decision/validation 权重置 0.0，返回 `(new_weights, counts)`；不改入参、code/structure/text 权重原样）、`maskdec_enabled`（仅 `PAIRCAUSAL_MASKDEC=1` 开启，默认关、`0`/空/其他值均关）。\n- `scripts/mixed_train.py` 增加 env 开关（默认关，行为与 T-1819 一致）：开启时运行期 shim 包裹 `encode_with_weights`，仅通过 `is_pair_repair_sequence` 的配对行调用 `apply_maskdec_weights`，MIX2 行返回原始权重；meta 与训练日志写 `pair_rows_seen=4500 / masked_decision_tokens=18000 / masked_validation_tokens=9000 / masked_total=27000` 及开关状态，统计偏离则 rc=5。保留 `--additional-steps`、`sequence_marked`、MIX2 val 尾 32、`block_selector` 激活重算 shim。\n- 新增 `scripts/run_paircausal_maskdec_c500.sh`：沿用 T-1819 输入校验→训练→全量 G2→三面板→留出 500 流程，实验名 `PAIRCAUSAL_MASKDEC`、`PAIRCAUSAL_MASKDEC=1`、输出后缀 `2027-01c`，不覆盖 2027-01/2027-01b、不放权重/大文件。\n- 真实数据：4,500 配对行全部识别 True，精确 mask 18,000 + 9,000 = 27,000；仓库 SFT 363 + unified 1,394 行单块翻译全 False；MIX2 79,311 行本地无 94MB 文件，审计按 T-1819 日志推导 0 decision / 79,311 `<V:PASS>` 并记录来源 sha（`local_file_available=false`）。\n- 审计 `reports/pairfix_mask_audit_2027-01.json`；`tests/test_pairfix_maskdec.py`（含真实 4,500 行重算 + shim 模拟 + 静态接线 + 默认关闭）与旧 3 测试全过：verify 31 passed。零训练、未调用 C500、未改 `src/`/G2/题面/checker/TokenSpace/数据文件。",
+  "error": "",
+  "declared_paths": [
+    "scripts/mixed_train.py",
+    "scripts/pairfix_mask.py",
+    "scripts/run_paircausal_maskdec_c500.sh",
+    "reports/pairfix_mask_audit_2027-01.json",
+    "tests/test_pairfix_maskdec.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/pairfix_mask_audit_2027-01.json",
+    "scripts/mixed_train.py",
+    "scripts/pairfix_mask.py",
+    "scripts/run_paircausal_maskdec_c500.sh",
+    "tests/test_pairfix_maskdec.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
