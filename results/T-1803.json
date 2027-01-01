@@ -1,0 +1,42 @@
+{
+  "task": "T-1803",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1803",
+  "base": "main",
+  "head": "98c01ed47920bc4f860c6a584f919488a231f9c8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T09:41:05+08:00",
+  "finished_at": "2027-01-01T09:42:41+08:00",
+  "duration_s": 96.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_openi_lowcost_probe.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1803 总结：OpenI 低成本档（1 积分/小时）通道探测与成本基准\n\n## 结论\n- **no-go**：1 积分档当前不作为常规训练通道；C500 spec 333（METAX C500 64GB，2 积分/h）仍是主路径。\n- 证据：2027-01-01 两次 Z100L（spec 269，1 积分/h）DEBUG 探测均被调度到节点但平台镜像拉取 `ErrImagePull/ImagePullBackOff unauthorized`，从未启动、无 start_time、成本 0；历史 Z100L 4 次仅 1 次 DEBUG 等待 3330s 后启动；GCU T20/ILUVATAR BI-V100 无本项目栈适配记录；1 积分档均单卡 32GB，无法做 950M 门槛实测。\n- 成本临界：C500 单次 306 步约 1.47 积分（2 × 306×8.63/3600）；1 积分档需 ≤17.26 s/step 才更省（25 s/step ≈ 2.13 分/次）。\n- Z100L 外部镜像 60 秒短探测：未执行（无法确认公开可达镜像，不盲试）。\n- 规格表、真实事件、历史等待/失败表、成本公式与升级条件均写入报告/JSON。\n\n## 交付文件\n- `reports/OpenI低成本档探测_2027-01.md`\n- `reports/openi_lowcost_probe_2027-01.json`\n- `scripts/probe_openi_lowcost.py`\n- `tests/test_openi_lowcost_probe.py`\n\n## 验证\n`python -m pytest -q tests/test_openi_lowcost_probe.py` → 6 passed。未启动正式训练、未常驻任务、未提交密钥/大文件。",
+  "error": "",
+  "declared_paths": [
+    "reports/OpenI低成本档探测_2027-01.md",
+    "reports/openi_lowcost_probe_2027-01.json",
+    "scripts/probe_openi_lowcost.py",
+    "tests/test_openi_lowcost_probe.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/OpenI低成本档探测_2027-01.md",
+    "reports/openi_lowcost_probe_2027-01.json",
+    "scripts/probe_openi_lowcost.py",
+    "tests/test_openi_lowcost_probe.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2408a8f3d08f466381ba38b107607fd2"
+}
