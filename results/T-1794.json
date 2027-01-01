@@ -1,0 +1,41 @@
+{
+  "task": "T-1794",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1794",
+  "base": "main",
+  "head": "d74c108948ae7799c7a77e1534ffdcf4c4014773",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T01:53:50+08:00",
+  "finished_at": "2027-01-01T02:03:58+08:00",
+  "duration_s": 608.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_shadow_expiry_accept.py",
+      "code": 0,
+      "tail": [
+        "..............                                                           [100%]",
+        "14 passed in 14.73s"
+      ]
+    }
+  ],
+  "summary": "# T-1794 交付摘要\n\n- 新增 `scripts/shadow_expiry_accept.py`（只读三态判定，复用 `scripts/shadow_review.py` 输出结构；参数 `--root/--as-of/--config/--gateway-config/--json`；不写文件/不改开关）。\n- 新增 `tests/test_shadow_expiry_accept.py`：14 passed，覆盖 promote（336h/14 夜/误拆<5%/无 mock）、continue_shadow（时长/夜数/未到期缺口）、insufficient_data（日志缺失/空/全 mock）、反证（网关 mock、日志 mock 条、误拆超阈值、缺误拆样本、开关已非影子态均不得 promote）、只读零改动与真实仓两时刻实跑。\n- 新增 `docs/shadow-expiry-202701.md`：到期口径、两次 `--as-of` 实际输出原文、结论、人工确认空表、诚实边界。\n- 实跑 `--as-of 2027-01-01T00:00:00+08:00`：总判 `continue_shadow`；预算 `insufficient_data`（budget_shadow.jsonl 缺失 0h、enforce=true 非影子态、网关 mock）；知识注入 `continue_shadow`（85.09h/336h 差 250.91h、连续 4/14 夜差 10 夜、误拆样本 0、网关 mock、未到期 not_due 24h）。\n- 实跑 `--as-of 2027-01-02T00:00:00+08:00`：总判仍 `continue_shadow`；知识注入到期已到但四项缺口仍在；预算仍 `insufficient_data`；两次均无 promote、未改任何开关/配置。\n- 验证：`python -m pytest -q tests/test_shadow_expiry_accept.py` → 14 passed；`tests/test_shadow_review.py` → 14 passed（共 28 passed）。\n- 风险/边界：预算影子日志缺失、知识注入日志为历史路径 333 条、网关 mock；开关变更待维护者到期日按实际决定补填人工确认表并执行。",
+  "error": "",
+  "declared_paths": [
+    "scripts/shadow_expiry_accept.py",
+    "tests/test_shadow_expiry_accept.py",
+    "docs/shadow-expiry-202701.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/shadow-expiry-202701.md",
+    "scripts/shadow_expiry_accept.py",
+    "tests/test_shadow_expiry_accept.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "733c58f171d54f999225197c8952807a"
+}
