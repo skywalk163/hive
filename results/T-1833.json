@@ -1,0 +1,42 @@
+{
+  "task": "T-1833",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1833",
+  "base": "main",
+  "head": "ac62e20eeb22939f1a345e93f5122801af9cc1a0",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T15:32:19+08:00",
+  "finished_at": "2027-01-01T15:34:50+08:00",
+  "duration_s": 151.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1833_watchdog_report.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 6.77s"
+      ]
+    }
+  ],
+  "summary": "# T-1833 B3 Watchdog 诊断报告\n\n## 做了什么\n- 新建纯逻辑模块 `src/看门狗报告.light`：\n  - 报告固定 7 字段：时间 / 会话id / 触发判据 / 证据快照 / 处置动作 / 结果 / 耗时。\n  - 证据快照 `取证据快照(证据列表, 步数上限)` 只保留最近 k 步摘要（默认 k=5，可由配置 `证据步数` 覆盖），每步经步骤白名单 `[\"步号\",\"工具\",\"动作\",\"结果摘要\",\"错误\",\"时刻\"]` 投影。\n  - 脱敏用**字段白名单**：`投影字段` 只按白名单取键；`生成报告` 只从输入抽取白名单字段；`序列化报告` 再按顶层+步骤白名单投影后 `序列化JSON`，api_key/token/Authorization/密码 等白名单外字段一律不进入报告与文本。\n  - `校验报告` 做 schema 校验：缺字段/白名单外字段/类型错误/负耗时/证据快照或步骤白名单外字段/非字典 均返回错误表。\n  - 限频/去重：`造报告器(配置)` 支持 `窗口秒`（默认 60.0，可配置，0 表示不限频）、`证据步数`、`时钟`（可注入，测试用假钟）；`提交报告(报告器, 报告, 此刻=空)` 先校验再 `限频判定`，同 会话id|触发判据 窗口内只产出一份，被抑制返回 `{产出:假, 理由:\"限频去重\", 剩余秒}` 并累加抑制计数；`限频统计`/`取报告表` 只读查询。\n  - 落盘：`落盘路径(报告, 基目录=\"reports\")` 给出确定性路径 `reports/<安全会话>/<安全时间>_<安全判据>.json`（非法字符安全化为 `_`），`提交报告` 同时返回 `路径` 与 `序列化` 文本，宿主可直接写文件供前端读取；模块本身零 IO、零网络、零线程、不 sleep。\n- 新增 `tests/test_T1833_watchdog_report.py`（7 用例）：字段与 schema、最近 k 步截断与 k 可配、白名单脱敏（顶层/步骤密钥不出现）、限频去重（窗口边界/不同判据/不同会话）、窗口可配+注入时钟、schema 非法用例、序列化可解析+路径安全化。\n\n## 改了哪些文件\n- 新增 `src/看门狗报告.light`\n- 新增 `tests/test_T1833_watchdog_report.py`\n\n## 验证\n- `python -m pytest -q tests/test_T1833_watchdog_report.py -p no:cacheprovider` → 7 passed（约 8s）。\n- 未改 B1 看门狗心跳逻辑、未改 B2 判据、未改其他文件；未引入第三方依赖；测试不依赖真实网络/时间（假时钟/显式时刻）。\n\n## 没做 - 风险\n- 落盘只提供确定性路径与白名单序列化文本，实际文件写入由宿主按路径/文本执行（保持模块纯逻辑，不引入 IO）；前端读取 `reports/` 下的 JSON 即可。\n- 未与 看门狗.light 做显式接线（任务要求不改 B1 心跳逻辑，B3 报告器由调用方按需实例化）。",
+  "error": "",
+  "declared_paths": [
+    "src/看门狗报告.light",
+    "tests/test_T1833_watchdog_report.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/看门狗报告.light",
+    "tests/test_T1833_watchdog_report.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4142313bae2b4b68bf6bd48e95db3e35"
+}
