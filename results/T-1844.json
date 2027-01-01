@@ -1,0 +1,56 @@
+{
+  "task": "T-1844",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1844",
+  "base": "main",
+  "head": "e70c34e761f9a36c92d882f416ccd23a6ece1e99",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T22:32:28+08:00",
+  "finished_at": "2027-01-01T23:36:07+08:00",
+  "duration_s": 3819.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_light_indep_0b.py",
+      "code": 0,
+      "tail": [
+        "0.46s call     tests/test_light_indep_0b.py::test_不存在的commit判红",
+        "0.45s call     tests/test_light_indep_0b.py::test_指标改进不判红",
+        "",
+        "(9 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "12 passed in 10.77s"
+      ]
+    }
+  ],
+  "summary": "# T-1844 完成摘要（ADR-0B：盘点与基线重跑）\n\n- 做了什么：实现 `indep_inventory.py` 生成四份盘点产物，实现 `indep_baseline_compare.py`（四基线只升不降/只降不升门禁 + `built_from_commit` 祖先校验 + 全量/采样重跑），写 ADR-0B 与测试。\n- 盘点实数：light stdlib 126 行（顶层 121 + 子目录 5；顶层分类 纯光明 96/薄门面 23/需补门面 1 SSE/明确依赖 1 中文文本；宽松魔数 101、严格 96）；lightpub 去重 114 行（原生可编 5/需补门面 38/明确拒绝 7/仅文档 59/待确认 5）；lh stdlib 96 行（顶层 92+子目录 4；py 同名 53、宽松魔数 50/严格 35；D8 overlap 87、lh 独有 5）；闭包 guard 133（官方一致，卡面 131 差 +2 如实标注）、native_leg 136（未解析 shutil/tempfile），全部解析成功；known_issues v3 覆盖 67/102、假阳性 21.1%。\n- 基线重跑：bootstrap_rate 全量 126/102/80.95%/shadow 26/critical 24/24 与基线一致；native_product 全量 31/126=24.60%（基线 30/123=24.39%，+1 可编 +3 总数），矩阵 16（10 通过/2 桩/4 未实测）、CLI 9/0；llvm 采样 Base64/JSON/HTTP服务端/并发 4 项全同桶（all_match_baseline=true）；native_run 采样 Base64/JSON 2 项全同桶（all_match_baseline=true）；四份基线 `plan_alignment.matches_plan` 全 true、commit 全可达；任务书摘要 25/89/114 vs 矩阵 31/95/126（+6/+6/+12）已留证。\n- 改了哪些文件：`tools/ci/indep_inventory.py`、`tools/ci/indep_baseline_compare.py`、`docs/独立化/ADR-0B-盘点与基线重跑.md`、`reports/light_indep/0b_stdlib_inventory.csv`、`0b_lightpub_inventory.csv`、`0b_lh_stdlib_inventory.csv`、`0b_closure_lang_usage.json`、`0b_baseline_compare.json`（两份 JSON 已 `git add -f`）、`tests/test_light_indep_0b.py`。\n- 验证：`python3 tools/ci/indep_baseline_compare.py check --root .` 绿；`run --root . --llvm-samples Base64,JSON,HTTP服务端,并发 --native-run-samples Base64,JSON` 输出 `ok=True violations=0` 且 `rerun_summary` 四项全 true；`python3 -m pytest -q tests/test_light_indep_0b.py` → **12 passed in 12.04s**。\n- 遗留/风险：llvm（126 模块）与 native_run（72 模块）本轮仅采样，全量留夜间窗口（未验证部分不改写基线）；lh stdlib 分类为静态摸底，17 个「未测」未宣称可编；任务书摘要落后矩阵 +6/+6/+12 保持记录不回填原文件。",
+  "error": "",
+  "declared_paths": [
+    "tools/ci/indep_inventory.py",
+    "tools/ci/indep_baseline_compare.py",
+    "docs/独立化/ADR-0B-盘点与基线重跑.md",
+    "reports/light_indep/0b_stdlib_inventory.csv",
+    "reports/light_indep/0b_lightpub_inventory.csv",
+    "reports/light_indep/0b_lh_stdlib_inventory.csv",
+    "reports/light_indep/0b_baseline_compare.json",
+    "reports/light_indep/0b_closure_lang_usage.json",
+    "tests/test_light_indep_0b.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/独立化/ADR-0B-盘点与基线重跑.md",
+    "reports/light_indep/0b_baseline_compare.json",
+    "reports/light_indep/0b_closure_lang_usage.json",
+    "reports/light_indep/0b_lh_stdlib_inventory.csv",
+    "reports/light_indep/0b_lightpub_inventory.csv",
+    "reports/light_indep/0b_stdlib_inventory.csv",
+    "tests/test_light_indep_0b.py",
+    "tools/ci/indep_baseline_compare.py",
+    "tools/ci/indep_inventory.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "bdcd52fa9cbd4d7b8fc968a5f848bda2"
+}
