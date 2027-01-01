@@ -1,0 +1,40 @@
+{
+  "task": "T-1809",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1809",
+  "base": "main",
+  "head": "0a9f9ba70fb13c99322750f6f594ce2a3889d1a1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T10:39:14+08:00",
+  "finished_at": "2027-01-01T10:40:42+08:00",
+  "duration_s": 88.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_950m_gate_2027.py",
+      "code": 0,
+      "tail": [
+        "........                                                                 [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1809 总结：950M 门禁复核与 lightprism-c500 文档收口\n\n## 结论\n- `reports/950M门槛复核_2027-01.md`：**五项门禁未全部通过，不启动任何 950M 训练、不解锁 950M**。\n  - 门禁 1 **未通过**：T-1804 C500 真机三面板全部 measured（1a n=2492 acc 0.8667736757624398、verdict fail_zero_signal；1b 决策 token 0/4784；2 ECE 0.6/Brier 1.2/盲 PASS 1.0/失败召回 0.0；3 edit-F1 0.0；归因触发 probe_power_insufficient / validation_signal_problem / missing_edit_supervision），但按归因的单变量修复验证 T-1805 blocked，未完成一次修复/验证。\n  - 门禁 2 **未通过（阻塞）**：T-1805 PAIRCAUSAL `verdict=blocked`、steps=0（MIX2 79,311 行 sha `b73d6167…` 不可得，合并 83,811 行未创建）；未出 pass/partial。\n  - 门禁 3 **通过**：PRISM no-go（T-1806）、ENLighten no-go（T-1807）、HDQAtt go 仅 `token_rows_int8_blocks_int8`（T-1808：L0 60、L1 sem 22、acc 降 0pp、ECE 恶化 0、权重降幅 49.99%；其余两方案 no-go）；三项默认关闭、回退条件已写明。\n  - 门禁 4 **条件通过（参数校验 + 外推，未实测 950M）**：950,111,232 总参数 / 849,447,936 非嵌入；300M 8.63 s/step → 外推 ≈29.0 s/step、306 步≈2.46h、建议 ≥40GB 显存；未补 950M 单步/显存实测。\n  - 门禁 5 **待签（owner 签字栏留空，不代签）**。\n- `reports/lightprism-c500小结_2027-01.md`：9 张卡真实状态（T-1805 内容 blocked steps=0 如实标注）；OpenI C500 task 986357 运行 01:28:51（估算 ≈2.96 积分，2 积分/h），已完成 stop/delete；失败/排队事件（986332 CENTER_PENDING ≥400s、986259 FailedScheduling、Z100L ErrImagePull 成本 0）与遗留（MIX2 数据缺失、950M 未解锁、插件仅探测、未接光学硬件）如实记录。\n\n## 交付文件\n- `reports/950M门槛复核_2027-01.md`\n- `reports/lightprism-c500小结_2027-01.md`\n- `tests/test_950m_gate_2027.py`\n\n## 验证\n`python -m pytest -q tests/test_950m_gate_2027.py` → 8 passed。未启动 950M 训练；未改 configs/1b.json、eval 题面/expect/checker/G2/TokenSpace；不代签；无大文件/密钥入库。",
+  "error": "",
+  "declared_paths": [
+    "reports/950M门槛复核_2027-01.md",
+    "reports/lightprism-c500小结_2027-01.md",
+    "tests/test_950m_gate_2027.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/950M门槛复核_2027-01.md",
+    "reports/lightprism-c500小结_2027-01.md",
+    "tests/test_950m_gate_2027.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2ba2f33d7e13483db8266be1c168e7b4"
+}
