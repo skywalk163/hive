@@ -1,0 +1,42 @@
+{
+  "task": "T-1818",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1818",
+  "base": "main",
+  "head": "5680f261fa7e3444e6970016532dc9150fc54e3c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T12:27:52+08:00",
+  "finished_at": "2027-01-01T12:33:55+08:00",
+  "duration_s": 363.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_mix2_replay_audit.py",
+      "code": 0,
+      "tail": [
+        ".....                                                                    [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1818 总结：MIX2 冻结数据重放与 sha 校验\n\n## 结论\n\n- **reproduced（逐字节复现）**：MIX2 `translation_tasks.jsonl` 79,311 行（train 79,279 / val 32），83,042,528 B，sha256 `b73d616758e832fd36cc36666c7c4628ecda6418dd2403f9baa89b65a153e259`，与冻结值完全一致。\n- 未改冻结 builder/种子/数据配方/G2/题面/checker/TokenSpace；零训练；数据未入库。\n\n## 关键做法与证据\n\n- 仓库 `reports/short_solutions_summary_2026-12.json`（3,960 样例，sha `84dc6ac0…`）与 `reports/compositional_short_solutions_summary_2026-12.json`（3,960 样例，sha `a2617a4b…`）内含完整 7,920 唯一短解池，无需旧容器基线。\n- 逐组件重放全部精确命中：\n  - ALIGN100 35,325 行 `cbfb853a…`\n  - C 数据 35,325 行 `b33d779e…`\n  - C3 数据 35,325 行 `eb4fcf4b…`\n  - copy_curriculum 39,000 行 `4c4e0967…`\n  - repair_copy 20,000 行 `9de2cd15…`\n  - repair_copy2 12,000 行 `2f09629a…`\n  - MIX2 79,311 行 `b73d6167…`\n- `decisions.jsonl`（241 行）由 runtime 文件 CRLF→LF 归一化，sha `c0ef890d…` 一致。\n- 本机使用 `_venv_ciperf` Python 与 `G:\\dswork\\duan-light-merge\\light-merge` 编译器根逐步重放；组件脚本硬编码路径仅在 scratch 副本替换，原仓库脚本未改。\n- 数据路径：`G:\\t\\mix2_rebuild\\repo\\exp_data\\mix2\\translation_tasks.jsonl`（不入 git）。\n\n## 交付文件\n\n- `scripts/rebuild_mix2.py`（`--replay` / `--audit-existing`）\n- `reports/MIX2数据重放_2027-01.md`\n- `reports/mix2_replay_audit_2027-01.json`\n- `tests/test_mix2_replay_audit.py`\n\n## 验证\n\n`python -m pytest -q tests/test_mix2_replay_audit.py` → 5 passed。\n下一步：T-1819 合并 MIX2+4,500 配对（83,811 行）并在 C500 重跑 PAIRCAUSAL 306 步。",
+  "error": "",
+  "declared_paths": [
+    "scripts/rebuild_mix2.py",
+    "reports/MIX2数据重放_2027-01.md",
+    "reports/mix2_replay_audit_2027-01.json",
+    "tests/test_mix2_replay_audit.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/MIX2数据重放_2027-01.md",
+    "reports/mix2_replay_audit_2027-01.json",
+    "scripts/rebuild_mix2.py",
+    "tests/test_mix2_replay_audit.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "4cce095cd90a405fbc9c0d5044e80429"
+}
