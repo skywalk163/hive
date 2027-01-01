@@ -1,0 +1,42 @@
+{
+  "task": "T-1808",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1808",
+  "base": "main",
+  "head": "10ccfc7092fce3c752dd90eacb0785658c8876cc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T10:34:19+08:00",
+  "finished_at": "2027-01-01T10:35:55+08:00",
+  "duration_s": 96.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_hdqatt_artifact.py tests/test_hdqatt_c500_2027.py",
+      "code": 0,
+      "tail": [
+        "...........                                                              [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1808 总结：HDQAtt 分层量化 C500 真机探测（decision go，仅 int8 blocks 方案）\n\n## 结论\n- 在 C500（MetaX C500，torch 2.8.0+metax3.3.0.2）上真实加载 weights-only slim `MIX2_best.pt`（file sha `fcacc0cb…`，source_sha256 `f0acb520…`，step 4900，slim=True），三方案在临时副本上 weight-only fake-quant 评估（不写回原权重，checkpoint_unchanged=true）。**decision = go**（仅 `token_rows_int8_blocks_int8` 满足全部预注册门槛；probe-only，不自动接入默认路径）。\n- 基线（T-1804 同权重 C500 实测）：决策 acc 0.8667736757624398、验证 ECE 0.6；控制 token 28（决策 19 + 验证 9）不变。\n- 方案结果（G2 L0 60 + L1 60，480 tokens 贪心/约束/守卫 0/InProcChecker；决策 acc 来自 402 条决策 teacher-forced；ECE 来自 30 题 `<V:…>` softmax 校准）：\n  - `token_rows_int8_blocks_fp16`：L0 60/60、L1 semantic 22/60、check_pass 59/60、acc 0.866774（降 0pp）、ECE 0.6（恶化 0）、权重降幅 10.48% < 20% → **no-go**；\n  - `token_rows_int8_blocks_int8`：L0 60/60、L1 semantic 22/60、check_pass 59/60、acc 0.866774（降 0pp≤1pp）、ECE 0.6（恶化 0≤0.03）、权重理论降幅 **49.99%** ≥20% → **go**；\n  - `token_rows_int4_blocks_int4`：L0 60/60、L1 semantic 18/60 < 21、ECE 0.7333（恶化 0.1333 > 0.03）、权重降幅 74.98% → **no-go**。\n- 门槛未改：L0≥59、L1 semantic≥21、决策 acc 降≤1pp、ECE 恶化≤0.03、显存或权重降幅≥20%；未测不写 go。权重降幅为 estimate_hdqatt_memory 理论存储降幅（gate 允许显存或权重降幅），与 G2 阶段 CUDA 峰值内存口径不同已在报告注明。\n- 三方案在 C500 上并行进程真实执行后合并（未改任何数字）；脚本支持 `--checkpoint/--device/--light-root/--decisions/--out-json/--out-md` 与 slim provenance 校验（错误 source_sha 拒绝，测试覆盖）。\n\n## 交付文件\n- `scripts/probe_hdqatt.py`\n- `reports/HDQAtt分层量化探测_2027-01.md`\n- `reports/hdqatt_probe_2027-01.json`\n- `tests/test_hdqatt_c500_2027.py`\n\n## 验证\n`python -m pytest -q tests/test_hdqatt_artifact.py tests/test_hdqatt_c500_2027.py` → 11 passed。未改 TokenSpace/控制 token 集合/G2/题面/checker；不覆盖原权重；无大文件入库。",
+  "error": "",
+  "declared_paths": [
+    "scripts/probe_hdqatt.py",
+    "reports/HDQAtt分层量化探测_2027-01.md",
+    "reports/hdqatt_probe_2027-01.json",
+    "tests/test_hdqatt_c500_2027.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/probe_hdqatt.py",
+    "reports/HDQAtt分层量化探测_2027-01.md",
+    "reports/hdqatt_probe_2027-01.json",
+    "tests/test_hdqatt_c500_2027.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "29115f01b03d476cb8b71cb917fed169"
+}
