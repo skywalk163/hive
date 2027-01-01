@@ -1,0 +1,44 @@
+{
+  "task": "T-1825",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1825",
+  "base": "main",
+  "head": "ca690f41e6f3acab62037db603cef40212ccd41c",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T13:46:48+08:00",
+  "finished_at": "2027-01-01T13:51:34+08:00",
+  "duration_s": 286.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1825_watchdog_l1.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...........                                                              [100%]",
+        "11 passed in 11.76s"
+      ]
+    }
+  ],
+  "summary": "# T-1825 总结\n\n- 新建 `src/看门狗.light`：L1 看门狗，心跳表按 模型请求/工具执行/事件循环/连接 记「类别→最近时刻」，`报心跳` 单次字典槽位赋值无锁/原子更新；`巡检(now)` 按可配置阈值判超时并分级处置。\n- 默认动作仅「告警」；重试/重连默认关闭且只对白名单（默认 `[\"连接\"]`）开放；降级默认关闭；「终止并保存会话」需显式开关（配置 `强制终止=真` 或环境变量 `HARNESS_WATCHDOG_ENFORCE=1/true/yes/on`）。连续超时计数在心跳恢复后清零。\n- 对外接口：注册/注销心跳源、报心跳、巡检、状态查询（返回快照副本）、设阈值、设处置钩子、设处置回调入口、启动/停止独立回路与存活查询；时钟与钩子均可注入；独立回路为独立守护线程，不阻塞主循环。\n- 新建 `tests/test_T1825_watchdog_l1.py`：沿用 T-0450 驱动方式（临时 `.light` 驱动 + 子进程 `运行.py` + Python 侧断言），全假时钟、无真实网络；覆盖超时识别、默认只告警不终止、重试默认关、白名单连接重连/重试、非白名单不重试、环境/配置开关终止、恢复心跳不误报、注销源、独立回路非阻塞，反跑点写入文件头注释。\n- 新建 `.agents/notes/implemented/architecture/0002-watchdog与主循环隔离.md`：front matter 齐全、正文 `## Problem` 开头、无提案标题。\n- 未改 `src/web服务器.light`，未引入第三方依赖；验证 `python -m pytest -q tests/test_T1825_watchdog_l1.py` → 11 passed。",
+  "error": "",
+  "declared_paths": [
+    "src/看门狗.light",
+    "tests/test_T1825_watchdog_l1.py",
+    ".agents/notes/implemented/architecture/0002-watchdog与主循环隔离.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    ".agents/notes/implemented/architecture/0002-watchdog与主循环隔离.md",
+    "src/看门狗.light",
+    "tests/test_T1825_watchdog_l1.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "d2d23c401842493d8d3714c5b081d155"
+}
