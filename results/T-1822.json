@@ -1,0 +1,46 @@
+{
+  "task": "T-1822",
+  "agent": "scnet-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1822",
+  "base": "main",
+  "head": "05643505435bcb83f67ae4e10829ef489fda0190",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T12:09:58+08:00",
+  "finished_at": "2027-01-01T12:34:34+08:00",
+  "duration_s": 1476.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_native_dual_backend.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".............                                                            [100%]",
+        "13 passed in 276.53s (0:04:36)"
+      ]
+    }
+  ],
+  "summary": "# T-1822 完成摘要：总入口零参入口收尾（L-172 双后端 mismatch → consistent）\n\n## 改了什么（仅本卡 paths 内 4 个文件）\n\n1. `src/总入口.light:1551-1565`\n   - 原 `段落 主(命令值=空):`（带 1 个默认形参，src 后端 L-172 只告警不自动调用、native 按 argc/argv 自动调用 → 两腿 stdout 不一致）改为：\n     - 零参入口 `段落 主:` → 调用 `执行主(空)`（src 后端在 `is_main` 时自动补 `if __name__ == '__main__': 主()`；native `_gen_typed_main` 对零参 `主` 同样自动调用，两腿行为对齐、无 L-172 告警）；\n     - 原带参实现迁到内部 `段落 执行主(命令值=空):`（保留「命令值 供测试注入」能力）。\n   - 未采用「文件末尾裸写 `主()`」：`src/总入口.light` 被 `src/cli外壳.light` 顶层与大量 `examples/*.light` 导入（`_light_import_hook` 以 `is_main=False` 编译），裸调用会在 import 时执行主流程；零参入口只在主文件被补调用，import 无副作用。\n2. `examples/test_CLI命令面.light:41`：唯一带参调用点 `总入口.主(\"bogus\")` → `总入口.执行主(\"bogus\")`（测试意图不变：未知命令使入口抛出「未知命令」，未弱化断言）。\n3. `docs/native_dual_backend_report.md`：保留 §1~§7（T-1789/T-1817 的 mismatch 记录）原文不动，追加 **§8 修复后复跑（T-1822 · 2027-01-01）**：结论 `consistent`、环境与 commit、命令原文、对拍表、编译记录、差异摘要与回归冒烟、诚实边界。\n4. `tests/unit/test_native_dual_backend.py`：既有断言不弱化；新增 2 项静态断言——`test_entry_main_is_zero_arg_no_top_level_call`（总入口入口零参、带参在 执行主、无顶层裸 `主()` 调用）与 `test_report_doc_has_t1822_consistent_section`（报告含 T-1822 小节并如实记录）。\n\n## 双后端复跑结果（T-1789 同款脚本，原生真编译）\n\n- 命令：`LIGHT_MERGE=G:\\dswork\\duan-light-merge\\light-merge python scripts/native_dual_backend_check.py --out-dir G:\\t\\t1822_out --json-out G:\\t\\t1822_out\\result.json --json`\n- 环境：Windows-10-10.0.19045-SP0（AMD64）/ Python 3.13.16 / clang 22.1.8（`C:\\Program Files\\LLVM\\bin\\clang.EXE`）；lightharness 基线 main `57c22a4e95b96b6c318742043c4cbea6c0f7f926` + 本卡改动；light `main` `31ef3b7b7e7763b1349274f2709bc3b3bf8b6571`（含 T-1816）。\n- 原生编译：exit 0，耗时 **257.42s**（探针 `seconds=255.47`，`all_ok=true`），产物 `G:\\t\\t1822_out\\总入口.exe` 27,831,808 B（临时目录，不入仓）。\n- **结论：`consistent`**（`编译成功且 2 条冒烟输入 src/native 退出码与关键输出一致`）：\n  - `HARNESS_CMD=help`：src rc=0 / native rc=0；两侧 stdout 均 25 行用法表（`=== lightharness CLI 用法（版本 0.1.5-lh） ===` 开头），逐字符相等；两侧 stderr 空；`differences=[]`。\n  - `HARNESS_CMD=version`：src rc=0 / native rc=0；两侧 stdout 均 `0.1.5-lh`；两侧 stderr 空；`differences=[]`。\n- src 侧 `警告[L-172]` 已消失（零参入口不再触发 L-172 告警）。\n\n## 回归冒烟（同一 worktree）\n\n- `python 运行.py examples/test_CLI命令面.light` → `test_CLI命令面 PASS`，rc=0（含 `总入口.执行主(\"bogus\")` 抛错路径；import `总入口` 无主流程副作用）。\n- `HARNESS_CMD=version python 运行.py examples/运行CLI.light` → `0.1.5-lh`，rc=0。\n- `HARNESS_CMD=version python 运行.py src/总入口.light` → `0.1.5-lh`，rc=0，stderr 空；`HARNESS_CMD=help` → 25 行用法表，rc=0。\n\n## verify\n\n- `python -m pytest -q tests/unit/test_native_dual_backend.py` → **13 passed**（exit 0，443.76s，含真实原生编译段）。\n\n## 诚实边界\n\n- 本机 Windows 10 + clang 22.1.8 + Python 3.13.16 复跑；macOS / Linux / FreeBSD / 其它 clang 版本未复测。\n- 仅覆盖 `help` / `version` 两条无网烟测；最小离线对话未测（需真实/模拟模型网关与密钥）；`examples/运行Web服务器.light` Web 启动路径与 `--host/--port/--cli/--web` 产物旗标路径未逐条与 native 对拍（只做 `test_CLI命令面` 回归）。\n- 未改 light 仓：L-172 编译器层面的带形参入口语义分叉仍在，本卡仅在 lightharness 入口侧按零参入口约定规避。\n- 未改 `scripts/native_dual_backend_check.py` 判定口径；未弱化断言；未伪造输出；临时编译产物只落 `G:\\t\\t1822_out` 不入仓；未写任何 token/密钥。",
+  "error": "",
+  "declared_paths": [
+    "src/总入口.light",
+    "examples/test_CLI命令面.light",
+    "docs/native_dual_backend_report.md",
+    "tests/unit/test_native_dual_backend.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/native_dual_backend_report.md",
+    "examples/test_CLI命令面.light",
+    "src/总入口.light",
+    "tests/unit/test_native_dual_backend.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "5388457589254a82bac21a46f47689cc"
+}
