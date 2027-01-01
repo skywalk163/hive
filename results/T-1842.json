@@ -1,0 +1,42 @@
+{
+  "task": "T-1842",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1842",
+  "base": "main",
+  "head": "7c8a39faa5579139ab12377d5928e3e34960e979",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T18:16:02+08:00",
+  "finished_at": "2027-01-01T18:23:36+08:00",
+  "duration_s": 454.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1842_hmr_e2e.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "...                                                                      [100%]",
+        "3 passed in 12.50s"
+      ]
+    }
+  ],
+  "summary": "T-1842（D3 HMR 端到端验收）已完成。\n- 新增 tests/test_T1842_hmr_e2e.py 与 tests/hmr_e2e_node_test.js（仅动本卡两个允许路径）。\n- E2E 真起 examples/运行Web服务器.light（临时 lightplugin：甲乙两插件），HTTP GET /plugins/events?once=1 取真实 graph（rev=mtime_ns-size）；改甲入口文件（同秒同 size 仅 mtime_ns 变）后用真实 D1 HMR轮询器产出 graph+仅甲 rebuilt，乙不重建。\n- 同一真实 SSE fixture（追加未知帧/非法帧/坏 JSON）分别驱动 D2 hmr-client（node）与真 webui/app.js：仅甲 prefetch→replace 并绑定新 revision，乙不重建，页面不刷新，运行中 turn/排队消息/草稿/消息区保持，未知帧忽略、非法帧不崩。\n- 验证：python -m pytest -q tests/test_T1842_hmr_e2e.py → 3 passed；D1/D2 既有测试 test_T1834_hmr_revision.py + test_T1835_hmr_client.py → 12 passed（未修改/弱化）。\n- 发现 D1 缺陷（本卡 paths 外，未修）：src/web服务器.light 的 HMR后台循环 调用了未导入的 休眠(0.05)（该文件顶部只从 time 导入 sleep，文件内已有 sleep 用法），HARNESS_HMR=1 时后台轮询线程静默异常退出；复现：起服务连 /plugins/events 首帧 graph 正常，改插件等待无 rebuilt，HMR服务快照 运行=True、轮询次数=0。\n- 建议最小修复：src/web服务器.light 中 HMR后台循环 的 休眠(0.05) 改为 sleep(0.05)。因本卡只允许改 tests 两文件，未越界修改。\n- 遗留风险：在上述服务端后台线程缺陷修复前，真实 HARNESS_HMR=1 长连接的后续变更帧不会推送；本次 E2E 以真实 HTTP graph + 真实 D1 轮询器 + 真实 D2/app 消费覆盖其余全链路，未放宽任何断言。",
+  "error": "",
+  "declared_paths": [
+    "tests/test_T1842_hmr_e2e.py",
+    "tests/hmr_e2e_node_test.js"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/hmr_e2e_node_test.js",
+    "tests/test_T1842_hmr_e2e.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "63c67e8ad3e54ed4a67e6f2c09884ac9"
+}
