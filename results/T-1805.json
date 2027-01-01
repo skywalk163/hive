@@ -1,0 +1,42 @@
+{
+  "task": "T-1805",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1805",
+  "base": "main",
+  "head": "e01927a26aa5ffe0b382f3e02cffbd7092dad3fc",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T10:46:04+08:00",
+  "finished_at": "2027-01-01T10:47:52+08:00",
+  "duration_s": 108.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_paircausal_prereg.py tests/test_paircausal_artifacts.py tests/test_paircausal_c500_artifacts.py",
+      "code": 0,
+      "tail": [
+        "................                                                         [100%]"
+      ]
+    }
+  ],
+  "summary": "补被 .gitignore 忽略的 blocked 训练日志 t1358_paircausal_train_2027-01.log（1441B，force-add）",
+  "error": "",
+  "declared_paths": [
+    "scripts/mixed_train.py",
+    "scripts/run_paircausal_c500.sh",
+    "reports/PAIRCAUSAL真训_2027-01.md",
+    "reports/paircausal_summary_2027-01.json",
+    "reports/t1358_paircausal_g2_eval_2027-01.json",
+    "reports/t1358_paircausal_train_2027-01.log",
+    "tests/test_paircausal_c500_artifacts.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/t1358_paircausal_train_2027-01.log"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "547223506d0e4d93a910b34c29210f72"
+}
