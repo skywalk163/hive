@@ -1,0 +1,48 @@
+{
+  "task": "T-1830",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1830",
+  "base": "main",
+  "head": "0ac5dc5071691efa07301b06f4432e4315a2b5d4",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T15:42:49+08:00",
+  "finished_at": "2027-01-01T16:05:22+08:00",
+  "duration_s": 1353.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1830_async_loop_wiring.py tests/test_T1830_dual_path_matrix.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "..........                                                               [100%]",
+        "10 passed in 22.91s"
+      ]
+    }
+  ],
+  "summary": "# T-1830 完成摘要（A3 可观测性 + 异步循环生产接线 + 双路径矩阵）\n\n## 改动文件（均在任务卡 paths 内）\n- src/异步代理.light\n  - 新增 `HARNESS_ASYNC_LOOP` 开关判断 `异步循环已启用`（1/true/yes/on，默认关）与同步桥适配 `异步一轮适配`（asyncio.run 包装 `异步代理循环.驱动`，支持 `最大步数` / `中止令牌`）。\n  - 为异步步骤循环补 `最大步数` 保护（按模型请求计数，返回 `max-steps`；外层驱动循环识别 `max-steps` 终态），对齐同步路径的步数上限/自动续跑输入形状；不改变既有 turn/step/tool call 事件形状。\n  - 导出列表补齐原有顶层 API 及新增 API。\n- src/web服务器.light\n  - 新增最小可观测性模块：任务表（任务id/会话id/状态/开始时刻/完成时刻/退出码/来源/延迟秒）、事件表（事件id/trace_id/种类/任务id/入队时刻/消费时刻/延迟秒）、队列长度、完成延迟（完成−启动）与入队→消费延迟；提供 `T1830重置观测`、`T1830观测快照`、`T1830任务查询`、`T1830观测响应`、`T1830设队列长度`、`T1830补统计帧`。\n  - 新增查询端点 `GET /api/async/observability`（支持 `?任务id=...` 单任务查询）。\n  - `生成统计事件` 末尾只增键：`异步任务数/异步运行中/异步已完成/异步失败/异步已停止/异步状态/队列长度/事件数/最近事件id/最近trace_id/最近完成延迟秒/最近入队消费延迟秒`。\n  - 新增统一包装 `T1830执行轮次`：按开关路由异步/同步路径（同步 `跑一轮` 保留一版并标 `deprecated`），记录任务/事件/延迟/看门狗心跳（模型请求/工具执行/事件循环/连接），统一把 `aborted` 记为 `stopped`、`error` 记为 `failed`，异步模式或选项 `记录完成事件=真` 时写 `task/completed` 会话事件；预中止令牌在两条路径给出统一 `aborted`。\n  - 三个生产调用点（后台消费待办 / 跑非流式轮程 / 后台跑一轮）统一改为调用 `T1830执行轮次`；turn/step/tool call/统计帧既有形状未改。\n  - 导出新增 T1830 可观测性/执行包装 API。\n- webui/app.js\n  - 新增 `renderAsyncTaskBar`（后台任务状态条：运行中/完成/失败/已停止，读取统计帧增量键，DOM 缺失静默降级），在 `renderStats` 中调用并加入 `__lhTest` 探针；不改发送流程、不阻塞输入框。\n- tests/test_T1830_async_loop_wiring.py（新）\n  - 开关默认关/真值解析；异步生产接线完成态（任务/事件/trace/延迟/统计增量键/心跳四类/完成事件入会话/观测端点）；异步中止→stopped；默认同步路径保留一版且 deprecated；静态接线（路由/三调用点/前端状态条）；E2E：后台长命令（作业管理器注入执行器）运行中插话→下一步请求生效、作业可终止、完成事件入会话。\n- tests/test_T1830_dual_path_matrix.py（新）\n  - 同步/异步正常轮终态与事件形状一致；同步/异步预中止停止语义一致；同步/异步 max-steps 终态与自动续跑决策一致；流式/非流式三调用点与 /compact、/goal 共享分支静态验证。\n\n## 未完成/说明\n- 原依赖的 T-1829（异步事件队列）尚未 land 到 main；本卡在纯 main 上自建轻量观测事件记录，不依赖 T-1829 文件，未修改工具契约/事件队列语义，不引第三方依赖。\n- 同步路径的轮内中断仍沿用既有停止机制，统一 running→stopping→aborted|completed 由 T-1831 继续；本卡已保证预中止令牌在双路径终态一致。\n\n## 验证\n- `pytest tests/test_T1830_async_loop_wiring.py tests/test_T1830_dual_path_matrix.py -q` → 10 passed\n- 回归：`pytest tests/unit/test_会话占用释放.py tests/test_T1797_performance_usage.py -q` → 10 passed\n- `node --check webui/app.js` → 通过",
+  "error": "",
+  "declared_paths": [
+    "src/web服务器.light",
+    "src/异步代理.light",
+    "webui/app.js",
+    "tests/test_T1830_async_loop_wiring.py",
+    "tests/test_T1830_dual_path_matrix.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/异步代理.light",
+    "webui/app.js",
+    "tests/test_T1830_async_loop_wiring.py",
+    "tests/test_T1830_dual_path_matrix.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "073f093e145f463390beb713fbbe273d"
+}
