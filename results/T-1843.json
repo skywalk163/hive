@@ -1,0 +1,52 @@
+{
+  "task": "T-1843",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1843",
+  "base": "main",
+  "head": "53219f815233468827d154f0814a6c91082c9e09",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T22:26:51+08:00",
+  "finished_at": "2027-01-01T23:29:09+08:00",
+  "duration_s": 3738.8,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_light_indep_0a.py",
+      "code": 0,
+      "tail": [
+        "0.55s call     tests/test_light_indep_0a.py::test_静态契约与冻结基线一致",
+        "0.01s call     tests/test_light_indep_0a.py::test_客户机镜像定义校验",
+        "",
+        "(11 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "8 passed in 35.10s"
+      ]
+    }
+  ],
+  "summary": "# T-1843 完成摘要（ADR-0A：契约冻结与验收门禁）\n\n- 做了什么：冻结 light CLI 可观察契约（entry_points light/lightc、24 子命令、5 中文别名、run/compile --backend [antlr,src,native,llvm-typed] 默认 src、仅 run 有 --stdlib-dir、L4 旗标现状缺失、诊断码 L 57/D 22/兜底 L4003、8 条探针退出码）；交付共享门禁 `contract_freeze.py`、客户机镜像 `python_shim.py`（命中退出 97）、双轨 CI 骨架 `indep-track-b.yml`、测试+启动门槛快照 `test_baseline_snapshot.json` 与两份文档。\n- 测试基线（真跑、如实记账）：lightharness 全量 pytest 375 文件、collect 4403 → 4250 passed / 120 failed / 7 errors / 27 skipped / 2 xfailed，127 条失败+错误逐条列入 known_red；lightplugin 80 个 `测试_*.light` 逐条真跑 → 74 passed / 6 failed（5 个桌面/浏览器驱动键错误 + 团队界面缺模块「代理团队」），smoke.sh 5/5 OK；失败项均列入 known_red，不伪造全绿。\n- 启动门槛：macOS 本机独占 `measure-startup --samples 12`：src hello 冷启动 P50 7309.9ms、P95 10012.8ms，门槛 1.2× = 12015.4ms；linux/windows 无实机，如实标「未验证」。\n- 改了哪些文件：`docs/契约冻结.md`、`docs/独立化/ADR-0A-契约冻结与验收门禁.md`、`tools/ci/contract_freeze.py`、`tools/ci/python_shim.py`、`tools/ci/test_baseline_snapshot.json`（已 `git add -f`，.gitignore 忽略 *.json）、`.github/workflows/indep-track-b.yml`、`tests/test_light_indep_0a.py`。\n- 验证：`python3 tools/ci/contract_freeze.py check` → ok=True surface_ok=True probes_ok=True（hello/json/io/module rc0，parse_error/missing_file/compile_parse_error rc1，unknown_subcommand rc2）；`python3 -m pytest -q tests/test_light_indep_0a.py` → **8 passed in 34.19s**。\n- 遗留/风险：轨道 B 仅本地静态校验未在 GitHub Actions 实跑（无法在本机验证远端 runner）；linux/windows 启动门槛与真实客户机镜像（无 PyPI 导入校验）待实机回填。",
+  "error": "",
+  "declared_paths": [
+    "docs/契约冻结.md",
+    "docs/独立化/ADR-0A-契约冻结与验收门禁.md",
+    "tools/ci/contract_freeze.py",
+    "tools/ci/python_shim.py",
+    "tools/ci/test_baseline_snapshot.json",
+    ".github/workflows/indep-track-b.yml",
+    "tests/test_light_indep_0a.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tools/ci/test_baseline_snapshot.json",
+    ".github/workflows/indep-track-b.yml",
+    "docs/契约冻结.md",
+    "docs/独立化/ADR-0A-契约冻结与验收门禁.md",
+    "tests/test_light_indep_0a.py",
+    "tools/ci/contract_freeze.py",
+    "tools/ci/python_shim.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6a495922d7ec4dbaa60aae52f3e9a0de"
+}
