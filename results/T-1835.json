@@ -1,0 +1,46 @@
+{
+  "task": "T-1835",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1835",
+  "base": "main",
+  "head": "3caa36569d0695b45ad984a525ce8ead5c87add6",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T16:25:20+08:00",
+  "finished_at": "2027-01-01T16:30:21+08:00",
+  "duration_s": 301.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1835_hmr_client.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 2.33s"
+      ]
+    }
+  ],
+  "summary": "# T-1835（D2）HMR 前端消费队列 完成总结\n\n- 新增 `webui/hmr-client.js`（零依赖 IIFE/CommonJS，浏览器挂 `window.LHMRClient`，Node 可 require）：\n  - `parsePluginEventFrame` 对齐 `src/客户端HMR事件.light` 三态：graph/rebuilt→frame，未知类型→unknown，非字典/缺 type/坏载荷→invalid。\n  - `createSSEParser` 跨 chunk 缓冲、支持 CRLF/多行 data、坏 JSON 记 invalid 不崩；`createClient` 消费 `/plugins/events` SSE（fetch 流式读取）。\n  - 队列闭环：graph 只建图不替换模块；rebuilt 进 invalidate→prefetch→bind(revision) 队列；同一 id 新 rev 覆盖旧任务、过期预取结果丢弃不绑定；重复 rev 幂等 skipped；预取/绑定失败保留旧模块并记 errors 可重试；未知/非法帧忽略不崩；只对变化 id 调 `replaceModule`。\n- 修改 `webui/app.js`：新增 T-1835 HMR 接线块与测试探针，动态 script 载入 `hmr-client.js`（不改 index.html），消费 `GET /plugins/events`；graph 建图、rebuilt 预取后只更新 `hmrModules[id]` 插件模块槽，不 reload、不清 localQueue/streaming/草稿/消息区；真实浏览器自动启动，测试环境 `__LH_TEST__` 下不自动连；`__lhTest` 增加 `hmrHandleFrame/hmrFeedText/hmrConfigure/hmrStart/hmrStop/hmrSnapshot/hmrModules`。\n- 新增 `tests/hmr_client_node_test.js`（54 断言）：三态解析、SSE 跨 chunk/坏 JSON、graph 不替换、rebuilt 仅替换变化插件、顺序 prefetch→bind、重复 rev 幂等、未知/非法忽略、连续 rev 旧预取丢弃、失败保留旧模块可重试、fetch SSE 流消费、无 location.reload。\n- 新增 `tests/test_T1835_hmr_client.py`：node 单测+syntax check、帧语义对齐、app 静态接线与反跑（删 rebuilt 入队契约必红）、webui_harness 真 app.js 行为用例（运行中 turn/排队/草稿/消息区保留，仅变化插件模块被替换，未知/非法帧不崩）。\n- 验证：`python3 -m pytest -q tests/test_T1835_hmr_client.py` → 6 passed；node tests/hmr_client_node_test.js → 54 passed 0 failed；node --check app.js/hmr-client.js 通过；回归 test_T1307_auto_continue_ui.py + test_T0466_使用率显示.py → 13 passed。\n- 遗留/边界：真实浏览器默认动态加载 hmr-client.js 并自动连 `/plugins/events`，宿主可注入 `window.LHPluginModuleLoader.load/replace` 接管真实模块预取/替换，否则使用带 revision 的模块槽占位；未改服务端图模型语义、未引第三方依赖。",
+  "error": "",
+  "declared_paths": [
+    "webui/app.js",
+    "webui/hmr-client.js",
+    "tests/test_T1835_hmr_client.py",
+    "tests/hmr_client_node_test.js"
+  ],
+  "skills": [],
+  "changed_files": [
+    "webui/app.js",
+    "tests/hmr_client_node_test.js",
+    "tests/test_T1835_hmr_client.py",
+    "webui/hmr-client.js"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3d14b59313c84b1d9fbb2668b0d6b85d"
+}
