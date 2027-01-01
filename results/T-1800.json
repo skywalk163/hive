@@ -1,0 +1,46 @@
+{
+  "task": "T-1800",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1800",
+  "base": "main",
+  "head": "d41737545183c01fc3f2302f0dc4c01c32e56e81",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T09:00:17+08:00",
+  "finished_at": "2027-01-01T09:01:57+08:00",
+  "duration_s": 100.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1800_docs_sync.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        "......                                                                   [100%]",
+        "6 passed in 2.14s"
+      ]
+    }
+  ],
+  "summary": "# T-1800 文档收口：dsh 0.4.1 吸收与设置生效口径同步\n\n- `docs/webui-对标dsh.md`：已知遗留第 4 条改为「已完成：T-1796 / T-1797 收口」，写清 transcriptView 默认 standard 四模式消费点、performanceUsage 默认 detailed 与 compact/detailed 展示分层、降级项清空为 []；保留 2026-12-05 历史留痕（原锚点 src/设置页.light:334/:335、src/设置生效.light:28-30、T-0639 口径订正）；移除过时的“无消费点/暂无效果/未落地能力”表述；文末新增 T-1796~T-1799 吸收段落，链接 docs/功能对标/0.4.1-alpha.1增量清单.md（T-1798）与 failure-copy 吸收落点（T-1799，含 renderHistory/addFailure/敏感码脱敏）。\n- `docs/配置参考.md`：新增「交互输出设置生效（T-1796 / T-1797）」章节，记录 GET /api/settings/effective 两个新增生效键（工作步骤展示 compact/standard/detailed/verbose 默认 standard 非法回落 standard；性能与用量 compact/detailed 默认 detailed 非法回落 detailed）、保存即时生效与刷新/重启恢复、两模式展示口径、不变量（不改记账/会话事件/API 载荷）与降级项口径（默认 zh/workspaceWrite 可为空，language=en/权限自定义仍分别加入）。\n- `CHANGELOG.md`：在 `## [v0.7.1-rc1]` 上方新增 `## [未发布] — 2027-01-01`，记录 T-1796/T-1797/T-1799/T-1798 四项变化、卡号与测试文件名；历史 v0.7.1-rc1 与旧 [未发布] — 2026-11-23 等段落原样保留。\n- 新增 `tests/test_T1800_docs_sync.py`：三文档静态断言 + 纯函数 check_docs + 4 条反证（删默认 standard、删「性能与用量」键、删卡号、过时表述回潮、CHANGELOG 新段错位均判红）。\n- 验证：`python3 -m pytest -q tests/test_T1800_docs_sync.py` → 6 passed。\n- 只改本卡 paths：docs/webui-对标dsh.md、docs/配置参考.md、CHANGELOG.md、tests/test_T1800_docs_sync.py；未改业务代码/版本号，未写未落地承诺（口径来自 T-1796/T-1797/T-1798/T-1799 已提交卡面与任务卡）。",
+  "error": "",
+  "declared_paths": [
+    "docs/webui-对标dsh.md",
+    "docs/配置参考.md",
+    "CHANGELOG.md",
+    "tests/test_T1800_docs_sync.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/webui-对标dsh.md",
+    "docs/配置参考.md",
+    "tests/test_T1800_docs_sync.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "89f4482ebbeb431b8eb8825a73522ceb"
+}
