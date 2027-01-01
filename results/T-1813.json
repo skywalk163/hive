@@ -1,0 +1,55 @@
+{
+  "task": "T-1813",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1813",
+  "base": "main",
+  "head": "ed04003eec4aca6f7bed15bd1d3ae4afa32ac652",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T02:23:03+00:00",
+  "finished_at": "2027-01-01T02:23:03+00:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_utf8_incremental_decoder.py",
+      "code": 0,
+      "tail": [
+        "5 passed in 37.33s"
+      ]
+    }
+  ],
+  "summary": "# T-1813 完成摘要：UTF8增量解码器（方案A）+ codecs 收尾\n\n- 方案A：新增内置类 `UTF8增量解码器`（无参构造），接口：`增量解码(块, 是否最终)`→str、`取残尾长度()`→int、`有替换()`→bool；语义 errors=\"replace\"（非法序列输出 U+FFFD）、不完整尾部留缓冲、最终刷新清空、后续复用。\n- 实现：src 后端 `src/code_generator.py` builtin_map 映射到生成代码内 `_LightUTF8Decoder`（`codecs.getincrementaldecoder(\"utf-8\")(\"replace\")`）；native 后端 `src/llvm/runtime_typed.c` 末尾 `UTF8增量解码器` 原生类/方法（复用 `dv_utf8_decode_cp`/`dv_utf8_seq_len` UTF-8 内核，残尾十六进制状态+U+FFFD 替换状态，经 `dv_class_new_named` 惰性注册）；`src/llvm/codegen_typed.py::_gen_typed_builtin` 用 `name == 'UTF8增量解码器'` 构造分派（避开能力清单静态口径误伤）。\n- SSE：`stdlib/SSE.light` 删除 `导入 codecs`，改用 `UTF8增量解码器()` + `.增量解码(..., 假/真)`（:27,34,46）；20 passed。\n- 进程树：`stdlib/进程树.light` 的 UTF-8 路径（`对齐切点`/`对齐解码`）切换新解码器，`取残尾长度`/`有替换` 保持原丢头对齐与失真语义；非 UTF-8（GBK/cp936）分支保留 `导入 codecs`。`tests/test_process_tree_light.py -k 解码口径` 7 passed。\n- 新增 `tests/unit/test_utf8_incremental_decoder.py`：18 组场景（ASCII/中文3字节任意切分/emoji4字节任意切分/跨 chunk 拼回/多种非法序列 U+FFFD/最终冲刷/后续复用/残尾长度），src 输出 == Python codecs 参考输出，native（clang 实编）逐行一致；源码断言 SSE 无 codecs、进程树 codecs 仅在非 UTF-8 分支且引用登记文档；native_dep_guard：SSE ok=true deps=[]，进程树 deps 含 codecs（仅非UTF8 branch）。5 passed。\n- codecs 最终状态：SSE 0 处；进程树仅剩非 UTF-8 分支（顶部 import 保留，已登记）；非全仓归零，如实写入 `docs/原生化依赖清零报告.md` 与 `docs/原生腿能力边界.md` §28；路线图 §6 注记更新。\n- 诚实边界：真实 lightharness 入口不在沙箱，未伪造全入口 guard；仅 UTF-8，不含 GBK 码表；原生双后端对拍在无 clang 环境按约定 skip（本机 clang 21 实跑通过）。\n",
+  "error": "",
+  "declared_paths": [
+    "src/lexer.py",
+    "src/code_generator.py",
+    "src/llvm/runtime_typed.c",
+    "src/llvm/codegen_typed.py",
+    "stdlib/SSE.light",
+    "stdlib/进程树.light",
+    "tests/unit/test_utf8_incremental_decoder.py",
+    "tests/test_sse_light.py",
+    "tests/test_进程树_创建时间闸门.py",
+    "tests/test_进程树_jobobject.py",
+    "docs/原生化依赖清零报告.md",
+    "docs/光明原生化路线图.md",
+    "docs/原生腿能力边界.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/光明原生化路线图.md",
+    "docs/原生化依赖清零报告.md",
+    "docs/原生腿能力边界.md",
+    "src/code_generator.py",
+    "src/llvm/codegen_typed.py",
+    "src/llvm/runtime_typed.c",
+    "stdlib/SSE.light",
+    "stdlib/进程树.light",
+    "tests/unit/test_utf8_incremental_decoder.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
