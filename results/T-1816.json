@@ -1,0 +1,43 @@
+{
+  "task": "T-1816",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1816",
+  "base": "main",
+  "head": "31ef3b7b7e7763b1349274f2709bc3b3bf8b6571",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T11:09:19+08:00",
+  "finished_at": "2027-01-01T11:17:24+08:00",
+  "duration_s": 485.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_run_src_inline_order.py tests/test_entry_function.py",
+      "code": 0,
+      "tail": [
+        "0.12s call     tests/test_entry_function.py::test_主程序与main同样是入口",
+        "0.10s call     tests/test_entry_function.py::test_依赖模块的主不被调用",
+        "0.10s call     tests/test_entry_function.py::test_主文件依赖导入仍自动调用入口",
+        "0.10s call     tests/unit/test_run_src_inline_order.py::TestFromImportForms::test_dao_chu_alias_binds_alias",
+        "22 passed in 24.16s"
+      ]
+    }
+  ],
+  "summary": "# T-1816 完成摘要：src 后端 _run_src 依赖内联顺序修复（_resolve_local_imports 预序→后序）\n\n## 根因（已定位并复现）\n- 文件：`cli/light.py::_resolve_local_imports`（原 377–378 行先写 `result[mod_name]`，387–391 行才递归子导入）。\n- 预序收集：入口导入 b、b 导入 c 时 `result` 顺序为 `[b, c]`；`_run_src` 按该顺序内联依赖，并把 `from <本地模块> import ...` 行注释掉（依赖「符号已在内联命名空间里已定义」）。\n- 于是 b 的模块顶层代码（`段落 f(级别 = 级公开)` 的默认参数在 def 时求值）先于 c 的 `设 级公开 为 \"public\"` 执行 → `NameError: name '级公开' is not defined`。\n- 最小复现（a→b→c 三文件，入口 `a.light`：`从 b 导入 f`/`印(f())`；b：`从 c 导入 级公开`/`段落 f(级别 = 级公开)`/`导出 f`；c：`设 级公开 为 \"public\"`/`导出 级公开`）：\n  - 修前：`python -m light run a.light` exit 1，报 `错误: 名称错误 name '级公开' is not defined`（定位 b.light:2）。\n  - 修后：`python -m light run a.light` exit 0，stdout `public`。\n\n## 改动（仅 `cli/light.py` + 新增测试）\n1. **`_resolve_local_imports` 改为后序写入**（cli/light.py:390–403）：先递归子导入并写入，再把当前模块写入 `result`。顺序变为「被依赖者在前、依赖者在后」（`[c, b]`、四层 `[d, c, b]`）。`visited` 去重保留。\n2. **环导入口径**：`visited` 在进入时登记，回边直接跳过——不无限递归、不丢模块（a↔b 返回 {a,b}）；后序下环的回边相遇点先写，环上模块顶层互相引用无法线性满足时按普通 `NameError` 暴露（与 Python 循环导入部分初始化语义一致），不会 `RecursionError`。\n3. **`_run_src` 的 from-import 注释逻辑补洞**（cli/light.py:480–507）：实测语法支持的别名形态 `导 c 出 加倍 为 别名` 生成 `from c import 加倍 as 别名`，原逻辑整行注释后 `别名` 未绑定（修前实测 NameError）。现按清单逐项识别 `as 别名`，改写成 `别名 = 符号`；非别名行仍注释为 `# 已注入: from <模块> import ...`。逗号多符号、`导出` 变量/段落、依赖段内别名再导出均实测通过。\n\n## 测试（新增 `tests/unit/test_run_src_inline_order.py`，12 条）\n- 正例：三步最小复现经 `_run_src` 输出 `public`；真实 CLI `python -m light run a.light` exit 0 + stdout `public`。\n- 变体：4 层链 a→b→c→d（并断言 `_resolve_local_imports` 顺序 `[d, c, b]`）；默认参数引用跨模块变量；模块顶层语句引用跨模块变量（`印(\"顶层:\" + 级公开)`、`设 结果 为 ...`）；类体赋值（`设 默认 为 级公开`）与方法默认参数引用跨模块变量。\n- from-import 形态：逗号多符号 + `导出` 变量/段落；`导 c 出 加倍 为 别名` 别名绑定；依赖段内别名再导出。\n- 环导入夹具（a↔b）：断言两模块都在、不 `RecursionError`；要么可运行、要么清晰 `NameError`（当前后序下为 `NameError: fb`，用例按「可运行或清晰 NameError」双分支断言）。\n- 反证：\n  - 直接断言 `_resolve_local_imports` 返回顺序为 `['c', 'b']`（预序 `[b, c]` 即根因）；\n  - 把返回值反转为预序再喂给同一 `_run_src` 夹具，必须复现 `NameError: 级公开`。\n- **坏顺序实测**：临时把 `cli/light.py` 改回预序（result 写入移回递归前）跑本文件 → 9 failed / 3 passed（正例、四层链、顶层/类体/默认参数变体、顺序断言全红），验证后已还原为后序。\n\n## 回归\n- verify：`python -m pytest -q tests/unit/test_run_src_inline_order.py tests/test_entry_function.py` → 22 passed。\n- 追加回归：`tests/unit/test_L093_L094_diagnostics.py`、`tests/e2e/test_module_e2e.py` 同批 43 passed，无弱化既有断言。\n\n## 诚实边界 / 遗留（不在本卡 paths，未改）\n- `从 c 导入 级公开 为 别名` 这种写法在 `src/parser_stmt.py::_parse_from_import_stmt` 里会把 `为`、`别名` 也当符号（生成 `from c import 级公开, 为, 别名`），属解析器缺陷（不在本卡允许修改路径）；本卡只固化/修复语法实测支持的别名形态（`导 X 出 A 为 P`、模块别名 `导 X 自 Y`，后者经 `_light_import_hook` 可用）。\n- 平铺 `导入 c`（无点、无别名）仍被注释掉且不绑定 `c` 模块对象，`c.符号` 属性访问仍 NameError（与本卡前行为一致，属既有边界，未扩改以免双执行副作用）；点号 `导入 pkg.mod` / `导 别名 自 pkg.mod` 走既有模块对象路径。\n- 对 T-1789 的直接影响：light 合入后，lightharness 侧按 T-1817 复跑 `scripts/native_dual_backend_check.py` 即可验证 src 后端转绿。\n- 仅改本卡 paths 内文件：`cli/light.py`、`tests/unit/test_run_src_inline_order.py`。",
+  "error": "",
+  "declared_paths": [
+    "cli/light.py",
+    "tests/test_entry_function.py",
+    "tests/unit/test_run_src_inline_order.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "cli/light.py",
+    "tests/unit/test_run_src_inline_order.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "6cfe4f42d4b0488390fd0de84eee6549"
+}
