@@ -1,0 +1,47 @@
+{
+  "task": "T-1804",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1804",
+  "base": "main",
+  "head": "b579f11dcfa2c07c9f23a2b99e5e13bb5a9551c8",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T11:14:47+08:00",
+  "finished_at": "2027-01-01T11:16:50+08:00",
+  "duration_s": 123.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_diag_l1_breakdown.py tests/test_diag_run_artifacts.py tests/test_diag_c500_artifacts.py",
+      "code": 0,
+      "tail": [
+        "tests/test_diag_c500_artifacts.py::test_c500_verify_checkpoint_rejects_bad_source_sha",
+        "  C:\\Users\\skywalk\\AppData\\Local\\Doubao\\User Data\\sandbox_runtime\\bases\\443d029cf52a32ab98529bf54f395ce1\\python\\Lib\\site-packages\\torch\\_subclasses\\functional_tensor.py:376: UserWarning: Failed to initialize NumPy: No module named 'numpy' (Triggered internally at C:\\actions-runner\\_work\\pytorch\\pytorch\\torch\\csrc\\utils\\tensor_numpy.cpp:82.)",
+        "    cpu = _conversion_method_template(device=torch.device(\"cpu\"))",
+        "",
+        "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html"
+      ]
+    }
+  ],
+  "summary": "修 test_c500_verify_checkpoint_rejects_bad_source_sha 在已有 torch 环境下的拒绝措辞断言（垃圾文件 torch.load 拒绝亦算拒绝）",
+  "error": "",
+  "declared_paths": [
+    "scripts/run_diag_c500.py",
+    "scripts/run_diag_l1_breakdown.py",
+    "scripts/diag_l1_breakdown.py",
+    "reports/diag_l1_breakdown_2027-01.md",
+    "reports/diag_l1_breakdown_2027-01.json",
+    "reports/mix2_decision_preds_2027-01.jsonl",
+    "reports/mix2_repair_smoke_preds_2027-01.jsonl",
+    "tests/test_diag_c500_artifacts.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_diag_c500_artifacts.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ac894b940caa434db93277f55ea202af"
+}
