@@ -1,0 +1,43 @@
+{
+  "task": "T-1837",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1837",
+  "base": "main",
+  "head": "7bb592ec773709c4cefe2315207fc6c60fc993f1",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T08:06:36+00:00",
+  "finished_at": "2027-01-01T08:06:36+00:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_pairfix_attribution.py",
+      "code": 0,
+      "tail": [
+        "..........                                                               [100%]",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-1837 完成摘要：PAIRCAUSAL 2027-01b 失败归因与 PAIRCAUSAL_MASKDEC 单变量预注册（零训练）\n\n- 只读复算 T-1819 产物：4,500 条配对行（本地 sha256 `ea8cef1a…` 匹配、14,594,848B）逐 token 重算得 18,000 决策 token（`<D:EDIT=PATCH>` 9,000、`<D:RETRY=YES>` 4,500、`<D:NEXT=EDIT>` 4,500）+ 9,000 验证 token（`<V:ERR=CHECKER_FAIL>` 3,600、`<V:ERR=RUNTIME>` 900、`<V:PASS>` 4,500）= **27,000**；MIX2 79,311 行 0 决策 / 79,311 `<V:PASS>`（由 T-1819 训练日志 decision 18,000、validation 88,674 减 pair 与 SFT 363 推导并核对 builders 仅产 PASS）；SFT 363 行 0/363。\n- 诊断对照：1a 分点 EDIT 0.800995→0.649254（−15.17pp）、RETRY 0.880597→0.119403（48/402 恰等于恒预测 YES 的少数类命中）、SAFE/FIX 1.0 与 NEXT/CTX/PLAN 不变；7 点 correct 合计 1793 与 summary micro 0.719502 / macro 0.751599 / n 2492 完全一致。1b density 仍 0.0；2 ECE 0.6→0.7328（+0.1328）、盲 PASS 22/22；3 smoke F1 0→0.0341、pred ops 930 vs gold 68；留出 500 F1 0.0018→0.0276（+2.58pp）、pred ops 5,272 vs 600（卡面记录）。\n- 排除数据/provenance/步数错误：merged 83,811 sha `ebeca4d0…`、MIX2 `b73d6167…`、pair `ea8cef1a…`、pair_eval `15f8f877…`、decisions `c0ef890d…`、init slim `fcacc0cb…`/source `f0acb520…` step 4900、306 步（history 4901..5206）best 5150 全部一致。T-1819 verdict=fail，已回滚 MIX2、不自动解锁 950M。\n- 预注册写死唯一变量 **PAIRCAUSAL_MASKDEC**：只对 4,500 配对行的 decision+validation（27,000 位置）loss weight 置 0，token 输入/上下文与其余权重不变；83,811 数据/init/306 步/全部超参/G2 L0 60+L1 60/三面板/留出 500/阈值判定（安全门 L0≥51、L1 sem≥15；pass sem≥25、check≥52、F1 +5pp、ECE 恶化≤0.02；partial 20–24；fail sem<20）完全不变；fail 回滚 MIX2、不自动解锁 950M。\n- 交付：`reports/PAIRCAUSAL失败归因_2027-01.md`、`reports/下一单变量训练预注册_PAIRCAUSAL_MASKDEC_2027-01.md`、`reports/pairfix_attribution_2027-01.json`、`tests/test_pairfix_attribution.py`；verify 10 passed。未训练、未改业务代码/G2/题面/expect/checker/TokenSpace。\n- 诚实边界：94MB 合并文件与 MIX2 79,311 行本机不可得，MIX2 数字由训练日志总量推导且在 JSON 标注；1a PAIRCAUSAL 分点来自卡面 C500 输出、用 summary correct 1793 与 macro 均值复算一致；留出 pred ops 5,272/600 标 card_recorded；归因为诊断性、非因果消融证明，因果验证由 PAIRCAUSAL_MASKDEC 训练执行。",
+  "error": "",
+  "declared_paths": [
+    "reports/PAIRCAUSAL失败归因_2027-01.md",
+    "reports/下一单变量训练预注册_PAIRCAUSAL_MASKDEC_2027-01.md",
+    "reports/pairfix_attribution_2027-01.json",
+    "tests/test_pairfix_attribution.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/PAIRCAUSAL失败归因_2027-01.md",
+    "reports/pairfix_attribution_2027-01.json",
+    "reports/下一单变量训练预注册_PAIRCAUSAL_MASKDEC_2027-01.md",
+    "tests/test_pairfix_attribution.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
