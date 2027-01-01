@@ -1,0 +1,41 @@
+{
+  "task": "T-1826",
+  "agent": "doubao-win10",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1826",
+  "base": "main",
+  "head": "45b2a5d43edfdc8efd2b816cfd68914bf3ee1e4f",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T13:49:13+08:00",
+  "finished_at": "2027-01-01T13:53:45+08:00",
+  "duration_s": 272.7,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1826_profile_patch_design.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".......                                                                  [100%]",
+        "7 passed in 4.64s"
+      ]
+    }
+  ],
+  "summary": "# T-1826 Profile/Patch 分层配置设计文档 + proposed Note（只设计不实现）\n\n- 新增 `docs/功能对标/Profile-Patch分层配置-设计.md`：现状盘点（.env / plugins.json / installed.json / profiles/web 占位 / 启动配置.light 已有纯逻辑）；叠加模型 profile→bundles→patch（整行替换、位置沿用首次出现、insert 语义）；顺序即语义（bundles 顺序、同层行序、用户 patch 层固定最后、最终 entry 表顺序）；patch 重述整行（正反例 + 原因 + 校验口径）；与现有三件套的映射与四阶段迁移路径（影子读取→单写切换→清理）；四种 Agent 模式 standard/cordis/ptc/minimal 的 profile 草图；开工触发条件；文末明确「本轮不实现」。\n- 新增 `.agents/notes/proposed/config/0004-patch必须重述整行.md`：front matter class=config / status=proposed / date=2027-01-01 / owner=doubao-win10，正文以 `## Problem` 开头。\n- 新增 `tests/test_T1826_profile_patch_design.py`：纯函数 check_design/check_note + 7 条用例（正向合规 + 删小节/删本轮不实现/删映射关键词/删元数据/首标题非 Problem/缺 front matter 反证判红）。\n- 验证：`python -m pytest -q tests/test_T1826_profile_patch_design.py` → 7 passed。\n- 只改本卡 paths 内 3 个新增文件；未改任何 `src/` 配置解析代码、未改 `profiles/web/` 占位，遵守「本轮不实现」。",
+  "error": "",
+  "declared_paths": [
+    "docs/功能对标/Profile-Patch分层配置-设计.md",
+    ".agents/notes/proposed/config/0004-patch必须重述整行.md",
+    "tests/test_T1826_profile_patch_design.py"
+  ],
+  "changed_files": [
+    ".agents/notes/proposed/config/0004-patch必须重述整行.md",
+    "docs/功能对标/Profile-Patch分层配置-设计.md",
+    "tests/test_T1826_profile_patch_design.py"
+  ],
+  "out_of_paths": [],
+  "lease_id": "0a7ac61893c845bdbe3e976003e60621"
+}
