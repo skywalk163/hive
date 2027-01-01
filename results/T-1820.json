@@ -1,0 +1,40 @@
+{
+  "task": "T-1820",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1820",
+  "base": "main",
+  "head": "ffd3ad532d7ebcb16c5545ef18bf97f508ab8e89",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T14:42:09+08:00",
+  "finished_at": "2027-01-01T14:44:41+08:00",
+  "duration_s": 152.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_950m_gate_2027_01b.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]"
+      ]
+    }
+  ],
+  "summary": "950M gate review 2027-01b: gates 1/2 not passed (T-1819 verdict=fail, rollback MIX2), gate3 pass (plugins default off), gate4 conditional extrapolation, gate5 unsigned; 950M not launched; series summary updated",
+  "error": "",
+  "declared_paths": [
+    "reports/950M门槛复核_2027-01b.md",
+    "reports/lightprism-unblock小结_2027-01b.md",
+    "tests/test_950m_gate_2027_01b.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/950M门槛复核_2027-01b.md",
+    "reports/lightprism-unblock小结_2027-01b.md",
+    "tests/test_950m_gate_2027_01b.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "a8f0aded81a84a22acda050fdd6aad70"
+}
