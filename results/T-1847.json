@@ -1,0 +1,46 @@
+{
+  "task": "T-1847",
+  "agent": "raccoon-fb98",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1847",
+  "base": "main",
+  "head": "d4fdd31a21919b9146ef2a59540e3e0d134113e2",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T22:45:36+08:00",
+  "finished_at": "2027-01-01T23:29:48+08:00",
+  "duration_s": 2652.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_light_indep_0e.py",
+      "code": 0,
+      "tail": [
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings.",
+        "No entry for terminal type \"unknown\";",
+        "using dumb terminal settings."
+      ]
+    }
+  ],
+  "summary": "# T-1847 完成小结（ADR-0E）\n\n- **ADR 编号**：ADR-0E（执行形态选型实测与 D3/D7 矩阵定稿），系列 `light-indep`。\n- **决策**：D3 `X = 原生 runner/编译执行`、`Y = 原生 llvm-typed/native`；D7 默认切换矩阵已冻结（8 行：`light run` → X / `light compile` → Y，默认后端 `llvm-typed`、**不需 Python**、兼容开关 `--backend src`；`--backend src` 永久保留（需 Python）；`antlr` 不在阶段 2 切换；未过 M1b 的平台不切；本卡未改 CLI 默认，当前仍是 `src`）。\n\n## 改动文件（仅卡面 paths）\n- `tools/ci/indep_startup_bench.py`：可复跑实测脚本（native hello 冷启动 nearest-rank P50/P95、src 基线、包体盘点、三平台覆盖、预算核对、`decide_x()` 决策、写 JSON；缺工具链 exit 0 并标「该平台未测」）。\n- `reports/light_indep/0e_startup_bench.json`：Linux 实测原始数据（原生 n=30 / src n=5 的全部样本）、包体、预算、决策、D7 矩阵（`*.json` 被 .gitignore 忽略，已 `git add -f` 入库）。\n- `docs/独立化/ADR-0E-执行形态选型与D7矩阵.md`：选型 ADR（对比表、决策规则 R-D3-0E-v1、D7 矩阵、预算、未测项、风险、复跑）。\n- `tests/test_light_indep_0e.py`：验收测试（汇总数从原始样本复算、决策五分支、D7 矩阵、ADR 对齐、缺工具链降级、可选真实复跑）。\n\n## 验证命令与输出\n- `python -m pytest -q tests/test_light_indep_0e.py` → **13 passed, 1 skipped in 52.73s（exit 0）**；skip 的是默认不跑的真实复跑（需 `LIGHT_INDEP_0E_LIVE=1`）。\n- 真实复跑另跑过一次：`LIGHT_INDEP_0E_LIVE=1 LIGHT_CLANG=<clang-15> python -m pytest -q tests/test_light_indep_0e.py -k live_rerun` → **1 passed（58.20s）**。\n\n## 关键实测（Linux x86_64，clang 15.0.7，2027-01-01，loadavg 6.9–8.2）\n- 原生 hello（`--backend llvm-typed`）：exe 334,352 B，冷启动 **P50 1.535 ms / P95 180.563 ms**（n=30；双峰：快 0.9–1.5 ms、慢 170–181 ms，宿主调度抖动，未剔除）。\n- src 基线：**P50 31,768.246 ms / P95 38,874.227 ms**（n=5，P95=最大样本）→ 阶段 0 门槛 1.2× = **46,649.072 ms**，原生 P95 达标（余量 46,468.509 ms）。\n- 包体可测子合计 **2,928,860 B（2.793 MiB）**；预算初版上限：发行压缩包 15 MiB / 解压后 40 MiB、hello exe 1 MiB、峰值 RSS 32 MiB（实测最大 19,160 KiB）、冷启动 P50 ≤ 50 ms / P95 ≤ 500 ms（只收紧不放宽）。\n\n## 未验证 / 降级项（不写通过）\n- **Windows：该平台未测；macOS：该平台未测**（本机为 Linux，无对应主机/工具链，不伪造数据）。\n- **TLS 静态库字节数：未测**（本机无 mbedTLS 静态库，`LIGHT_TLS_MBEDTLS` 未启用，TLS 走 stub）。\n- **独立编译器本体字节数：未测**（阶段 1 / ADR-1A/1D 交付物尚未构建）。\n- 三平台链接/LTO 参数差异为 `src/llvm/compiler.py` **代码口径（非实测）**，只有 Linux 为本次实测；`three_platform_toolchain_verified=false`。\n- 原生 hello 的 `ru_maxrss` 采样有抖动（30 样本仅 15 个非零，256/2,400/19,160 KiB 三档），按**最大值** 19,160 KiB 记峰值。\n- 轻量 VM 一列的启动/包体/内存是**预期估算（未实测）**，ADR 已逐格标「未实测」。\n\n## 剩余风险\n- Win/macOS 原生工具链未验 → 靠 M1b 分平台门禁（未过不切默认）；若实测工具链不可得，按 `R-D3-0E-v1` 回落 X=轻量 VM 字节码。\n- 包体缺 TLS 静态库/编译器本体 → 1D 补测后回填；超 15/40 MiB 即回落 VM，**不放宽预算**。\n- src 基线绝对值受忙机负载放大（sys 时间 ~24 s/轮），门槛只作同机相对底线；已另设冷启动绝对值上限兜底；src n=5 时 P95=最大样本，2E 复测加样本。\n- 无越界改动，无需共享文件补丁建议。",
+  "error": "",
+  "declared_paths": [
+    "tools/ci/indep_startup_bench.py",
+    "docs/独立化/ADR-0E-执行形态选型与D7矩阵.md",
+    "reports/light_indep/0e_startup_bench.json",
+    "tests/test_light_indep_0e.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/独立化/ADR-0E-执行形态选型与D7矩阵.md",
+    "reports/light_indep/0e_startup_bench.json",
+    "tests/test_light_indep_0e.py",
+    "tools/ci/indep_startup_bench.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "dd2a5a4da0f24c4b97432a380d3cb09a"
+}
