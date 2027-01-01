@@ -1,0 +1,50 @@
+{
+  "task": "T-1852",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1852",
+  "base": "main",
+  "head": "353f7cbcacb7f3c6814b003ccc26b9bc989847df",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T23:49:19+08:00",
+  "finished_at": "2027-01-02T00:02:34+08:00",
+  "duration_s": 795.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_light_indep_1c.py",
+      "code": 0,
+      "tail": [
+        "0.02s call     tests/test_light_indep_1c.py::test_卸载未安装不猜测不删除",
+        "0.01s call     tests/test_light_indep_1c.py::test_脚本不依赖解释器与包管理器",
+        "",
+        "(8 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "9 passed, 1 skipped in 7.38s"
+      ]
+    }
+  ],
+  "summary": "# T-1852 完成摘要（ADR-1C 安装/卸载脚本与 LIGHT_HOME）\n\n## ADR 编号\n- ADR-1C（系列 light-indep，阶段 1；对应计划 §4-ADR-1C、2.2-D6）\n\n## 改动文件（仅卡面 paths）\n- scripts/indep_install.sh（POSIX sh 安装：默认 $LIGHT_HOME 或 $HOME/.light，复制包目录、校验 bin/light、幂等复制、清理旧清单废弃文件、写 PATH 托管块到 ~/.profile 或 --shell-rc、--no-path 打印手动说明、写行式键值安装清单；无 pip/python 依赖）\n- scripts/indep_uninstall.sh（POSIX sh 卸载：按清单只删登记文件与空目录、删除 PATH 托管块、新建空 rc 回收、找不到清单 exit 2 不删任何东西、--purge 才删 packages 缓存）\n- scripts/indep_install.ps1 / scripts/indep_uninstall.ps1（Windows PowerShell 5.1+，同清单格式；默认用户级 PATH 环境变量（无需管理员）、-NoPath/-Purge/-RcFile/-HomeDir；SHA-256 哈希、幂等）\n- docs/独立化/ADR-1C-安装卸载与LIGHT_HOME.md（决策、清单格式、三平台用法、边界、未验证项）\n- tests/test_light_indep_1c.py\n- 未改 cli/light.py 与共享产品代码。\n\n## 关键实现\n- 安装清单：`$LIGHT_HOME/install_manifest.txt`，schema=`light.indep_install_manifest/v1`，行式键值：light_home/package_dir/installed_at/path_applied/rc_file/rc_created/marker_start/marker_end/manual_hint + dir= + file=rel|sha256|size（POSIX sh 与 PowerShell 共用、零 JSON 解析依赖）。\n- 默认 LIGHT_HOME：Linux/macOS `$HOME/.light`，Windows `%USERPROFILE%\\.light`；优先级 --home/-HomeDir > LIGHT_HOME > 默认。\n- PATH：POSIX 写 `# >>> light >>>` … `# <<< light <<<` 托管块，重复安装先删后加只留一份；卸载精确删块，若 rc 是安装时新建且清空为空则删除恢复原状。Windows 默认写用户级 PATH 环境变量并去重，卸载移除该条目保留其他条目；-RcFile 模式走同托管块。\n- 卸载保留用户项目与 `$LIGHT_HOME/packages` 包缓存；仅显式 `--purge`/`-Purge` 删除 packages 目录。\n\n## 验证命令与输出\n- `python3 -m pytest -q tests/test_light_indep_1c.py` → **9 passed, 1 skipped in 8.25s**\n  - skipped：test_windows_ps1_实机执行或显式跳过（本机无 pwsh/PowerShell，显式 skip）\n- `sh -n scripts/indep_install.sh && sh -n scripts/indep_uninstall.sh` → 通过\n- 测试覆盖：干净客户机临时 HOME 安装→source ~/.profile 后 light --version 可运行→重复安装幂等（rc 内容一致、托管块 1 份、清单不膨胀、哈希一致）→卸载后 light 不可解析、安装文件与空目录清空、rc 恢复/回收、用户项目与 ~/.light/packages 缓存保留；--no-path 不改配置并打印手动说明；--purge 删缓存；LIGHT_HOME 环境变量覆盖；已有 rc 恢复原内容；未安装卸载 exit 2 不删除；脚本无 python/pip 依赖；PS1 静态契约；ADR 文档要点。\n\n## 未验证 / 降级项\n- Windows PowerShell 脚本未在 Windows 实机执行（本机 macOS 无 pwsh/PowerShell），只做静态契约校验；test 中显式 skip，不记通过。真实 Windows 上的执行策略/用户级 PATH 读写/light.cmd 解析待实机复跑。\n- 真实独立包载荷（1A/1B 产物）未验证，本卡用假包（bin/light 启动脚本）模拟。\n- Linux 实机未跑（仅 macOS /bin/sh 实测）。\n\n## 剩余风险\n- 托管块依赖精确标记行，用户手工删改标记行后卸载只能清理清单文件、不猜测。\n- Windows 默认写用户级 PATH 属用户范围注册表写入，企业策略限制时需改用 -RcFile 或 -NoPath。\n- 升级安装只清理「旧清单有、新包无」的文件，历史遗留的清单外文件不自动清理（只删除清单内文件原则的边界）。",
+  "error": "",
+  "declared_paths": [
+    "scripts/indep_install.ps1",
+    "scripts/indep_install.sh",
+    "scripts/indep_uninstall.ps1",
+    "scripts/indep_uninstall.sh",
+    "docs/独立化/ADR-1C-安装卸载与LIGHT_HOME.md",
+    "tests/test_light_indep_1c.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/独立化/ADR-1C-安装卸载与LIGHT_HOME.md",
+    "scripts/indep_install.ps1",
+    "scripts/indep_install.sh",
+    "scripts/indep_uninstall.ps1",
+    "scripts/indep_uninstall.sh",
+    "tests/test_light_indep_1c.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3aefee8cd932418cb5451e189d05c0a7"
+}
