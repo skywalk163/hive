@@ -1,0 +1,42 @@
+{
+  "task": "T-1806",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1806",
+  "base": "main",
+  "head": "66367dbc8a96df644dfbec7a9f5f77ccb632a568",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T10:24:35+08:00",
+  "finished_at": "2027-01-01T10:26:01+08:00",
+  "duration_s": 86.5,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_block_selection.py tests/test_block_selection_c500_2027.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1806 总结：PRISM 块选择 C500 真机质量/速度评测（no-go）\n\n## 结论\n- C500（MetaX C500，torch 2.8.0+metax3.3.0.2，cuda=True）上真实加载 weights-only slim `MIX2_best.pt`（file sha `fcacc0cb…`，source_sha256 `f0acb520…`，step 4900，slim=True）完成 dense vs 稀疏预算评测；**readiness = no-go**（没有稀疏预算同时满足质量门槛与加速），插件保持默认 `enabled=False`。\n- 质量评测（冻结 L1 前 30 题，480 tokens 贪心/约束/守卫 0，InProcChecker）：\n  - dense：semantic_ok 12/30，check_pass 30/30，98.7s，peak 1143.68 MB；\n  - 0.5：semantic_ok 10/30（-2 题 > 门槛 1），check_pass 30/30，157.7s，speedup 0.626×、peak 1145.9 MB → 不过；\n  - 0.25：semantic_ok 0/30（-12），check_pass 7/30（-23），truncated 5，389.9s，speedup 0.253×、peak 1215.07 MB → 不过。\n- attention 层基准（dim1024/heads16，seq 2048/4096，repeats 3）：dense prefill 3.9/4.6ms 级；0.5 与 0.25 的 prefill 反而显著变慢（seq4096 37.40s / 3.44s 受实现/并发影响），decode step 基本持平（1.42→2.6~8.9ms）。\n- 小配置整模型基准（随机权重代理）：0.5/0.25 argmax agreement 0.9976~0.9998，ppl_delta_pct -0.04%~-0.21%（仅分布偏移参考，不作质量结论）。\n- 门槛：semantic_ok 下降 ≤1 题、check_pass 下降 ≤1 题且需测到加速；未测不写 go。\n\n## 交付文件\n- `scripts/bench_block_selection.py`（扩展 C500 真机质量评测 + provenance 记录）\n- `reports/PRISM块选择探测_2027-01.md`\n- `reports/prism_block_selection_bench_2027-01.json`\n- `tests/test_block_selection_c500_2027.py`\n\n## 验证\n`python -m pytest -q tests/test_block_selection.py tests/test_block_selection_c500_2027.py` → 6 passed。未改默认推理行为/G2/题面/checker/TokenSpace；大文件不入库。",
+  "error": "",
+  "declared_paths": [
+    "scripts/bench_block_selection.py",
+    "reports/PRISM块选择探测_2027-01.md",
+    "reports/prism_block_selection_bench_2027-01.json",
+    "tests/test_block_selection_c500_2027.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "scripts/bench_block_selection.py",
+    "reports/PRISM块选择探测_2027-01.md",
+    "reports/prism_block_selection_bench_2027-01.json",
+    "tests/test_block_selection_c500_2027.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8e3946625c9c4c979c456740ebcb21ee"
+}
