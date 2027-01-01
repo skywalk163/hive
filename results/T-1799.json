@@ -1,0 +1,49 @@
+{
+  "task": "T-1799",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1799",
+  "base": "main",
+  "head": "ff5cd908dd99ded72bca8d614463dcc8a23f2925",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T08:52:10+08:00",
+  "finished_at": "2027-01-01T08:59:47+08:00",
+  "duration_s": 457.1,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1799_failure_copy.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".........                                                                [100%]",
+        "9 passed in 4.06s"
+      ]
+    }
+  ],
+  "summary": "# T-1799 失败轮文案吸收（failure-copy：原因 + 下一步 + 默认折叠的安全诊断）\n\n## 做了什么\n- 新增纯逻辑模块 `webui/failure-copy.js`（零依赖，CommonJS + window.FailureCopy）：索引稳定失败码 → `{code, cause, message, diagnostic?}`，`message = 原因，下一步`；未知/缺省 → 内部错误；`HTTP_<status>` 归并（401/403/402 敏感、429 限流、5xx 服务端、其它请求被拒）；凭据/额度敏感码绝不返回 diagnostic；普通码诊断也抹掉 sk-/Bearer/api_key 样式。\n- 实测接入的失败码来源：客户端.light:161 EMPTY_RESPONSE、:361 TIMEOUT、:363 AUTH_ERROR、:364 RATE_LIMIT、:366 NETWORK_ERROR、:34 wire 结束原因大写、代理.light:1594 PARAM_SCHEMA_INVALID；web服务器.light 错误帧 type：driver_error / save_error / web_auth；另保留本系列要求的上游兼容敏感别名 AUTH / ACCOUNT_TOKEN_INVALID / INVALID_CREDENTIAL / MISSING_CREDENTIAL / ACCOUNT_SIGN_IN_REQUIRED / QUOTA / ACCOUNT_QUOTA。\n- `webui/app.js` 实时错误帧改为按失败码调用 `Messages.addFailure`，不再把原始错误串拼进主文案；失败结束原因提示同走 failureCopy 且本轮已展示时不重复；`webui/messages.js` 的 `renderHistory` 与 `app.js` 的 `appendRecord` 双回放路径对 `状态=failed` 记录统一渲染失败行；普通诊断渲染默认收起「详情」按钮（aria-expanded 同步、点击展开/收起），敏感码不渲染详情且 DOM 无原始串。\n- `webui/style.css` 新增 `.sys.failure-row` / `.failure-detail-toggle` / `.failure-detail` 样式。\n- 说明：静态路由白名单 `src/web服务器.light` 不在本卡 paths（新增 `/failure-copy.js` 路由需改 src），故未新增 script 标签；`messages.js` 内嵌与 `failure-copy.js` 逐字一致的 core 副本（测试比对），浏览器无需额外请求即可生效。`webui/index.html` 未改。\n\n## 验证\n- `python3 -m pytest -q tests/test_T1799_failure_copy.py` → 9 passed。\n- node 实跑：已知码非空且含原因+下一步、HTTP_429/500/404 归并、未知码 → 内部错误、敏感码传 `sk-LIVE-SECRET-999 token=ghp_LEAK123` 时 JSON 与任何字段均无该串且无 diagnostic 键。\n- DOM 实跑（webui_harness）：普通失败行详情默认收起/点击展开收起 aria-expanded 同步；敏感码 9 个码无详情按钮且 DOM 无敏感串；renderHistory 与含系统回执 appendRecord 两条回放路径文案一致且详情默认收起；实时错误帧普通/敏感两类路径通过。\n- 变异反证：临时副本关闭敏感码判定 → node 安全断言退出码 3（LEAK_DETECTED）；临时副本把 `body.hidden = true` 改 false → DOM 默认收起用例判红（CASE_FAIL），仓库原文件未动。\n\n## 遗留风险\n- `src/web服务器.light` 静态路由白名单尚未加入 `/failure-copy.js`，当前由 messages.js 内嵌副本兜底；后续如要让 failure-copy.js 独立加载需单独立卡改 src。\n- 旧测试 `tests/test_T0454_前端可观测.py` 断言错误行 textContent 直接含原始 boom 与 app.js 含「驱动失败：」，与 T-1799「原始诊断只进折叠详情、主文案本地化」的新口径冲突（不在本卡 paths/T-1801 验收列表，留待后续对账）。\n- 只改本卡 paths 内文件（webui/failure-copy.js、messages.js、app.js、style.css、tests/test_T1799_failure_copy.py）。",
+  "error": "",
+  "declared_paths": [
+    "webui/failure-copy.js",
+    "webui/messages.js",
+    "webui/app.js",
+    "webui/style.css",
+    "webui/index.html",
+    "tests/test_T1799_failure_copy.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "tests/test_T1799_failure_copy.py",
+    "webui/app.js",
+    "webui/failure-copy.js",
+    "webui/messages.js",
+    "webui/style.css"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "f8e9dcf1271d46e993a102b5a092998e"
+}
