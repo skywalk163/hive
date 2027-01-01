@@ -1,0 +1,51 @@
+{
+  "task": "T-1811",
+  "agent": "fb98-dsh",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1811",
+  "base": "main",
+  "head": "2d621e0176a1ea7bd60bd7c0369e06180e59e079",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T02:22:23+00:00",
+  "finished_at": "2027-01-01T02:22:23+00:00",
+  "duration_s": 1.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/unit/test_dap_e2e_check.py tests/unit/test_debug_adapter_protocol.py",
+      "code": 0,
+      "tail": [
+        "9 passed in 72.07s"
+      ]
+    },
+    {
+      "cmd": "python tools/dap_e2e_check.py",
+      "code": 0,
+      "tail": [
+        "[DAP 实测] 结论: 3/3 通过（PASS）"
+      ]
+    }
+  ],
+  "summary": "# T-1811 完成摘要：DAP 三缺口修复（3/3 PASS）\n\n- 缺口1 解耦：`debug-adapter/light_debug_adapter.py:25` 模块加载时保存 `_PROTO_OUT = sys.stdout.buffer`；`_send_message`（:100）只向原始二进制通道按字节写 `Content-Length: N\\r\\n\\r\\n` + UTF-8 JSON（带 `_PROTO_LOCK`），不再经 `sys.stdout`；`LightOutputCapture` 仅转发被调试程序输出（写事件走同一二进制通道，无递归）；`run_thread` finally 恢复 `sys.stdout`。\n- 缺口2 源行映射：改用 src 后端 `PythonCodeGenerator`（与 `light compile` 同路径，生成 `# LIGHT_SRC:<n>`，:762）；`_build_line_map`（:901）建「生成行→光明源行」反查；`DebuggerContext`（`tools/light_debug.py:271`）新增 `line_mapper`/`target_file`/`mapped_lines`，按源行触发断点/单步/stackTrace；只跟踪被调试文件并跳前导辅助帧（避免单步停在 `_light_output`）；修复 on_line_change 在回调后清零单步模式的竞态；`setBreakpoints` 动态同步，`configurationDone` 才启动程序线程。\n- 缺口3 协议：每条 response/event 自动分配实例级递增 `seq`；头为 ASCII 字节单 `\\r\\n\\r\\n`（无 `\\r\\rd` 双写）；Content-Length 取 UTF-8 字节长；stdio 循环改 `sys.stdin.buffer` 按字节读头+精确读 N 字节。\n- 验收：`python tools/dap_e2e_check.py` 3/3 PASS exit 0（断点命中 9→10，单步推进 10→11，变量查看 39/40 项含 `名称`/`版本`/`活跃`/`甲`/`乙`；响应全 success，seq 递增，stderr 无 RecursionError）；`tests/unit/test_dap_e2e_check.py` 既有 7 项 + 新增 `tests/unit/test_debug_adapter_protocol.py` 2 项，共 9 passed；报告已追加「修复后复跑（2027-01-01，T-1811）」。\n- 诚实边界：协议级 stdio 实测 ≠ VS Code GUI 人工验收；未改 examples/src 生成器；首启需加载 stdlib 转译约 10–20s，判定等待超时调为 60s（判定口径不变）。\n",
+  "error": "",
+  "declared_paths": [
+    "debug-adapter/light_debug_adapter.py",
+    "tools/light_debug.py",
+    "tools/dap_e2e_check.py",
+    "tests/unit/test_dap_e2e_check.py",
+    "tests/unit/test_debug_adapter_protocol.py",
+    "docs/DAP实测报告_2027Q1.md"
+  ],
+  "skills": [],
+  "changed_files": [
+    "debug-adapter/light_debug_adapter.py",
+    "docs/DAP实测报告_2027Q1.md",
+    "tests/unit/test_debug_adapter_protocol.py",
+    "tools/dap_e2e_check.py",
+    "tools/light_debug.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": []
+}
