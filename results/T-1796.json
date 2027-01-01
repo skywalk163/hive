@@ -1,0 +1,56 @@
+{
+  "task": "T-1796",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1796",
+  "base": "main",
+  "head": "b7f48b132d51674ec5595970b16c600cc950b8d5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-01T08:27:36+08:00",
+  "finished_at": "2027-01-01T08:39:58+08:00",
+  "duration_s": 742.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_T1796_transcript_view.py tests/test_T0639_*.py tests/test_T0816_*.py",
+      "code": 0,
+      "tail": [
+        "bringing up nodes...",
+        "bringing up nodes...",
+        "",
+        ".....................                                                    [100%]",
+        "21 passed in 9.79s"
+      ]
+    }
+  ],
+  "summary": "# T-1796 交付说明：工作步骤展示（transcriptView）设置生效 + 默认「标准」\n\n## 改了什么（只改卡面 paths 内文件）\n\n1. **`src/设置页.light`**：`transcriptView` 默认值 `\"detailed\"` → `\"standard\"`；四选项（简洁/标准/详细/完全展开）与行位置不变。\n2. **`src/设置生效.light`**：\n   - `未落地能力` 由 `[\"工作步骤展示\", \"性能与用量\"]` 改为 `[\"性能与用量\"]`；同步注释真值。\n   - 新增 `解析工作步骤展示(值)` 白名单归一化（compact/standard/detailed/verbose 原样，缺省/非法回落 standard）并导出。\n   - `生效参数` 输出八键（保留既有七键原名原语义），新增 `\"工作步骤展示\"`，缺省取已存 transcriptView，否则 standard。\n3. **`src/web服务器.light`**：仅同步 `处理获取生效设置` 注释（七键→八键，含工作步骤展示；路由形状不变）。\n4. **`webui/settings.js`**：\n   - 新增 `归一化工作步骤展示` / `工作步骤展示属性` / `当前工作步骤展示`；`applyEffective` 将 `eff[\"工作步骤展示\"]` 写到 `document.documentElement` 的 `data-transcript-view`，并调用 `window.Messages.applyTranscriptView(mode)` 即时重应用（保存后既有 `refreshEffective` 链路触发，免刷新）。\n   - `降级提示` 的界面影响表移除「工作步骤展示」，保留「性能与用量」与未知项兜底；`SettingsApply` 导出 `应用生效` 及查询函数。\n5. **`webui/tool-card.js`**：工具卡头部子节点由 `innerHTML` 字符串改为真实 DOM 节点（类名/结构不变），使 `.tool-summary` 可查询、compact 可显隐。\n6. **`webui/messages.js`**：\n   - 新增四模式消费：模式唯一来源 `data-transcript-view`（缺省/非法回落 standard）；`applyTranscriptView` 重应用到已渲染组/平铺卡/思考行并导出 `applyTranscriptView`/`currentTranscriptView`。\n   - compact：仍分组折叠；卡头参数摘要隐藏、推理首行预览隐藏；出错自动展开保留。\n   - standard：分组折叠；卡头「工具名+参数摘要」可见；推理行显示首行预览（`.think-preview`）；出错自动展开。\n   - detailed：最新/运行中轮次卡片平铺（`.tool-flat-row`，单卡一行、卡体默认折叠），新用户轮/助手正文/模式切走时并回组；回放历史轮次按组展示。\n   - verbose：组头隐藏 + 组容器去分组样式（`tv-ungrouped`），批次与卡体全部展开，卡体仍可手动点收起。\n7. **`webui/style.css`**：追加四模式配套样式（compact 摘要/预览隐藏、verbose 去分组、平铺行、推理预览行）。\n8. **`tests/test_T1796_transcript_view.py`（新）**：静态 + 真端点/生效参数探针 + settings.js node 实跑 + 11 个 webui_harness 四模式场景 + 4 组反证。\n9. **`tests/test_T0639_降级项口径.py`**：按当前真值更新（未落地能力/端点降级项 == [\"性能与用量\"]；降级提示不再写「工具调用细节暂无效果」；保留语言/权限特例、未知项兜底与加回代码工作工具反跑）。\n\n## 验证（实跑输出）\n\n- `python -m pytest -q tests/test_T1796_transcript_view.py tests/test_T0639_降级项口径.py tests/test_T0816_tool_group.py` → **21 passed in 9.22s**（卡面 verify 命令）\n- 关联回归：`tests/test_T1796_transcript_view.py tests/test_T0639_*.py tests/test_T0816_*.py tests/test_T0824_think_stream_perf.py tests/test_T0744_历史回放性能.py` → **36 passed in 20.30s**\n- settings.js 关联回归（T0396/T0638/T0875/T0884）→ **36 passed in 125.80s**\n\n### 真端点 / 生效参数探针（light 实跑）\n```\nEFF_STATUS=200\nEFF_BODY={\"主题\": \"light\", \"字号\": 14, \"语言\": \"zh\", \"链接目标\": \"_self\", \"权限档位\": \"workspaceWrite\", \"权限预设\": \"按类别\", \"工作步骤展示\": \"standard\", \"降级项\": [\"性能与用量\"]}\nTV_DETAILED=detailed\nTV_BOGUS=standard\nTV_MISSING=standard\nPARSE_COMPACT=compact\nPARSE_NONE=standard\n```\n（已存详细值保持 detailed；非法值/缺省均回落 standard；默认降级项只剩 性能与用量。）\n\n### settings.js node 实跑\n```\nA1=compact Q1=compact A2=verbose A3=standard A4=standard CALLS=compact,verbose,standard,standard\nTIP=性能与用量：该项设置已保存，界面性能与用量的展示详细程度暂无效果（降级项）\n```\n\n### 四模式 webui_harness 实跑（11 场景全绿）\ncompactLive / standardLive / compactErrorStillExpands / detailedLiveFlatThenHistoryGroup / detailedReplayGrouped / verboseUngroupedExpanded / verboseReplayUngrouped / switchModeImmediate / detailedSwitchToStandardConvertsFlat / thinkingPreviewFollowsMode / detailedErrorExpands。\n\n### 反证（变异副本，不提交坏改动）\n- 设置页默认退回 `\"detailed\"` → `_check_page_default` 返回 False（判红）。\n- 生效参数删掉 `\"工作步骤展示\": 工作步骤展示` → `_check_effective_module` 返回 False（判红）。\n- settings.js 归一化恒返 `\"standard\"` 的变异副本实跑输出 `A1=standard` → 生产断言 `A1=compact` 判红。\n- messages.js `normalizeTranscriptView` 恒返 `\"standard\"` 的变异副本跑 compactProbe → 断言失败 rc≠0（判红）。\n\n## 边界与遗留\n\n- 只改本卡 paths 内文件；未改 `docs/webui-对标dsh.md` / 配置参考 / CHANGELOG（T-1800），未实现 性能与用量 消费（T-1797）。\n- 未改 `/api/settings` 保存格式、token 记账/会话事件、编译器；未引入 npm 依赖；未写入 token/密钥。\n- 既有未提交文件 `docs/历史存档/R40探针/_antirun_webhookgh.py` 未触碰。\n- 本机验证环境为沙箱 Python 3.14，需现装 pytest / pytest-xdist / pytest-timeout 才能执行 `python -m pytest`（环境依赖，非仓内改动）。",
+  "error": "",
+  "declared_paths": [
+    "src/设置页.light",
+    "src/设置生效.light",
+    "src/web服务器.light",
+    "webui/settings.js",
+    "webui/tool-card.js",
+    "webui/messages.js",
+    "webui/style.css",
+    "tests/test_T0639_降级项口径.py",
+    "tests/test_T1796_transcript_view.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "src/web服务器.light",
+    "src/设置生效.light",
+    "src/设置页.light",
+    "tests/test_T0639_降级项口径.py",
+    "webui/messages.js",
+    "webui/settings.js",
+    "webui/style.css",
+    "webui/tool-card.js",
+    "tests/test_T1796_transcript_view.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "3ee8f652b8724f0fac43d7e2386e94b0"
+}
