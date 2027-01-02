@@ -1,0 +1,40 @@
+{
+  "task": "T-1840",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1840",
+  "base": "main",
+  "head": "5834bda6eb0503da13e878bf04cd97aa598a819e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-02T10:21:35+08:00",
+  "finished_at": "2027-01-02T10:21:35+08:00",
+  "duration_s": 0.0,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_950m_gate_2027_01c.py",
+      "code": 0,
+      "tail": [
+        "......                                                                   [100%]"
+      ]
+    }
+  ],
+  "summary": "2027-01c 950M 门禁复核与 pairfix 小结完成；T-1839 verdict=partial、mask expected_ok=True、G2 L0 60/60 L1 sem 21/60、留出 F1 0.0041；950M 保持锁定",
+  "error": "",
+  "declared_paths": [
+    "reports/950M门槛复核_2027-01c.md",
+    "reports/lightprism-pairfix小结_2027-01c.md",
+    "tests/test_950m_gate_2027_01c.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "reports/950M门槛复核_2027-01c.md",
+    "reports/lightprism-pairfix小结_2027-01c.md",
+    "tests/test_950m_gate_2027_01c.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease": "missing"
+}
