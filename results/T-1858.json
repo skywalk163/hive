@@ -1,0 +1,48 @@
+{
+  "task": "T-1858",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1858",
+  "base": "main",
+  "head": "d95cad85ffba780d0a79f9f7b408dd30ced7285e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-02T10:29:22+08:00",
+  "finished_at": "2027-01-02T10:52:51+08:00",
+  "duration_s": 1409.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_light_indep_2e.py",
+      "code": 0,
+      "tail": [
+        "0.40s call     tests/test_light_indep_2e.py::test_thresholds_align_with_0e_and_self_test",
+        "0.40s call     tests/test_light_indep_2e.py::test_bench_reverse_check_and_mutation_turns_red",
+        "",
+        "(12 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "7 passed in 39.30s"
+      ]
+    }
+  ],
+  "summary": "# T-1858（ADR-2E 启动开销与双轨回归）完成摘要\n\n- ADR：ADR-2E（阶段 2 收敛）；依赖 ADR-0E/2B/2C/2D 口径。\n- 改动文件（仅任务卡 paths）：\n  - `tools/ci/indep_gate_2e.py`（新增）：基准/双轨回归/自检/反跑/复算门禁脚本\n  - `reports/light_indep/2e_bench.json`（新增，`git add -f`，*.json 被忽略）\n  - `reports/light_indep/2e_regression.json`（新增，`git add -f`）\n  - `docs/独立化/ADR-2E-启动开销与双轨回归.md`（新增）\n  - `tests/test_light_indep_2e.py`（新增，7 tests）\n- 未改 lightharness/lightplugin 业务代码、`cli/light.py`、`src/llvm/*` 等共享文件；兄弟仓只读调用（lightharness 2 个既有无关 docs 改动未触碰）。\n\n## 基准（macOS x86_64，当前宿主；`reports/light_indep/2e_bench.json`）\n\n- 固定采样：native n=30（预热 3），src n=20（预热 1）；hello 源 `印(\"你好，世界\")\\n`；nearest-rank；原始 samples_ms 完整落盘可复算。\n- 原生 hello：P50 21.830 ms / P95 27.682 ms（min 17.560 / max 33.194），低于 0E 上限 P50≤50 / P95≤500 ms。\n- 同机 src：P50 4454.704 ms / P95 5999.884 ms；相对门槛 1.2×src P95 = 7199.861 ms，原生 P95 27.682 ms 通过且 ≤ 切换前 0A 实测门槛 12,015.4 ms。\n- 包体：hello exe 348,520 B（≤1 MiB）；可测子合计 4,083,870 B（≈3.9 MiB）= exe 348,520 + runtime_typed.o 378,776 + runtime_typed.c 698,260 + stdlib 121 文件 1,365,826 + mbedTLS 静态库 1,292,488，低于 0E 15/40 MiB 上限；\n  `compiler_binary_bytes` 未随工作树，列 missing/未验证，`package_size.complete=false`（不写完整通过）；1D macOS 归档 72,288,306/224,875,192 B 按 D9 上限 within=true 仅作不同口径参考。\n- 内存：`/usr/bin/time -l` 5 次采样峰值 RSS 1,156 KiB（1144/1144/1156/1144/1144 KiB），≤32,768 KiB；src 参考 78,964 KiB。\n- 阈值与 0E 逐项一致、`thresholds_not_relaxed=true`；`passed=true`。\n\n## 双轨回归（`reports/light_indep/2e_regression.json`）\n\n- 轨道 A 旧路径（显式 `--backend src`）无新增红：\n  - lightharness：`运行.py examples/冒烟.light --backend src` rc=0（“自包含 stdlib 冒烟测试通过”）；T-1247 代表子集 `tests/unit/test_native_distribution_entry.py` 8 passed；未重跑 0A 全量（4406 collected / 127 known_red，约 39 分钟），报告标“未验证（全量未重跑）”。\n  - lightplugin（`/Users/skywalk/dswork/lightplugin`，head 4334b570…）：80 测试文件全部重跑，74 passed / 6 failed，failed 集合与 0A 基线 known_red 6 文件完全一致，`new_red_files=[]`；`smoke.sh` 5/5 OK。\n- 无 Python 路径冒烟（脚本 `run_no_python_smoke`）：干净 PATH 仅记录型 python/python3/py shim（命中写日志并 exit 127），绝对解释器执行 `run --backend llvm-typed hello.light`、`compile --backend llvm-typed hello.light`、直接运行产物全部 rc=0 且输出正确，shim 命中 0；当前 T-1858 基线未含 ADR-2D helper，默认路径标“未验证”；合入 2D 且 M1b 允许平台时脚本会自动补测默认 run/compile。\n- 默认切换前后差异（`tracks.default_switch`）：before src/src（需 Python），after D7+1D M1b：macOS llvm-typed/llvm-typed，Windows/Linux 保持 src/src；工作树 `worktree_has_2d_default_switch=false` 如实记录。\n  - 实测：lightharness src 冒烟 rc=0；显式 llvm-typed 全量冒烟 60s 内未完成（`timed_out=true, exit_code=null`，不伪造报错）；最小诊断（`--stdlib-dir lightharness/stdlib --backend llvm-typed`，导入字符串处理）rc=1 报当前 worktree `stdlib/字符串处理.light` 是 decl 0 空壳（实现在 .py），原生腿不加载 Python 实现；历史/2C 合入后同类缺口为 `NativeImportError ... 're'`。结论：旧路径显式 `--backend src` 守住回归，默认原生闭包覆盖交 2F/M4。\n- 修改预算（0G D10 ≤10 文件/≤500 行）：规划 9 文件/460 行（within）；只读统计 lightharness 相对基线 commit 6bb67e6e…：2 文件/140 行（既有无关 docs `_antirun_webhookgh.py` 75 行 diff + 未跟踪 `开发计划-dsh-0.4.1吸收与交互输出优化.md` 65 行，本卡未修改），within_budget=true、review_required=false；若超预算纯函数规则要求评审记录、未记录则门禁红。\n- 自动化命令：`python3 tools/ci/indep_gate_2e.py all|bench|regression|--self-test|--reverse-check|--check-report` 与 `python3 -m pytest -q tests/test_light_indep_2e.py`，均记录在报告 `automation`。\n\n## 验证输出\n\n- `python3 tools/ci/indep_gate_2e.py --self-test` → `2e gate self-test: OK`\n- `python3 tools/ci/indep_gate_2e.py --reverse-check` → exit 0，`normal_passed=true`、改慢/内存超/放宽阈值均判红、`turned_red=true`\n- `python3 tools/ci/indep_gate_2e.py --check-report` → exit 0，`ok=true, passed=true`\n- `python3 -m pytest -q tests/test_light_indep_2e.py` → `7 passed in 29.06s`\n\n## 未验证 / 降级项与剩余风险\n\n- **Windows / Linux 未验证**：无实机，基准与回归报告均标 `未验证`、不伪造数字；M1b 未过前默认保持 src。\n- **lightharness 全量 pytest 未重跑**：0A 全量约 39 分钟，本卡只重跑 T-1247 子集 8 项 + smoke；全量 known_red 清单沿用基线快照（127 条），不得宣称全量通过。\n- **lightharness 默认原生路径缺口**：显式 llvm-typed 全量冒烟 60s 超时，最小诊断报当前 worktree `字符串处理.light` 空壳；2C/2D 合并后的闭包覆盖交 ADR-2F/M4 收敛，本卡未改业务代码掩盖。\n- **compiler_binary_bytes 未验证**：独立编译器本体大小未随工作树，包体可测子合计不含该项；1D 归档含私有 clang 工具链，口径不同仅作参考。\n- **基线状态**：T-1858 当前 base 未合入 T-1856(2C)/T-1857(2D)；合并后重跑 `indep_gate_2e.py regression` 会自动补测默认路径（`default_path.tested=true`）并重新记录差异。\n- 兄弟仓 lightharness 两个既有无关 docs 改动保持原样未提交/未修改，仅按预算规则计入统计。",
+  "error": "",
+  "declared_paths": [
+    "tools/ci/indep_gate_2e.py",
+    "docs/独立化/ADR-2E-启动开销与双轨回归.md",
+    "reports/light_indep/2e_bench.json",
+    "reports/light_indep/2e_regression.json",
+    "tests/test_light_indep_2e.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/独立化/ADR-2E-启动开销与双轨回归.md",
+    "reports/light_indep/2e_bench.json",
+    "reports/light_indep/2e_regression.json",
+    "tests/test_light_indep_2e.py",
+    "tools/ci/indep_gate_2e.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "faf1eccd44d948a9ba35390d67dd9628"
+}
