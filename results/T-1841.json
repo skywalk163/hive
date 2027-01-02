@@ -1,0 +1,41 @@
+{
+  "task": "T-1841",
+  "agent": "codearts-win",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1841",
+  "base": "main",
+  "head": "5834bda6eb0503da13e878bf04cd97aa598a819e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-02T10:26:31+08:00",
+  "finished_at": "2027-01-02T10:31:09+08:00",
+  "duration_s": 278.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_pairfix_attribution.py tests/test_pairfix_maskdec.py tests/test_paircausal_maskdec_2027_01c.py tests/test_950m_gate_2027_01c.py tests/test_mix2_replay_audit.py tests/test_paircausal_c500_2027_01b.py tests/test_950m_gate_2027_01b.py tests/test_paircausal_prereg.py tests/test_paircausal_artifacts.py tests/test_paircausal_c500_artifacts.py tests/test_block_selection.py tests/test_lowrank_sparse_artifact.py tests/test_hdqatt_artifact.py tests/test_950m_gate_prereg.py tests/test_lightprism_next_docs.py",
+      "code": 0,
+      "tail": [
+        "..s............s........................................................ [ 69%]",
+        "...............................                                          [100%]"
+      ]
+    },
+    {
+      "cmd": "python -m pytest -q tests/test_kv_cache.py tests/test_model.py",
+      "code": 0,
+      "tail": [
+        "................................                                         [100%]"
+      ]
+    }
+  ],
+  "summary": "# T-1841 lightprism-pairfix 收官 verify\n\n- verify1：T-1837~T-1841 新测试与既有 lightprism 关键测试（15 个文件）全部通过，exit 0；verify2：`tests/test_kv_cache.py tests/test_model.py` 全部通过，exit 0。\n- 交付物核对：T-1837 归因/属性/预注册、T-1838 mask 审计、T-1839 2027-01c 报告/summary/G2 JSON/训练日志、T-1840 950M 门禁复核/pairfix 小结全部存在且非空。\n- 真实结果：T-1839 在 C500 task 987452 真训 306 步，mask expected_ok=True（27,000 位置）；G2 L0 60/60、L1 semantic 21/60、check_pass 56/60；三面板 1a 0.8668 / 1b 0.0 / ECE 0.7000 / smoke F1 0.0374；留出 500 F1 0.0041（vs MIX2 0.0018，+0.23pp）；按预注册 verdict=partial，950M 保持锁定。\n- 平台：C500 spec333 987452 时长 01:46:01、耗 3.40 积分，已 stop/delete；未使用 V100 结果。\n- 反证：将 `paircausal_maskdec_summary_2027-01c.json` 的 verdict 从 partial 改为 pass 后，`test_paircausal_maskdec_2027_01c.py` 以 exit 1 拒绝（失败于判定一致性/日志诚实性断言），已还原，工作树干净。\n- 红线：未改 data/eval/ladder、G2 阈值/checker/TokenSpace、configs/1b.json；未入库大权重/大日志/密钥；950M 未启动；旧 2027-01/2027-01b 产物未被覆盖。\n- 边界：单 seed；950M 仅外推未实测；门禁 5 owner 未签；PRISM/ENLighten no-go，HDQAtt int8 仅 probe-only go 且默认关闭。",
+  "error": "",
+  "declared_paths": [],
+  "skills": [],
+  "changed_files": [],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ea89bb93478e46e1905618b2c5b8337c",
+  "fence": 1
+}
