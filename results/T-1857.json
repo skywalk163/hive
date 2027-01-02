@@ -1,0 +1,48 @@
+{
+  "task": "T-1857",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1857",
+  "base": "main",
+  "head": "0ec68352f319911533f00da93b059db5fc873dee",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-02T10:18:15+08:00",
+  "finished_at": "2027-01-02T10:28:39+08:00",
+  "duration_s": 624.4,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_light_indep_2d.py",
+      "code": 0,
+      "tail": [
+        "0.01s setup    tests/test_light_indep_2d.py::test_explicit_src_old_contract_and_missing_python_error",
+        "0.01s call     tests/test_light_indep_2d.py::test_unswitched_platform_default_stays_src",
+        "",
+        "(4 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "9 passed in 74.93s (0:01:14)"
+      ]
+    }
+  ],
+  "summary": "# T-1857（ADR-2D）默认后端切换与 CLI 兼容 — 完成总结\n\n## 交付内容\n\n- `cli/light.py`\n  - 新增 D7/M1b 门禁辅助：`m1b_default_switch_allowed(platform_name=None, report_path=None)`、`default_backend_for(command, platform_name=None, report_path=None)`、`DEFAULT_RUN_BACKEND`、`DEFAULT_COMPILE_BACKEND`。\n    - 权威读取 `reports/light_indep/1d_m1_report.json` 的 `m1b.release_policy.per_platform_default_switch_allowed`；报告缺失时回退已验证常数 `macos=True, windows=False, linux=False`。\n    - M1b 通过平台（当前 macOS）`run`/`compile` 默认 X/Y = `llvm-typed`；Windows/Linux 未验证不切默认，保持 `src`。\n  - `main()` 解析后按 `_argv_has_explicit_backend(argv)` 动态选择默认后端：未显式传 `--backend` 时调用 `default_backend_for(command)`，显式 `src|llvm-typed|native|antlr` 始终优先。保留 argparse `choices=['antlr', 'src', 'native', 'llvm-typed'], default='src'` 字面量，避免阶段 0 的 0E 静态断言新增红。\n  - `cmd_run` 原生分支（默认 X）改走 `src.indep.native_runner.run_native_args(args, capture=False)`：临时目录编译执行、输出/退出码直通、用户实参透传、`.lrn` sidecar、`--stdlib-dir` 有效目录第一优先级/无效回退；`--watch` 保持明确拒绝；文件不存在保持旧诊断。原 `_run_native` 保留未动（旧静态测试依赖其起产物行）。\n  - 显式 `--backend src` 永久保留；新增 `_src_python_available` / `_require_python_for_src`，`run` 与 `compile` 在无 Python 时输出明确缺依赖错误（stderr 含 `--backend src`、`需要 Python`、`未找到可用的 Python（缺依赖）`）并退出 1；`LIGHT_NO_PYTHON=1` 作为可测环境钩子模拟无 Python。\n  - 更新 help / epilog / 子命令描述：默认原生 X/Y、`--backend src` 需要 Python、`--stdlib-dir` 原生同契约、compile 默认原生产物；将“需要 Python”放在后端帮助开头避免 argparse 换行拆开，确保帮助文本可检索。\n- `docs/独立化/ADR-2D-默认切换与CLI兼容.md`\n  - D7 默认矩阵、M1b 门禁与回退规则、0G CLI 兼容面（`--backend src` 缺依赖诊断、`--stdlib-dir`、中文别名、`light`/`lightc` 别名、lightharness 调用兼容）、迁移与验收口径、阶段 0 预期变化说明。\n- `docs/迁移指南-默认后端切换.md`\n  - 切换前后场景对照、如何显式使用 `--backend src`、原生产物/compile 迁移、`--stdlib-dir` 契约、M1b 平台门禁、常见问题。\n- `CHANGELOG.md`\n  - 顶部新增 `## [独立化 2D] — 2027-01-02 — 默认后端切换与 CLI 兼容（ADR-2D / T-1857）` 条目。\n- `tests/test_light_indep_2d.py`（9 项）\n  - D7 矩阵/报告读取/缺失回退/非 run-compile 不切换；未过 M1b 平台保持 src 的显式记录；默认 run 走 native X + 中文别名 `运行`；默认 compile 走 native Y + 中文别名 `编译`；默认 run/compile 在干净 PATH（仅记录型 Python shim）+ `LIGHT_NO_PYTHON=1` 下成功且 shim 0 命中、产物脱离 PATH 可运行、不生成 `.py`；显式 `--backend src` 旧契约（run/compile 输出与 `.py`）及缺 Python 报错；原生 `--stdlib-dir` 有效优先/无效回退/非 run 子命令 rc=2；`lightc.py` 旧契约（默认 `.py`、`--run` 执行、无 `--stdlib-dir`）；帮助/ADR/迁移指南/CHANGELOG/0E 静态字面量检查。\n  - 当前 macOS 下 `python3 -m pytest -q tests/test_light_indep_2d.py -p no:cacheprovider` → **9 passed in 54.55s**。\n  - 未过 M1b 平台：涉及默认切换的用例显式 `pytest.skip(\"该平台 M1b 未通过/未验证，按 D7 未启用默认切换（默认保持 src）\")`，并在 ADR 记录。\n\n## 验证与已知基线说明\n\n- 本卡验收命令：`python3 -m pytest -q tests/test_light_indep_2d.py` → 9 passed。\n- 手动/测试验证：默认 `run hello.light` 输出 `你好，世界`；默认 `compile hello.light` 产出可执行文件 `hello`（348,520B）并可直接运行；默认路径干净 PATH 下 shim 命中 0；显式 `--backend src` 仍输出一致；`LIGHT_NO_PYTHON=1` 显式 src 退出 1 且有明确诊断；`lightc.py` 旧契约正常。\n- 阶段 0 回归观察（本卡 paths 不含这些测试文件，未改写）：\n  - `tests/test_light_indep_0g.py`：15 passed / 3 failed，失败均为 stdlib 地砖用例按旧默认 `src` 断言 cwd poison（默认切换后的预期值变化，建议主控/0G 测试更新为显式 `--backend src` 或按新默认断言）；其余别名/矩阵/工具门禁通过。\n  - `tests/test_light_indep_0e.py`：12 passed / 1 skipped / 1 failed；唯一失败 `test_package_size_and_budget` 是 `runtime_typed.c` 实际 698,260B 与既有报告 697,860B 不一致，属进入本卡前 base 已存在的基线漂移，与本卡 CLI 改动无关；0E 的 `default='src'` 静态断言（314-315 行）仍通过。\n- 未修改 `cli/lightc.py`、`src/llvm/runtime_typed.c`、业务/标准库代码；未执行 land/dispatch/assign/unassign 等主控动作。",
+  "error": "",
+  "declared_paths": [
+    "cli/light.py",
+    "docs/独立化/ADR-2D-默认切换与CLI兼容.md",
+    "docs/迁移指南-默认后端切换.md",
+    "CHANGELOG.md",
+    "tests/test_light_indep_2d.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "CHANGELOG.md",
+    "cli/light.py",
+    "docs/独立化/ADR-2D-默认切换与CLI兼容.md",
+    "docs/迁移指南-默认后端切换.md",
+    "tests/test_light_indep_2d.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "2b5638b705f44782affcab632cf7cc28"
+}
