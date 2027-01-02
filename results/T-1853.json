@@ -1,0 +1,46 @@
+{
+  "task": "T-1853",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1853",
+  "base": "main",
+  "head": "38d74e9e358b4de47da0a12f2bb9a43c436f8e92",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-02T08:25:35+08:00",
+  "finished_at": "2027-01-02T08:34:55+08:00",
+  "duration_s": 560.2,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_light_indep_1d.py",
+      "code": 0,
+      "tail": [
+        "0.45s call     tests/test_light_indep_1d.py::test_script_help_and_check_report_cli",
+        "0.01s setup    tests/test_light_indep_1d.py::test_validate_report_accepts_report_and_rejects_tampering",
+        "",
+        "(13 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "16 passed in 2.96s"
+      ]
+    }
+  ],
+  "summary": "# T-1853（ADR-1D）独立压缩包与 M1a/M1b 无 Python/无 clang 验收\n\n## 交付文件（任务卡允许 4 路径）\n- `scripts/indep_verify_m1.py`：打包 + 客户干净镜像验收 + 报告生成脚本（`verify`/`package`/`check-report`）\n- `docs/独立化/ADR-1D-独立包与M1验收.md`：包布局/验收口径/实测证据/未验证项/迁移发布回滚说明\n- `reports/light_indep/1d_m1_report.json`：`light.indep_m1_report/v1` 报告（`git add -f` 入库）\n- `tests/test_light_indep_1d.py`：16 项测试全部通过（报告结构/证据、M1 判定纯函数、PE 导入表解析、CLI/ADR）\n\n## 实测结果（macOS x86_64，2027-01-02）\n- 运行 `python3 scripts/indep_verify_m1.py verify --report reports/light_indep/1d_m1_report.json`：退出码 0，validation.ok=true（默认 `--force-1b` 重建 1B 与独立编译器/重新打包，未复用 lightharness 旧 built 哈希）\n- 生成归档：`build/light_indep/release/light_indep_x86_64-apple-macosx.tar.gz`\n  - SHA256 `53c5d7058d930423bac4147d6faade3a8150571fcd9155c5fb71ee1ffd4589be`\n  - 归档 72,288,306 bytes（约 68.9 MiB ≤ 110 MiB）；解压后 224,875,192 bytes（约 214.5 MiB ≤ 260 MiB）；包内 213 文件\n  - 校验文件 `.sha256` 与 `SHA256SUMS` 内容一致\n- 客户干净镜像（sanitized clean_bin 白名单 + `shims/python{3,}` 记录型 shim exit 97；PATH 不含 `/usr/bin` `/bin`，无 clang、无真实 Python）全流程通过：\n  - 解压→`indep_install.sh --no-path`→`light --version`（光明编译器 v0.4.6 独立原生驱动，target x86_64-apple-macosx）→`light compile --backend llvm-typed hello.light -o hello -v`（私有 clang，无系统 /usr/bin/clang）→运行输出 `你好，世界！\\n42\\n`→TLS 后端冒烟 `mbedTLS` + `light-runtime-typed-abi-v1`→卸载（删除安装文件，保留用户项目）\n  - `otool -L`：hello/tls_smoke/bin/light 均仅依赖 `/usr/lib/libSystem.B.dylib`，无 Python 动态库\n  - shim 命中 0；最终干净 PATH 仍无系统 clang/无真实 Python\n- 判定：`m1b-macOS=passed`（注明 macOS SDK 未随包、无 SDK 干净 macOS 未验证）；Windows/Linux 无实机，全部标“未验证”，不伪造归档/哈希/结论；整体 `M1a=未验证`（缺 Windows+Linux，`stage2_development_release_allowed=false`），`M1b` 跨平台 `all_platforms_status=未验证`，Win/Linux 发布与切默认门禁 false。\n\n## 验证\n- `python3 -m pytest -q tests/test_light_indep_1d.py`：16 passed\n- 提交前已清理临时复制到 worktree 的 T-1850 未合入文件（`src/indep/`、`scripts/indep_build_compiler.py`），当前改动仅任务卡允许 4 路径。",
+  "error": "",
+  "declared_paths": [
+    "scripts/indep_verify_m1.py",
+    "docs/独立化/ADR-1D-独立包与M1验收.md",
+    "reports/light_indep/1d_m1_report.json",
+    "tests/test_light_indep_1d.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/独立化/ADR-1D-独立包与M1验收.md",
+    "reports/light_indep/1d_m1_report.json",
+    "scripts/indep_verify_m1.py",
+    "tests/test_light_indep_1d.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "89cd0b794466434db2213a23aa2ef0a3"
+}
