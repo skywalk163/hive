@@ -1,0 +1,46 @@
+{
+  "task": "T-1854",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1854",
+  "base": "main",
+  "head": "9ece66a4fc0649e08796a1ef3f0d8a855c91c3f3",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-02T08:48:54+08:00",
+  "finished_at": "2027-01-02T08:58:00+08:00",
+  "duration_s": 546.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_light_indep_2a.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/test_light_indep_2a.py::test_corrupt_truncated_and_magic_errors",
+        "0.01s setup    tests/test_light_indep_2a.py::test_incompatible_version_diagnostics",
+        "",
+        "(8 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "9 passed in 98.40s (0:01:38)"
+      ]
+    }
+  ],
+  "summary": "# T-1854（ADR-2A）光明原生执行形态规范\n\n- ADR：ADR-2A（按 ADR-0E D3/D7，X=原生 runner/编译执行，Y=原生 llvm-typed/native；不是 VM 字节码）。\n- 改动文件（均在任务卡 paths 内）：\n  - `src/indep/exec_format.py`：LRN1 原生执行描述信封（magic/version/u16/u32/flags/payload_sha256 + 确定性 UTF-8 JSON）编解码、版本兼容策略、目标/ABI 兼容检查、源码→描述符编译入口骨架（模块/导入/内建/字符串常量池/调试行号）。\n  - `src/indep/conformance_cases.py`：2A/2B/2C/2F 共用样本集（hello/strings_unicode/math_numeric/json_roundtrip + json_invalid 负例）与 src 基线对拍辅助。\n  - `src/indep/__init__.py`\n  - `docs/独立化/ADR-2A-执行形态规范.md`\n  - `tests/test_light_indep_2a.py`\n- 验证：`python3 -m pytest -q tests/test_light_indep_2a.py` → **9 passed**（约 99s）。\n  - LRN1 往返编码/解码、确定性、中文 UTF-8 常量池、调试行号字节偏移；\n  - 不兼容版本（2.0/1.1/头与 payload 不一致）、截断、坏魔数、篡改、长度错误、目标平台/ABI 不匹配均显式诊断；\n  - hello/字符串/数学/JSON 小样本 X（llvm-typed）与 src 后端输出逐字节一致。\n- 未验证/降级：Windows/Linux 实机未测；2A 仅落参考实现/骨架，尚未把 LRN1 强制嵌入所有产物（后续 2B/2D/2F 接入）；完整语法/标准库不在 2A 范围。\n- 未改默认后端、未改 src 语义、未改 cli/light.py；未越界。",
+  "error": "",
+  "declared_paths": [
+    "src/indep/",
+    "docs/独立化/ADR-2A-执行形态规范.md",
+    "tests/test_light_indep_2a.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/独立化/ADR-2A-执行形态规范.md",
+    "src/indep/__init__.py",
+    "src/indep/conformance_cases.py",
+    "src/indep/exec_format.py",
+    "tests/test_light_indep_2a.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "8df86d3a4cf84208b9cdf1b9dfb12631"
+}
