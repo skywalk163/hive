@@ -1,0 +1,55 @@
+{
+  "task": "T-1856",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1856",
+  "base": "main",
+  "head": "28a07473b4008cc19a0fde2ba97897b7fd48358e",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-02T09:08:04+08:00",
+  "finished_at": "2027-01-02T10:17:50+08:00",
+  "duration_s": 4186.6,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_light_indep_2c.py",
+      "code": 0,
+      "tail": [
+        "0.16s call     tests/test_light_indep_2c.py::test_native_dep_guard_zero_unregistered_python_deps[JSON\\u6838\\u5fc3]",
+        "0.16s call     tests/test_light_indep_2c.py::test_native_dep_guard_zero_unregistered_python_deps[\\u6587\\u4ef6\\u6d41]",
+        "0.16s call     tests/test_light_indep_2c.py::test_native_dep_guard_zero_unregistered_python_deps[JSON]",
+        "0.16s call     tests/test_light_indep_2c.py::test_native_dep_guard_zero_unregistered_python_deps[\\u6570\\u5b66]",
+        "19 passed in 508.42s (0:08:28)"
+      ]
+    }
+  ],
+  "summary": "# T-1856（ADR-2C 最小可用集）总结\n\n- ADR：`docs/独立化/ADR-2C-最小可用集.md`（能力边界、8 模块标注、双后端对拍证据、遗留登记 3A/3B）。\n- 改动文件：\n  - `stdlib/字符串处理.light`：原 decl 0 空壳改为纯光明最小实现（长度/大小写/修剪/前后缀/截取/替换/查找/分割/反转/计数/ASCII 等），移除对同名 .py 依赖；扩展 API 留 3A/3B。\n  - `stdlib/数学.light`：`四舍五入` 的 `设 因子 为 1` → `1.0`，修复原生腿返回空（双后端 3.14/4 一致）。\n  - `stdlib/文件流.light`：`行列表`/`逐行` 增加 `文件存在` 检查，缺失文件双后端均抛错（原原生静默返回空列表）。\n  - `stdlib/JSON核心.light`：新增纯光明 `解析十六进制码` 替换两处 `整数(码点,16)`（原生仅返回首字符），修复 `\\uXXXX` 解码乱码。\n  - `stdlib/JSON编解码.light`：最小入口改为纯光明门面委托 `JSON核心`（编码/解码），修复原生 Unicode 字符串值丢失；完整手写解码器登记 3A/3B。\n  - `tests/test_light_indep_2c.py`：每库 3–5 个 sampling（含 Unicode/非法输入负例）双后端对拍 + `native_dep_guard` 0 未登记 Python 依赖 + 跨库最小示例。\n- 未改动：`stdlib/文件系统.light`、`stdlib/字符串工具.light`、`stdlib/JSON.light`（探测已满足最小集）；未改 `src/llvm/runtime_typed.c`、`cli/light.py` 等禁止路径。\n- 验证：`python -m pytest -q tests/test_light_indep_2c.py` → **19 passed in 548.24s**（exit 0）。\n- 未验证/遗留（如实）：仅 macOS x86_64 实测，Windows/Linux 未验证；`字符串处理` 扩展 API、Unicode 全大小写、`JSON编解码` 手写解码器完整语义、`文件流.逐行`、文件系统高级 API 未覆盖，登记 3A/3B；共享层差异（原生浮点打印、列表控制符转义、`文件存在` 目录语义、`整数(文本,进制)`）已在 ADR 记录补丁建议，未越界修改。",
+  "error": "",
+  "declared_paths": [
+    "stdlib/文件系统.light",
+    "stdlib/文件流.light",
+    "stdlib/字符串处理.light",
+    "stdlib/字符串工具.light",
+    "stdlib/数学.light",
+    "stdlib/JSON.light",
+    "stdlib/JSON核心.light",
+    "stdlib/JSON编解码.light",
+    "docs/独立化/ADR-2C-最小可用集.md",
+    "tests/test_light_indep_2c.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/独立化/ADR-2C-最小可用集.md",
+    "stdlib/JSON核心.light",
+    "stdlib/JSON编解码.light",
+    "stdlib/字符串处理.light",
+    "stdlib/数学.light",
+    "stdlib/文件流.light",
+    "tests/test_light_indep_2c.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "ea950632b32c4e8984eff8e2548a6ea6"
+}
