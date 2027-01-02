@@ -1,0 +1,50 @@
+{
+  "task": "T-1850",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1850",
+  "base": "main",
+  "head": "d3f1f9fffa55672b118f71ce49fc2bdddffbef85",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-02T08:12:42+08:00",
+  "finished_at": "2027-01-02T08:25:10+08:00",
+  "duration_s": 748.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_light_indep_1a.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/test_light_indep_1a.py::test_bundle布局与清单一致",
+        "0.01s setup    tests/test_light_indep_1a.py::test_版本输出无Python依赖",
+        "0.01s setup    tests/test_light_indep_1a.py::test_移除PATH中的clang后仍可编译并输出预期",
+        "0.01s setup    tests/test_light_indep_1a.py::test_印别名与TLS后端冒烟",
+        "9 passed in 25.62s"
+      ]
+    }
+  ],
+  "summary": "# T-1850 提交摘要（ADR-1A 编译器原生驱动最小闭环）\n\n- ADR 编号：`docs/独立化/ADR-1A-编译器原生最小闭环.md`（ADR-1A）\n- 结论：D1 决策为 yes（按 ADR-0D 继续 native 路线，不触发 Plan B）；保留 `bootstrap/bootstrap_v3.light` 唯一 bootstrap 入口不动，按 ADR-0D §10「新最小驱动」起点在 `src/indep/` 实现原生 `light` 驱动 + hello 最小前端，打通客户机无 Python、无系统 clang 的 `light compile --backend llvm-typed hello.light` 最小闭环。未宣称 bootstrap 自举语义闭环（G0D-3 仍在 2F/后续专卡）。\n\n## 改动文件\n\n- `src/indep/light_driver.c`（新增）：C11 原生 `light` 驱动与 hello 最小前端：解析中文关键字/缩进/字符串/整数/函数/打印，直接生成 typed runtime ABI 的 LLVM IR（`LightValue` 结构），经随包私有工具链 clang 编译并链接 1B 预编译 `liblight_runtime_typed.a` + mbedTLS 静态库；支持 `--version`/`--help`/`compile --backend llvm-typed|native`；含 `TLS后端()`/`ABI标签()` 冒烟内建；未覆盖语法/内建显式报错 `[1A未覆盖/2F]`。\n- `scripts/indep_build_compiler.py`（新增）：构建原生驱动、准备随包私有工具链（macOS：xcrun 真实 clang + ld + @rpath 依赖库 + sysroot.txt/ir_flags.txt；Linux：clang + ld.lld/ld；Windows：clang.exe + lld-link.exe，后两者本机未实机验证）、复用/按需构建 1B 资产（写 `build/light_indep/1b_manifest.local.json`，不改 tracked manifest）、组装自包含 bundle 与 `compiler_manifest.json`（含 compiler/toolchain/runtime/tls 哈希、未覆盖清单与未验证项）。\n- `src/llvm/compiler.py`（修改）：D9 接入：`find_clang` 优先 `LIGHT_TOOLCHAIN_DIR` / `LIGHT_HOME/toolchain/<triple>` 私有工具链（显式无效报错不回落系统 clang）；新增 `find_prebuilt_runtime_libs`，`compile_light_typed` 优先链接 1B 预编译 runtime/TLS（不在客户机重编 runtime_typed.c）；私有工具链支持 sysroot/ir/link flags 与依赖库环境。未破坏既有默认路径及 LLVM14 兼容测试源码形式。\n- `tests/test_light_indep_1a.py`（新增）：9 个用例覆盖 bundle 清单、版本、客户干净口径 hello 编译/运行、印别名、TLS 冒烟、移除 PATH clang 复跑、未覆盖语法报错、0A 静态契约、`--backend src` 兼容、Python 编译器私有工具链+预编译运行时接入。\n- `docs/独立化/ADR-1A-编译器原生最小闭环.md`（新增）：D1 执行记录、改动文件、未覆盖语法/内建 2F 清单、D9 接入说明、验证日志（含 shim 0 命中）、未验证与风险。\n- 未改：`cli/light.py`、`src/llvm/codegen_typed.py`、`src/llvm/runtime_typed.c`、`bootstrap/`。\n\n## 验证命令与输出\n\n- `python3 scripts/indep_build_compiler.py build` → status=ok，target_triple=`x86_64-apple-macosx`，compiler sha256=`c54aaf1a5b74e5f565f3f3abbb5d2993e65d012c4eec4b5d752562ed405ae691`，toolchain sha256=`ef5b4d4869c840ba71e900fd31ed54685586a740370eb74bcca1cfa1802eeee9`，clang=Apple clang 14.0.0。\n- `python3 -m pytest -q tests/test_light_indep_1a.py` → **9 passed**（exit 0）。\n- `python3 -m pytest -q tests/test_light_indep_0a.py` → **8 passed**（契约冻结基线 diffs=[]）。\n- 回归：`python3 -m pytest -q tests/unit/test_native_llvm14_compat.py::test_structure_compat_flag_usage tests/unit/test_ir_verify.py` → 17 passed, 2 skipped。\n- 客户干净镜像实测：`env -i HOME=<tmp> PATH=<仅 python/python3/py 记录型 shim 目录>` 下 `light compile --backend llvm-typed hello.light -o hello -v` rc=0；verbose 日志 clang/runtime 全为 bundle 私有绝对路径，无 `/usr/bin/clang`；运行产物输出 `你好，世界！\\n42\\n`；shim 日志 0 条命中；产物 `otool -L` 仅依赖 libSystem，无 Python 库依赖。\n- 移除 PATH clang 复跑：PATH 仅 shim 目录（无 clang/ld、无 `/usr/bin`）仍编译成功并输出 `无 clang PATH 编译通过\\n7\\n`，shim 0 命中。\n- TLS 冒烟：`印(\"你好，世界\")` + `打印(TLS后端())` + `打印(ABI标签())` 输出 `mbedTLS` / `light-runtime-typed-abi-v1`（macOS 实测）。\n- `--backend src` 兼容：`python3 -m cli.light run src_hello.light` 输出 `hello src\\n42\\n`。\n- Python D9 接入：`LIGHT_TOOLCHAIN_DIR=<bundle>/toolchain/<triple>` + `LIGHT_PREBUILT_RUNTIME_DIR=<bundle>/lib` 下 `find_clang()` 返回私有 clang、`compile_light_typed()` 使用预编译 runtime 且输出 `hello 1a-py\\n42\\n`；无效工具链目录抛 RuntimeError。\n\n## 未验证 / 降级项（不静默当通过）\n\n- Windows 未实机验证：`clang.exe` + `lld-link.exe` 私有工具链、Windows SDK/CRT 链接、`light.exe` 运行与 `Schannel` 冒烟均未实测；`indep_build_compiler.py` Windows 分支仅静态准备。\n- Linux 未实机验证：私有 clang + `ld.lld`/ld、glibc/crt 链接、`ldd` 无 Python 依赖、产物运行均未实测；脚本仅静态准备。\n- macOS 无 Xcode/SDK 的干净客户机未验证：私有 clang/ld/依赖库已随包，但 SDK（`sysroot.txt` 指向本机 `MacOSX.sdk`）未随包；本机有 CommandLineTools SDK，空 PATH 干净环境通过。\n- 其他架构（arm64/Windows arm64）未实测。\n- bootstrap 自举语义 G0D-3 与多模块 G0D-1/G0D-2 未在 1A 解决，进入 2F/后续专卡。\n- 完整光明语法/标准库/控制流/类/容器/浮点/多模块导入/常用内建未覆盖，全部在 ADR §3 与 `compiler_manifest.json::not_covered_2f` 列明，触发时显式报错。\n- 完整发行包体积/压缩包大小与 D9 ≤110MiB 上限需 1D 打包实测；1B manifest 的 `llvm_version`/`toolchain_sha256` 仍为 null（1A 在 compiler_manifest 补齐）。",
+  "error": "",
+  "declared_paths": [
+    "src/llvm/compiler.py",
+    "src/llvm/codegen_typed.py",
+    "cli/light.py",
+    "src/indep/",
+    "scripts/indep_build_compiler.py",
+    "docs/独立化/ADR-1A-编译器原生最小闭环.md",
+    "tests/test_light_indep_1a.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/独立化/ADR-1A-编译器原生最小闭环.md",
+    "scripts/indep_build_compiler.py",
+    "src/indep/light_driver.c",
+    "src/llvm/compiler.py",
+    "tests/test_light_indep_1a.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "74374e317b1d4635ae56aa4da3c69a4a"
+}
