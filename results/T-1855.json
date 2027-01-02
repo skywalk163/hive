@@ -1,0 +1,47 @@
+{
+  "task": "T-1855",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1855",
+  "base": "main",
+  "head": "d336eb68e5d471df84c142743cd6baa8333aa2b5",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-02T08:59:06+08:00",
+  "finished_at": "2027-01-02T09:07:41+08:00",
+  "duration_s": 515.9,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_light_indep_2b.py",
+      "code": 0,
+      "tail": [
+        "0.17s call     tests/test_light_indep_2b.py::test_bench_self_test_and_slow_rerun_red",
+        "0.01s call     tests/test_light_indep_2b.py::test_builtin_dispatch_and_core_feature_symbols_exist",
+        "",
+        "(4 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "12 passed, 2 warnings in 123.63s (0:02:03)"
+      ]
+    }
+  ],
+  "summary": "# T-1855（ADR-2B）总结\n\n- 实现 `src/indep/native_runner.py`：X 入口（`llvm-typed`/`native` 别名），复用阶段 1 `compile_light_typed`/runtime_typed.c/TLS 静态库；临时目录编译执行、stdout/stderr/退出码透传、`--stdlib-dir` 第一优先级（无效回退）、`compile -o`、内建分派表 `BUILTIN_DISPATCH` 与 `CORE_FEATURES`；2A `exec_format` 存在时写 `.lrn` sidecar，不存在时跳过（不依赖未合入文件）。\n- 实现 `src/indep/bench_2b.py` 并生成 `reports/light_indep/2b_bench.json`：macOS x86_64 实测 hello native P50 11.514ms / P95 14.673ms，src P95 6097.201ms，门槛通过；Windows/Linux 标未验证。\n- 文档 `docs/独立化/ADR-2B-VM核心.md`：说明 X=原生 runner（非 VM）、复用边界、内建分派表、性能口径、干净 PATH 验证的边界（运行期不调用 Python 子进程；入口/编译宿主机仍由 2D/1D/2F 衔接）。\n- 测试 `tests/test_light_indep_2b.py`：12 passed（核心 4 样本 X vs src 对拍、退出码透传、干净 PATH shim 0 命中、产物无 Python 环境可运行、报告复算与门禁、反跑判红、bench self-test）。\n- 未改默认后端（仍 `src`）、未改 src 语义、未改 `src/llvm/runtime_typed.c` 等禁止路径。",
+  "error": "",
+  "declared_paths": [
+    "src/indep/",
+    "docs/独立化/ADR-2B-VM核心.md",
+    "reports/light_indep/2b_bench.json",
+    "tests/test_light_indep_2b.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/独立化/ADR-2B-VM核心.md",
+    "reports/light_indep/2b_bench.json",
+    "src/indep/bench_2b.py",
+    "src/indep/native_runner.py",
+    "tests/test_light_indep_2b.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "bb800342be1c41968eacde76db4f78af"
+}
