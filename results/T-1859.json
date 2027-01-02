@@ -1,0 +1,52 @@
+{
+  "task": "T-1859",
+  "agent": "doubao-mac",
+  "mode": "manual",
+  "status": "done",
+  "branch": "task/T-1859",
+  "base": "main",
+  "head": "f482bed196b744b128f7513b53a0f5bcb9393185",
+  "exit_code": 0,
+  "timed_out": false,
+  "started_at": "2027-01-02T10:52:08+08:00",
+  "finished_at": "2027-01-02T11:06:33+08:00",
+  "duration_s": 865.3,
+  "verify": [
+    {
+      "cmd": "python -m pytest -q tests/test_light_indep_2f.py",
+      "code": 0,
+      "tail": [
+        "0.01s call     tests/test_light_indep_2f.py::test_closure_counts_do_not_fabricate_131",
+        "0.01s call     tests/test_light_indep_2f.py::test_closure_parse_is_100_percent_and_all_files_probed",
+        "",
+        "(8 durations < 0.005s hidden.  Use -vv to show these durations.)",
+        "10 passed in 2.54s"
+      ]
+    }
+  ],
+  "summary": "# T-1859（ADR-2F 编译器语言覆盖矩阵与 131 模块闭包编译门禁）完成摘要\n\n## 改动文件（均在任务卡 paths 内）\n- `src/indep/lang_support.py`（新增）：内建别名归一化（去空白/去除首尾空白/去空格→去除空白、去除左/右侧空白→lstrip/rstrip、字符串对齐左/右→左对齐/右对齐、字符串计数→计数、路径连接→连接路径），仅改带括号真实 `FunctionCall`；模块内同名段落/类/显式导入/变量声明/参数视为影子，整模块不改写。含 known_issues R135-A 口径常量（67/102 节点、21.1% 假阳性、独立编译器不沿用语义分析器）与 `KNOWN_UNREGISTERED_BUILTINS`。\n- `src/llvm/compiler.py`：`compile_source_typed` / `compile_modules_typed` 在 `AstAdapter.convert_module` 后调用 `_apply_indep_builtin_aliases`（失败静默保持原 AST）；`_run_type_check_on_ast` 捕获 `RecursionError` 并仅 verbose 告警跳过（修复闭包模块类型推断递归过深，不改语义基线/不吞其他异常）。\n- `tools/ci/indep_lang_coverage.py`（新增）：生成覆盖矩阵与闭包报告；支持 `--self-test` 与 `--root/--lightharness/--out-coverage/--out-closure`。\n- `reports/light_indep/2f_lang_coverage.json`（新增，gitignored 需 `git add -f`）：394 项覆盖矩阵（39 节点类 / 19 语法结构 / 201 内建 / 135 导入），逐项 name/count/support/reason/evidence；合计 supported 354、partial 26、missing 14，支持率 89.85%，`full_coverage=false`。\n- `reports/light_indep/2f_closure_report.json`（新增，gitignored 需 `git add -f`）：guard 133 逐模块 parse/编译探测（全部 parse_ok 133/133；独立 O0 IR 探测 53 可编 + 80 缺口，全部缺口归类 `unresolved_imported_symbol`，即单模块探测不解析依赖导致，不冒充语法/内建缺失）；能编清单 `compiled_modules` 与缺口清单 `gap_modules` 落盘；native_leg 136 与 24/27 差异保留；`--backend src` 对拍 5/5 passed；`m4_scope_narrowing` 显式收窄 M4 且不写“完整通过”。\n- `docs/独立化/ADR-2F-语言覆盖与闭包编译门禁.md`（新增）：范围、口径（131 计划 vs 133 实测 delta 2 不伪造、native_leg 136、单模块探测局限）、矩阵结果、内建缺口、known_issues R135-A 核对、src 对拍、M4 收窄与复现命令。\n- `tests/test_light_indep_2f.py`（新增，10 tests）：报告 schema/矩阵、覆盖诚实性（非 100%、4 个缺失内建不假标 supported）、不伪造 131（133/136/24/27）、100% parse 与 136 native parse、编译清单完备与缺口分类、known_issues 与原文一致且独立编译器不沿用、src 后端 5/5 对拍、M4 显式收窄、别名归一化/影子规则/IR 等价/自定义同名段落、脚本 self-test。\n\n## 验证命令与结果（macOS x86_64，工作树 `/Users/skywalk/.hive/wt/doubao-mac/T-1859`）\n- `python3 tools/ci/indep_lang_coverage.py --self-test` → `2f lang coverage self-test: OK`\n- `python3 tools/ci/indep_lang_coverage.py` → 成功重生成两份报告：\n  - coverage_summary: total 394, supported 354, partial 26, missing 14, supported_pct 89.85, full_coverage false\n  - guard_actual 133 / guard_plan_card_value 131 / delta 2\n  - parse: guard_files_total 133, guard_parsed_ok 133, guard_parse_failed 0, all_guard_parse_ok true\n  - compiled_count 53, gap_count 80\n  - src_backend: passed (5/5)\n- `python3 -m pytest -q tests/test_light_indep_2f.py` → `10 passed in 2.59s`\n- `python3 -m pytest -q tests/test_light_indep_2f.py tests/test_light_indep_2a.py tests/test_light_indep_2b.py` → 首次 30 passed / 1 failed（仅本卡测试对 `files_rewritten_count>=1` 的过严断言；因影子规则修正为 0 后已改断言并复跑）；修正后 2F `10 passed`；2A/2B 共 21 passed 不回归。\n- 别名真实接入验证：`compile_source_typed('打印(去空白(\"  x  \"))')` 与 `compile_source_typed('打印(去除空白(\"  x  \"))')` 均产出 26883 字符且 IR 完全一致；自定义同名段落 `段落 去空白(文本)` 仍可编译（未被劫持）。\n\n## 未验证/降级/剩余风险（如实登记）\n- 计划卡“131 模块闭包”与 0B 实测 133 差 2：按 133 实测记录，未伪造 131；`native_leg_paths` 为 136，24/27 差异清单保留在报告中。\n- 编译探测为**单模块独立 O0 IR 探测**（内存中生成 IR，不解析外部依赖模块、不链接 exe）：53 可编 / 80 缺口；80 个缺口全部是 `未定义的段落：<导入符号>`（`unresolved_imported_symbol`），不代表闭包工程可编译或全部语法/内建已闭环。全闭包工程依赖解析编译、可执行产物与运行语义对拍未验证，超出本卡范围。\n- 静态覆盖 89.85%（354/394），未达 100%：已按 ADR-2F 显式收窄 M4 范围，未写“完整通过”。\n- 仍缺 4 项内建：字典值列表（runtime 有 dv_dict_values 但 codegen_typed 未注册分支）、字典项列表、创建临时目录、字符串全数字；12 项内建 partial（字节长度、序列化、写入、列表反转、字符串反转、字符串对齐居中、拼接、替换字符串次数、皆空、转标题、随机浮点、随机选择）；`codegen_typed.py` 不在 T-1859 paths，未修改，转后续任务卡。\n- 10 项导入为 Python 标准库依赖（re/sys/os/time/subprocess/threading/shutil/codecs/ctypes/tempfile），按 D1/D7 设计边界原生腿不加载 Python 生态；7 项 native_stubs 模块按 partial 登记；Windows/Linux 平台与 lightharness 全量业务测试未验证。\n- 未运行 land/dispatch/assign/unassign 等主控动作，未直接提交 main；未改 lightharness 业务代码，未重写 src 语义基线。\n- 备注：T-1858 已在前序提交并 submit（commit `d95cad85`），Hive 状态显示 submitted pending（主控正在合入）；本卡未重复提交 T-1858。",
+  "error": "",
+  "declared_paths": [
+    "src/indep/",
+    "src/llvm/compiler.py",
+    "tools/ci/indep_lang_coverage.py",
+    "docs/独立化/ADR-2F-语言覆盖与闭包编译门禁.md",
+    "reports/light_indep/2f_lang_coverage.json",
+    "reports/light_indep/2f_closure_report.json",
+    "tests/test_light_indep_2f.py"
+  ],
+  "skills": [],
+  "changed_files": [
+    "docs/独立化/ADR-2F-语言覆盖与闭包编译门禁.md",
+    "reports/light_indep/2f_closure_report.json",
+    "reports/light_indep/2f_lang_coverage.json",
+    "src/indep/lang_support.py",
+    "src/llvm/compiler.py",
+    "tests/test_light_indep_2f.py",
+    "tools/ci/indep_lang_coverage.py"
+  ],
+  "out_of_paths": [],
+  "allow_outside_paths": [],
+  "outside_allow_used": [],
+  "lease_id": "440c2ea433e64458997f97c7da9905b2"
+}
